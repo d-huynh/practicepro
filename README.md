@@ -36,7 +36,7 @@ Music and scores never go in this repository: shared playlists live in a Cloudfl
 5. Put the public URL in `config.js` (`mediaBase`) so share links stay short.
 6. Open `https://d-huynh.github.io/practicepro/admin.html`, enter the account ID, bucket, both keys, the public URL and a password. **Save and test** checks the connection, then saves the keys encrypted.
 
-Security notes: the key can only touch this one bucket. It is encrypted at rest, but while unlocked it sits in the tab's sessionStorage for `d-huynh.github.io`, which every GitHub Pages site under that account shares. Use a strong password, lock when done, and only enter it on your own device. The password can't be recovered; if you forget it, enter the keys again. Anyone who has a playlist code can download its pieces; to cut off a leaked code, use **Change code** and turn off "Old code keeps working".
+Security notes: the key can only touch this one bucket. It is encrypted at rest, but while unlocked it sits in the tab's sessionStorage for `d-huynh.github.io`, which every GitHub Pages site under that account shares. Use a strong password, lock when done, and only enter it on your own device. **R2 keys › Export to another browser** saves the settings with the keys still encrypted; **Import** in the other browser, then unlock with the same password. The file is only as safe as the password. The password can't be recovered; if you forget it, enter the keys again. Anyone who has a playlist code can download its pieces; to cut off a leaked code, use **Change code** and turn off "Old code keeps working".
 
 ## Releasing
 
