@@ -1,5 +1,5 @@
 /* PracticePro: shared playlists for singers (anyone with the code). Publishing lives on its own page (admin.html, admin.js).
-   Bucket layout, all names random: pl/<code>.json = a playlist, s/<key>.json = a piece map, m/<key>.<ext> = audio part, PDF or image. */
+   Bucket layout, names are a short slug of the title plus random letters: pl/<code>.json = a playlist, s/<key>.json = a piece map, m/<key>.<ext> = audio part, PDF or image. */
 (() => {
 'use strict';
 const CFG = window.PP_CONFIG || {};

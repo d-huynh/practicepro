@@ -179,7 +179,10 @@ const extOf = n => ((n || '').match(/\.[a-z0-9]{2,5}$/i)?.[0] || '').toLowerCase
 async function publishPiece(id, onProgress) {
   const p = await P.idb.get('pieces', id); if (!p) throw new Error('piece not found');
   const old = p.pub || {};
-  const key = /\.json$/.test(old.key || '') ? old.key : `s/${rand(20)}.json`;
+  // New names start with a short slug of the title (and the part, for audio) so the bucket is easy to tidy up;
+  // the random part keeps them unguessable. Pieces uploaded earlier keep their names.
+  const slug = codeName(p.title).slice(0, 30).replace(/-+$/, ''), pre = slug ? slug + '-' : '';
+  const key = /\.json$/.test(old.key || '') ? old.key : `s/${pre}${rand(12)}.json`;
   const media = { ...(old.media || {}) }, sizes = { ...(old.sizes || {}) };
   const j = P.mapJSON(p); j.files = {}; j.sizes = {};
   const refs = [...p.tracks, ...[p.score, p.alt?.score].flatMap(sc => !sc ? [] : sc.kind === 'pdf' ? [sc] : sc.kind === 'images' ? sc.items : [])];
@@ -187,7 +190,8 @@ async function publishPiece(id, onProgress) {
     if (!media[ref.id]) {
       const m = await P.idb.get('media', ref.id); if (!m) continue;
       onProgress?.(k, refs.length);
-      const mk = `m/${rand(20)}${extOf(ref.name || m.name)}`;
+      const tl = p.tracks.includes(ref) ? codeName(P.trackLabel(ref)).slice(0, 20).replace(/-+$/, '') : '';
+      const mk = `m/${pre}${rand(12)}${tl ? '-' + tl : ''}${extOf(ref.name || m.name)}`;
       await s3('PUT', mk, { body: m.blob, type: m.type || 'application/octet-stream', cache: 'public, max-age=31536000, immutable' });
       media[ref.id] = mk; sizes[ref.id] = m.size;
     }
