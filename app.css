@@ -332,3 +332,13 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .segctl.parts button { min-width: 40px; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pchip[data-p="TB"], :root:not([data-theme="light"]) .pchip[data-p="T"], :root:not([data-theme="light"]) .pchip[data-p="B"] { background: #22345e; color: #a9c3ff; }
   :root:not([data-theme="light"]) .pchip[data-p="SA"], :root:not([data-theme="light"]) .pchip[data-p="S"], :root:not([data-theme="light"]) .pchip[data-p="A"] { background: #4a2236; color: #ffb3cf; } }
+/* Lyrics editing gutter: part tag + time, so the words line up */
+.lyrics.editing .line { position: relative; padding-left: 5.6rem; min-height: 1.4em; }
+.lyrics.editing .line.tagged { border-left: 0; padding-left: 5.6rem; }
+.gtag { position: absolute; left: 0; top: .15em; width: 5.2rem; display: flex; gap: 4px; align-items: center; font-family: var(--f-ui); font-size: 1rem; user-select: none; -webkit-user-select: none; }
+.gtag .pchip { font-size: .72rem; vertical-align: baseline; cursor: pointer; min-width: 2.6em; justify-content: center; }
+.gtag .pchip.none { background: none; border: 1px dashed var(--line); color: var(--muted); opacity: .7; }
+.gtag .pchip.inh { opacity: .6; }
+.gtag .gtime { border: 0; background: none; color: var(--accent); font-size: .72rem; font-variant-numeric: tabular-nums; padding: 2px; cursor: pointer; }
+.gtag .gtime:disabled { color: var(--muted); opacity: .5; cursor: default; }
+@media (max-width: 420px) { .lyrics.editing .line, .lyrics.editing .line.tagged { padding-left: 5rem; } .gtag { width: 4.7rem; } }

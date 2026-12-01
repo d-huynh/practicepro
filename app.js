@@ -1152,6 +1152,31 @@ function loadPdfJs() {
 }
 
 const lyricEditable = () => mode === 'sync' && piece?.score?.kind === 'lyrics' && !videoOnly();
+// Lyrics editing: a gutter left of each line with its voice-part tag (tap to change) and its time (tap to hear it).
+// The "[TB] " prefix lives in the gutter (data-prefix), so the words line up; it goes back into the text on save.
+function gutterFor(li, segs, lp, vl) {
+  const own = !!model.prefixEnd[li];
+  const g = h('span', { class: 'gtag', contenteditable: 'false', 'data-prefix': own ? model.lines[li].slice(0, segs[0].ch) : '' });
+  const chip = h('button', { type: 'button', class: 'pchip' + (own ? '' : lp ? ' inh' : ' none'), 'data-p': lp || 'all', 'aria-label': (lp ? 'For ' + partsLabel(lp) : 'For everyone') + '. Change' }, lp ? partsLabel(lp) : 'All');
+  if (vl) chip.disabled = true; else chip.onclick = e => { e.preventDefault(); e.stopPropagation(); lineTagSheet(li, g, lp, own); };
+  const a = piece.anchors.find(x => segOf(x) === segs[0].index);
+  const tm = h('button', { type: 'button', class: 'gtime', 'aria-label': a ? 'Hear from ' + fmt(a.t) : 'No timing yet', disabled: !a }, a ? fmt(a.t) : '–');
+  if (a) tm.onclick = e => { e.preventDefault(); e.stopPropagation(); lastUserScroll = 0; seekPlay(Math.max(0, a.t - 500)); };
+  g.append(chip, tm);
+  return g;
+}
+function lineTagSheet(li, g, lp, own) {
+  let cur = lp; const inh = own ? null : lp;
+  openSheet('Who sings this line?', partsToggles(cur, v => { cur = v; }),
+    h('p', { class: 'muted small', style: 'margin:0' }, 'Pick the parts that sing this line, or All. It is saved in the text as “[TB] ” at the start of the line.'),
+    h('button', { class: 'btn primary', onclick: () => {
+      closeSheet();
+      // Inside a [Men] … block an untagged line already belongs to the block; "[All] " overrides it.
+      const blk = own ? (() => { for (let k = li - 1; k >= 0; k--) { if (model.partLbl[k] != null) return model.partLbl[k]; if (model.labels[k] || !/\S/.test(model.lines[k])) return ''; } return ''; })() : (inh || '');
+      g.dataset.prefix = cur === blk ? '' : '[' + (cur ? (cur === 'TB' ? 'Men' : cur === 'SA' ? 'Women' : cur.split('').join('+')) : 'All') + '] ';
+      lyrDirty = true; commitLyricEdits();
+    } }, 'Done'));
+}
 function renderLyrics() {
   const ed = lyricEditable();
   scoreEl.className = 'gut lyrics' + (ed ? ' editing' : ''); scoreEl.textContent = ''; segEls = [];
@@ -1167,7 +1192,8 @@ function renderLyrics() {
     if (!segs.length) { const g = h('div', { class: 'gap' + (vl ? ' virt' : '') }); if (ed && !vl) g.append(h('br')); if (vl) g.contentEditable = 'false'; scoreEl.append(g); return; }
     const lp = model.lineParts[li] || '';
     const div = h('div', { class: 'line' + (vl ? ' virt' : '') + (lp ? ' tagged' : ''), 'data-parts': lp, 'data-p': lp || 'all' }); if (vl && ed) div.contentEditable = 'false';
-    if (segs[0].ch > 0) { if (!ed && model.prefixEnd[li]) div.append(partChip(lp), ' '); else div.append(line.slice(0, segs[0].ch)); }
+    if (ed) div.append(gutterFor(li, segs, lp, vl));
+    if (segs[0].ch > 0) { if (!ed && model.prefixEnd[li]) div.append(partChip(lp), ' '); else if (!(ed && model.prefixEnd[li])) div.append(line.slice(0, segs[0].ch)); }
     segs.forEach((s_, k) => {
       const raw = line.slice(s_.ch, s_.end), body = raw.replace(/\s+$/, ''), trail = raw.slice(body.length);
       const sp = h('span', { class: 'seg' + (s_.brk ? ' brk' : ''), 'data-i': s_.index });
@@ -1199,6 +1225,7 @@ function readEditedLines() {
       if (ch.nodeType === 3) { if (!cur) nl(); cur.raw += ch.data.replace(/\n/g, ' ').replace(/\u00a0/g, ' '); continue; }
       if (ch.nodeType !== 1) continue;
       if (ch.tagName === 'BR') { if (!cur) nl(); cur = null; continue; }
+      if (ch.classList.contains('gtag')) { if (!cur) nl(); cur.raw += ch.dataset.prefix || ''; continue; }
       if (ch.classList.contains('seg') && ch.dataset.i != null) { if (!cur) nl(); cur.marks.push({ pos: cur.raw.length, old: +ch.dataset.i }); walk(ch); continue; }
       if (ch.classList.contains('virt')) { cur = null; continue; }
       if (/^(DIV|P|LI)$/.test(ch.tagName)) { nl(); walk(ch); cur = null; continue; }
@@ -1221,9 +1248,9 @@ function commitLyricEdits() {
     if (mk && !oldToNew.has(mk.old) && newModel.segs[n]) oldToNew.set(mk.old, n);
   });
   const moved = piece.anchors.map(a => {
-    if (a.line >= oldModel.realCount) return { t: a.t, line: a.line - oldModel.realCount + newModel.realCount, ch: a.ch };
-    const n = oldToNew.get(segOf(a, oldModel)); return n != null ? { t: a.t, line: newModel.segs[n].line, ch: newModel.segs[n].ch } : null;
-  }).filter(Boolean);
+    if (a.line >= oldModel.realCount) return { t: a.t, line: a.line - oldModel.realCount + newModel.realCount, ch: a.ch, parts: a.parts };
+    const n = oldToNew.get(segOf(a, oldModel)); return n != null ? { t: a.t, line: newModel.segs[n].line, ch: newModel.segs[n].ch, parts: a.parts } : null;
+  }).filter(Boolean).map(a => { if (!a.parts) delete a.parts; return a; });
   const typed = new Set(r.anchors.map(a => a.line + ':' + a.ch));
   pushUndo();
   piece.score = { ...piece.score, text: r.text, breaks: r.breaks, links: r.links };
