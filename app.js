@@ -1265,7 +1265,7 @@ const lyricEditable = () => mode === 'sync' && piece?.score?.kind === 'lyrics' &
 function gutterFor(li, segs, lp, vl) {
   const own = !!model.prefixEnd[li];
   const g = h('span', { class: 'gtag', contenteditable: 'false', 'data-prefix': own ? model.lines[li].slice(0, segs[0].ch) : '' });
-  const chip = h('button', { type: 'button', class: 'pchip' + (own ? '' : lp ? ' inh' : ' none'), 'data-p': lp || 'all', 'aria-label': (lp ? 'For ' + partsLabel(lp) : 'For everyone') + '. Change' }, lp ? partsLabel(lp) : 'All');
+  const chip = h('button', { type: 'button', class: 'pchip' + (own ? '' : lp ? ' inh' : ' none'), 'data-p': lp || 'all', 'aria-label': (lp ? 'For ' + partsLabel(lp) : 'For everyone') + '. Change' }, lp ? partsLabel(lp) : own ? 'All' : '');   // no part set: an empty, still tappable spot
   if (vl) chip.disabled = true; else chip.onclick = e => { e.preventDefault(); e.stopPropagation(); lineTagSheet(li, g, lp, own); };
   const seg = segs[0].index;
   const tm = h('button', { type: 'button', class: 'gtime', 'data-seg': seg }, '–');
