@@ -299,3 +299,12 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .field input[type=password] { border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 10px 12px; width: 100%; }
 #plBox:empty { display: none; }
 .lib-actions { flex-wrap: wrap; }
+
+/* Phone in landscape: no top bar while practising, so the score gets the height. The voice button in the
+   player bar opens the playback sheet (voice part, verse, views, library, edit). */
+.voicebtn { display: none; font-weight: 700; white-space: nowrap; }
+@media (orientation: landscape) and (max-height: 520px) {
+  #pieceView.practicing > header.bar { display: none; }
+  #pieceView.practicing .voicebtn { display: inline-flex; align-items: center; }
+  #pieceView.practicing #hint:empty { display: none; }
+}

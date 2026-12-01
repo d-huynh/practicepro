@@ -854,8 +854,11 @@ function switchView(noRender) {
   setMode(mode); updateLoopBtn();
   (async () => { await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); main.scrollTop = 0; tick(); highlight(true); restoreVState(); })();
 }
-function sourceSheet() {
-  const src = sources(), vc = verses(), vn = vc ? vc.vi.count : 1, onl = hasOnline(); if (src.length < 2 && vn < 2 && !onl) return;
+// The title sheet (track, verse, offline). With full = true it is the playback sheet of the player bar's
+// voice button, used when the header is hidden (phone in landscape): it also has the views and the way out.
+function sourceSheet(full) {
+  full = full === true;
+  const src = sources(), vc = verses(), vn = vc ? vc.vi.count : 1, onl = hasOnline(); if (src.length < 2 && vn < 2 && !onl && !full) return;
   const my = ls.get('myPart', '');
   const offBtn = onl ? h('button', { class: 'btn', onclick: () => window.PPX.offlineSheet(piece.id) }, 'Available offline…') : null;
   const list = h('div', { class: 'alist' });
@@ -875,11 +878,35 @@ function sourceSheet() {
       h('div', { class: 'segctl wrap', role: 'radiogroup' }, Array.from({ length: vn }, (_, k) => h('button', { type: 'button', role: 'radio', 'aria-selected': k === (piece.verse || 0) % vn ? 'true' : 'false', onclick: () => { closeSheet(); setVerse(k); } }, String(k + 1)))),
       h('label', { for: 'vRow', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, row, 'Play all verses in a row (the track repeats for each verse)'));
   }
-  if (src.length < 2) return openSheet(vn > 1 ? 'Verse' : piece.title, verseCtl, offBtn);
-  openSheet(vn > 1 ? 'Verse and track' : videoOnly() ? 'Choose a video' : 'Choose a track', verseCtl, h('span', { class: 'lbl2' }, videoOnly() ? 'Video' : 'Track'), list,
+  const extras = full ? fullExtras() : [];
+  if (src.length < 2) return openSheet(full ? piece.title : vn > 1 ? 'Verse' : piece.title, ...extras, verseCtl, offBtn);
+  openSheet(full ? piece.title : vn > 1 ? 'Verse and track' : videoOnly() ? 'Choose a video' : 'Choose a track', ...extras, verseCtl, h('span', { class: 'lbl2' }, videoOnly() ? 'Video' : 'Track'), list,
     h('p', { class: 'muted small', style: 'margin:0' }, my ? `Pieces open with your part (${PART_NAMES[my]}) when there is one. Change it in Settings.` : 'Set your voice part in Settings and pieces will open with it.'), offBtn);
 }
+function fullExtras() {
+  const out = [];
+  const vc = $('#viewCtl');
+  if (!vc.hidden && vc.children.length) {
+    const copy = h('div', { class: 'segctl views', role: 'group', 'aria-label': 'Show' });
+    const fill = () => { copy.textContent = ''; [...vc.children].forEach((b, i) => { const c = b.cloneNode(true); c.onclick = () => { vc.children[i]?.click(); fill(); }; copy.append(c); }); };
+    fill(); out.push(h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Show'), copy));
+  }
+  out.push(h('div', { class: 'row' },
+    h('button', { class: 'btn', style: 'flex:1', onclick: () => { closeSheet(); goLibrary(); } }, '‹ Library'),
+    h('button', { class: 'btn', style: 'flex:1', onclick: () => { closeSheet(); $('#editBtn').click(); } }, 'Edit')));
+  return out;
+}
+// Short label for the player bar's voice button: the part letter (S, A, T, B) or the start of the track name, plus the verse.
+function renderVoiceBtn() {
+  const b = $('#voiceBtn'); if (!b || !piece) return;
+  const cur = sources().find(x => x.cur), vc = verses(), vn = vc ? vc.vi.count : 1;
+  const pt = cur ? partOf(cur.label) : null;
+  const name = cur ? (pt && pt !== 'F' ? pt : pt === 'F' ? 'All' : cur.label.slice(0, 4)) : '♪';
+  b.textContent = name + (vn > 1 ? ' · V' + ((piece.verse || 0) % vn + 1) : '');
+  b.setAttribute('aria-label', 'Playback: ' + [cur?.label, vn > 1 ? 'verse ' + ((piece.verse || 0) % vn + 1) : ''].filter(Boolean).join(', '));
+}
 function renderTracks() {
+  renderVoiceBtn();
   const src = sources(), cur = src.find(s => s.cur), btn = $('#ttlBtn'), sub = $('#pPart');
   const many = src.length > 1, vc = verses(), vn = vc ? vc.vi.count : 1, views = vn > 1;
   btn.classList.toggle('pick', many || views); btn.disabled = !(many || views || hasOnline());
@@ -1939,7 +1966,8 @@ $('#backBtn').onclick = goLibrary;
 $('#newBtn').onclick = newPieceSheet;
 $('#importBtn').onclick = () => pickFile('.zip,.ppro,.json,application/zip,application/json', importFile);
 $('#moreBtn').onclick = moreSheet;
-$('#ttlBtn').onclick = sourceSheet;
+$('#ttlBtn').onclick = () => sourceSheet();
+$('#voiceBtn').onclick = () => sourceSheet(true);
 $('#settingsBtn').onclick = settingsSheet;
 $('#playBtn').onclick = togglePlay;
 $('#loopBtn').onclick = loopClick;
