@@ -124,6 +124,8 @@ function partsOf(str) {
   let out = ''; for (const t of toks) { if (!(t in PART_TOK)) return null; out += PART_TOK[t]; }
   return normParts(out);
 }
+// "[TB] text" at the very start of a line (a space after "]": "[A]men" stays free for a chord later). Older "TB: text" still works.
+const PART_BRACKET = /^(\s*)\[\s*([A-Za-z][A-Za-z +&\/,]{0,38}?)\s*\]\s+(?=\S)/;
 const PART_PREFIX = /^(\s*)([A-Za-z][A-Za-z +&\/,]{0,38}?)\s*:\s+(?=\S)/;
 const partsLabel = p => !p || p === 'SATB' ? 'All' : p === 'TB' ? 'Men' : p === 'SA' ? 'Women' : p.split('').join('+');
 // Parts of a timing: its own tag, else its lyric line's.
@@ -183,7 +185,8 @@ function lyricModel(sc) {
   { let blk = ''; lines.forEach((line, li) => {
     if (labels[li] || !/\S/.test(line)) { blk = ''; return; }
     if (partLbl[li] != null) { blk = partLbl[li]; return; }
-    const m = line.match(PART_PREFIX), pp = m ? partsOf(m[2]) : null;
+    let m = line.match(PART_BRACKET), pp = m ? partsOf(m[2]) : null;
+    if (pp == null) { m = line.match(PART_PREFIX); pp = m ? partsOf(m[2]) : null; }
     if (pp != null) { lineParts[li] = pp; prefixEnd[li] = m[0].length; } else lineParts[li] = blk;
   }); }
   // A label with no lines under it ("[Chorus]" again) repeats the earlier section of that name, shown in place.
@@ -624,6 +627,7 @@ function powerSheet(existing, lyricsOnly) {
         h('li', null, 'A time like 0:12 or [1:02:10] at the start of a line sets when it starts. Times are taken out of the text when you save and kept as the piece’s timings.'),
         h('li', null, '“|” splits a long line into two highlighted parts. A time after it times the second part.'),
         h('li', null, 'With a score: each lyric line takes the next score point in order. “@5” at the start of a line jumps to point 5; lines after it continue from there. “@-” marks a line with no point of its own: it keeps its own timing and the score stays on the point before.'),
+        h('li', null, 'Voice parts: “[TB] And the waters rise” marks one line for tenors and basses. “[Men]” (or [Women], [S+A], [Alto]…) on its own line marks the lines below it, until “[All]”, an empty line or a new section. Only those singers follow the timings of those lines.'),
         h('li', null, 'A labelled verse with no timings left reuses the timings of the verse before it, so one recorded verse can be practised with every verse’s words.'))),
     h('div', { class: 'field' }, h('label', { for: 'pwText' }, 'Piece as text'), ta),
     h('span', { class: 'lbl2' }, 'Preview'), prev,
