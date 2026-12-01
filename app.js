@@ -2318,11 +2318,31 @@ function settingsSheet() {
   off.oninput = () => { offsetMs = +off.value; offVal.textContent = offsetMs + ' ms'; ls.set('offset', offsetMs); };
   openSheet('Settings',
     h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'My voice part'), ctl, h('span', { class: 'muted small' }, 'When a piece has a track or video named for your part (for example “Alto”, “Alt” or “A”), it opens with that one. You can still pick another from the title of the piece.')),
-    followCtl(), repeatCtl(),
+    lookCtl(), followCtl(), repeatCtl(),
     ls.get('layoutDefault', '') ? h('div', { class: 'opt' }, h('div', null, h('b', null, 'Score and lyrics layout'), h('span', { class: 'muted' }, 'New pieces open as: ' + (LAYOUTS.find(l => l[0] === ls.get('layoutDefault', ''))?.[1] || '').toLowerCase() + '.')),
       h('button', { class: 'btn', onclick: e => { localStorage.removeItem('pp.layoutDefault'); e.currentTarget.closest('.opt').remove(); toast('Pieces with a score and lyrics will ask again.'); } }, 'Ask again')) : null,
     ...(window.PPX?.settingsItems?.() || []),
     h('div', { class: 'field' }, h('label', { for: 'offRange' }, 'Tap delay correction'), h('div', { class: 'range-row' }, off, offVal), h('span', { class: 'muted small' }, 'Each tap or Next is saved this much earlier, to make up for reaction time.')));
+}
+// Colour scheme and light / dark (theme.js does the work and remembers the choice).
+function lookCtl() {
+  const T = window.PPTheme; if (!T) return null;
+  const grid = h('div', { class: 'schemes', role: 'radiogroup', 'aria-label': 'Colour scheme' });
+  const draw = () => {
+    const cur = T.get('scheme', 'rubric'), dk = T.isDark();
+    grid.replaceChildren(...Object.entries(T.schemes).map(([k, s]) => {
+      const sw = h('span', { class: 'sw', 'aria-hidden': 'true' }); for (const c of (dk ? s.swd : s.sw)) sw.append(h('i', { style: 'background:' + c }));
+      return h('button', { type: 'button', class: 'schemebtn', role: 'radio', 'aria-checked': k === cur ? 'true' : 'false', onclick: () => { T.set('scheme', k); draw(); } }, sw, s.name);
+    }));
+  };
+  const mode = T.get('themeMode', 'auto');
+  const seg = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': 'Light or dark' });
+  for (const [k, l] of [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']])
+    seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === mode ? 'true' : 'false', 'aria-checked': k === mode ? 'true' : 'false', onclick: e => {
+      T.set('themeMode', k); [...seg.children].forEach(b => { const on = b === e.currentTarget; b.setAttribute('aria-selected', on); b.setAttribute('aria-checked', on); }); draw();
+    } }, l));
+  draw();
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Look'), grid, seg, h('span', { class: 'muted small' }, 'Auto follows your phone’s light or dark setting.'));
 }
 function repeatCtl() {
   const c = h('input', { type: 'checkbox', id: 'expRep' }); c.checked = ls.get('expandRepeats', true);
