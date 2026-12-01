@@ -2248,6 +2248,13 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && pie
 setPlayIcons();
 
 // First visit: ask for the singer's voice part once (optional). It picks the track or video on every piece.
+// Version at the bottom of the library (for checking that a reload picked up the latest app).
+function showVersion() {
+  const el = $('#verInfo'); if (!el) return;
+  const v = window.PP_VERSION || 'dev';
+  el.textContent = 'PracticePro ' + v;
+  navigator.serviceWorker?.getRegistration?.().then(r => { if (r?.waiting) el.textContent += ' · update ready, close and reopen the app'; }).catch(() => {});
+}
 function voicePrompt() {
   if (ls.get('myPart', '') || ls.get('partAsked', false)) return;
   const box = h('div', { class: 'note voiceask', role: 'region', 'aria-label': 'Your voice part' });
@@ -2261,7 +2268,7 @@ function voicePrompt() {
 }
 
 (async () => {
-  voicePrompt();
+  voicePrompt(); showVersion();
   try {
     const keys = await idb.keys('pieces');
     if (!keys.length && !ls.get('exampleMade', false)) ls.set('exampleV', 0);

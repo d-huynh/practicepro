@@ -1,7 +1,8 @@
 // PracticePro service worker: app files come from the network when online (so updates show up right away)
 // and from the cache when offline. Media in R2 and YouTube are not touched.
-const CACHE = 'pp-app-v9';
-const SHELL = ['./', 'index.html', 'app.css', 'format.js', 'app.js', 'cloud.js', 'config.js', 'vendor/fflate.js', 'vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
+importScripts('version.js');
+const CACHE = 'pp-' + (self.PP_VERSION || 'dev');
+const SHELL = ['./', 'index.html', 'version.js', 'app.css', 'format.js', 'app.js', 'cloud.js', 'config.js', 'vendor/fflate.js', 'vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 const FONTS = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
 
 self.addEventListener('install', e => {
