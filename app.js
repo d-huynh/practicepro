@@ -777,6 +777,32 @@ async function openPiece(id) {
   updateLoopBtn(); updateTimes(); highlight(true);
   main.scrollTop = 0; main.scrollLeft = 0;
   restoreVState();
+  // Score and lyrics both there: let the singer choose the layout the first time (or use their saved choice).
+  if (piece.alt?.score && !piece.layoutChosen) { const d = ls.get('layoutDefault', ''); if (d) applyLayout(d); else layoutSheet(); }
+}
+const LAYOUTS = [
+  ['row', 'Side by side', '<rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4v16" stroke="currentColor" stroke-width="2"/>'],
+  ['col', 'Top and bottom', '<rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h18" stroke="currentColor" stroke-width="2"/>'],
+  ['score', 'Score only', '<rect x="5" y="3" width="14" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 8h8M8 11h8M8 14h8" stroke="currentColor" stroke-width="1.6"/>'],
+  ['lyrics', 'Lyrics only', '<path d="M5 6h14M5 10h10M5 14h14M5 18h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'],
+];
+async function applyLayout(k) {
+  const lyricsMain = piece.score?.kind === 'lyrics';
+  if ((k === 'lyrics') !== lyricsMain && piece.alt?.score) switchView(true);   // score is the main view unless lyrics only
+  piece.split = k === 'row' || k === 'col'; piece.noViews = false; piece.layoutChosen = true;
+  if (piece.split) ls.set('splitDir', k);
+  savePiece(); applySplitDir();
+  await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); main.scrollTop = 0; tick(); highlight(true);
+}
+function layoutSheet() {
+  const keep = h('input', { type: 'checkbox', id: 'layKeep' });
+  const grid = h('div', { class: 'laygrid' }, LAYOUTS.map(([k, label, svg]) => {
+    const b = h('button', { type: 'button', class: 'laybtn', onclick: () => { if (keep.checked) ls.set('layoutDefault', k); closeSheet(); applyLayout(k); } });
+    b.innerHTML = `<svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>`; b.append(h('span', null, label)); return b;
+  }));
+  openSheet('How do you want to see it?', grid,
+    h('label', { for: 'layKeep', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, keep, 'Use this for every piece'),
+    h('p', { class: 'muted small', style: 'margin:0' }, 'This piece has a score and lyrics. You can change the view any time with the buttons at the top, or in the Playback sheet.'));
 }
 // Zoom and scroll position of the score, remembered per song, separately for portrait and landscape.
 const orient = () => innerWidth > innerHeight ? 'land' : 'port';
@@ -1815,7 +1841,10 @@ function settingsSheet() {
   off.oninput = () => { offsetMs = +off.value; offVal.textContent = offsetMs + ' ms'; ls.set('offset', offsetMs); };
   openSheet('Settings',
     h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'My voice part'), ctl, h('span', { class: 'muted small' }, 'When a piece has a track or video named for your part (for example “Alto”, “Alt” or “A”), it opens with that one. You can still pick another from the title of the piece.')),
-    followCtl(), repeatCtl(), ...(window.PPX?.settingsItems?.() || []),
+    followCtl(), repeatCtl(),
+    ls.get('layoutDefault', '') ? h('div', { class: 'opt' }, h('div', null, h('b', null, 'Score and lyrics layout'), h('span', { class: 'muted' }, 'New pieces open as: ' + (LAYOUTS.find(l => l[0] === ls.get('layoutDefault', ''))?.[1] || '').toLowerCase() + '.')),
+      h('button', { class: 'btn', onclick: e => { localStorage.removeItem('pp.layoutDefault'); e.currentTarget.closest('.opt').remove(); toast('Pieces with a score and lyrics will ask again.'); } }, 'Ask again')) : null,
+    ...(window.PPX?.settingsItems?.() || []),
     h('div', { class: 'field' }, h('label', { for: 'offRange' }, 'Tap delay correction'), h('div', { class: 'range-row' }, off, offVal), h('span', { class: 'muted small' }, 'Each tap or Next is saved this much earlier, to make up for reaction time.')));
 }
 function repeatCtl() {

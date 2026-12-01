@@ -313,3 +313,7 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .voiceask-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .voiceask .segctl { background: none; padding: 0; gap: 6px; }
 .voiceask .segctl button { flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; min-height: 44px; color: var(--ink); }
+.laygrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.laybtn { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-weight: 700; color: var(--ink); }
+.laybtn svg { color: var(--accent); }
+.laybtn:hover, .laybtn:focus-visible { border-color: var(--accent); }
