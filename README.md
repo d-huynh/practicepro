@@ -10,7 +10,7 @@ Music and scores never go in this repository: shared playlists live in a Cloudfl
 
 - A playlist is `pl/<code>.json` in the bucket, where the code is 10 random characters (about 50 bits). Each piece is `s/<20 random characters>.zip`, the same bundle as Share > Whole piece.
 - There is no list anywhere. Singers open a link like `https://d-huynh.github.io/practicepro/#pl=abcde23456`, or type the code under **Playlist code**. Downloaded pieces are stored on their device and work offline.
-- The admin (you) uploads straight from the browser to R2 with an API key kept in that browser's localStorage. Open the app with `#admin` once to show **Settings > Publishing**.
+- The admin (you) uploads straight from the browser to R2. The API key is stored in localStorage only encrypted (AES-GCM, key derived from your password with PBKDF2-SHA256, 600,000 rounds). You unlock it once per tab; the unlocked key is kept in sessionStorage and cleared when the tab closes or you tap Lock. Open the app with `#admin` once to show **Settings > Publishing**.
 
 ## One-time R2 setup
 
@@ -32,6 +32,6 @@ Music and scores never go in this repository: shared playlists live in a Cloudfl
 
 4. R2 overview > **Manage API tokens** > **Create API token**. Permission **Object Read & Write**, **Apply to specific buckets only** > `practicepro`. Copy the **Access Key ID** and **Secret Access Key** (shown once).
 5. Put the public URL in `config.js` (`mediaBase`) so share links stay short.
-6. Open `https://d-huynh.github.io/practicepro/#admin` and enter the account ID, bucket, both keys and the public URL. **Save and test** checks the connection.
+6. Open `https://d-huynh.github.io/practicepro/#admin`, enter the account ID, bucket, both keys, the public URL and a password. **Save and test** checks the connection, then saves the keys encrypted.
 
-Security notes: the key can only touch this one bucket. It is stored in the browser for `d-huynh.github.io`, which every GitHub Pages site under that account shares, so only enter it on your own device and only publish sites you trust there. Anyone who has a playlist code can download its pieces; a code can't be revoked except by deleting the playlist and making a new one.
+Security notes: the key can only touch this one bucket. It is encrypted at rest, but while unlocked it sits in the tab's sessionStorage for `d-huynh.github.io`, which every GitHub Pages site under that account shares. Use a strong password, lock when done, and only enter it on your own device. The password can't be recovered; if you forget it, enter the keys again. Anyone who has a playlist code can download its pieces; a code can't be revoked except by deleting the playlist and making a new one.

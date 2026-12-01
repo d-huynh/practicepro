@@ -8,10 +8,34 @@ const rand = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => ALPH[b
 const PL_RE = /^[a-z2-9]{6,32}$/;
 let P; // window.PP, set in start()
 
-const keys = () => P.ls.get('r2', null);
-const isAdmin = () => !!keys() || P.ls.get('admin', false);
+// R2 settings live in localStorage, but the access key ID and secret only as AES-GCM ciphertext,
+// with the AES key derived from the admin's password (PBKDF2-SHA256). Unlocked keys sit in sessionStorage,
+// which the browser clears when the tab closes.
+const stored = () => P.ls.get('r2', null);
+const unlocked = () => { try { return JSON.parse(sessionStorage.getItem('pp.r2s')); } catch { return null; } };
+const keys = () => { const s = stored(), u = unlocked(); return s && s.enc && u ? { ...s, ...u } : null; };
+const isAdmin = () => !!stored() || P.ls.get('admin', false);
+const lock = () => { try { sessionStorage.removeItem('pp.r2s'); } catch {} };
+const ITER = 600000;
+const b64 = u8 => btoa(String.fromCharCode(...u8));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function aesKey(password, salt, iter) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function seal(secretObj, password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aesKey(password, salt, ITER), new TextEncoder().encode(JSON.stringify(secretObj)));
+  return { v: 1, iter: ITER, salt: b64(salt), iv: b64(iv), ct: b64(new Uint8Array(ct)) };
+}
+async function unseal(enc, password) {
+  try {
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(enc.iv) }, await aesKey(password, unb64(enc.salt), enc.iter), unb64(enc.ct));
+    return JSON.parse(new TextDecoder().decode(pt));
+  } catch { throw new Error('Wrong password.'); }
+}
 function base() {
-  const k = keys();
+  const k = stored();
   return ((k && k.publicUrl) || P.ls.get('mediaBase', '') || CFG.mediaBase || '').trim().replace(/\/+$/, '');
 }
 const pretty = c => c.length === 10 ? c.slice(0, 5) + '-' + c.slice(5) : c;
@@ -259,35 +283,72 @@ async function propagate(n, skip) {
 function busy(btn, label) { const old = btn.textContent; btn.disabled = true; btn.textContent = label; return () => { btn.disabled = false; btn.textContent = old; }; }
 
 function keysSheet() {
-  const k = keys() || {};
+  const k = { ...(stored() || {}), ...(unlocked() || {}) };
   const f = (id, label, val, type = 'text', ph = '') => P.h('div', { class: 'field' }, P.h('label', { for: id }, label),
-    P.h('input', { type, id, value: val || '', placeholder: ph, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' }));
+    P.h('input', { type, id, value: val || '', placeholder: ph, autocomplete: type === 'password' ? 'new-password' : 'off', autocapitalize: 'off', spellcheck: 'false' }));
   const err = P.h('p', { class: 'small', style: 'color:var(--danger);margin:0' });
   const save = P.h('button', { class: 'btn primary' }, 'Save and test');
   save.onclick = async () => {
     const v = id => P.$('#' + id).value.trim();
-    const n = { account: v('rAcc'), bucket: v('rBucket'), keyId: v('rKey'), secret: v('rSecret'), publicUrl: v('rPub').replace(/\/+$/, '') };
-    if (!n.account || !n.bucket || !n.keyId || !n.secret) { err.textContent = 'Fill in the first four fields.'; return; }
+    const n = { account: v('rAcc'), bucket: v('rBucket'), publicUrl: v('rPub').replace(/\/+$/, '') };
+    const sec = { keyId: v('rKey'), secret: v('rSecret') };
+    const pw = P.$('#rPw').value, pw2 = P.$('#rPw2').value;
+    if (!n.account || !n.bucket || !sec.keyId || !sec.secret) { err.textContent = 'Fill in the account ID, bucket and both keys.'; return; }
     if (n.publicUrl && !/^https:\/\//.test(n.publicUrl)) { err.textContent = 'The public URL starts with https://'; return; }
-    const prev = keys(); P.ls.set('r2', n);
+    if (pw.length < 8) { err.textContent = 'Choose a password of at least 8 characters.'; return; }
+    if (pw !== pw2) { err.textContent = 'The two passwords don’t match.'; return; }
+    const prevS = stored(), prevU = unlocked();
     const done = busy(save, 'Testing…');
-    try { await listKeys('pl/'); P.toast('Connected to R2.'); adminSheet(); }
-    catch (e) { err.textContent = e.message; if (prev) P.ls.set('r2', prev); else localStorage.removeItem('pp.r2'); }
+    try {
+      sessionStorage.setItem('pp.r2s', JSON.stringify(sec));
+      P.ls.set('r2', { ...n, enc: { v: 0 } });   // temporary, so the test request can run
+      await listKeys('pl/');
+      save.textContent = 'Encrypting…';
+      P.ls.set('r2', { ...n, enc: await seal(sec, pw) });
+      P.toast('Connected to R2. Keys saved, locked with your password.'); adminSheet();
+    } catch (e) {
+      err.textContent = e.message;
+      if (prevS) P.ls.set('r2', prevS); else localStorage.removeItem('pp.r2');
+      if (prevU) sessionStorage.setItem('pp.r2s', JSON.stringify(prevU)); else lock();
+    }
     done();
   };
   P.openSheet('R2 keys',
-    P.h('p', { class: 'muted small', style: 'margin:0' }, 'Saved only in this browser on this device. Use a key that can only read and write this one bucket.'),
+    P.h('p', { class: 'muted small', style: 'margin:0' }, 'Use a key that can only read and write this one bucket. The keys are stored in this browser encrypted with your password. You unlock them once per visit.'),
     f('rAcc', 'Account ID', k.account, 'text', '32 letters and numbers'),
     f('rBucket', 'Bucket name', k.bucket, 'text', 'practicepro'),
     f('rKey', 'Access key ID', k.keyId),
     f('rSecret', 'Secret access key', k.secret, 'password'),
     f('rPub', 'Public bucket URL', k.publicUrl, 'text', 'https://pub-….r2.dev'),
+    f('rPw', 'Password to lock the keys', '', 'password', 'At least 8 characters'),
+    f('rPw2', 'Password again', '', 'password'),
+    P.h('p', { class: 'muted small', style: 'margin:0' }, 'There is no way to recover this password. If you forget it, enter the keys again (you can make a new token in Cloudflare).'),
     err, save,
-    keys() ? P.h('button', { class: 'linkbtn', type: 'button', onclick: () => { if (confirm('Remove the R2 keys from this browser?')) { localStorage.removeItem('pp.r2'); P.ls.set('admin', false); P.closeSheet(); P.toast('Keys removed.'); } } }, 'Remove keys from this browser') : null);
+    stored() ? P.h('button', { class: 'linkbtn', type: 'button', onclick: () => { if (confirm('Remove the R2 keys from this browser?')) { localStorage.removeItem('pp.r2'); lock(); P.ls.set('admin', false); P.closeSheet(); P.toast('Keys removed.'); } } }, 'Remove keys from this browser') : null);
+}
+
+function unlockSheet() {
+  const pw = P.h('input', { type: 'password', id: 'uPw', autocomplete: 'current-password' });
+  const err = P.h('p', { class: 'small', style: 'color:var(--danger);margin:0' });
+  const go = P.h('button', { class: 'btn primary' }, 'Unlock');
+  const run = async () => {
+    if (!pw.value) return;
+    const done = busy(go, 'Unlocking…');
+    try { sessionStorage.setItem('pp.r2s', JSON.stringify(await unseal(stored().enc, pw.value))); adminSheet(); }
+    catch (e) { err.textContent = e.message; pw.select(); done(); }
+  };
+  go.onclick = run; pw.onkeydown = e => { if (e.key === 'Enter') run(); };
+  P.openSheet('Unlock publishing',
+    P.h('div', { class: 'field' }, P.h('label', { for: 'uPw' }, 'Password'), pw), err, go,
+    P.h('p', { class: 'muted small', style: 'margin:0' }, 'Your keys stay unlocked until you close this tab or tap Lock.'),
+    P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, 'Forgot the password? Enter the keys again'));
+  setTimeout(() => pw.focus(), 50);
 }
 
 async function adminSheet() {
-  if (!keys()) return keysSheet();
+  const st = stored();
+  if (!st || !st.enc || !st.enc.ct) return keysSheet();
+  if (!keys()) return unlockSheet();
   const list = P.h('div', { class: 'alist' }, P.h('p', { class: 'muted' }, 'Loading…'));
   const newBtn = P.h('button', { class: 'btn primary' }, 'New playlist');
   newBtn.onclick = async () => {
@@ -299,7 +360,9 @@ async function adminSheet() {
   };
   P.openSheet('Publishing', newBtn, list,
     P.h('p', { class: 'muted small', style: 'margin:0' }, 'Playlists and pieces are stored in your R2 bucket under random names. There is no public list: people need the code.'),
-    P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, 'R2 keys'));
+    P.h('div', { class: 'row', style: 'justify-content:space-between' },
+      P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, 'R2 keys'),
+      P.h('button', { class: 'linkbtn', type: 'button', onclick: () => { lock(); P.closeSheet(); P.toast('Publishing locked.'); } }, 'Lock')));
   try {
     await loadAll(); list.textContent = '';
     if (!plCache.length) list.append(P.h('p', { class: 'muted' }, 'No playlists yet.'));
