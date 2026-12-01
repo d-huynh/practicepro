@@ -352,7 +352,132 @@ function versesCtl(vn, label, note) {
     h('label', { class: 'small', style: 'display:flex;gap:8px;align-items:center' }, row, 'Play the chosen verses in a row (the track repeats for each one)'),
     note ? h('span', { class: 'muted small' }, note) : null);
 }
-function setVerse(v) { piece.verse = v; vCache = null; savePiece(); renderTracks(); curIdx = -2; compIdx = -2; tick(); highlight(true); }
+function setVerse(v) { navSoon(); piece.verse = v; vCache = null; savePiece(); renderTracks(); curIdx = -2; compIdx = -2; tick(); highlight(true); }
+/* ---------- Section navigation (experiment: each part can be turned on in the Playback sheet) ---------- */
+// Sections come from the lyric labels ([Verse 1], [Chorus] …). A jump taps the section's first line, so verses
+// sung to the same music switch the verse the same way a tap on the lyrics does.
+const NAV_DEF = { tabs: true, map: false, marks: true, skip: false, hold: true };
+const navOn = k => ls.get('nav.' + k, NAV_DEF[k]);
+let navSecs = [], navCur = -1, navHeld = 0;
+function navSrc() {
+  if (piece?.score?.kind === 'lyrics' && model && !piece.noViews) return { md: model, els: segEls, an: piece.anchors, pane: main.parentNode };
+  if (splitOn() && compModel && !compMain.hidden) return { md: compModel, els: compSegEls, an: compAnchors(), pane: $('#cpane') };
+  return null;
+}
+function navShort(n) {
+  const x = n.trim(), l = x.toLowerCase(), num = (x.match(/\d+/) || [''])[0];
+  if (/^verse/.test(l)) return 'V' + num;
+  if (/^pre-?\s?chorus/.test(l)) return 'PC' + num;
+  if (/^chorus|^refrain/.test(l)) return 'C' + num;
+  if (/^bridge/.test(l)) return 'B' + num;
+  if (/^intro/.test(l)) return 'In';
+  if (/^outro|^ending|^coda/.test(l)) return 'End';
+  if (/^tag/.test(l)) return 'Tag';
+  return x.length <= 4 ? x : x.slice(0, 3) + '…';
+}
+function navBuild() {
+  navSecs = []; const src = navSrc(); if (!src || mode !== 'practice' || videoOnly()) return;
+  const { md } = src; let cur = null;
+  for (const li of md.order) {
+    if (md.labels[li]) { cur = { name: md.labels[li], lines: [], segs: [] }; navSecs.push(cur); continue; }
+    if (cur && md.lineSegs[li]?.length) { cur.lines.push(li); cur.segs.push(...md.lineSegs[li].map(x => x.index)); }
+  }
+  navSecs = navSecs.filter(x => x.segs.length);
+  if (navSecs.length < 2) { navSecs = []; return; }
+  // Start time of each section in what is playing now (this verse, this voice part).
+  const vc = verses(), fwd = vc && vc.md === md && vc.v > 0 ? vc.map.fwd : null;
+  const an = src.an, r = routeSegs(an, md, fwd), p = curPart(), secOf = new Map();
+  navSecs.forEach((x, k) => x.segs.forEach(i => secOf.set(i, k)));
+  an.forEach((a, k) => { const sk = secOf.get(r[k]); if (sk == null || !forPart(a, p, md)) return; const x = navSecs[sk]; if (x.t == null || a.t < x.t) x.t = a.t; });
+  navSecs.forEach(x => { x.short = navShort(x.name); });
+}
+function navJump(k) {
+  const x = navSecs[k], src = navSrc(); if (!x || !src) return;
+  lastUserScroll = 0; compUserScroll = 0;
+  const el = src.els[x.segs[0]];
+  if (el?.isConnected) el.click(); else if (x.t != null) seekPlay(x.t + 5);
+  if (src.pane === main.parentNode && ls.get('follow', 'needed') !== 'off') el?.closest('.line')?.previousElementSibling?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+// Loop from a section's start to the next section that starts later.
+function navLoop(k) {
+  const x = navSecs[k]; if (!x) return;
+  if (x.t == null) return toast('This section has no timing in what is playing now.');
+  const later = navSecs.map(y => y.t).filter(t => t != null && t > x.t + 500).sort((a, b) => a - b);
+  loopA = x.t; loopB = later[0] ?? Math.round((audio.duration || 0) * 1000);
+  if (!loopB || loopB <= loopA) { loopA = loopB = null; return; }
+  updateLoopBtn(); seekPlay(loopA); toast(`Looping ${x.name}. Tap the loop button to stop.`, 3500);
+}
+// Tap jumps; holding (when turned on) loops the section.
+function navBtn(k, cls, label) {
+  const x = navSecs[k];
+  const b = h('button', { type: 'button', class: cls, 'data-k': k, 'aria-label': x.name + (navOn('hold') ? '. Hold to loop it' : ''), title: x.name }, label);
+  let tm = 0;
+  b.addEventListener('pointerdown', () => { if (!navOn('hold')) return; clearTimeout(tm); tm = setTimeout(() => { navHeld = Date.now(); if (navigator.vibrate) try { navigator.vibrate(15); } catch {} navLoop(k); }, 550); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearTimeout(tm));
+  b.addEventListener('contextmenu', e => e.preventDefault());
+  b.onclick = () => { if (Date.now() - navHeld < 700) return; navJump(k); };
+  return b;
+}
+function navRender() {
+  navBuild();
+  const show = navSecs.length > 0;
+  const tabs = $('#navTabs'); tabs.textContent = ''; tabs.hidden = !(show && navOn('tabs'));
+  if (!tabs.hidden) navSecs.forEach((x, k) => tabs.append(navBtn(k, 'navtab', x.short)));
+  document.querySelectorAll('.navmap').forEach(e => e.remove()); document.querySelectorAll('.pane.hasmap, .cpane.hasmap').forEach(e => e.classList.remove('hasmap'));
+  const src = navSrc();
+  if (show && navOn('map') && src) {
+    const m = h('nav', { class: 'navmap', 'aria-label': 'Sections' });
+    navSecs.forEach((x, k) => { const b = navBtn(k, 'navmap-b', x.short); b.style.flexGrow = String(x.lines.length); m.append(b); });
+    src.pane.append(m); src.pane.classList.add('hasmap');
+  }
+  navMarks(); navCur = -2; navTick(nowMs());
+}
+function navMarks() {
+  const lay = $('#navMarks'); lay.textContent = '';
+  const d = (audio.duration || 0) * 1000;
+  lay.hidden = !(navSecs.length && navOn('marks') && d);
+  if (lay.hidden) return;
+  lay.style.left = $('#seek').offsetLeft + 'px'; lay.style.width = $('#seek').offsetWidth + 'px';
+  const w = $('#seek').offsetWidth - 16; let lastPx = -1e9;
+  for (const x of navSecs) if (x.t != null && x.t < d) {
+    const px = x.t / d * w, lab = px - lastPx >= 24; if (lab) lastPx = px;   // labels only where they don't collide
+    lay.append(h('span', { class: 'navmark', style: `left:${(8 + px).toFixed(1)}px` }, lab ? h('i', { text: x.short }) : null));
+  }
+}
+// Letting go of the position slider near a section start lands on it.
+function navSnap(ms) {
+  if (!navOn('marks') || !navSecs.length) return ms;
+  const d = (audio.duration || 0) * 1000, w = $('#seek').offsetWidth - 16; if (!d || w <= 0) return ms;
+  let best = ms, bd = 14;
+  for (const x of navSecs) if (x.t != null) { const px = Math.abs(x.t - ms) / d * w; if (px < bd) { bd = px; best = x.t + 5; } }
+  return best;
+}
+function navTick(t) {
+  if (!navSecs.length) return;
+  let k = -1, bt = -1; navSecs.forEach((x, i) => { if (x.t != null && x.t <= t + 50 && x.t >= bt) { bt = x.t; k = i; } });
+  if (k === navCur) return; navCur = k;
+  document.querySelectorAll('.navtab, .navmap-b').forEach(b => b.classList.toggle('on', +b.dataset.k === k));
+  const cur = document.querySelector('.navtab.on'); if (cur) { const p = cur.parentNode, l = cur.offsetLeft - p.offsetLeft; if (l < p.scrollLeft || l + cur.offsetWidth > p.scrollLeft + p.clientWidth) p.scrollTo({ left: l - 40, behavior: 'smooth' }); }
+}
+function navSkip(dir) {
+  const t = nowMs(), ts = navSecs.map(x => x.t).filter(x => x != null).sort((a, b) => a - b);
+  const to = dir > 0 ? ts.find(x => x > t + 300) : [...ts].reverse().find(x => x < t - 1500);
+  if (to == null) { if (dir < 0) return seekTo(0); return toast('That was the last section.'); }
+  lastUserScroll = 0; compUserScroll = 0; seekTo(to + 5);
+}
+let navT = 0; function navSoon() { clearTimeout(navT); navT = setTimeout(() => { if (piece) navRender(); }, 60); }
+function navSettings() {
+  if (!navSecs.length) return null;
+  const opt = (k, title, sub) => { const c = h('input', { type: 'checkbox', id: 'nav-' + k }); c.checked = navOn(k); c.onchange = () => { ls.set('nav.' + k, c.checked); navRender(); };
+    return h('label', { class: 'opt', for: 'nav-' + k }, h('div', null, h('b', null, title), sub ? h('span', { class: 'muted' }, sub) : null), c); };
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Navigation (trying out)'),
+    opt('tabs', 'Section buttons', 'A row of buttons above the player: V1, C, V2 …'),
+    opt('map', 'Section map', 'A strip on the right of the lyrics, sized by section'),
+    opt('marks', 'Marks on the position bar', 'Letting go of the slider near a mark lands on that section'),
+    opt('skip', '⏮ ⏭ jump by section', 'Instead of line by line'),
+    opt('hold', 'Hold a section to loop it', 'Hold a section button until it buzzes'));
+}
+
 
 /* ---------- Linking score points to lyric segments ---------- */
 function viewsOf(p) {
@@ -990,7 +1115,7 @@ function switchView(noRender) {
   savePiece();
   if (noRender) return;
   setMode(mode); updateLoopBtn();
-  (async () => { await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); main.scrollTop = 0; tick(); highlight(true); restoreVState(); })();
+  (async () => { await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); main.scrollTop = 0; tick(); highlight(true); restoreVState(); navSoon(); })();
 }
 // The title sheet (track, verse, offline). With full = true it is the playback sheet of the player bar's
 // voice button, used when the header is hidden (phone in landscape): it also has the views and the way out.
@@ -1014,8 +1139,9 @@ function sourceSheet(full) {
   }
   const extras = full ? fullExtras() : [];
   const followC = piece.score ? followCtl(true) : null;
-  if (src.length < 2) return openSheet(full ? piece.title : 'Playback', ...extras, verseCtl, followC, offBtn);
-  openSheet(full ? piece.title : 'Playback', ...extras, verseCtl, followC, h('span', { class: 'lbl2' }, videoOnly() ? 'Video' : 'Track'), list,
+  const navC = mode === 'practice' ? navSettings() : null;
+  if (src.length < 2) return openSheet(full ? piece.title : 'Playback', ...extras, verseCtl, followC, navC, offBtn);
+  openSheet(full ? piece.title : 'Playback', ...extras, verseCtl, followC, navC, h('span', { class: 'lbl2' }, videoOnly() ? 'Video' : 'Track'), list,
     h('p', { class: 'muted small', style: 'margin:0' }, my ? `Pieces open with your part (${PART_NAMES[my]}) when there is one. Change it in Settings.` : 'Set your voice part in Settings and pieces will open with it.'), offBtn);
 }
 function fullExtras() {
@@ -1050,6 +1176,7 @@ function renderTracks() {
   sub.hidden = !sub.textContent;
 }
 async function loadTrack(id) {
+  navSoon();
   const m = await idb.get('media', id), url = m ? null : remoteUrl(id); if (!m && !url) return false;
   const pos = audio.currentTime || 0, wasPlaying = !audio.paused;
   if (audioURL) URL.revokeObjectURL(audioURL);
@@ -1088,7 +1215,7 @@ audio.addEventListener('ended', () => {
 audio.addEventListener('seeking', () => { takeActive = false; });
 audio.addEventListener('seeked', () => tick());
 audio.addEventListener('timeupdate', () => { if (audio.paused) tick(); });
-audio.addEventListener('durationchange', updateTimes);
+audio.addEventListener('durationchange', () => { updateTimes(); navSoon(); });
 function setPlayIcons() { const p = !audio.paused; for (const b of [$('#playBtn')]) { b.innerHTML = p ? ICON_PAUSE : ICON_PLAY; b.setAttribute('aria-label', p ? 'Pause' : 'Play'); } }
 function loopTick() { cancelAnimationFrame(raf); const f = () => { tick(); if (!audio.paused) raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); }
 try {
@@ -1211,6 +1338,7 @@ function tick() {
   if (i !== curIdx) { curIdx = i; highlight(); }
   tpFollow();
   compTick(t);
+  navTick(t);
 }
 function updateTimes() {
   const d = (audio.duration || 0) * 1000;
@@ -1538,6 +1666,7 @@ function toggleView(it) {
   piece.split = false; savePiece(); switchView();
 }
 async function renderComp() {
+  navSoon();
   const tok = ++compToken;
   compURLs.forEach(u => URL.revokeObjectURL(u)); compURLs = []; compPdf = null; compModel = null; compSegEls = []; compIdx = -2; compMarker = null;
   compEl.textContent = ''; compEl.className = 'gut';
@@ -1693,7 +1822,7 @@ function setMode(m, silent) {
   if (m !== 'sync') commitLyricEdits();
   if (m === 'breaks' && piece.score?.kind !== 'lyrics') m = 'practice';
   if (m === 'points' && !isPages()) m = 'practice';
-  mode = m; takeActive = false; $('#pieceView').classList.toggle('practicing', m === 'practice');
+  mode = m; takeActive = false; navSoon(); $('#pieceView').classList.toggle('practicing', m === 'practice');
   [...$('#modeCtl').children].forEach(b => b.setAttribute('aria-selected', b.dataset.mode === m ? 'true' : 'false'));
   const ed = m !== 'practice'; $('#editBar').hidden = true; $('#timesBtn').hidden = !ed; $('#moreBtn').hidden = !ed; $('#modeCtl').hidden = true; $('#tpanel').hidden = !ed || !tpOpen; if (ed && tpOpen) requestAnimationFrame(renderTPanel);
   const eb = $('#editBtn'); eb.setAttribute('aria-pressed', ed ? 'true' : 'false'); eb.textContent = ed ? 'Done' : 'Edit'; eb.setAttribute('aria-label', ed ? 'Done editing' : 'Edit timings, points and text');
@@ -1942,7 +2071,7 @@ function seekToSeg(i) {
   if (vc && vc.vi.count > 1) {
     const b = vc.vi.blockOfLine.get(model.segs[i]?.line);
     const want = b?.base ? b.verse : b?.timed ? 0 : (piece.verse || 0);
-    if (want !== (piece.verse || 0)) { piece.verse = want; vCache = null; savePiece(); renderTracks(); }
+    if (want !== (piece.verse || 0)) { piece.verse = want; vCache = null; savePiece(); renderTracks(); navSoon(); }
     const m2 = verses(); if (m2.v > 0) i = m2.map.inv.get(i) ?? i;
   }
   const occ = []; piece.anchors.forEach((a, k) => { if (segOf(a) === i) occ.push(k); });
@@ -2386,7 +2515,7 @@ function jumpPoint(dir) {
   if (k >= a.length) return toast('That was the last timing.');
   lastUserScroll = 0; compUserScroll = 0; seekTo(a[k].t + 5);
 }
-$('#prevBtn').onclick = () => jumpPoint(-1);
+$('#prevBtn').onclick = () => navOn('skip') && navSecs.length ? navSkip(-1) : jumpPoint(-1);
 // Side by side or one above the other: follows the screen until the person picks one (remembered).
 const splitRow = () => getComputedStyle($('#scoreWrap')).flexDirection === 'row';
 function applySplitDir() {
@@ -2432,8 +2561,8 @@ $('#splitBtn').onclick = () => {
   ls.set('splitDir', splitRow() ? 'col' : 'row'); applySplitDir();
   clearTimeout(resizeT); resizeT = setTimeout(() => { if (pdfDoc) drawPdfPages(++renderToken); if (compPdf) drawCompPdf(++compToken); highlight(true); compTick(nowMs(), true); }, 150);
 };
-window.addEventListener('resize', () => { if (piece && splitOn()) applySplitDir(); });
-$('#fwdBtn').onclick = () => jumpPoint(1);
+window.addEventListener('resize', () => { if (piece && splitOn()) applySplitDir(); if (piece) navSoon(); });
+$('#fwdBtn').onclick = () => navOn('skip') && navSecs.length ? navSkip(1) : jumpPoint(1);
 try { navigator.mediaSession.setActionHandler('previoustrack', () => jumpPoint(-1)); navigator.mediaSession.setActionHandler('nexttrack', () => jumpPoint(1)); } catch {}
 $('#undoBtn').onclick = undo;
 $('#nextBtn').onclick = () => isPages() ? nextPoint() : nextSeg();
@@ -2441,7 +2570,7 @@ $('#ptUndoBtn').onclick = () => { const s = pointsUndo.pop(); if (!s) return; co
 $('#ptDelBtn').onclick = () => { if (selPoint == null || !points().length) return; editPoints(list => { list.splice(selPoint, 1); selPoint = list.length ? Math.max(0, Math.min(selPoint - 1, list.length - 1)) : null; }); };
 const seekEl = $('#seek');
 seekEl.addEventListener('input', () => { seeking = true; const d = (audio.duration || 0) * 1000; $('#tCur').textContent = fmt(seekEl.value / 1000 * d); });
-seekEl.addEventListener('change', () => { const d = (audio.duration || 0) * 1000; seeking = false; seekTo(seekEl.value / 1000 * d); lastUserScroll = 0; });
+seekEl.addEventListener('change', () => { const d = (audio.duration || 0) * 1000; seeking = false; seekTo(navSnap(seekEl.value / 1000 * d)); lastUserScroll = 0; });
 const sp = $('#speedSel'); SPEEDS.forEach(v => sp.append(h('option', { value: v }, (v / 100) + '×'))); sp.value = speed;
 sp.onchange = () => { speed = +sp.value; applySpeed(); };
 function applySize() { document.documentElement.style.setProperty('--lyric-size', lyricRem.toFixed(3) + 'rem'); }

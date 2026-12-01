@@ -168,7 +168,7 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .dock { background: var(--surface); border-top: 1px solid var(--line); padding-block: 6px; display: flex; flex-direction: column; gap: 6px; }
 .hint { font-size: .8rem; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hint:empty { display: none; }
-.prog { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; font-size: .8rem; }
+.prog { position: relative; display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; font-size: .8rem; }
 .prog input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); height: 28px; }
 .prog select { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 2px 4px; min-height: 36px; font-size: .8rem; }
 .prog .btn.icon { width: auto; min-width: 36px; min-height: 36px; padding: 0 6px; font-size: .78rem; }
@@ -364,3 +364,17 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .lyrics.editing:not(.hasparts) .line, .lyrics.editing:not(.hasparts) .line.tagged { padding-left: 3.4rem; }
 .lyrics.editing:not(.hasparts) .gtag { width: 3.1rem; }
 .lyrics.editing:not(.hasparts) .gtag .pchip { display: none; }
+
+/* Section navigation (experiment) */
+.navtabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 1px; }
+.navtabs::-webkit-scrollbar { display: none; }
+.navtabs[hidden] { display: none; }
+.navtab, .navmap-b { min-height: 44px; min-width: 48px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--raise); color: var(--ink); font: 700 .95rem var(--f-ui); flex: none; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.navtab.on, .navmap-b.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.navmap { position: absolute; right: 6px; top: 8px; bottom: 72px; width: 52px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; z-index: 4; scrollbar-width: none; }
+.navmap-b { min-width: 0; width: 100%; padding: 0; flex: 1 0 44px; background: color-mix(in srgb, var(--raise) 88%, transparent); font-size: .85rem; }
+.pane.hasmap #score.lyrics, .cpane.hasmap #comp.lyrics { padding-right: 64px; }
+.navmarks { position: absolute; top: 0; bottom: 0; pointer-events: none; }
+.navmarks[hidden] { display: none; }
+.navmark { position: absolute; top: 50%; width: 2px; height: 16px; margin: -8px 0 0 -1px; background: var(--ink); opacity: .55; border-radius: 1px; }
+.navmark i { position: absolute; bottom: 15px; left: 50%; transform: translateX(-50%); font: 700 .6rem var(--f-ui); font-style: normal; color: var(--muted); white-space: nowrap; }
