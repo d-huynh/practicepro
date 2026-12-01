@@ -13,6 +13,7 @@ function mapJSON(p, offsetMs) {
     score: scoreRef(p.score),
     alt: p.alt?.score ? { score: scoreRef(p.alt.score), anchors: anchorsOut(p.alt.anchors) } : undefined,
     videos: getVideos(p).length ? getVideos(p).map(({ id, url, name }) => ({ kind: 'youtube', id, url, name })) : undefined,
+    verses: p.verses?.length ? p.verses : undefined, verseRow: p.verseRow || undefined,
     tapOffsetMs: offsetMs,
     anchors: p.anchors.map(a => a.page != null ? { t: a.t, page: a.page, pt: a.pt, pid: a.pid } : { t: a.t, line: a.line, ch: a.ch }),
   };

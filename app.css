@@ -308,3 +308,4 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
   #pieceView.practicing .voicebtn { display: inline-flex; align-items: center; }
   #pieceView.practicing #hint:empty { display: none; }
 }
+.segctl button.curverse { box-shadow: inset 0 -3px 0 var(--accent); }

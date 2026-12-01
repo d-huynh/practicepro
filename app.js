@@ -241,6 +241,32 @@ function verses() {
   vCache = { key, md, vi, v, map: verseMap(md, vi, v) };
   return vCache;
 }
+// Which verses the choir sings (piece.verses, a list of 0-based verse numbers; none = all). Saved with the
+// piece, so it travels in exports and playlists. "In a row" repeats the track once per chosen verse.
+function chosenVerses(vn) { const l = (piece.verses || []).filter(v => v < vn).sort((a, b) => a - b); return l.length ? l : Array.from({ length: vn }, (_, k) => k); }
+function versesCtl(vn, label, note) {
+  const box = h('div', { class: 'segctl wrap', role: 'group', 'aria-label': label });
+  const paint = () => {
+    const sel = chosenVerses(vn), all = sel.length === vn; box.textContent = '';
+    for (let k = 0; k < vn; k++) {
+      const on = sel.includes(k), cur = k === (piece.verse || 0) % vn;
+      box.append(h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', 'aria-selected': on ? 'true' : 'false', class: cur ? 'curverse' : '', title: cur ? 'Showing this verse' : '', onclick: () => {
+        let next = on ? sel.filter(x => x !== k) : [...sel, k];
+        if (!next.length) return;
+        piece.verses = next.length === vn ? undefined : next.sort((a, b) => a - b);
+        if (!on) setVerse(k); else if (cur) setVerse(chosenVerses(vn)[0]); else { savePiece(); renderTracks(); }
+        paint();
+      } }, String(k + 1)));
+    }
+    box.append(h('button', { type: 'button', 'aria-pressed': all ? 'true' : 'false', 'aria-selected': all ? 'true' : 'false', onclick: () => { piece.verses = undefined; savePiece(); renderTracks(); paint(); } }, 'All'));
+  };
+  paint();
+  const row = h('input', { type: 'checkbox' }); row.checked = !!piece.verseRow;
+  row.onchange = () => { piece.verseRow = row.checked; savePiece(); renderTracks(); };
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, label), box,
+    h('label', { class: 'small', style: 'display:flex;gap:8px;align-items:center' }, row, 'Play the chosen verses in a row (the track repeats for each one)'),
+    note ? h('span', { class: 'muted small' }, note) : null);
+}
 function setVerse(v) { piece.verse = v; vCache = null; savePiece(); renderTracks(); curIdx = -2; compIdx = -2; tick(); highlight(true); }
 
 /* ---------- Linking score points to lyric segments ---------- */
@@ -872,11 +898,7 @@ function sourceSheet(full) {
   }
   let verseCtl = null;
   if (vn > 1) {
-    const row = h('input', { type: 'checkbox', id: 'vRow' }); row.checked = !!piece.verseRow;
-    row.onchange = () => { piece.verseRow = row.checked; savePiece(); renderTracks(); };
-    verseCtl = h('div', { class: 'field' }, src.length > 1 ? h('span', { class: 'lbl2' }, 'Verse') : null,
-      h('div', { class: 'segctl wrap', role: 'radiogroup' }, Array.from({ length: vn }, (_, k) => h('button', { type: 'button', role: 'radio', 'aria-selected': k === (piece.verse || 0) % vn ? 'true' : 'false', onclick: () => { closeSheet(); setVerse(k); } }, String(k + 1)))),
-      h('label', { for: 'vRow', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, row, 'Play all verses in a row (the track repeats for each verse)'));
+    verseCtl = versesCtl(vn, 'Verses');
   }
   const extras = full ? fullExtras() : [];
   if (src.length < 2) return openSheet(full ? piece.title : vn > 1 ? 'Verse' : piece.title, ...extras, verseCtl, offBtn);
@@ -948,7 +970,7 @@ audio.addEventListener('pause', () => { setPlayIcons(); takeActive = false; canc
 audio.addEventListener('ended', () => {
   setPlayIcons();
   const vc = piece && mode === 'practice' && piece.verseRow ? verses() : null;
-  if (vc && vc.vi.count > 1) { const nx = ((piece.verse || 0) + 1) % vc.vi.count; setVerse(nx); audio.currentTime = 0; if (nx) { audio.play().catch(() => {}); toast('Verse ' + (nx + 1)); } else toast('All verses done.'); }
+  if (vc && vc.vi.count > 1) { const sel = chosenVerses(vc.vi.count), nx = sel.find(v => v > (piece.verse || 0)); setVerse(nx ?? sel[0]); audio.currentTime = 0; if (nx != null) { audio.play().catch(() => {}); toast('Verse ' + (nx + 1)); } else toast('All verses done.'); }
 });
 audio.addEventListener('seeking', () => { takeActive = false; });
 audio.addEventListener('seeked', () => tick());
@@ -1711,6 +1733,7 @@ function editToolsSheet() {
     sect('Piece',
       h('div', { class: 'field' }, h('label', { for: 'rnTitle' }, 'Title'), title),
       h('div', { class: 'field' }, h('label', { for: 'rnPart' }, 'Subtitle'), part)),
+    (() => { const vc = verses(), vn = vc ? vc.vi.count : 1; return vn > 1 ? sect('Verses', versesCtl(vn, 'Verses the choir sings', 'Saved with the piece and shared with it. Singers can still change it for themselves.')) : null; })(),
     sect('Tracks', ...trackRows,
       piece.tracks.length ? h('span', { class: 'muted small' }, 'Tracks are full length unless marked “One verse only”. A one-verse track uses the first verse’s timings, and you pick which verse’s words to show from the title.') : null,
       h('button', { class: 'btn', type: 'button', onclick: () => { closeSheet(); pickFile('audio/*,.mp3,.m4a,.wav', addTrackFile); } }, '+ Add track')),
@@ -1926,6 +1949,7 @@ async function importFile(f, demo, quiet) {
     const p = {
       id: j.id || uid(), demo: demo || undefined, title: j.title || stripExt(f.name), part: j.part || '', created: existing?.created || Date.now(), updated: Date.now(),
       tracks: (j.tracks || []).map(({ id, name, type, durationMs, label, oneVerse }) => ({ id, name, type, durationMs, label: typeof label === 'string' ? label.slice(0, 60) : undefined, oneVerse: oneVerse === true || undefined })), mapTrack: j.mapTrack,
+      verses: Array.isArray(j.verses) && j.verses.length ? [...new Set(j.verses.filter(v => Number.isInteger(v) && v >= 0 && v < 50))].sort((a, b) => a - b) : undefined, verseRow: j.verseRow === true || undefined,
       linked: j.linked === false ? false : undefined, loose: Array.isArray(j.loose) ? j.loose.filter(a => typeof a.t === 'number').map(a => ({ t: a.t })) : undefined,
       score: j.score ? JSON.parse(JSON.stringify(j.score)) : null,
       alt: j.alt?.score ? { score: JSON.parse(JSON.stringify(j.alt.score)), anchors: (j.alt.anchors || []).filter(a => typeof a.t === 'number') } : undefined,
