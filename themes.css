@@ -1,0 +1,58 @@
+/* Colour schemes, picked in Settings > Look. theme.js sets data-scheme (and data-theme for a forced light/dark) on <html>.
+   Each scheme has a light and a dark set; --pt-* colour the numbered points that sit on the white score page in both modes. */
+/* Vespers: Hymnal paper, oxblood and gold */
+:root[data-scheme="vespers"] {
+  --bg: #f6f1e7; --surface: #fffcf6; --raise: #ece4d5; --ink: #2b211c; --muted: #6b5c50; --line: #ddd2bf;
+  --accent: #8e2a35; --accent-ink: #ffffff; --hl: #f2c45e; --hl-ink: #2b211c; --dot: #8e2a358c;
+  --men: #2f7189; --men-bg: #dcecf1; --men-ink: #1f5466; --women: #b04a72; --women-bg: #f6e0e8; --women-ink: #8a2f55;
+  --pt-ink: #8e2a35; --pt-bg: color-mix(in srgb, #8e2a35 14%, #fff); }
+@media (prefers-color-scheme: dark) { :root[data-scheme="vespers"]:not([data-theme="light"]) {
+  --bg: #17120f; --surface: #211a16; --raise: #2f2621; --ink: #f1e8dc; --muted: #b5a594; --line: #3b302a;
+  --accent: #ec98a0; --accent-ink: #1a0f10; --hl: #dcaa45; --hl-ink: #1a1410; --dot: #ec98a08c;
+  --men: #4f9ab3; --men-bg: #1d3a44; --men-ink: #a3d6e6; --women: #d9739a; --women-bg: #46222f; --women-ink: #f4adc6; color-scheme: dark; } }
+:root[data-scheme="vespers"][data-theme="dark"] {
+  --bg: #17120f; --surface: #211a16; --raise: #2f2621; --ink: #f1e8dc; --muted: #b5a594; --line: #3b302a;
+  --accent: #ec98a0; --accent-ink: #1a0f10; --hl: #dcaa45; --hl-ink: #1a1410; --dot: #ec98a08c;
+  --men: #4f9ab3; --men-bg: #1d3a44; --men-ink: #a3d6e6; --women: #d9739a; --women-bg: #46222f; --women-ink: #f4adc6; color-scheme: dark; }
+/* Evergreen: Pine green with warm amber */
+:root[data-scheme="evergreen"] {
+  --bg: #eef2ee; --surface: #fbfdfb; --raise: #e0e8e2; --ink: #142420; --muted: #52635c; --line: #d0dad3;
+  --accent: #1f6b55; --accent-ink: #ffffff; --hl: #ffd166; --hl-ink: #142420; --dot: #1f6b558c;
+  --men: #3f6fb0; --men-bg: #dde7f6; --men-ink: #2a5290; --women: #c0556b; --women-bg: #fbe1e5; --women-ink: #9a3247;
+  --pt-ink: #1f6b55; --pt-bg: color-mix(in srgb, #1f6b55 14%, #fff); }
+@media (prefers-color-scheme: dark) { :root[data-scheme="evergreen"]:not([data-theme="light"]) {
+  --bg: #0d1714; --surface: #14211d; --raise: #1e2f2a; --ink: #e4eee9; --muted: #95aaa2; --line: #27392f;
+  --accent: #6fd3b0; --accent-ink: #08221a; --hl: #e9bb4c; --hl-ink: #141008; --dot: #6fd3b08c;
+  --men: #6f9ae0; --men-bg: #1c2c45; --men-ink: #a8c4f0; --women: #e07a8e; --women-bg: #44222a; --women-ink: #f5a9b6; color-scheme: dark; } }
+:root[data-scheme="evergreen"][data-theme="dark"] {
+  --bg: #0d1714; --surface: #14211d; --raise: #1e2f2a; --ink: #e4eee9; --muted: #95aaa2; --line: #27392f;
+  --accent: #6fd3b0; --accent-ink: #08221a; --hl: #e9bb4c; --hl-ink: #141008; --dot: #6fd3b08c;
+  --men: #6f9ae0; --men-bg: #1c2c45; --men-ink: #a8c4f0; --women: #e07a8e; --women-bg: #44222a; --women-ink: #f5a9b6; color-scheme: dark; }
+/* Rubric: Black ink, one vermilion accent */
+:root[data-scheme="rubric"] {
+  --bg: #faf9f6; --surface: #ffffff; --raise: #efede8; --ink: #1a1a1a; --muted: #625e57; --line: #e2dfd8;
+  --accent: #c0391d; --accent-ink: #ffffff; --hl: #fddcc0; --hl-ink: #1a1a1a; --dot: #c0391d8c;
+  --men: #2f5d8a; --men-bg: #e2ebf4; --men-ink: #234a70; --women: #b0407a; --women-bg: #f7e1ec; --women-ink: #8c2d5f;
+  --pt-ink: #c0391d; --pt-bg: color-mix(in srgb, #c0391d 14%, #fff); }
+@media (prefers-color-scheme: dark) { :root[data-scheme="rubric"]:not([data-theme="light"]) {
+  --bg: #121212; --surface: #1c1b1a; --raise: #282725; --ink: #eeede9; --muted: #a39f97; --line: #33322f;
+  --accent: #ff8462; --accent-ink: #1a0c07; --hl: #ffb18f; --hl-ink: #1a1a1a; --dot: #ff84628c;
+  --men: #5d8fc4; --men-bg: #1f2d3d; --men-ink: #a9c7e6; --women: #d0659d; --women-bg: #3f2030; --women-ink: #f0a8cb; color-scheme: dark; } }
+:root[data-scheme="rubric"][data-theme="dark"] {
+  --bg: #121212; --surface: #1c1b1a; --raise: #282725; --ink: #eeede9; --muted: #a39f97; --line: #33322f;
+  --accent: #ff8462; --accent-ink: #1a0c07; --hl: #ffb18f; --hl-ink: #1a1a1a; --dot: #ff84628c;
+  --men: #5d8fc4; --men-bg: #1f2d3d; --men-ink: #a9c7e6; --women: #d0659d; --women-bg: #3f2030; --women-ink: #f0a8cb; color-scheme: dark; }
+/* Nocturne: Aubergine with saffron */
+:root[data-scheme="nocturne"] {
+  --bg: #f4f1f8; --surface: #fffeff; --raise: #e9e3f2; --ink: #221a33; --muted: #605776; --line: #ddd5ea;
+  --accent: #5b3a9e; --accent-ink: #ffffff; --hl: #ffc94a; --hl-ink: #221a33; --dot: #5b3a9e8c;
+  --men: #23877f; --men-bg: #d6efec; --men-ink: #17635d; --women: #d0567a; --women-bg: #fbe0e8; --women-ink: #a3365a;
+  --pt-ink: #5b3a9e; --pt-bg: color-mix(in srgb, #5b3a9e 14%, #fff); }
+@media (prefers-color-scheme: dark) { :root[data-scheme="nocturne"]:not([data-theme="light"]) {
+  --bg: #120e1c; --surface: #1b1629; --raise: #282039; --ink: #ece6f7; --muted: #a89ec0; --line: #332a48;
+  --accent: #b9a0ff; --accent-ink: #140d24; --hl: #f2b84b; --hl-ink: #1a1206; --dot: #b9a0ff8c;
+  --men: #3fb3a9; --men-bg: #173a3a; --men-ink: #8fe0da; --women: #e5759a; --women-bg: #452032; --women-ink: #f7a8c0; color-scheme: dark; } }
+:root[data-scheme="nocturne"][data-theme="dark"] {
+  --bg: #120e1c; --surface: #1b1629; --raise: #282039; --ink: #ece6f7; --muted: #a89ec0; --line: #332a48;
+  --accent: #b9a0ff; --accent-ink: #140d24; --hl: #f2b84b; --hl-ink: #1a1206; --dot: #b9a0ff8c;
+  --men: #3fb3a9; --men-bg: #173a3a; --men-ink: #8fe0da; --women: #e5759a; --women-bg: #452032; --women-ink: #f7a8c0; color-scheme: dark; }

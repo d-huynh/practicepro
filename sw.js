@@ -2,7 +2,7 @@
 // and from the cache when offline. Media in R2 and YouTube are not touched.
 importScripts('version.js');
 const CACHE = 'pp-' + (self.PP_VERSION || 'dev');
-const SHELL = ['./', 'index.html', 'version.js', 'app.css', 'format.js', 'app.js', 'cloud.js', 'config.js', 'vendor/fflate.js', 'vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
+const SHELL = ['./', 'index.html', 'version.js', 'app.css', 'themes.css', 'theme.js', 'format.js', 'app.js', 'cloud.js', 'config.js', 'vendor/fflate.js', 'vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 const FONTS = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
 
 self.addEventListener('install', e => {
