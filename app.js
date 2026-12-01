@@ -1447,7 +1447,7 @@ function highlight(force) {
       if (target && (cs !== lastCs || force) && mode !== 'breaks') follow(target);
       lastCs = cs; lastNs = ns;
     }
-    $('#nextLbl').textContent = ns >= 0 ? model.segs[ns].text : (model.segs.length ? 'End of lyrics' : '');
+    $('#nextLbl').textContent = ns >= 0 ? model.segs[ns].text : (model.segs.length ? (mode === 'sync' && onePassEnd() < model.segs.length ? 'End of the verse' : 'End of lyrics') : '');
   } else {
     if (!markerEl) markerEl = h('div', { class: 'marker' });
     if (mode === 'sync' && points().length) {
@@ -1691,13 +1691,34 @@ function undo() {
   if (undoStack.length <= takeDepth) takeActive = false;
   deriveLinked(); savePiece(); curIdx = -2; renderDots(); tick(); highlight(true);
 }
-function nextSegFor(cs) { let n = cs + 1; const p = editFor; while (p && n < model.segs.length && model.lineParts[model.segs[n].line] && !overlaps(model.lineParts[model.segs[n].line], p)) n++; return n; }
+// One-verse audio: Sync stops at the end of the first pass (first verse plus sections like the chorus that come before the next verse).
+function onePassEnd() {
+  const tr = piece?.tracks?.find(t => t.id === activeTrack);
+  if (!tr?.oneVerse || !model?.lineSegs) return Infinity;
+  if (opCache.md === model) return opCache.v;
+  opCache = { md: model, v: onePassCalc() }; return opCache.v;
+}
+let opCache = {};
+function onePassCalc() {
+  const blocks = verseInfo(model, []).blocks; if (blocks.length < 2) return Infinity;
+  const stem = b => (b.name || '').toLowerCase().replace(/[\d\s.:#-]+/g, '');
+  const labelled = blocks.some(b => b.name);
+  const seen = new Set(); let end = -1;
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (i > 0 && (b.virtual || (labelled ? stem(b) && seen.has(stem(b)) : b.lines.length === blocks[0].lines.length))) break;
+    seen.add(stem(b));
+    for (const l of b.lines) for (const sg of model.lineSegs[l]) end = Math.max(end, sg.index);
+  }
+  return end + 1;
+}
+function nextSegFor(cs) { let n = cs + 1; const p = editFor; while (p && n < model.segs.length && model.lineParts[model.segs[n].line] && !overlaps(model.lineParts[model.segs[n].line], p)) n++; const lim = onePassEnd(); return cs < lim && n >= lim ? model.segs.length : n; }
 function nextSeg() {
   commitLyricEdits();
   if (!model) return;
   stamp(t => {
     const i = findIdx(t), cs = i >= 0 ? segOf(piece.anchors[i]) : -1, n = nextSegFor(cs);
-    if (n >= model.segs.length) { toast('That was the last line.'); return null; }
+    if (n >= model.segs.length) { toast(onePassEnd() < model.segs.length ? 'That was the last line of the verse. The other verses reuse these timings.' : 'That was the last line.'); return null; }
     const lp = model.lineParts[model.segs[n].line] || '';
     return { t, line: model.segs[n].line, ch: model.segs[n].ch, parts: editFor && editFor !== lp ? editFor : undefined };
   });
