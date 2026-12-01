@@ -260,9 +260,47 @@ function keysSheet() {
     f('rPw2', 'Password again', '', 'password'),
     P.h('p', { class: 'muted small', style: 'margin:0' }, 'There is no way to recover this password. If you forget it, enter the keys again (you can make a new token in Cloudflare).'),
     err, save,
+    P.h('div', { class: 'row', style: 'gap:16px;flex-wrap:wrap' },
+      stored()?.enc?.ct ? P.h('button', { class: 'linkbtn', type: 'button', onclick: exportSheet }, 'Export to another browser') : null,
+      P.h('button', { class: 'linkbtn', type: 'button', onclick: importSheet }, 'Import from another browser')),
     stored() ? P.h('button', { class: 'linkbtn', type: 'button', onclick: () => { if (confirm('Remove the R2 keys from this browser?')) { localStorage.removeItem('pp.r2'); lock(); P.ls.set('admin', false); P.closeSheet(); P.toast('Keys removed.'); } } }, 'Remove keys from this browser') : null);
 }
 
+/* Moving the R2 settings to another browser: the file holds them exactly as stored here, keys still encrypted
+   with the password (PBKDF2 + AES-GCM). Nothing is decrypted for the export. */
+const EXP_FMT = 'practicepro-r2-settings';
+function exportText() { const st = stored(); return JSON.stringify({ format: EXP_FMT, version: 1, exported: new Date().toISOString(), settings: { account: st.account, bucket: st.bucket, publicUrl: st.publicUrl, enc: st.enc } }, null, 1); }
+function exportSheet() {
+  const st = stored(); if (!st?.enc?.ct) return keysSheet();
+  const dl = () => { const a = P.h('a', { href: URL.createObjectURL(new Blob([exportText()], { type: 'application/json' })), download: `practicepro-r2-${st.bucket || 'settings'}.json` }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); P.toast('Saved. Open the admin page in the other browser and choose Import.'); };
+  P.openSheet('Export R2 settings',
+    P.h('p', { class: 'muted', style: 'margin:0' }, 'This makes a small file with your R2 settings. The keys inside stay encrypted with your password, so the other browser asks for the same password.'),
+    P.h('p', { class: 'small', style: 'margin:0;color:var(--danger)' }, 'The file is only as safe as your password. Anyone with the file can try passwords on it, so share it privately and use a long password.'),
+    P.h('button', { class: 'btn primary', onclick: dl }, 'Download file'),
+    P.h('button', { class: 'btn', onclick: () => copy(exportText(), 'Copied. Paste it under Import in the other browser.') }, 'Copy as text'),
+    P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, '‹ R2 keys'));
+}
+function importSheet() {
+  const ta = P.h('textarea', { id: 'impTxt', rows: 4, placeholder: 'Paste the exported text here, or choose the file', style: 'font-family:ui-monospace,monospace;font-size:.75rem' });
+  const file = P.h('input', { type: 'file', accept: '.json,application/json,text/plain', id: 'impFile' });
+  const err = P.h('p', { class: 'small', style: 'color:var(--danger);margin:0' });
+  file.onchange = async () => { const f = file.files[0]; if (f) ta.value = await f.text(); };
+  const go = P.h('button', { class: 'btn primary' }, 'Import');
+  go.onclick = () => {
+    let j; try { j = JSON.parse(ta.value.trim()); } catch { err.textContent = 'That isn’t an exported settings file.'; return; }
+    const st = j?.settings, e = st?.enc;
+    if (j?.format !== EXP_FMT || !st?.account || !st?.bucket || !e?.ct || !e?.iv || !e?.salt) { err.textContent = 'That isn’t an exported settings file.'; return; }
+    if (st.publicUrl && !/^https:\/\//.test(st.publicUrl)) { err.textContent = 'The public URL in the file looks wrong.'; return; }
+    if (stored()?.enc?.ct && !confirm('Replace the R2 settings in this browser with the imported ones?')) return;
+    P.ls.set('r2', { account: st.account, bucket: st.bucket, publicUrl: st.publicUrl || '', enc: e }); lock(); P.ls.set('admin', true);
+    P.toast('Imported. Unlock with the password you set in the other browser.', 4000); unlockSheet();
+  };
+  P.openSheet('Import R2 settings',
+    P.h('p', { class: 'muted', style: 'margin:0' }, 'Use a file from “Export to another browser”. You’ll need the same password to unlock it.'),
+    P.h('div', { class: 'field' }, P.h('label', { for: 'impFile' }, 'File'), file),
+    P.h('div', { class: 'field' }, P.h('label', { for: 'impTxt' }, 'Or paste the text'), ta), err, go,
+    P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, '‹ R2 keys'));
+}
 function unlockSheet() {
   const pw = P.h('input', { type: 'password', id: 'uPw', autocomplete: 'current-password' });
   const err = P.h('p', { class: 'small', style: 'color:var(--danger);margin:0' });
