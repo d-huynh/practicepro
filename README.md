@@ -3,15 +3,16 @@
 Practice your part: audio, score and lyrics in sync. A static PWA (no build step) served by GitHub Pages.
 Music and scores never go in this repository: shared playlists live in a Cloudflare R2 bucket under random names.
 
-- App: `index.html`, `app.js` (player, editor, library), `cloud.js` (playlists and publishing), `sw.js` (offline), `config.js` (R2 public URL)
+- App: `index.html`, `app.css`, `app.js` (player, editor, library), `format.js` (piece format), `cloud.js` (playlists for singers), `sw.js` (offline), `config.js` (R2 public URL)
+- Publishing (admin): `admin.html` + `admin.js`, a separate page that singers never load
 - Libraries are vendored in `vendor/` (fflate 0.8.2, PDF.js 3.11.174) so the app works offline.
 
 ## How sharing works
 
 - A playlist is `pl/<code>.json` in the bucket, where the code is 10 random characters (about 50 bits).
-- Each piece is a small map `s/<20 random characters>.json` (title, lyrics, timings and the list of its files), plus one file per audio part, PDF or page image at `m/<20 random characters>.<ext>`. Singers download only their own voice part (picked in the playlist or in Settings) and can fetch other parts later from the piece. Media files never change: a new version gets a new name, so updating timings only re-downloads the small map. Older one-zip uploads (`s/….zip`) still download; **Split into parts** in Publishing converts them.
+- Each piece is a small map `s/<20 random characters>.json` (title, lyrics, timings and the list of its files), plus one file per audio part, PDF or page image at `m/<20 random characters>.<ext>`. Singers download the score and timings; audio streams from R2 when they press play. Tapping the piece title › **Available offline…** keeps chosen parts on the device. Media files never change: a new version gets a new name, so updating timings only re-downloads the small map. Older one-zip uploads (`s/….zip`) still download; **Split into parts** in Publishing converts them.
 - There is no list anywhere. Singers open a link like `https://d-huynh.github.io/practicepro/#pl=abcde23456`, or type the code under **Playlist code**. Downloaded pieces are stored on their device and work offline.
-- The admin (you) uploads straight from the browser to R2. The API key is stored in localStorage only encrypted (AES-GCM, key derived from your password with PBKDF2-SHA256, 600,000 rounds). You unlock it once per tab; the unlocked key is kept in sessionStorage and cleared when the tab closes or you tap Lock. Open the app with `#admin` once to show **Settings > Publishing**.
+- The admin (you) uploads straight from the browser to R2. The API key is stored in localStorage only encrypted (AES-GCM, key derived from your password with PBKDF2-SHA256, 600,000 rounds). You unlock it once per tab; the unlocked key is kept in sessionStorage and cleared when the tab closes or you tap Lock. Publishing is its own page: `https://d-huynh.github.io/practicepro/admin.html` (`#admin` on the app redirects there).
 
 ## One-time R2 setup
 
@@ -33,6 +34,6 @@ Music and scores never go in this repository: shared playlists live in a Cloudfl
 
 4. R2 overview > **Manage API tokens** > **Create API token**. Permission **Object Read & Write**, **Apply to specific buckets only** > `practicepro`. Copy the **Access Key ID** and **Secret Access Key** (shown once).
 5. Put the public URL in `config.js` (`mediaBase`) so share links stay short.
-6. Open `https://d-huynh.github.io/practicepro/#admin`, enter the account ID, bucket, both keys, the public URL and a password. **Save and test** checks the connection, then saves the keys encrypted.
+6. Open `https://d-huynh.github.io/practicepro/admin.html`, enter the account ID, bucket, both keys, the public URL and a password. **Save and test** checks the connection, then saves the keys encrypted.
 
 Security notes: the key can only touch this one bucket. It is encrypted at rest, but while unlocked it sits in the tab's sessionStorage for `d-huynh.github.io`, which every GitHub Pages site under that account shares. Use a strong password, lock when done, and only enter it on your own device. The password can't be recovered; if you forget it, enter the keys again. Anyone who has a playlist code can download its pieces; a code can't be revoked except by deleting the playlist and making a new one.

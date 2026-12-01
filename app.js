@@ -73,7 +73,7 @@ async function addMedia(fileOrBlob, name, type) {
 function guessType(n) { n = (n || '').toLowerCase(); return n.endsWith('.mp3') ? 'audio/mpeg' : n.endsWith('.m4a') ? 'audio/mp4' : n.endsWith('.wav') ? 'audio/wav' : n.endsWith('.pdf') ? 'application/pdf' : n.endsWith('.png') ? 'image/png' : /\.jpe?g$/.test(n) ? 'image/jpeg' : n.endsWith('.txt') ? 'text/plain' : 'application/octet-stream'; }
 let persistAsked = false;
 function askPersist() { if (persistAsked) return; persistAsked = true; try { navigator.storage?.persist?.().catch(() => {}); } catch {} }
-const savePiece = (() => { let t; return (now) => { if (!piece) return; piece.updated = Date.now(); if (window.tpDirty) tpDirty(); clearTimeout(t); const p = piece; const go = () => idb.put('pieces', JSON.parse(JSON.stringify(p))).catch(e => toast('Could not save: ' + e.message)); if (now) return go(); t = setTimeout(go, 250); }; })();
+const savePiece = (() => { let t; return (now) => { if (!piece) return; piece.updated = Date.now(); if (window.tpDirty) tpDirty(); clearTimeout(t); const p = piece; const go = () => idb.get('pieces', p.id).then(cur => { if (cur?.pub) p.pub = cur.pub; if (cur?.src && !p.src) p.src = cur.src; return idb.put('pieces', JSON.parse(JSON.stringify(p))); }).catch(e => toast('Could not save: ' + e.message)); if (now) return go(); t = setTimeout(go, 250); }; })();
 
 /* ---------- Saving files: Claude download prompt, Web Share, or a plain download ---------- */
 let dlCap;
@@ -777,17 +777,20 @@ function restoreVState() {
   }));
 }
 main.addEventListener('scroll', saveVState, { passive: true });
+let streamed = new Set();
+const hasOnline = () => !!(piece?.src?.files && window.PPX?.offlineSheet && piece.tracks.length);
+const remoteUrl = id => { const k = piece?.src?.files?.[id]; return k && window.PPX?.mediaUrl ? window.PPX.mediaUrl(k) : null; };
 async function checkMissing() {
   missing = [];
   const ids = [...piece.tracks.map(t => t.id), ...allScoreIds(piece)];
   for (const id of ids) if (!(await idb.get('media', id))) missing.push(id);
+  // Pieces from a shared playlist: parts that aren't saved on the device stream from the server.
+  streamed = new Set(piece.tracks.filter(t => missing.includes(t.id) && remoteUrl(t.id)).map(t => t.id));
+  missing = missing.filter(id => !streamed.has(id));
   const b = $('#banner'); b.textContent = '';
   const rows = [];
   if (!piece.tracks.length && !getVideos(piece).length) rows.push(['No practice track yet.', 'Add track', () => pickFile('audio/*,.mp3,.m4a,.wav', f => addTrackFile(f))]);
-  // Pieces from a shared playlist: parts the singer skipped are online, not lost.
-  const online = piece.src && window.PPX?.partsSheet ? piece.tracks.filter(t => missing.includes(t.id)) : [];
-  if (online.length) rows.push([online.length === piece.tracks.length ? 'The audio isn’t downloaded yet.' : `${online.length} more ${online.length > 1 ? 'parts are' : 'part is'} online.`, 'Get', () => window.PPX.partsSheet(piece.id)]);
-  for (const t of piece.tracks) if (missing.includes(t.id) && !online.includes(t)) rows.push([`Needs the audio file “${t.name}”.`, 'Add file', () => pickFile('audio/*,.mp3,.m4a,.wav', f => fillTrack(t, f))]);
+  for (const t of piece.tracks) if (missing.includes(t.id)) rows.push([`Needs the audio file “${t.name}”.`, 'Add file', () => pickFile('audio/*,.mp3,.m4a,.wav', f => fillTrack(t, f))]);
   for (const sc of [piece.score, piece.alt?.score]) {
     if (sc?.kind === 'pdf' && missing.includes(sc.id)) rows.push([`Needs the score “${sc.name}”.`, 'Add file', () => pickFile('application/pdf,.pdf', f => fillScore(sc, f))]);
     if (sc?.kind === 'images') sc.items.forEach((it, i) => { if (missing.includes(it.id)) rows.push([isPdfFile(it) ? `Needs the score “${it.name}”.` : `Needs page image ${i + 1}, “${it.name}”.`, 'Add file', () => pickFile('image/*', f => fillScore(it, f))]); });
@@ -838,7 +841,7 @@ function initialTrack() {
 }
 function sources() {
   if (videoOnly()) return getVideos(piece).map(v => ({ id: v.id, label: v.name, cur: v.id === curVideo().id }));
-  return piece.tracks.filter(t => !missing.includes(t.id)).map(t => ({ id: t.id, label: trackLabel(t), cur: t.id === activeTrack }));
+  return piece.tracks.filter(t => !missing.includes(t.id)).map(t => ({ id: t.id, label: trackLabel(t), cur: t.id === activeTrack, offline: !!piece.src && !streamed.has(t.id) }));
 }
 function switchView(noRender) {
   commitLyricEdits();
@@ -852,8 +855,9 @@ function switchView(noRender) {
   (async () => { await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); main.scrollTop = 0; tick(); highlight(true); restoreVState(); })();
 }
 function sourceSheet() {
-  const src = sources(), vc = verses(), vn = vc ? vc.vi.count : 1; if (src.length < 2 && vn < 2) return;
+  const src = sources(), vc = verses(), vn = vc ? vc.vi.count : 1, onl = hasOnline(); if (src.length < 2 && vn < 2 && !onl) return;
   const my = ls.get('myPart', '');
+  const offBtn = onl ? h('button', { class: 'btn', onclick: () => window.PPX.offlineSheet(piece.id) }, 'Available offline…') : null;
   const list = h('div', { class: 'alist' });
   for (const s of src) {
     const pt = partOf(s.label);
@@ -861,7 +865,7 @@ function sourceSheet() {
       closeSheet();
       if (videoOnly()) { piece.activeVideo = s.id; savePiece(); renderTracks(); setYtLink(ytMs, ytLabel); }
       else { piece.userTrack = s.id; savePiece(); await loadTrack(s.id); }
-    } }, h('span', { class: 'check', 'aria-hidden': 'true' }), h('div', null, h('b', { text: s.label }), my && pt === my ? h('span', { class: 'muted' }, 'Your voice part') : null)));
+    } }, h('span', { class: 'check', 'aria-hidden': 'true' }), h('div', null, h('b', { text: s.label }), (my && pt === my) || s.offline ? h('span', { class: 'muted' }, [my && pt === my ? 'Your voice part' : '', s.offline ? 'Available offline' : ''].filter(Boolean).join(' · ')) : null)));
   }
   let verseCtl = null;
   if (vn > 1) {
@@ -871,25 +875,26 @@ function sourceSheet() {
       h('div', { class: 'segctl wrap', role: 'radiogroup' }, Array.from({ length: vn }, (_, k) => h('button', { type: 'button', role: 'radio', 'aria-selected': k === (piece.verse || 0) % vn ? 'true' : 'false', onclick: () => { closeSheet(); setVerse(k); } }, String(k + 1)))),
       h('label', { for: 'vRow', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, row, 'Play all verses in a row (the track repeats for each verse)'));
   }
-  if (src.length < 2) return openSheet('Verse', verseCtl);
+  if (src.length < 2) return openSheet(vn > 1 ? 'Verse' : piece.title, verseCtl, offBtn);
   openSheet(vn > 1 ? 'Verse and track' : videoOnly() ? 'Choose a video' : 'Choose a track', verseCtl, h('span', { class: 'lbl2' }, videoOnly() ? 'Video' : 'Track'), list,
-    h('p', { class: 'muted small', style: 'margin:0' }, my ? `Pieces open with your part (${PART_NAMES[my]}) when there is one. Change it in Settings.` : 'Set your voice part in Settings and pieces will open with it.'));
+    h('p', { class: 'muted small', style: 'margin:0' }, my ? `Pieces open with your part (${PART_NAMES[my]}) when there is one. Change it in Settings.` : 'Set your voice part in Settings and pieces will open with it.'), offBtn);
 }
 function renderTracks() {
   const src = sources(), cur = src.find(s => s.cur), btn = $('#ttlBtn'), sub = $('#pPart');
   const many = src.length > 1, vc = verses(), vn = vc ? vc.vi.count : 1, views = vn > 1;
-  btn.classList.toggle('pick', many || views); btn.disabled = !(many || views);
+  btn.classList.toggle('pick', many || views); btn.disabled = !(many || views || hasOnline());
   btn.setAttribute('aria-label', many || views ? `${piece.title}. Choose ${views && many ? 'the verse and track' : views ? 'the verse' : 'the track'}` : piece.title);
   sub.textContent = many || views ? [vn > 1 ? 'Verse ' + ((piece.verse || 0) % vn + 1) + (piece.verseRow ? '+' : '') : '', many ? '♪ ' + (cur?.label || '') : ''].filter(Boolean).join(' · ') + ' ▾' : (piece.part || '');
   sub.hidden = !sub.textContent;
 }
 async function loadTrack(id) {
-  const m = await idb.get('media', id); if (!m) return false;
+  const m = await idb.get('media', id), url = m ? null : remoteUrl(id); if (!m && !url) return false;
   const pos = audio.currentTime || 0, wasPlaying = !audio.paused;
   if (audioURL) URL.revokeObjectURL(audioURL);
-  audioURL = URL.createObjectURL(m.blob); activeTrack = id; piece.activeTrack = id;
-  audio.src = audioURL;
+  audioURL = m ? URL.createObjectURL(m.blob) : null; activeTrack = id; piece.activeTrack = id;
+  audio.src = audioURL || url;
   await new Promise(r => { const done = () => { audio.removeEventListener('loadedmetadata', done); audio.removeEventListener('error', done); r(); }; audio.addEventListener('loadedmetadata', done); audio.addEventListener('error', done); });
+  if (!m && audio.error) toast(navigator.onLine === false ? 'You’re offline and this part isn’t saved on this device. Turn on “Available offline” for it next time.' : 'Could not load this part from the server.', 5000);
   applySpeed();
   if (pos) try { audio.currentTime = pos; } catch {}
   const t = piece.tracks.find(x => x.id === id);
@@ -1626,6 +1631,7 @@ function practiceMenu() {
   openSheet('Piece',
     h('div', { class: 'opt' }, h('div', null, h('b', null, 'Share or back up'), h('span', { class: 'muted' }, 'Save the piece as a file to send or keep.')), h('button', { class: 'btn', onclick: shareSheet }, 'Share')),
     sources().length > 1 ? h('button', { class: 'btn', onclick: sourceSheet }, videoOnly() ? 'Choose a video (voice part)' : 'Choose a track (voice part)') : null,
+    piece.src?.files && window.PPX?.offlineSheet ? h('button', { class: 'btn', onclick: () => window.PPX.offlineSheet(piece.id) }, 'Available offline (voice parts)') : null,
     h('button', { class: 'btn', onclick: () => { closeSheet(); $('#editBtn').click(); } }, 'Edit this piece (timings, text, files)'),
     h('button', { class: 'btn', onclick: settingsSheet }, 'Settings'), del);
 }
@@ -1826,21 +1832,7 @@ async function gcMedia(ids) {
 }
 
 /* ---------- Export and import ---------- */
-function mapJSON(p) {
-  const scoreRef = sc => !sc ? null : sc.kind === 'lyrics' ? { kind: 'lyrics', text: sc.text, breaks: sc.breaks || [], links: sc.links || undefined } : sc.kind === 'pdf' ? { kind: 'pdf', id: sc.id, name: sc.name, type: sc.type, points: sc.points || [] } : { kind: 'images', items: sc.items.map(({ id, name, type, pages }) => ({ id, name, type, pages })), points: sc.points || [] };
-  const anchorsOut = list => (list || []).map(a => a.page != null ? { t: a.t, page: a.page, pt: a.pt, pid: a.pid } : { t: a.t, line: a.line, ch: a.ch });
-  return {
-    format: 'practicepro-map', version: 1, id: p.id, title: p.title, part: p.part || '', updated: new Date(p.updated || Date.now()).toISOString(),
-    tracks: p.tracks.map(({ id, name, type, durationMs, label, oneVerse }) => ({ id, name, type, durationMs, label, oneVerse })),
-    linked: p.linked === false ? false : undefined, loose: p.loose?.length ? p.loose.map(a => ({ t: a.t })) : undefined,
-    mapTrack: p.mapTrack || p.tracks[0]?.id || null,
-    score: scoreRef(p.score),
-    alt: p.alt?.score ? { score: scoreRef(p.alt.score), anchors: anchorsOut(p.alt.anchors) } : undefined,
-    videos: getVideos(p).length ? getVideos(p).map(({ id, url, name }) => ({ kind: 'youtube', id, url, name })) : undefined,
-    tapOffsetMs: offsetMs,
-    anchors: p.anchors.map(a => a.page != null ? { t: a.t, page: a.page, pt: a.pt, pid: a.pid } : { t: a.t, line: a.line, ch: a.ch }),
-  };
-}
+function mapJSON(p) { return PPF.mapJSON(p, offsetMs); }
 async function buildBundle(p) {
   const j = mapJSON(p); j.format = 'practicepro-bundle'; j.files = {};
   const files = {}; const used = new Set();
@@ -2089,5 +2081,5 @@ setPlayIcons();
   window.PPX?.start?.();
 })();
 // Internals shared with cloud.js (playlists and publishing).
-window.PP = { mapJSON, partOf, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
+window.PP = { mapJSON, partOf, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
 })();

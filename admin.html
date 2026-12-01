@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PracticePro Publishing</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f3f5fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1120" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
+<link rel="stylesheet" href="app.css">
+<style>
+html, body { height: auto; }
+body { overflow: auto; min-height: 100vh; }
+.admin-head { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+.admin-head .inner { max-width: 640px; margin: 0 auto; display: flex; align-items: center; gap: 10px; min-height: 56px; }
+.admin-head .brand { flex: 1; }
+.admin-head a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+#panel { max-width: 640px; margin: 0 auto; padding-block: 16px calc(40px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px; }
+.admin-title { margin: 0; font-size: 1.3rem; }
+#toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+</style>
+</head>
+<body>
+<header class="admin-head gut"><div class="inner">
+  <div class="brand"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 3v11.3A3.5 3.5 0 1 0 11 17.5V8h6V3z"/></svg>Publishing</div>
+  <a class="btn" href="./">Open the app</a>
+</div></header>
+<main id="panel" class="gut"><p class="muted">Loading…</p></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="config.js"></script>
+<script src="format.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

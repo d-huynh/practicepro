@@ -1,0 +1,21 @@
+// The piece format (map.json) shared by the app and the Publishing page.
+(() => {
+'use strict';
+const getVideos = p => p ? (p.videos || (p.video ? [p.video] : [])) : [];
+function mapJSON(p, offsetMs) {
+  const scoreRef = sc => !sc ? null : sc.kind === 'lyrics' ? { kind: 'lyrics', text: sc.text, breaks: sc.breaks || [], links: sc.links || undefined } : sc.kind === 'pdf' ? { kind: 'pdf', id: sc.id, name: sc.name, type: sc.type, points: sc.points || [] } : { kind: 'images', items: sc.items.map(({ id, name, type, pages }) => ({ id, name, type, pages })), points: sc.points || [] };
+  const anchorsOut = list => (list || []).map(a => a.page != null ? { t: a.t, page: a.page, pt: a.pt, pid: a.pid } : { t: a.t, line: a.line, ch: a.ch });
+  return {
+    format: 'practicepro-map', version: 1, id: p.id, title: p.title, part: p.part || '', updated: new Date(p.updated || Date.now()).toISOString(),
+    tracks: p.tracks.map(({ id, name, type, durationMs, label, oneVerse }) => ({ id, name, type, durationMs, label, oneVerse })),
+    linked: p.linked === false ? false : undefined, loose: p.loose?.length ? p.loose.map(a => ({ t: a.t })) : undefined,
+    mapTrack: p.mapTrack || p.tracks[0]?.id || null,
+    score: scoreRef(p.score),
+    alt: p.alt?.score ? { score: scoreRef(p.alt.score), anchors: anchorsOut(p.alt.anchors) } : undefined,
+    videos: getVideos(p).length ? getVideos(p).map(({ id, url, name }) => ({ kind: 'youtube', id, url, name })) : undefined,
+    tapOffsetMs: offsetMs,
+    anchors: p.anchors.map(a => a.page != null ? { t: a.t, page: a.page, pt: a.pt, pid: a.pid } : { t: a.t, line: a.line, ch: a.ch }),
+  };
+}
+window.PPF = { mapJSON };
+})();
