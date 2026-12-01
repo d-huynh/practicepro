@@ -146,14 +146,17 @@ function applyPartDim(root = scoreEl) {
   root.querySelectorAll('[data-parts]').forEach(el => el.classList.toggle('other', !!p && !!el.dataset.parts && !overlaps(el.dataset.parts, p)));
 }
 // All / S / A / T / B toggles; any combination, none = All.
-function partsToggles(cur, onChange, label) {
+// With presets: a second row of quick picks (Men = T+B, Women = S+A).
+function partsToggles(cur, onChange, label, presets) {
   const box = h('div', { class: 'segctl parts', role: 'group', 'aria-label': label || 'Voice parts' });
+  const quick = presets ? h('div', { class: 'segctl parts quick', role: 'group', 'aria-label': 'Quick picks' }) : null;
   const paint = () => {
     box.textContent = '';
+    if (quick) { quick.textContent = ''; for (const [nm, v] of [['Men', 'TB'], ['Women', 'SA']]) quick.append(h('button', { type: 'button', 'aria-pressed': cur === v ? 'true' : 'false', 'aria-selected': cur === v ? 'true' : 'false', onclick: () => { cur = v; onChange(cur); paint(); } }, nm)); }
     box.append(h('button', { type: 'button', 'aria-pressed': !cur ? 'true' : 'false', 'aria-selected': !cur ? 'true' : 'false', onclick: () => { cur = ''; onChange(cur); paint(); } }, 'All'));
     for (const c of 'SATB') { const on = cur.includes(c); box.append(h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', 'aria-selected': on ? 'true' : 'false', 'aria-label': PART_NAMES[c], onclick: () => { cur = normParts(on ? cur.replace(c, '') : cur + c); if (cur === 'SATB') cur = ''; onChange(cur); paint(); } }, c)); }
   };
-  paint(); return box;
+  paint(); return quick ? h('div', { class: 'partpick' }, box, quick) : box;
 }
 function setEditFor(p) { editFor = p; applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); curIdx = -2; tick(); highlight(true); refreshGutter(); closeTimePop(); }
 function renderForRow() {
@@ -165,7 +168,7 @@ function renderForRow() {
 function tagSheet(r) {
   const lmd = isLyrics() ? model : r.la ? lyricModel(viewsOf(piece).lv.score) : null;
   const a = r.la || r.pa; let cur = anchorParts(a, lmd); if (cur === 'SATB') cur = '';
-  openSheet('Who follows this timing?', partsToggles(cur, v => { cur = v; }),
+  openSheet('Who follows this timing?', partsToggles(cur, v => { cur = v; }, null, true),
     h('p', { class: 'muted small', style: 'margin:0' }, 'All: everyone. Pick one or more parts when only they sing here, for example T and B when the men come in later.'),
     h('button', { class: 'btn primary', onclick: () => {
       for (const x of [r.la, r.pa]) if (x) { const inh = x.line != null && lmd ? lmd.lineParts[x.line] || '' : ''; if (cur && cur !== inh) x.parts = cur; else if (!cur && inh) x.parts = 'SATB'; else delete x.parts; }
@@ -1255,7 +1258,7 @@ function gutterFor(li, segs, lp, vl) {
 }
 function lineTagSheet(li, g, lp, own) {
   let cur = lp; const inh = own ? null : lp;
-  openSheet('Who sings this line?', partsToggles(cur, v => { cur = v; }),
+  openSheet('Who sings this line?', partsToggles(cur, v => { cur = v; }, null, true),
     h('p', { class: 'muted small', style: 'margin:0' }, 'Pick the parts that sing this line, or All. It is saved in the text as “[TB] ” at the start of the line.'),
     h('button', { class: 'btn primary', onclick: () => {
       closeSheet();
@@ -1271,17 +1274,20 @@ function renderLyrics() {
   scoreEl.contentEditable = ed ? 'true' : 'false'; scoreEl.spellcheck = false; lyrDirty = false;
   if (ed) scoreEl.setAttribute('aria-label', 'Lyrics editor'); else scoreEl.removeAttribute('aria-label');
   model = lyricModel(piece.score);
+  scoreEl.classList.toggle('hasparts', model.lineParts.some(Boolean));
+  let prevLp = null;   // practice view: a small part label above the first line of each run of tagged lines
   const mp = ed && isLinked(piece) ? linkMaps(viewsOf(piece).sv, piece.score, model) : null;
   model.order.forEach(li => {
     const line = model.lines[li], vl = model.virt.has(li);
-    if (model.labels[li]) { scoreEl.append(h('div', { class: 'sect', text: ed ? '[' + model.labels[li] + ']' : model.labels[li] })); return; }
-    if (model.partLbl[li] != null) { const pl = model.partLbl[li]; const d = h('div', { class: 'sect plabel' + (vl ? ' virt' : ''), 'data-p': pl || 'all' }); if (ed) d.textContent = line.trim(); else d.append(partChip(pl)); if (vl && ed) d.contentEditable = 'false'; scoreEl.append(d); return; }
+    if (model.labels[li]) { prevLp = null; scoreEl.append(h('div', { class: 'sect', text: ed ? '[' + model.labels[li] + ']' : model.labels[li] })); return; }
+    if (model.partLbl[li] != null) { const pl = model.partLbl[li]; prevLp = pl; const d = h('div', { class: 'sect plabel' + (vl ? ' virt' : ''), 'data-p': pl || 'all' }); if (ed) d.textContent = line.trim(); else d.append(partChip(pl)); if (vl && ed) d.contentEditable = 'false'; scoreEl.append(d); return; }
     const segs = model.lineSegs[li];
-    if (!segs.length) { const g = h('div', { class: 'gap' + (vl ? ' virt' : '') }); if (ed && !vl) g.append(h('br')); if (vl) g.contentEditable = 'false'; scoreEl.append(g); return; }
+    if (!segs.length) { prevLp = null; const g = h('div', { class: 'gap' + (vl ? ' virt' : '') }); if (ed && !vl) g.append(h('br')); if (vl) g.contentEditable = 'false'; scoreEl.append(g); return; }
     const lp = model.lineParts[li] || '';
     const div = h('div', { class: 'line' + (vl ? ' virt' : '') + (lp ? ' tagged' : ''), 'data-parts': lp, 'data-p': lp || 'all' }); if (vl && ed) div.contentEditable = 'false';
     if (ed) div.append(gutterFor(li, segs, lp, vl));
-    if (segs[0].ch > 0) { if (!ed && model.prefixEnd[li]) div.append(partChip(lp), ' '); else if (!(ed && model.prefixEnd[li])) div.append(line.slice(0, segs[0].ch)); }
+    else { if (lp && lp !== prevLp) scoreEl.append(h('div', { class: 'plabel mini' + (vl ? ' virt' : ''), 'data-p': lp, 'aria-hidden': 'true' }, partChip(lp))); prevLp = lp; }
+    if (segs[0].ch > 0) { if (!ed && model.prefixEnd[li]) { /* the part shows as the margin bar and the label above */ } else if (!(ed && model.prefixEnd[li])) div.append(line.slice(0, segs[0].ch)); }
     segs.forEach((s_, k) => {
       const raw = line.slice(s_.ch, s_.end), body = raw.replace(/\s+$/, ''), trail = raw.slice(body.length);
       const sp = h('span', { class: 'seg' + (s_.brk ? ' brk' : ''), 'data-i': s_.index });

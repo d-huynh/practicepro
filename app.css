@@ -74,6 +74,7 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .opt .check { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); flex: none; }
 .opt.sel .check { border: 7px solid var(--accent); }
 .segctl.wrap { flex-wrap: wrap; }
+.partpick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 12px; white-space: nowrap; font-size: .9rem; min-height: 32px; }
 .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 #banner { background: var(--hl); color: var(--hl-ink); padding-block: 10px; display: flex; flex-direction: column; gap: 6px; font-size: .92rem; }
@@ -325,6 +326,10 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .lyrics .line.tagged[data-p="TB"], .lyrics .line.tagged[data-p="T"], .lyrics .line.tagged[data-p="B"] { border-left: 3px solid #6f97e8; padding-left: 8px; }
 .lyrics .line.tagged[data-p="SA"], .lyrics .line.tagged[data-p="S"], .lyrics .line.tagged[data-p="A"] { border-left: 3px solid #e57aa3; padding-left: 8px; }
 .lyrics .line.tagged { border-left: 3px solid var(--line); padding-left: 8px; }
+/* Practice view: every line keeps the same left edge; tagged lines only add a coloured bar in that margin. */
+.lyrics.hasparts:not(.editing) .line:not(.tagged) { border-left: 3px solid transparent; padding-left: 8px; }
+.lyrics.hasparts:not(.editing) .sect, .lyrics.hasparts:not(.editing) .plabel { padding-left: 11px; }
+.lyrics .plabel.mini { margin: .45em 0 0; line-height: 1; font-size: .8em; }
 .lyrics .line.other, .lyrics .plabel.other { opacity: .38; }
 .lyrics .plabel { margin: .6em 0 .1em; }
 .dot.other { opacity: .25; }
