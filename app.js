@@ -183,15 +183,24 @@ function lyricModel(sc) {
   for (const [l, c] of (sc.breaks || [])) { const line = lines[l]; if (line == null) continue; if (c > 0 && c < line.length && /\s/.test(line[c - 1]) && /\S/.test(line[c])) { if (!br.has(l)) br.set(l, new Set()); br.get(l).add(c); } }
   const segs = [], byKey = new Map(), lineSegs = [], labels = [];
   const realCount = lines.length, order = [], virt = new Set(), srcOf = new Map();
-  const partLbl = [], lineParts = [], prefixEnd = [];
+  const partLbl = [], lineParts = [], prefixEnd = [], underLbl = [];
   lines.forEach((line, li) => { const lb = line.match(LABEL_RE); if (!lb) return; const pp = partsOf(lb[1]); if (pp != null) partLbl[li] = pp; else labels[li] = lb[1].trim(); });
-  { let blk = ''; lines.forEach((line, li) => {
-    if (labels[li] || !/\S/.test(line)) { blk = ''; return; }
-    if (partLbl[li] != null) { blk = partLbl[li]; return; }
+  { let blk = '', lblSet = false; lines.forEach((line, li) => {
+    if (labels[li] || !/\S/.test(line)) { blk = ''; lblSet = false; return; }
+    if (partLbl[li] != null) { blk = partLbl[li]; lblSet = true; return; }
     let m = line.match(PART_BRACKET), pp = m ? partsOf(m[2]) : null;
     if (pp == null) { m = line.match(PART_PREFIX); pp = m ? partsOf(m[2]) : null; }
-    if (pp != null) { lineParts[li] = pp; prefixEnd[li] = m[0].length; } else lineParts[li] = blk;
+    if (pp != null) { lineParts[li] = pp; prefixEnd[li] = m[0].length; } else { lineParts[li] = blk; if (blk || lblSet) underLbl[li] = true; }
   }); }
+  // A later section with the same name and the same number of lines (Verse 2, the second Chorus) takes the part tags
+  // of the matching lines above, unless a line has its own tag or sits under a [Men] … label.
+  const inhPart = [];
+  { const secs = []; let cur = null;
+    lines.forEach((line, li) => { if (labels[li]) { cur = { stem: labels[li].toLowerCase().replace(/[\d\s.:#-]+/g, ''), body: [] }; secs.push(cur); } else if (cur && partLbl[li] == null && /\S/.test(line)) cur.body.push(li); });
+    secs.forEach((me, i) => {
+      const src = secs.slice(0, i).find(x => x.stem === me.stem && x.body.length === me.body.length && x.body.length); if (!src) return;
+      me.body.forEach((li, j) => { const sl = src.body[j]; if (prefixEnd[li] || underLbl[li] || !lineParts[sl]) return; lineParts[li] = lineParts[sl]; inhPart[li] = true; });
+    }); }
   // A label with no lines under it ("[Chorus]" again) repeats the earlier section of that name, shown in place.
   const expand = ls.get('expandRepeats', true) && labels.some(Boolean);
   const sects = []; let cs = null;
@@ -220,7 +229,7 @@ function lyricModel(sc) {
   const alts = new Map();
   for (const [vl, sl] of srcOf) (lineSegs[vl] || []).forEach(sg => { const k = byKey.get(sl + ':' + sg.ch); if (k == null) return; const g = alts.get(k) || [k]; g.push(sg.index); alts.set(k, g); alts.set(sg.index, g); });
   for (const g of new Set(alts.values())) g.sort((a, b) => a - b);
-  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, alts, partLbl, lineParts, prefixEnd };
+  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, alts, partLbl, lineParts, prefixEnd, inhPart };
 }
 // Which line each timing shows at, walking forward through the song: a timing on a section that repeats goes to
 // the next copy after the line shown before it, so the view never jumps back up to the first chorus.
@@ -1138,13 +1147,22 @@ function timingPos() {
 // Timings that belong to the part being edited (explicit part timings, or line timings on lines of that part).
 function editsTiming(a) { return a.parts ? a.parts === editFor : !editFor || (model?.lineParts[a.line] || '') === editFor; }
 function lineTiming(seg) { const c = piece.anchors.filter(x => x.line != null && segOf(x) === seg); return c.find(x => forPart(x, editFor, model) && editsTiming(x)) || c.find(x => forPart(x, editFor, model)) || c[0]; }
+// One-verse tracks: a line after the first pass gets its time from the matching line of the first pass.
+function autoTiming(seg) {
+  if (onePassEnd() >= model.segs.length || seg < onePassEnd()) return null;
+  const li = model.segs[seg]?.line; if (li == null) return null;
+  const b = verseInfo(model, piece.anchors).blockOfLine.get(li); if (!b?.base) return null;
+  const bl = b.base.lines[b.lines.indexOf(li)]; const bs = bl != null && model.lineSegs[bl]?.[0]; if (!bs) return null;
+  const a = lineTiming(bs.index); return a ? { t: a.t, from: bl } : null;
+}
 function refreshGutter() {
   if (!lyricEditable() || !model) return;
   const bad = badTimes();
   scoreEl.querySelectorAll('.gtime').forEach(b => {
-    const a = lineTiming(+b.dataset.seg);
-    b.textContent = a ? fmt(a.t) : '–'; b.classList.toggle('bad', !!a && bad.has(a)); b.classList.toggle('none', !a);
-    b.setAttribute('aria-label', a ? (bad.has(a) ? 'Out of order: ' : '') + fmt(a.t) + '. Hear it and fix it' : 'No timing yet. Options');
+    const seg = +b.dataset.seg, a = lineTiming(seg), au = a ? null : autoTiming(seg);
+    b.textContent = a ? fmt(a.t) : au ? fmt(au.t) : '–'; b.classList.toggle('bad', !!a && bad.has(a)); b.classList.toggle('none', !a && !au); b.classList.toggle('auto', !!au);
+    b.setAttribute('aria-label', a ? (bad.has(a) ? 'Out of order: ' : '') + fmt(a.t) + '. Hear it and fix it' : au ? 'Automatic ' + fmt(au.t) + ', from the first verse. Hear it' : 'No timing yet. Options');
+    b.title = au ? 'Automatic: same as the matching line in the first verse' : '';
   });
 }
 function closeTimePop() { document.querySelector('.tpop')?.remove(); }
@@ -1252,7 +1270,12 @@ function gutterFor(li, segs, lp, vl) {
   const seg = segs[0].index;
   const tm = h('button', { type: 'button', class: 'gtime', 'data-seg': seg }, '–');
   if (vl) tm.disabled = true;
-  else tm.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); const a = lineTiming(seg); if (a) { lastUserScroll = 0; seekPlay(Math.max(0, a.t - 500)); } timePop(seg); };
+  else tm.onclick = e => {
+    e.preventDefault(); e.stopPropagation(); commitLyricEdits();
+    const a = lineTiming(seg), au = a ? null : autoTiming(seg);
+    if (a || au) { lastUserScroll = 0; seekPlay(Math.max(0, (a || au).t - 500)); }
+    if (au) toast('This verse uses the first verse’s timings. Change them there.'); else timePop(seg);
+  };
   g.append(chip, tm);
   return g;
 }

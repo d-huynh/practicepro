@@ -345,6 +345,7 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .gtag .pchip.none { background: none; border: 1px dashed var(--line); color: var(--muted); opacity: .7; }
 .gtag .pchip.inh { opacity: .6; }
 .gtag .gtime { border: 0; background: none; color: var(--accent); font-size: .72rem; font-variant-numeric: tabular-nums; padding: 2px; cursor: pointer; }
+.gtag .gtime.auto { color: var(--muted); font-style: italic; opacity: .75; }
 .gtag .gtime.none { color: var(--muted); opacity: .6; }
 .gtag .gtime.bad { color: var(--danger); font-weight: 700; text-decoration: underline wavy; text-underline-offset: 3px; }
 .tpop { position: fixed; z-index: 15; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-width: calc(100vw - 16px); padding: 8px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.18); font-family: var(--f-ui); }
