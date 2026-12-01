@@ -385,3 +385,8 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .schemebtn[aria-checked="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .schemebtn .sw { display: flex; flex: none; border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
 .schemebtn .sw i { width: 14px; height: 28px; display: block; }
+/* Edit mode: section and part labels line up with the lyric text, not with the time gutter */
+.lyrics.editing .sect, .lyrics.editing .plabel { padding-left: 5.6rem; }
+@media (max-width: 420px) { .lyrics.editing .sect, .lyrics.editing .plabel { padding-left: 5.5rem; } }
+.lyrics.editing:not(.hasparts) .sect, .lyrics.editing:not(.hasparts) .plabel { padding-left: 3.4rem; }
+.forrow .partpick { gap: 6px; }

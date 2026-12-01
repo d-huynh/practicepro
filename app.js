@@ -111,7 +111,7 @@ let compModel = null, compSegEls = [], compPdf = null, compToken = 0, compIdx = 
 /* ---------- Lyrics model ---------- */
 /* ---------- Voice-specific timings ----------
    One audio file can serve every voice part: a timing (anchor) may carry parts, e.g. "TB", and then only the
-   tenors and basses follow it. A lyric line takes its part from "TB: text" at its start or from a "[Men]" … "[All]"
+   tenors and basses follow it. A lyric line takes its part from "TB: text" at its start or from a "[T+B]" … "[All]"
    label above it; its timings inherit that unless they have their own tag. No tag = everyone. */
 const PART_TOK = { s: 'S', sop: 'S', soprano: 'S', sopranos: 'S', a: 'A', alt: 'A', alto: 'A', altos: 'A', t: 'T', ten: 'T', tenor: 'T', tenors: 'T', b: 'B', bass: 'B', basses: 'B',
   men: 'TB', man: 'TB', gents: 'TB', male: 'TB', women: 'SA', woman: 'SA', ladies: 'SA', female: 'SA', all: '', tutti: '', everyone: '' };
@@ -127,7 +127,7 @@ function partsOf(str) {
 // "[TB] text" at the very start of a line (a space after "]": "[A]men" stays free for a chord later). Older "TB: text" still works.
 const PART_BRACKET = /^(\s*)\[\s*([A-Za-z][A-Za-z +&\/,]{0,38}?)\s*\]\s+(?=\S)/;
 const PART_PREFIX = /^(\s*)([A-Za-z][A-Za-z +&\/,]{0,38}?)\s*:\s+(?=\S)/;
-const partsLabel = p => !p || p === 'SATB' ? 'All' : p === 'TB' ? 'Men' : p === 'SA' ? 'Women' : p.split('').join('+');
+const partsLabel = p => !p || p === 'SATB' ? 'All' : p.split('').join('+');
 // Parts of a timing: its own tag, else its lyric line's.
 const anchorParts = (a, md) => a.parts || (a.line != null && md?.lineParts ? md.lineParts[a.line] || '' : '');
 const overlaps = (x, p) => [...p].some(c => x.includes(c));
@@ -146,13 +146,13 @@ function applyPartDim(root = scoreEl) {
   root.querySelectorAll('[data-parts]').forEach(el => el.classList.toggle('other', !!p && !!el.dataset.parts && !overlaps(el.dataset.parts, p)));
 }
 // All / S / A / T / B toggles; any combination, none = All.
-// With presets: a second row of quick picks (Men = T+B, Women = S+A).
+// With presets: quick picks S+A and T+B.
 function partsToggles(cur, onChange, label, presets) {
   const box = h('div', { class: 'segctl parts', role: 'group', 'aria-label': label || 'Voice parts' });
   const quick = presets ? h('div', { class: 'segctl parts quick', role: 'group', 'aria-label': 'Quick picks' }) : null;
   const paint = () => {
     box.textContent = '';
-    if (quick) { quick.textContent = ''; for (const [nm, v] of [['Men', 'TB'], ['Women', 'SA']]) quick.append(h('button', { type: 'button', 'aria-pressed': cur === v ? 'true' : 'false', 'aria-selected': cur === v ? 'true' : 'false', onclick: () => { cur = v; onChange(cur); paint(); } }, nm)); }
+    if (quick) { quick.textContent = ''; for (const [nm, v] of [['S+A', 'SA'], ['T+B', 'TB']]) quick.append(h('button', { type: 'button', 'aria-pressed': cur === v ? 'true' : 'false', 'aria-selected': cur === v ? 'true' : 'false', onclick: () => { cur = v; onChange(cur); paint(); } }, nm)); }
     box.append(h('button', { type: 'button', 'aria-pressed': !cur ? 'true' : 'false', 'aria-selected': !cur ? 'true' : 'false', onclick: () => { cur = ''; onChange(cur); paint(); } }, 'All'));
     for (const c of 'SATB') { const on = cur.includes(c); box.append(h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', 'aria-selected': on ? 'true' : 'false', 'aria-label': PART_NAMES[c], onclick: () => { cur = normParts(on ? cur.replace(c, '') : cur + c); if (cur === 'SATB') cur = ''; onChange(cur); paint(); } }, c)); }
   };
@@ -162,14 +162,14 @@ function setEditFor(p) { editFor = p; applyPartDim(); if (splitOn()) applyPartDi
 function renderForRow() {
   const r = $('#forRow'); if (!r) return;
   r.hidden = mode !== 'sync' || videoOnly();
-  const c = $('#forCtl'); c.replaceWith(Object.assign(partsToggles(editFor, setEditFor, 'Timings for'), { id: 'forCtl' }));
+  const c = $('#forCtl'); c.replaceWith(Object.assign(partsToggles(editFor, setEditFor, 'Timings for', true), { id: 'forCtl' }));
 }
 // Change which parts one timing is for (from the timings list).
 function tagSheet(r) {
   const lmd = isLyrics() ? model : r.la ? lyricModel(viewsOf(piece).lv.score) : null;
   const a = r.la || r.pa; let cur = anchorParts(a, lmd); if (cur === 'SATB') cur = '';
   openSheet('Who follows this timing?', partsToggles(cur, v => { cur = v; }, null, true),
-    h('p', { class: 'muted small', style: 'margin:0' }, 'All: everyone. Pick one or more parts when only they sing here, for example T and B when the men come in later.'),
+    h('p', { class: 'muted small', style: 'margin:0' }, 'All: everyone. Pick one or more parts when only they sing here, for example T+B when the tenors and basses come in later.'),
     h('button', { class: 'btn primary', onclick: () => {
       for (const x of [r.la, r.pa]) if (x) { const inh = x.line != null && lmd ? lmd.lineParts[x.line] || '' : ''; if (cur && cur !== inh) x.parts = cur; else if (!cur && inh) x.parts = 'SATB'; else delete x.parts; }
       closeSheet(); savePiece(); renderDots(); renderTPanel(); curIdx = -2; tick(); highlight(true);
@@ -193,7 +193,7 @@ function lyricModel(sc) {
     if (pp != null) { lineParts[li] = pp; prefixEnd[li] = m[0].length; } else { lineParts[li] = blk; if (blk || lblSet) underLbl[li] = true; }
   }); }
   // A later section with the same name and the same number of lines (Verse 2, the second Chorus) takes the part tags
-  // of the matching lines above, unless a line has its own tag or sits under a [Men] … label.
+  // of the matching lines above, unless a line has its own tag or sits under a [T+B] … label.
   const inhPart = [];
   { const secs = []; let cur = null;
     lines.forEach((line, li) => { if (labels[li]) { cur = { stem: labels[li].toLowerCase().replace(/[\d\s.:#-]+/g, ''), body: [] }; secs.push(cur); } else if (cur && partLbl[li] == null && /\S/.test(line)) cur.body.push(li); });
@@ -764,7 +764,7 @@ function powerSheet(existing, lyricsOnly) {
         h('li', null, 'A time like 0:12 or [1:02:10] at the start of a line sets when it starts. Times are taken out of the text when you save and kept as the piece’s timings.'),
         h('li', null, '“|” splits a long line into two highlighted parts. A time after it times the second part.'),
         h('li', null, 'With a score: each lyric line takes the next score point in order. “@5” at the start of a line jumps to point 5; lines after it continue from there. “@-” marks a line with no point of its own: it keeps its own timing and the score stays on the point before.'),
-        h('li', null, 'Voice parts: “[TB] And the waters rise” marks one line for tenors and basses. “[Men]” (or [Women], [S+A], [Alto]…) on its own line marks the lines below it, until “[All]”, an empty line or a new section. Only those singers follow the timings of those lines.'),
+        h('li', null, 'Voice parts: “[T+B] And the waters rise” marks one line for tenors and basses. “[S+A]” (or [T], [Alto]…) on its own line marks the lines below it, until “[All]”, an empty line or a new section. Only those singers follow the timings of those lines.'),
         h('li', null, 'A labelled verse with no timings left reuses the timings of the verse before it, so one recorded verse can be practised with every verse’s words.'))),
     h('div', { class: 'field' }, h('label', { for: 'pwText' }, 'Piece as text'), ta),
     h('span', { class: 'lbl2' }, 'Preview'), prev,
@@ -1413,9 +1413,9 @@ function lineTagSheet(li, g, lp, own) {
     h('p', { class: 'muted small', style: 'margin:0' }, 'Pick the parts that sing this line, or All. It is saved in the text as “[TB] ” at the start of the line.'),
     h('button', { class: 'btn primary', onclick: () => {
       closeSheet();
-      // Inside a [Men] … block an untagged line already belongs to the block; "[All] " overrides it.
+      // Inside a [T+B] … block an untagged line already belongs to the block; "[All] " overrides it.
       const blk = own ? (() => { for (let k = li - 1; k >= 0; k--) { if (model.partLbl[k] != null) return model.partLbl[k]; if (model.labels[k] || !/\S/.test(model.lines[k])) return ''; } return ''; })() : (inh || '');
-      g.dataset.prefix = cur === blk ? '' : '[' + (cur ? (cur === 'TB' ? 'Men' : cur === 'SA' ? 'Women' : cur.split('').join('+')) : 'All') + '] ';
+      g.dataset.prefix = cur === blk ? '' : '[' + partsLabel(cur) + '] ';
       lyrDirty = true; commitLyricEdits();
     } }, 'Done'));
 }
@@ -1479,7 +1479,7 @@ function caretLine() {
 function bracketSugs(q, lineHasText) {
   const nVerse = 1 + (model?.labels || []).filter(l => l && /^verse/i.test(l)).length;
   const sect = lineHasText ? [] : [`Verse ${nVerse}`, 'Chorus', 'Pre-chorus', 'Bridge', 'Intro', 'Outro'];
-  const parts = ['All', 'Men', 'Women', 'S', 'A', 'T', 'B', 'S+A', 'T+B'];
+  const parts = ['All', 'S+A', 'T+B', 'S', 'A', 'T', 'B'];
   const ok = x => !q || x.toLowerCase().startsWith(q.toLowerCase());
   return { sect: sect.filter(ok), parts: parts.filter(ok) };
 }
@@ -1516,7 +1516,7 @@ function showBracketPop(c, q) {
 function finishBracket(c, name, typed) {
   closeBracketPop();
   const isPart = partsOf(name) != null, hasText = /\S/.test(c.after);
-  const tag = isPart ? (name === 'S+A' ? 'Women' : name === 'T+B' ? 'Men' : name) : name;
+  const tag = isPart && /^(?:men|women)$/i.test(name) ? partsLabel(partsOf(name)) : name;   // older names become S+A / T+B
   if (typed && !isPart && hasText) return;   // a section label needs its own line; leave the text as typed
   const d = c.node.data, start = d.lastIndexOf('[', c.off - 1);
   if (start < 0) return;
@@ -1815,10 +1815,25 @@ function follow(el, horiz, pt, box = main) {
 
 /* ---------- Modes ---------- */
 const HINTS = {
-  lyrics: { practice: '', sync: 'Type to change the words: Enter = new line, | = soft break, @- = no score point. Press Next as each underlined line starts.', breaks: 'Tap a word to start a new segment there. Tap again to remove.' },
+  lyrics: { practice: '', sync: 'Type [ at the start of a line for parts and sections. Enter = new line, | = soft break, @- = no score point. Press Next as each underlined line starts.', breaks: 'Tap a word to start a new segment there. Tap again to remove.' },
   pages: { practice: '', sync: 'Tap the page where you are looking as it plays, or add Points first.', breaks: '', points: '' },
 };
+// Older "[Men]" / "[Women]" tags become "[T+B]" / "[S+A]" when the lyrics are edited (same meaning).
+function renameOldPartTags() {
+  const sc = piece?.score; if (sc?.kind !== 'lyrics' || !/\[\s*(?:men|women)\s*\]/i.test(sc.text || '')) return;
+  const map = { men: 'T+B', women: 'S+A' };
+  const lines = sc.text.replace(/\r\n?/g, '\n').split('\n');
+  lines.forEach((line, li) => {
+    const m = line.match(/^(\s*)\[\s*(men|women)\s*\]/i); if (!m) return;
+    const nw = m[1] + '[' + map[m[2].toLowerCase()] + ']', d = nw.length - m[0].length;
+    lines[li] = nw + line.slice(m[0].length); if (!d) return;
+    for (const a of piece.anchors || []) if (a.line === li && a.ch >= m[0].length) a.ch += d;
+    for (const bk of sc.breaks || []) if (bk[0] === li && bk[1] >= m[0].length) bk[1] += d;
+  });
+  sc.text = lines.join('\n'); savePiece();
+}
 function setMode(m, silent) {
+  if (m === 'sync') renameOldPartTags();
   if (m !== 'sync') commitLyricEdits();
   if (m === 'breaks' && piece.score?.kind !== 'lyrics') m = 'practice';
   if (m === 'points' && !isPages()) m = 'practice';
@@ -1835,7 +1850,7 @@ function setMode(m, silent) {
   if (videoOnly()) $('#hint').textContent = piece.anchors.length ? '' : 'Add timestamps like “0:45” at the start of lyric lines (⋯ › Edit lyrics) to link lines to the video.';
   const stepper = kind === 'lyrics' || points().length > 0;
   $('#nextBtn').hidden = !stepper;
-  $('#undoBtn').textContent = stepper ? 'Back' : 'Undo';
+  $('#undoBtn').innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>Undo';
   $('#undoBtn').style.flex = stepper ? '' : '1';
   $('#undoBtn').style.minHeight = stepper ? '' : '40px';
   $('#pointsRow').hidden = !(m === 'points' || (m === 'sync' && isPages()));
