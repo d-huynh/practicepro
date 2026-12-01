@@ -131,7 +131,15 @@ const partsLabel = p => !p || p === 'SATB' ? 'All' : p.split('').join('+');
 // Parts of a timing: its own tag, else its lyric line's.
 const anchorParts = (a, md) => a.parts || (a.line != null && md?.lineParts ? md.lineParts[a.line] || '' : '');
 const overlaps = (x, p) => [...p].some(c => x.includes(c));
-const forPart = (a, p, md) => { if (!a) return false; if (!p) return true; const x = anchorParts(a, md); return !x || overlaps(x, p); };
+const forPart = (a, p, md) => { if (!a) return false; if (!p) return true; const x = anchorParts(a, md); if (x && !overlaps(x, p)) return false; return !!a.parts || !ownTimeFor(a, p); };
+// A line can hold a shared time and separate times for some parts. A part with its own time there ignores the shared one.
+let ownKey = null, ownMap = new Map();
+function ownTimeFor(a, p) {
+  if (a.line == null || !piece) return false;
+  const an = piece.anchors;
+  if (ownKey !== an || ownMap.n !== an.length) { ownMap = new Map(); ownMap.n = an.length; ownKey = an; for (const x of an) if (x.parts && x.line != null) { const k = x.line + ':' + x.ch; ownMap.set(k, (ownMap.get(k) || '') + x.parts); } }
+  const own = ownMap.get(a.line + ':' + a.ch); return !!own && overlaps(own, p);
+}
 let editFor = '';   // Edit mode: which part new timings are for ('' = all)
 function practicePart() {
   if (!piece) return '';
@@ -751,7 +759,7 @@ function powerSheet(existing, lyricsOnly) {
     await savePiece(true); closeSheet();
     $('#pTitle').textContent = piece.title;
     await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode); renderTracks(); curIdx = -2; tick(); highlight(true);
-    toast('Saved. Back in Sync undoes timing changes.');
+    toast('Saved. Undo in Sync undoes timing changes.'); dropLateVerseTimings();
   } }, existing ? 'Save changes' : 'Create piece');
   openSheet(lyricsOnly ? 'Edit lyrics' : existing ? 'Edit as text' : 'New piece from text',
     h('details', { class: 'pw-help' }, h('summary', null, 'How the format works'),
@@ -1288,6 +1296,7 @@ function timingPos() {
 }
 // Timings that belong to the part being edited (explicit part timings, or line timings on lines of that part).
 function editsTiming(a) { return a.parts ? a.parts === editFor : !editFor || (model?.lineParts[a.line] || '') === editFor; }
+function lineTimings(seg) { return piece.anchors.filter(x => x.line != null && segOf(x) === seg); }
 function lineTiming(seg) { const c = piece.anchors.filter(x => x.line != null && segOf(x) === seg); return c.find(x => forPart(x, editFor, model) && editsTiming(x)) || c.find(x => forPart(x, editFor, model)) || c[0]; }
 // One-verse tracks: a line after the first pass gets its time from the matching line of the first pass.
 function autoTiming(seg) {
@@ -1299,25 +1308,48 @@ function autoTiming(seg) {
 }
 function refreshGutter() {
   if (!lyricEditable() || !model) return;
-  const bad = badTimes();
-  scoreEl.querySelectorAll('.gtime').forEach(b => {
-    const seg = +b.dataset.seg, a = lineTiming(seg), au = a ? null : autoTiming(seg);
-    b.textContent = a ? fmt(a.t) : au ? fmt(au.t) : '–'; b.classList.toggle('bad', !!a && bad.has(a)); b.classList.toggle('none', !a && !au); b.classList.toggle('auto', !!au);
-    b.setAttribute('aria-label', a ? (bad.has(a) ? 'Out of order: ' : '') + fmt(a.t) + '. Hear it and fix it' : au ? 'Automatic ' + fmt(au.t) + ', from the first verse. Hear it' : 'No timing yet. Options');
-    b.title = au ? 'Automatic: same as the matching line in the first verse' : '';
+  const bad = badTimes(), lim = onePassEnd();
+  scoreEl.querySelectorAll('.gtimes').forEach(box => {
+    if (box.dataset.vl) return;
+    const seg = +box.dataset.seg, all = lineTimings(seg), au = all.length ? null : autoTiming(seg);
+    const multi = all.length > 1 && all.some(x => x.parts);
+    const list = multi ? [...all].sort((x, y) => x.t - y.t) : [lineTiming(seg)].filter(Boolean);
+    box.textContent = ''; box.classList.toggle('multi', multi);
+    const late = seg >= lim;
+    if (!list.length) {
+      const b = h('button', { type: 'button', class: 'gtime' + (au ? ' auto' : ' none'), 'data-seg': seg, title: au ? 'Automatic: same as the matching line in the first verse' : '',
+        'aria-label': au ? 'Automatic ' + fmt(au.t) + ', from the first verse. Hear it' : late ? 'No timing: this track has one verse' : 'No timing yet. Options' }, au ? fmt(au.t) : '–');
+      b.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits();
+        if (au) { lastUserScroll = 0; seekPlay(Math.max(0, au.t - 500)); return toast('This verse uses the first verse’s timings. Change them there.'); }
+        if (late) return toast('This track has one verse. Later verses reuse its timings.');
+        timePop(seg, null); };
+      box.append(b);
+    } else for (const a of list) {
+      const pl = a.parts ? partsLabel(a.parts) : multi ? 'All' : '';
+      const b = h('button', { type: 'button', class: 'gtime' + (bad.has(a) ? ' bad' : '') + (multi && editFor && !forPart(a, editFor, model) ? ' dim' : ''), 'data-seg': seg,
+        'aria-label': (bad.has(a) ? 'Out of order: ' : '') + fmt(a.t) + (pl ? ' for ' + pl : '') + '. Hear it and fix it' }, fmt(a.t), multi ? h('small', null, pl) : null);
+      b.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); lastUserScroll = 0; seekPlay(Math.max(0, a.t - 500)); timePop(seg, a); };
+      box.append(b);
+    }
+    const ln = box.closest('.line'); if (ln) ln.style.minHeight = multi ? (list.length * 1.75) + 'rem' : '';
   });
 }
 function closeTimePop() { document.querySelector('.tpop')?.remove(); }
-function timePop(seg) {
+function timePop(seg, anchor) {
   closeTimePop();
   const pop = h('div', { class: 'tpop', role: 'dialog', 'aria-label': 'Timing' });
   const lbl = h('span', { class: 'tpop-t' });
-  const show = () => { const a = lineTiming(seg); lbl.textContent = a ? fmt(a.t, true) + (badTimes().has(a) ? ' (out of order)' : '') : 'No timing'; minus.disabled = plus.disabled = !a; };
-  const nudge = d => { const a = lineTiming(seg); if (!a) return; pushUndo(); takeActive = false; a.t = Math.max(0, a.t + d); piece.anchors.sort((x, y) => x.t - y.t); deriveLinked(); savePiece(); curIdx = -2; tick(); refreshGutter(); show(); lastUserScroll = 0; seekPlay(Math.max(0, a.t - 500)); };
+  // Edits go to this exact time. Undo swaps the list, so check it is still there.
+  const cur = () => anchor && piece.anchors.includes(anchor) ? anchor : null;
+  const show = () => { const a = cur(); lbl.textContent = a ? fmt(a.t, true) + (a.parts ? ' · ' + partsLabel(a.parts) : '') + (badTimes().has(a) ? ' (out of order)' : '') : 'No timing'; minus.disabled = plus.disabled = rm.disabled = sep.disabled = !a; };
+  const done = () => { deriveLinked(); savePiece(); curIdx = -2; tick(); highlight(true); refreshGutter(); };
+  const nudge = d => { const a = cur(); if (!a) return; pushUndo(); takeActive = false; a.t = Math.max(0, a.t + d); piece.anchors.sort((x, y) => x.t - y.t); done(); show(); lastUserScroll = 0; seekPlay(Math.max(0, a.t - 500)); };
   const minus = h('button', { type: 'button', class: 'btn', 'aria-label': 'Earlier by a tenth of a second', onclick: () => nudge(-100) }, '−0.1s');
   const plus = h('button', { type: 'button', class: 'btn', 'aria-label': 'Later by a tenth of a second', onclick: () => nudge(100) }, '+0.1s');
+  const rm = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); pushUndo(); takeActive = false; piece.anchors = piece.anchors.filter(x => x !== a); done(); toast('Removed this time. Undo brings it back.'); } }, 'Remove');
+  const sep = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (a) { closeTimePop(); splitTimeSheet(seg, a); } } }, 'Time per part…');
   const clr = h('button', { type: 'button', class: 'btn danger', onclick: () => { closeTimePop(); clearFrom(seg); } }, 'Clear from here');
-  pop.append(lbl, minus, plus, clr); show();
+  pop.append(lbl, minus, plus, rm, sep, clr); show();
   pop.addEventListener('pointerdown', e => e.preventDefault());
   pop.dataset.seg = seg; document.body.append(pop); placePop(pop);
 }
@@ -1325,11 +1357,29 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('.tpop, .g
 document.addEventListener('scroll', () => { const pop = document.querySelector('.tpop'); if (pop) placePop(pop); }, { capture: true, passive: true });
 function placePop(pop) {
   const btn = scoreEl.querySelector(`.gtime[data-seg="${pop.dataset.seg}"]`); if (!btn) return closeTimePop();
-  const r = btn.getBoundingClientRect(), w = pop.offsetWidth, hgt = pop.offsetHeight, vw = document.documentElement.clientWidth;
+  // Below the whole line (or above it near the bottom), so the words of the line stay visible.
+  const r = (btn.closest('.line') || btn).getBoundingClientRect(), w = pop.offsetWidth, hgt = pop.offsetHeight, vw = document.documentElement.clientWidth;
   if (r.bottom < 0 || r.top > window.innerHeight) { pop.style.visibility = 'hidden'; return; }
   pop.style.visibility = '';
-  pop.style.left = Math.max(8, Math.min(vw - w - 8, r.left)) + 'px';
-  pop.style.top = (r.bottom + 6 + hgt > window.innerHeight - 8 ? r.top - hgt - 6 : r.bottom + 6) + 'px';
+  pop.style.left = Math.max(8, Math.min(vw - w - 8, btn.getBoundingClientRect().left)) + 'px';
+  const bot = main.getBoundingClientRect().bottom || window.innerHeight;
+  pop.style.top = (r.bottom + 4 + hgt > bot - 8 ? Math.max(8, r.top - hgt - 4) : r.bottom + 4) + 'px';
+}
+// Give one or more parts their own time on this line (a copy of this time to start with; nudge it after).
+function splitTimeSheet(seg, a) {
+  let cur = editFor;
+  openSheet('Separate time for a part', partsToggles(cur, v => { cur = v; }, null, true),
+    h('p', { class: 'muted small', style: 'margin:0' }, 'Pick the part that comes in at a slightly different moment on this line. It gets its own copy of this time, which you can then nudge. The others keep the shared time.'),
+    h('button', { class: 'btn primary', onclick: () => {
+      if (!cur) return toast('Pick a part, for example T+B.');
+      if (lineTimings(seg).some(x => x.parts === cur)) { closeSheet(); return toast(partsLabel(cur) + ' already has its own time on this line.'); }
+      closeSheet(); pushUndo(); takeActive = false;
+      const n = { t: a.t, line: a.line, ch: a.ch, parts: cur };
+      piece.anchors = [...piece.anchors, n].sort((x, y) => x.t - y.t);
+      deriveLinked(); savePiece(); curIdx = -2; tick(); highlight(true); refreshGutter();
+      timePop(seg, n);
+      toast(partsLabel(cur) + ' has its own time on this line now. Nudge it to fit.');
+    } }, 'Add'));
 }
 function clearFrom(seg) {
   commitLyricEdits();
@@ -1412,14 +1462,7 @@ function gutterFor(li, segs, lp, vl) {
   const chip = h('button', { type: 'button', class: 'pchip' + (own ? '' : lp ? ' inh' : ' none'), 'data-p': lp || 'all', 'aria-label': (lp ? 'For ' + partsLabel(lp) : 'For everyone') + '. Change' }, lp ? partsLabel(lp) : own ? 'All' : '');   // no part set: an empty, still tappable spot
   if (vl) chip.disabled = true; else chip.onclick = e => { e.preventDefault(); e.stopPropagation(); lineTagSheet(li, g, lp, own); };
   const seg = segs[0].index;
-  const tm = h('button', { type: 'button', class: 'gtime', 'data-seg': seg }, '–');
-  if (vl) tm.disabled = true;
-  else tm.onclick = e => {
-    e.preventDefault(); e.stopPropagation(); commitLyricEdits();
-    const a = lineTiming(seg), au = a ? null : autoTiming(seg);
-    if (a || au) { lastUserScroll = 0; seekPlay(Math.max(0, (a || au).t - 500)); }
-    if (au) toast('This verse uses the first verse’s timings. Change them there.'); else timePop(seg);
-  };
+  const tm = h('span', { class: 'gtimes', 'data-seg': seg, 'data-vl': vl ? '1' : null }, vl ? h('button', { type: 'button', class: 'gtime', 'data-seg': seg, disabled: true }, '–') : null);
   g.append(tm, chip);   // time first, so the times line up in one column
   return g;
 }
@@ -1596,7 +1639,7 @@ function commitLyricEdits() {
   piece.anchors = [...moved.filter(a => !typed.has(a.line + ':' + a.ch)), ...r.anchors].sort((a, b) => a.t - b.t);
   vCache = null;
   if (isLinked(piece)) deriveLinked(r.anchors.length ? 'lyrics' : 'sheet');
-  savePiece(); renderLyrics(); curIdx = -2; tick(); renderComp();
+  savePiece(); renderLyrics(); dropLateVerseTimings(); curIdx = -2; tick(); renderComp();
   return true;
 }
 const isPages = () => !!piece?.score && piece.score.kind !== 'lyrics';
@@ -2033,6 +2076,7 @@ function stamp(make) {
   // Score points: a new take replaces the timings after this moment. Lyrics: it replaces this line and the lines below (text order).
   if (start) { takeDepth = undoStack.length - 1; if (!lyr) { const keep = before.filter(a => a.t < t || (a.parts || '') !== editFor); cleared = before.length - keep.length; piece.anchors = keep; } takeActive = true; }
   const a = make(t);
+  if (a && lyr && a.line != null && segOf(a) >= onePassEnd()) { toast('This track has one verse. Later verses reuse its timings.'); piece.anchors = before; undoStack.pop(); if (start) takeActive = false; return; }
   if (!a) { piece.anchors = before; undoStack.pop(); if (start) takeActive = false; return; }
   piece.anchors = [...piece.anchors, a];
   if (lyr && a.line != null) {
@@ -2045,8 +2089,8 @@ function stamp(make) {
   if (!piece.mapTrack) piece.mapTrack = activeTrack;
   deriveLinked();
   refreshGutter();
-  if (late) toast(`Cleared ${late} later line${late > 1 ? 's' : ''} timed before this one. Back brings ${late > 1 ? 'them' : 'it'} back.`, 4200);
-  else if (cleared) toast(lyr ? `Recording from this line. ${cleared} timing${cleared > 1 ? 's' : ''} from here down ${cleared > 1 ? 'were' : 'was'} replaced. Back brings ${cleared > 1 ? 'them' : 'it'} back.` : `Recording from ${fmt(t)}. ${cleared} later timing${cleared > 1 ? 's were' : ' was'} replaced. Back brings ${cleared > 1 ? 'them' : 'it'} back.`, 4200);
+  if (late) toast(`Cleared ${late} later line${late > 1 ? 's' : ''} timed before this one. Undo brings ${late > 1 ? 'them' : 'it'} back.`, 4200);
+  else if (cleared) toast(lyr ? `Recording from this line. ${cleared} timing${cleared > 1 ? 's' : ''} from here down ${cleared > 1 ? 'were' : 'was'} replaced. Undo brings ${cleared > 1 ? 'them' : 'it'} back.` : `Recording from ${fmt(t)}. ${cleared} later timing${cleared > 1 ? 's were' : ' was'} replaced. Undo brings ${cleared > 1 ? 'them' : 'it'} back.`, 4200);
   savePiece(); curIdx = -2; renderDots(); tick();
   if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
 }
@@ -2058,9 +2102,18 @@ function undo() {
   deriveLinked(); savePiece(); curIdx = -2; renderDots(); tick(); highlight(true); refreshGutter();
 }
 // One-verse audio: Sync stops at the end of the first pass (first verse plus sections like the chorus that come before the next verse).
+// One-verse tracks: timings typed or imported on later verses are dropped (those verses reuse the first verse's times).
+function dropLateVerseTimings() {
+  if (!isLyrics() || !model) return 0;
+  const lim = onePassEnd(); if (lim >= model.segs.length) return 0;
+  const keep = piece.anchors.filter(a => a.line == null || segOf(a) < lim), n = piece.anchors.length - keep.length;
+  if (!n) return 0;
+  piece.anchors = keep; deriveLinked(); savePiece(); curIdx = -2; tick(); highlight(true); refreshGutter();
+  toast(`This track has one verse, so ${n} timing${n > 1 ? 's' : ''} on later verses ${n > 1 ? 'were' : 'was'} left out. Later verses reuse the first verse’s times.`, 5000);
+  return n;
+}
 function onePassEnd() {
-  const tr = piece?.tracks?.find(t => t.id === activeTrack);
-  if (!tr?.oneVerse || !model?.lineSegs) return Infinity;
+  if (!piece?.tracks?.some(t => t.oneVerse) || !model?.lineSegs) return Infinity;   // all tracks share one timing map
   if (opCache.md === model) return opCache.v;
   opCache = { md: model, v: onePassCalc() }; return opCache.v;
 }
@@ -2078,7 +2131,7 @@ function onePassCalc() {
   }
   return end + 1;
 }
-function nextSegFor(cs) { let n = cs + 1; const p = editFor; while (p && n < model.segs.length && model.lineParts[model.segs[n].line] && !overlaps(model.lineParts[model.segs[n].line], p)) n++; const lim = onePassEnd(); return cs < lim && n >= lim ? model.segs.length : n; }
+function nextSegFor(cs) { let n = cs + 1; const p = editFor; while (p && n < model.segs.length && model.lineParts[model.segs[n].line] && !overlaps(model.lineParts[model.segs[n].line], p)) n++; return n >= onePassEnd() ? model.segs.length : n; }
 function nextSeg() {
   commitLyricEdits();
   if (!model) return;
@@ -2232,7 +2285,7 @@ function editToolsSheet() {
     const lab = h('input', { type: 'text', value: trackLabel(t), 'aria-label': 'Voice part of ' + t.name, class: 'tr-lab' });
     lab.onchange = () => { const v = lab.value.trim(); if (v && v !== stripExt(t.name)) t.label = v; else delete t.label; savePiece(); renderTracks(); };
     const one = h('input', { type: 'checkbox' }); one.checked = !!t.oneVerse;
-    one.onchange = () => { if (one.checked) t.oneVerse = true; else delete t.oneVerse; vCache = null; savePiece(); renderTracks(); curIdx = -2; compIdx = -2; tick(); highlight(true); };
+    one.onchange = () => { if (one.checked) t.oneVerse = true; else delete t.oneVerse; vCache = null; opCache = {}; savePiece(); renderTracks(); curIdx = -2; compIdx = -2; tick(); highlight(true); if (one.checked && mode === 'sync') { pushUndo(); if (!dropLateVerseTimings()) undoStack.pop(); } refreshGutter(); };
     return h('div', { class: 'tr-row' + (t.id === activeTrack ? ' cur' : '') },
       h('div', { class: 'tr-main' }, lab, h('span', { class: 'muted small tr-file' }, t.name + (missing.includes(t.id) ? ' · file missing' : ''))),
       h('label', { class: 'small tr-one' }, one, 'One verse only'),
@@ -2414,7 +2467,7 @@ function editLyricsSheet() {
     h('div', { class: 'field' }, h('label', { for: 'elText' }, 'Lyrics'), ta),
     h('p', { class: 'muted small', style: 'margin:0' }, 'Lines that start with a time like 0:45 or 1:02:10 get that time when you save.'),
     piece.anchors.length ? h('p', { class: 'note' }, 'Timings are tied to line and word positions. Fixing a typo is fine; adding or removing lines above synced lines will shift them.') : null,
-    h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => { piece.score.text = ta.value.replace(/\r\n?/g, '\n').replace(/\s+$/, ''); savePiece(); closeSheet(); renderLyrics(); applyTextTimestamps(); curIdx = -2; tick(); setMode(mode); highlight(true); } }, 'Save lyrics')));
+    h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => { piece.score.text = ta.value.replace(/\r\n?/g, '\n').replace(/\s+$/, ''); savePiece(); closeSheet(); renderLyrics(); applyTextTimestamps(); renderLyrics(); dropLateVerseTimings(); curIdx = -2; tick(); setMode(mode); highlight(true); } }, 'Save lyrics')));
 }
 function addScoreSheet(only) {
   const sf = scoreFields(false); const err = h('p', { class: 'small', style: 'color:var(--danger);margin:0' });

@@ -393,3 +393,8 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 /* Practice: the line another part sings now, while this part waits */
 .lyrics .line.other:has(.seg.othcur) { opacity: .75; transition: opacity .3s; }
 .seg.othcur { background: color-mix(in srgb, var(--hl) 40%, transparent); box-shadow: -.12em 0 0 color-mix(in srgb, var(--hl) 40%, transparent), .12em 0 0 color-mix(in srgb, var(--hl) 40%, transparent); border-radius: 3px; }
+/* Sync gutter: a line can hold a shared time plus separate times for some parts, stacked */
+.gtimes { display: flex; flex-direction: column; gap: 2px; flex: none; align-self: flex-start; }
+.gtimes.multi .gtime { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.1; padding: 1px 2px; }
+.gtimes.multi .gtime small { font-size: .58rem; font-style: normal; color: var(--muted); font-weight: 700; letter-spacing: .02em; }
+.gtimes .gtime.dim { opacity: .45; }
