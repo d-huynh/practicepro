@@ -884,7 +884,7 @@ function switchView(noRender) {
 // voice button, used when the header is hidden (phone in landscape): it also has the views and the way out.
 function sourceSheet(full) {
   full = full === true;
-  const src = sources(), vc = verses(), vn = vc ? vc.vi.count : 1, onl = hasOnline(); if (src.length < 2 && vn < 2 && !onl && !full) return;
+  const src = sources(), vc = verses(), vn = vc ? vc.vi.count : 1, onl = hasOnline();
   const my = ls.get('myPart', '');
   const offBtn = onl ? h('button', { class: 'btn', onclick: () => window.PPX.offlineSheet(piece.id) }, 'Available offline…') : null;
   const list = h('div', { class: 'alist' });
@@ -901,8 +901,9 @@ function sourceSheet(full) {
     verseCtl = versesCtl(vn, 'Verses');
   }
   const extras = full ? fullExtras() : [];
-  if (src.length < 2) return openSheet(full ? piece.title : vn > 1 ? 'Verse' : piece.title, ...extras, verseCtl, offBtn);
-  openSheet(full ? piece.title : vn > 1 ? 'Verse and track' : videoOnly() ? 'Choose a video' : 'Choose a track', ...extras, verseCtl, h('span', { class: 'lbl2' }, videoOnly() ? 'Video' : 'Track'), list,
+  const followC = piece.score ? followCtl(true) : null;
+  if (src.length < 2) return openSheet(full ? piece.title : 'Playback', ...extras, verseCtl, followC, offBtn);
+  openSheet(full ? piece.title : 'Playback', ...extras, verseCtl, followC, h('span', { class: 'lbl2' }, videoOnly() ? 'Video' : 'Track'), list,
     h('p', { class: 'muted small', style: 'margin:0' }, my ? `Pieces open with your part (${PART_NAMES[my]}) when there is one. Change it in Settings.` : 'Set your voice part in Settings and pieces will open with it.'), offBtn);
 }
 function fullExtras() {
@@ -931,7 +932,7 @@ function renderTracks() {
   renderVoiceBtn();
   const src = sources(), cur = src.find(s => s.cur), btn = $('#ttlBtn'), sub = $('#pPart');
   const many = src.length > 1, vc = verses(), vn = vc ? vc.vi.count : 1, views = vn > 1;
-  btn.classList.toggle('pick', many || views); btn.disabled = !(many || views || hasOnline());
+  btn.classList.toggle('pick', many || views); btn.disabled = false;
   btn.setAttribute('aria-label', many || views ? `${piece.title}. Choose ${views && many ? 'the verse and track' : views ? 'the verse' : 'the track'}` : piece.title);
   sub.textContent = many || views ? [vn > 1 ? 'Verse ' + ((piece.verse || 0) % vn + 1) + (piece.verseRow ? '+' : '') : '', many ? '♪ ' + (cur?.label || '') : ''].filter(Boolean).join(' · ') + ' ▾' : (piece.part || '');
   sub.hidden = !sub.textContent;
@@ -1325,6 +1326,7 @@ function highlight(force) {
   }
 }
 function follow(el, horiz, pt, box = main) {
+  if (ls.get('follow', 'needed') === 'off') return;
   if (box === main && scoreEl.isContentEditable && scoreEl.contains(document.activeElement)) return;
   if (Date.now() - (box === main ? lastUserScroll : compUserScroll) < 2500 || !el.isConnected || box.hidden) return;
   const mr = box.getBoundingClientRect(), r = el.getBoundingClientRect();
@@ -1823,15 +1825,16 @@ function repeatCtl() {
     h('label', { for: 'expRep', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, 'Show a repeated section in place'),
     h('span', { class: 'muted small' }, 'When the lyrics have a label with no lines under it, like a second “[Chorus]”, its words are copied from the earlier section so you don’t have to scroll back up.'));
 }
-function followCtl() {
+function followCtl(compact) {
   const cur = ls.get('follow', 'needed');
   const seg = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': 'Score scrolling' });
-  for (const [k, l] of [['needed', 'Only when needed'], ['center', 'Center each point']])
+  for (const [k, l] of [['off', 'Off'], ['needed', compact ? 'When needed' : 'Only when needed'], ['center', compact ? 'Centered' : 'Center each point']])
     seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === cur ? 'true' : 'false', onclick: e => { ls.set('follow', k); [...seg.children].forEach(b => b.setAttribute('aria-selected', b === e.currentTarget ? 'true' : 'false')); } }, l));
   const stop = h('input', { type: 'checkbox', id: 'pageStop' }); stop.checked = ls.get('pageStop', true);
   stop.onchange = () => ls.set('pageStop', stop.checked);
+  if (compact) return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Follow the music'), seg);
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Score scrolling'), seg,
-    h('span', { class: 'muted small' }, 'Only when needed: the page moves when the current point is about to leave the screen. Center each point: every point is brought to the middle.'),
+    h('span', { class: 'muted small' }, 'Off: the page stays where you put it. Only when needed: the page moves when the current point is about to leave the screen. Center each point: every point is brought to the middle.'),
     h('label', { for: 'pageStop', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, stop, 'Don’t scroll past the end of the page'));
 }
 async function removeTrack(id) {
