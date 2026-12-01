@@ -155,7 +155,7 @@ function partsToggles(cur, onChange, label) {
   };
   paint(); return box;
 }
-function setEditFor(p) { editFor = p; applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); curIdx = -2; tick(); highlight(true); }
+function setEditFor(p) { editFor = p; applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); curIdx = -2; tick(); highlight(true); refreshGutter(); closeTimePop(); }
 function renderForRow() {
   const r = $('#forRow'); if (!r) return;
   r.hidden = mode !== 'sync' || videoOnly();
@@ -1089,8 +1089,88 @@ try {
 function nowMs() { return (audio.currentTime || 0) * 1000; }
 function findIdx(t) {
   const a = piece.anchors; let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
-  const p = curPart(), md = isLyrics() ? model : null; while (r >= 0 && !forPart(a[r], p, md)) r--;
+  const p = curPart(), md = isLyrics() ? model : null, bad = mode === 'sync' && md ? badTimes() : null;
+  while (r >= 0 && (!forPart(a[r], p, md) || bad?.has(a[r]))) r--;
   return r;
+}
+/* ---------- Sync: out-of-order lyric timings ---------- */
+// A timing is out of order when a later line has an earlier time. Per part, keep the longest run in order; flag the rest.
+let badKey = '', badVal = new Set();
+function badTimes() {
+  if (!model || !isLyrics()) return new Set();
+  const an = piece.anchors; let key = an.length + '|' + editFor + '|';
+  for (const a of an) key += a.t + ':' + a.line + ':' + a.ch + ':' + (a.parts || '') + ',';
+  if (key === badKey && badVal.md === model) return badVal;
+  const bad = new Set(), pos = timingPos();
+  const parts = editFor ? [editFor] : an.some(a => a.parts) || model.lineParts.some(Boolean) ? ['S', 'A', 'T', 'B'] : [''];
+  for (const p of parts) {
+    const list = an.filter(a => a.line != null && forPart(a, p, model)).map(a => ({ a, s: pos.get(a) ?? -1, t: a.t })).filter(x => x.s >= 0).sort((x, y) => x.s - y.s || x.t - y.t);
+    // Longest run of times in order (patience sorting, from the end, so a tie keeps the earlier lines and flags the later ones).
+    const tails = [], tailIdx = [], prev = [];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const v = -list[i].t;
+      let lo = 0, hi = tails.length; while (lo < hi) { const m = (lo + hi) >> 1; if (tails[m] <= v) lo = m + 1; else hi = m; }
+      tails[lo] = v; tailIdx[lo] = i; prev[i] = lo ? tailIdx[lo - 1] : -1;
+    }
+    const keep = new Set(); for (let i = tailIdx[tails.length - 1] ?? -1; i >= 0; i = prev[i]) keep.add(i);
+    list.forEach((x, i) => { if (!keep.has(i)) bad.add(x.a); });
+  }
+  badKey = key; badVal = bad; bad.md = model; return bad;
+}
+// Where each timing sits in reading order (repeats and verse copies routed to the copy being sung).
+function timingPos() {
+  const rank = new Map(); let k = 0;
+  for (const li of model.order) for (const sg of model.lineSegs[li] || []) rank.set(sg.index, k++);
+  const r = routeSegs(piece.anchors, model), m = new Map();
+  piece.anchors.forEach((a, i) => { if (r[i] >= 0) m.set(a, rank.get(r[i]) ?? -1); });
+  return m;
+}
+// Timings that belong to the part being edited (explicit part timings, or line timings on lines of that part).
+function editsTiming(a) { return a.parts ? a.parts === editFor : !editFor || (model?.lineParts[a.line] || '') === editFor; }
+function lineTiming(seg) { const c = piece.anchors.filter(x => x.line != null && segOf(x) === seg); return c.find(x => forPart(x, editFor, model) && editsTiming(x)) || c.find(x => forPart(x, editFor, model)) || c[0]; }
+function refreshGutter() {
+  if (!lyricEditable() || !model) return;
+  const bad = badTimes();
+  scoreEl.querySelectorAll('.gtime').forEach(b => {
+    const a = lineTiming(+b.dataset.seg);
+    b.textContent = a ? fmt(a.t) : '–'; b.classList.toggle('bad', !!a && bad.has(a)); b.classList.toggle('none', !a);
+    b.setAttribute('aria-label', a ? (bad.has(a) ? 'Out of order: ' : '') + fmt(a.t) + '. Hear it and fix it' : 'No timing yet. Options');
+  });
+}
+function closeTimePop() { document.querySelector('.tpop')?.remove(); }
+function timePop(seg) {
+  closeTimePop();
+  const pop = h('div', { class: 'tpop', role: 'dialog', 'aria-label': 'Timing' });
+  const lbl = h('span', { class: 'tpop-t' });
+  const show = () => { const a = lineTiming(seg); lbl.textContent = a ? fmt(a.t, true) + (badTimes().has(a) ? ' (out of order)' : '') : 'No timing'; minus.disabled = plus.disabled = !a; };
+  const nudge = d => { const a = lineTiming(seg); if (!a) return; pushUndo(); takeActive = false; a.t = Math.max(0, a.t + d); piece.anchors.sort((x, y) => x.t - y.t); deriveLinked(); savePiece(); curIdx = -2; tick(); refreshGutter(); show(); lastUserScroll = 0; seekPlay(Math.max(0, a.t - 500)); };
+  const minus = h('button', { type: 'button', class: 'btn', 'aria-label': 'Earlier by a tenth of a second', onclick: () => nudge(-100) }, '−0.1s');
+  const plus = h('button', { type: 'button', class: 'btn', 'aria-label': 'Later by a tenth of a second', onclick: () => nudge(100) }, '+0.1s');
+  const clr = h('button', { type: 'button', class: 'btn danger', onclick: () => { closeTimePop(); clearFrom(seg); } }, 'Clear from here');
+  pop.append(lbl, minus, plus, clr); show();
+  pop.addEventListener('pointerdown', e => e.preventDefault());
+  pop.dataset.seg = seg; document.body.append(pop); placePop(pop);
+}
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.tpop, .gtime')) closeTimePop(); }, true);
+document.addEventListener('scroll', () => { const pop = document.querySelector('.tpop'); if (pop) placePop(pop); }, { capture: true, passive: true });
+function placePop(pop) {
+  const btn = scoreEl.querySelector(`.gtime[data-seg="${pop.dataset.seg}"]`); if (!btn) return closeTimePop();
+  const r = btn.getBoundingClientRect(), w = pop.offsetWidth, hgt = pop.offsetHeight, vw = document.documentElement.clientWidth;
+  if (r.bottom < 0 || r.top > window.innerHeight) { pop.style.visibility = 'hidden'; return; }
+  pop.style.visibility = '';
+  pop.style.left = Math.max(8, Math.min(vw - w - 8, r.left)) + 'px';
+  pop.style.top = (r.bottom + 6 + hgt > window.innerHeight - 8 ? r.top - hgt - 6 : r.bottom + 6) + 'px';
+}
+function clearFrom(seg) {
+  commitLyricEdits();
+  let r0 = 0; for (const li of model.order) { if ((model.lineSegs[li] || []).some(sg => sg.index === seg)) break; r0 += (model.lineSegs[li] || []).length; }
+  const pos = timingPos();
+  const keep = piece.anchors.filter(a => !(a.line != null && (pos.get(a) ?? -1) >= r0 && editsTiming(a)));
+  const n = piece.anchors.length - keep.length;
+  if (!n) return toast(editFor && piece.anchors.some(a => a.line != null && (pos.get(a) ?? -1) >= r0 && forPart(a, editFor, model)) ? `The timings from here are shared with other parts. Set “Timings for” to All to clear them.` : 'No timings to clear from here.');
+  pushUndo(); takeActive = false; piece.anchors = keep;
+  deriveLinked(); savePiece(); curIdx = -2; tick(); highlight(true); refreshGutter();
+  toast(`Cleared ${n} timing${n > 1 ? 's' : ''}${editFor ? ' for ' + partsLabel(editFor) : ''}. Undo brings ${n > 1 ? 'them' : 'it'} back.`, 4200);
 }
 // Next timing after index i that the current part follows.
 function nextFor(a, i, md) { const p = curPart(); let k = i + 1; while (k < a.length && !forPart(a[k], p, md)) k++; return k; }
@@ -1159,9 +1239,10 @@ function gutterFor(li, segs, lp, vl) {
   const g = h('span', { class: 'gtag', contenteditable: 'false', 'data-prefix': own ? model.lines[li].slice(0, segs[0].ch) : '' });
   const chip = h('button', { type: 'button', class: 'pchip' + (own ? '' : lp ? ' inh' : ' none'), 'data-p': lp || 'all', 'aria-label': (lp ? 'For ' + partsLabel(lp) : 'For everyone') + '. Change' }, lp ? partsLabel(lp) : 'All');
   if (vl) chip.disabled = true; else chip.onclick = e => { e.preventDefault(); e.stopPropagation(); lineTagSheet(li, g, lp, own); };
-  const a = piece.anchors.find(x => segOf(x) === segs[0].index);
-  const tm = h('button', { type: 'button', class: 'gtime', 'aria-label': a ? 'Hear from ' + fmt(a.t) : 'No timing yet', disabled: !a }, a ? fmt(a.t) : '–');
-  if (a) tm.onclick = e => { e.preventDefault(); e.stopPropagation(); lastUserScroll = 0; seekPlay(Math.max(0, a.t - 500)); };
+  const seg = segs[0].index;
+  const tm = h('button', { type: 'button', class: 'gtime', 'data-seg': seg }, '–');
+  if (vl) tm.disabled = true;
+  else tm.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); const a = lineTiming(seg); if (a) { lastUserScroll = 0; seekPlay(Math.max(0, a.t - 500)); } timePop(seg); };
   g.append(chip, tm);
   return g;
 }
@@ -1211,6 +1292,7 @@ function renderLyrics() {
     scoreEl.append(div);
   });
   applyPartDim();
+  closeTimePop(); refreshGutter();
   highlight(true);
 }
 // Reads the edited lyrics pane back: text, soft breaks ("|"), @N / @- marks, and keeps each line's timings.
@@ -1677,10 +1759,20 @@ function stamp(make) {
   if (!takeActive) { takeDepth = undoStack.length - 1; const keep = before.filter(a => a.t < t || (a.parts || '') !== editFor); cleared = before.length - keep.length; piece.anchors = keep; takeActive = true; }
   const a = make(t);
   if (!a) { piece.anchors = before; undoStack.pop(); if (cleared) takeActive = false; return; }
-  piece.anchors.push(a); piece.anchors.sort((x, y) => x.t - y.t);
+  piece.anchors.push(a);
+  let late = 0;
+  if (a.line != null && isLyrics() && model) {
+    piece.anchors.sort((x, y) => x.t - y.t);
+    const pos = timingPos(), bad = badTimes(), s = pos.get(a), was = piece.anchors.length;
+    piece.anchors = piece.anchors.filter(x => x === a || !(x.t < a.t && pos.get(x) >= s && (pos.get(x) > s || bad.has(x)) && editsTiming(x)));
+    late = was - piece.anchors.length;
+  }
+  piece.anchors.sort((x, y) => x.t - y.t);
   if (!piece.mapTrack) piece.mapTrack = activeTrack;
   deriveLinked();
-  if (cleared) toast(`Recording from ${fmt(t)}. ${cleared} later timing${cleared > 1 ? 's were' : ' was'} replaced. Back brings ${cleared > 1 ? 'them' : 'it'} back.`, 4200);
+  refreshGutter();
+  if (late) toast(`Cleared ${late} later line${late > 1 ? 's' : ''} timed before this one${cleared ? ` and ${cleared} timing${cleared > 1 ? 's' : ''} after ${fmt(t)}` : ''}. Undo brings ${late + cleared > 1 ? 'them' : 'it'} back.`, 4200);
+  else if (cleared) toast(`Recording from ${fmt(t)}. ${cleared} later timing${cleared > 1 ? 's were' : ' was'} replaced. Back brings ${cleared > 1 ? 'them' : 'it'} back.`, 4200);
   savePiece(); curIdx = -2; renderDots(); tick();
   if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
 }
@@ -1689,7 +1781,7 @@ function undo() {
   if (!undoStack.length) return toast('Nothing to undo.');
   piece.anchors = JSON.parse(undoStack.pop());
   if (undoStack.length <= takeDepth) takeActive = false;
-  deriveLinked(); savePiece(); curIdx = -2; renderDots(); tick(); highlight(true);
+  deriveLinked(); savePiece(); curIdx = -2; renderDots(); tick(); highlight(true); refreshGutter();
 }
 // One-verse audio: Sync stops at the end of the first pass (first verse plus sections like the chorus that come before the next verse).
 function onePassEnd() {
