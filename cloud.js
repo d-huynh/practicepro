@@ -86,15 +86,81 @@ async function songState(s) {
   if (!have) return 'new';
   return songVers()[s.key] === s.v ? 'ok' : 'update';
 }
-async function download(s) {
-  const r = await fetch(`${base()}/${s.key}?v=${encodeURIComponent(s.v || '')}`);
-  if (!r.ok) throw new Error(r.status === 404 ? 'the file is gone from the server' : 'download failed (' + r.status + ')');
-  const blob = await r.blob();
-  const id = await P.importFile(new File([blob], (s.title || 'piece') + '.zip', { type: 'application/zip' }), false, true);
+// Which audio parts to fetch: the singer's own voice part (from Settings), else a full mix, else all.
+// Parts they already had stay (so an update brings the new version of those too).
+function wantTracks(tracks, had) {
+  const my = P.ls.get('myPart', '');
+  const of = t => P.partOf(P.trackLabel(t));
+  let w = my ? tracks.filter(t => of(t) === my) : tracks.slice();
+  if (!w.length) w = tracks.filter(t => of(t) === 'F');
+  if (!w.length) w = tracks.slice();
+  if (had) for (const t of tracks) if (had.has(P.trackLabel(t)) && !w.includes(t)) w.push(t);
+  return w;
+}
+const scoreIds = j => [j.score, j.alt?.score].flatMap(sc => !sc ? [] : sc.kind === 'pdf' ? [sc.id] : sc.kind === 'images' ? sc.items.map(i => i.id) : []);
+function refOf(j, id) {
+  for (const t of j.tracks || []) if (t.id === id) return t;
+  for (const sc of [j.score, j.alt?.score]) { if (sc?.kind === 'pdf' && sc.id === id) return sc; if (sc?.kind === 'images') for (const i of sc.items) if (i.id === id) return i; }
+  return {};
+}
+async function fetchMap(key, v) {
+  const r = await fetch(`${base()}/${key}?v=${encodeURIComponent(v || Date.now())}`, v ? {} : { cache: 'no-store' });
+  if (!r.ok) throw new Error(r.status === 404 ? 'the piece is gone from the server' : 'download failed (' + r.status + ')');
+  return r.json();
+}
+// Media files have random names and never change (a new version gets a new name), so the browser may cache them.
+async function fetchMedia(j, id) {
+  if (await P.idb.get('media', id)) return;
+  const key = j.files?.[id]; if (!key) throw new Error('a file is missing on the server');
+  const r = await fetch(`${base()}/${key}`);
+  if (!r.ok) throw new Error(r.status === 404 ? 'a file is gone from the server' : 'download failed (' + r.status + ')');
+  const ref = refOf(j, id), blob = await r.blob(), type = ref.type || blob.type || 'application/octet-stream';
+  await P.idb.put('media', { id, name: ref.name || id, type, size: blob.size, blob: new Blob([blob], { type }) });
+}
+async function download(s, onProgress) {
+  let id;
+  if (/\.zip$/.test(s.key)) {   // older uploads: one bundle per piece
+    const r = await fetch(`${base()}/${s.key}?v=${encodeURIComponent(s.v || '')}`);
+    if (!r.ok) throw new Error(r.status === 404 ? 'the file is gone from the server' : 'download failed (' + r.status + ')');
+    id = await P.importFile(new File([await r.blob()], (s.title || 'piece') + '.zip', { type: 'application/zip' }), false, true);
+  } else {
+    const j = await fetchMap(s.key, s.v);
+    const prev = j.id ? await P.idb.get('pieces', j.id) : null, had = new Set();
+    if (prev) for (const t of prev.tracks || []) if (await P.idb.get('media', t.id)) had.add(P.trackLabel(t));
+    const ids = [...scoreIds(j), ...wantTracks(j.tracks || [], had).map(t => t.id)];
+    for (const [k, mid] of ids.entries()) { onProgress?.(k, ids.length); await fetchMedia(j, mid); }
+    id = await P.importFile(new File([JSON.stringify(j)], 'piece.json', { type: 'application/json' }), false, true);
+  }
+  const p = await P.idb.get('pieces', id); if (p) { p.src = { key: s.key }; await P.idb.put('pieces', p); }
   const v = songVers(); v[s.key] = s.v; P.ls.set('plSongs', v);
   return id;
 }
+// Opened from a piece's banner: fetch more voice parts of a playlist piece.
+async function partsSheet(pid) {
+  const p = await P.idb.get('pieces', pid); if (!p?.src) return;
+  let j; try { j = await fetchMap(p.src.key); } catch (e) { return P.toast('Could not reach the playlist: ' + e.message, 5000); }
+  const list = P.h('div', { class: 'alist' });
+  for (const t of j.tracks || []) {
+    const have = !!(await P.idb.get('media', t.id));
+    const b = have ? null : P.h('button', { class: 'btn primary' }, 'Download');
+    if (b) b.onclick = async () => {
+      const done = busy(b, 'Loading…');
+      try { await fetchMedia(j, t.id); b.replaceWith(P.h('span', { class: 'muted' }, 'Done')); await P.checkMissing(); }
+      catch (e) { P.toast('Could not download: ' + e.message, 5000); done(); }
+    };
+    list.append(P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: P.trackLabel(t) }),
+      P.h('span', { class: 'muted' }, [j.sizes?.[t.id] ? P.fmtSize(j.sizes[t.id]) : null, have ? 'On this device' : null].filter(Boolean).join(' · '))), b));
+  }
+  P.openSheet('Voice parts', list, P.h('p', { class: 'muted small', style: 'margin:0' }, 'Pick a part from the title of the piece once it is downloaded.'));
+}
 
+// Size of what a download will fetch (score + chosen parts), when the playlist lists the parts.
+function dlSize(s) {
+  if (!s.size) return null;
+  if (!s.tracks?.length) return P.fmtSize(s.size);
+  const all = s.tracks.reduce((a, t) => a + (t.size || 0), 0);
+  return P.fmtSize(s.size - all + wantTracks(s.tracks).reduce((a, t) => a + (t.size || 0), 0));
+}
 async function playlistSheet(code, j) {
   if (!j) {
     P.toast('Loading playlist…', 1500);
@@ -114,13 +180,13 @@ async function playlistSheet(code, j) {
     const paint = () => {
       btn.textContent = states[i] === 'ok' ? 'Open' : states[i] === 'update' ? 'Update' : 'Download';
       btn.className = 'btn' + (states[i] === 'ok' ? '' : ' primary');
-      meta.textContent = [s.part, s.size ? P.fmtSize(s.size) : null, states[i] === 'update' ? 'Newer version available' : states[i] === 'ok' ? 'On this device' : null].filter(Boolean).join(' · ');
+      meta.textContent = [s.part, dlSize(s), states[i] === 'update' ? 'Newer version available' : states[i] === 'ok' ? 'On this device' : null].filter(Boolean).join(' · ');
     };
     btn.onclick = async () => {
       if (states[i] === 'ok') { P.closeSheet(); return P.openPiece(s.id); }
       if (j.offline) return P.toast('You are offline.');
       btn.disabled = true; btn.textContent = 'Loading…';
-      try { await download(s); states[i] = 'ok'; P.toast(`“${s.title}” is ready.`); }
+      try { await download(s, (k, n) => { btn.textContent = `${k + 1} of ${n}…`; }); states[i] = 'ok'; P.toast(`“${s.title}” is ready.`); }
       catch (e) { P.toast('Could not download: ' + e.message, 5000); }
       btn.disabled = false; paint(); setAll(); P.renderLibrary();
     };
@@ -136,11 +202,19 @@ async function playlistSheet(code, j) {
       try { await download(songs[i]); states[i] = 'ok'; } catch (e) { P.toast(`“${songs[i].title}”: ${e.message}`, 5000); }
       rows[i].querySelector('button').textContent = 'Open'; rows[i].querySelector('button').className = 'btn';
       rows[i].querySelector('.muted').textContent = [songs[i].part, 'On this device'].filter(Boolean).join(' · ');
+      if (states[i] !== 'ok') { rows[i].querySelector('button').textContent = 'Retry'; rows[i].querySelector('button').className = 'btn primary'; }
     }
     all.disabled = false; setAll(); P.renderLibrary();
   };
   setAll();
+  const my = P.ls.get('myPart', '');
+  const partCtl = P.h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': 'Audio to download' });
+  for (const [k, l] of [['', 'All parts'], ['S', 'Soprano'], ['A', 'Alto'], ['T', 'Tenor'], ['B', 'Bass']])
+    partCtl.append(P.h('button', { type: 'button', role: 'radio', 'aria-selected': k === my ? 'true' : 'false', 'aria-checked': k === my ? 'true' : 'false', onclick: () => { P.ls.set('myPart', k); playlistSheet(code, j); } }, l));
+  const multi = songs.some(s => (s.tracks || []).length > 1);
   P.openSheet(j.title || 'Playlist',
+    multi && !j.offline ? P.h('div', { class: 'field' }, P.h('span', { class: 'lbl2' }, 'Audio to download'), partCtl,
+      P.h('span', { class: 'muted small' }, my ? 'Only your part is downloaded. You can get the others later from the piece.' : 'Every voice part is downloaded. Pick yours to save space.')) : null,
     j.offline ? P.h('p', { class: 'note', style: 'margin:0' }, 'Offline. This is the list from your last visit.') : null,
     j.note ? P.h('p', { class: 'muted', style: 'margin:0;white-space:pre-wrap', text: j.note }) : null,
     songs.length ? list : P.h('p', { class: 'muted' }, 'This playlist is empty for now.'),
@@ -253,31 +327,63 @@ async function loadAll() {
   return plCache;
 }
 async function savePl(code, j) { j.format = 'practicepro-playlist'; j.version = 1; j.updated = new Date().toISOString(); await putJSON(`pl/${code}.json`, j); }
-// Deletes song files no playlist uses any more.
+// Deletes pieces no playlist uses any more (the map and every file it points to).
 async function sweep(keysToCheck) {
   const used = new Set(plCache.flatMap(p => (p.j.songs || []).map(s => s.key)));
-  for (const k of keysToCheck) if (!used.has(k)) await s3('DELETE', k);
+  for (const k of keysToCheck) {
+    if (used.has(k)) continue;
+    if (/\.json$/.test(k)) {
+      const j = await getJSON(k).catch(() => null);
+      for (const m of Object.values(j?.files || {})) await s3('DELETE', m);
+      const lp = j?.id && await P.idb.get('pieces', j.id);
+      if (lp?.pub?.key === k) { delete lp.pub; await P.idb.put('pieces', lp); const cur = P.current(); if (cur?.id === lp.id) delete cur.pub; }
+    }
+    await s3('DELETE', k);
+  }
 }
 
-// Upload one local piece. Keeps its file name across re-uploads, so playlists that have it get the new version.
-async function publishPiece(id) {
+const extOf = n => ((n || '').match(/\.[a-z0-9]{2,5}$/i)?.[0] || '').toLowerCase();
+// Upload one local piece as separate files: s/<key>.json (title, lyrics, timings, list of files) and
+// m/<random>.<ext> per audio part, PDF or page image. Files already uploaded are not sent again,
+// and a re-upload keeps the same map name, so every playlist that has the piece gets the new version.
+async function publishPiece(id, onProgress) {
   const p = await P.idb.get('pieces', id); if (!p) throw new Error('piece not found');
-  const key = p.pub?.key || `s/${rand(20)}.zip`;
-  const blob = await P.buildBundle(p);
-  await s3('PUT', key, { body: blob, type: 'application/zip', cache: 'no-cache' });
-  p.pub = { key, at: Date.now(), up: p.updated };
+  const old = p.pub || {};
+  const key = /\.json$/.test(old.key || '') ? old.key : `s/${rand(20)}.json`;
+  const media = { ...(old.media || {}) }, sizes = { ...(old.sizes || {}) };
+  const j = P.mapJSON(p); j.files = {}; j.sizes = {};
+  const refs = [...p.tracks, ...[p.score, p.alt?.score].flatMap(sc => !sc ? [] : sc.kind === 'pdf' ? [sc] : sc.kind === 'images' ? sc.items : [])];
+  for (const [k, ref] of refs.entries()) {
+    if (!media[ref.id]) {
+      const m = await P.idb.get('media', ref.id); if (!m) continue;
+      onProgress?.(k, refs.length);
+      const mk = `m/${rand(20)}${extOf(ref.name || m.name)}`;
+      await s3('PUT', mk, { body: m.blob, type: m.type || 'application/octet-stream', cache: 'public, max-age=31536000, immutable' });
+      media[ref.id] = mk; sizes[ref.id] = m.size;
+    }
+    j.files[ref.id] = media[ref.id]; j.sizes[ref.id] = sizes[ref.id] || 0;
+  }
+  await putJSON(key, j);
+  for (const mid of Object.keys(media)) if (!j.files[mid]) { await s3('DELETE', media[mid]); delete media[mid]; delete sizes[mid]; }
+  p.pub = { key, media, sizes, at: Date.now(), up: p.updated };
   await P.idb.put('pieces', p);
   const cur = P.current(); if (cur && cur.id === id) cur.pub = p.pub;
-  return { key, id: p.id, title: p.title, part: p.part || '', size: blob.size, v: rand(6) };
+  const size = Object.values(j.sizes).reduce((a, b) => a + b, 0);
+  return { key, id: p.id, title: p.title, part: p.part || '', size, v: rand(6),
+    tracks: p.tracks.map(t => ({ id: t.id, label: P.trackLabel(t), size: j.sizes[t.id] || 0 })), was: old.key && old.key !== key ? old.key : undefined };
 }
 
 // A piece was re-uploaded: tell every playlist that has it about the new version.
+// An older one-zip upload is replaced everywhere and then deleted.
 async function propagate(n, skip) {
+  const { was, ...entry } = n;
   for (const p of plCache) {
     if (p.code === skip) continue;
-    let hit = false; for (const x of p.j.songs || []) if (x.key === n.key) { Object.assign(x, n); hit = true; }
+    let hit = false; for (const x of p.j.songs || []) if (x.key === entry.key || (was && x.key === was)) { Object.assign(x, entry); hit = true; }
     if (hit) await savePl(p.code, p.j);
   }
+  if (was) await s3('DELETE', was).catch(() => {});
+  return entry;
 }
 
 function busy(btn, label) { const old = btn.textContent; btn.disabled = true; btn.textContent = label; return () => { btn.disabled = false; btn.textContent = old; }; }
@@ -379,12 +485,13 @@ async function editPl(code) {
   const songs = P.h('div', { class: 'alist' });
   for (const [i, s] of j.songs.entries()) {
     const lp = local.get(s.id);
-    const changed = lp && lp.pub?.key === s.key && (lp.updated || 0) > (lp.pub.up || 0);
-    const up = changed ? P.h('button', { class: 'btn primary' }, 'Upload changes') : null;
+    const legacy = lp && lp.pub?.key === s.key && /\.zip$/.test(s.key);
+    const changed = lp && lp.pub?.key === s.key && ((lp.updated || 0) > (lp.pub.up || 0) || legacy);
+    const up = changed ? P.h('button', { class: 'btn primary' }, legacy ? 'Split into parts' : 'Upload changes') : null;
     if (up) up.onclick = async () => {
       const done = busy(up, 'Uploading…');
       try {
-        await propagate(await publishPiece(s.id));
+        await propagate(await publishPiece(s.id, (a, b) => { up.textContent = `File ${a + 1} of ${b}…`; }));
         P.toast('Uploaded. Singers see “Update” next time they open the playlist.'); editPl(code);
       } catch (e) { P.toast(e.message, 6000); done(); }
     };
@@ -442,9 +549,9 @@ async function addSheet(code) {
         go.textContent = `Uploading ${++k} of ${picks.size}…`;
         const p = await P.idb.get('pieces', id);
         // Already uploaded and unchanged: reuse the file that is there.
-        const reuse = p.pub && (p.updated || 0) <= (p.pub.up || 0) && plCache.flatMap(x => x.j.songs || []).find(s => s.key === p.pub.key);
+        const reuse = p.pub && /\.json$/.test(p.pub.key) && (p.updated || 0) <= (p.pub.up || 0) && plCache.flatMap(x => x.j.songs || []).find(s => s.key === p.pub.key);
         if (reuse) { j.songs.push({ ...reuse }); continue; }
-        const n = await publishPiece(id); await propagate(n, code); j.songs.push(n);
+        const n = await publishPiece(id, (a, b) => { go.textContent = `Uploading ${k} of ${picks.size} (file ${a + 1} of ${b})…`; }); j.songs.push(await propagate(n, code));
       }
       await savePl(code, j);
       P.toast('Added. Singers see the new pieces next time they open the playlist.'); editPl(code);
@@ -453,7 +560,7 @@ async function addSheet(code) {
   P.openSheet('Add pieces',
     pieces.length ? box : P.h('p', { class: 'muted' }, 'Every piece in your library is already in this playlist. (The example piece can’t be added.)'),
     go,
-    P.h('p', { class: 'muted small', style: 'margin:0' }, 'Each piece is uploaded with its audio, score and timings, under a random file name.'),
+    P.h('p', { class: 'muted small', style: 'margin:0' }, 'Each audio part, score and the timings are uploaded as separate files with random names, so singers can download only their part.'),
     P.h('button', { class: 'linkbtn', type: 'button', onclick: () => editPl(code) }, '‹ Back'));
 }
 
@@ -466,6 +573,7 @@ function fromHash() {
 }
 
 window.PPX = {
+  partsSheet,
   _sign: sign,
   settingsItems: () => isAdmin() ? [P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, 'Publishing'), P.h('span', { class: 'muted' }, 'Upload pieces to your R2 bucket and share playlists by code.')), P.h('button', { class: 'btn', onclick: adminSheet }, 'Open'))] : [],
   start() {

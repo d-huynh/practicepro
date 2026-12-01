@@ -784,7 +784,10 @@ async function checkMissing() {
   const b = $('#banner'); b.textContent = '';
   const rows = [];
   if (!piece.tracks.length && !getVideos(piece).length) rows.push(['No practice track yet.', 'Add track', () => pickFile('audio/*,.mp3,.m4a,.wav', f => addTrackFile(f))]);
-  for (const t of piece.tracks) if (missing.includes(t.id)) rows.push([`Needs the audio file “${t.name}”.`, 'Add file', () => pickFile('audio/*,.mp3,.m4a,.wav', f => fillTrack(t, f))]);
+  // Pieces from a shared playlist: parts the singer skipped are online, not lost.
+  const online = piece.src && window.PPX?.partsSheet ? piece.tracks.filter(t => missing.includes(t.id)) : [];
+  if (online.length) rows.push([online.length === piece.tracks.length ? 'The audio isn’t downloaded yet.' : `${online.length} more ${online.length > 1 ? 'parts are' : 'part is'} online.`, 'Get', () => window.PPX.partsSheet(piece.id)]);
+  for (const t of piece.tracks) if (missing.includes(t.id) && !online.includes(t)) rows.push([`Needs the audio file “${t.name}”.`, 'Add file', () => pickFile('audio/*,.mp3,.m4a,.wav', f => fillTrack(t, f))]);
   for (const sc of [piece.score, piece.alt?.score]) {
     if (sc?.kind === 'pdf' && missing.includes(sc.id)) rows.push([`Needs the score “${sc.name}”.`, 'Add file', () => pickFile('application/pdf,.pdf', f => fillScore(sc, f))]);
     if (sc?.kind === 'images') sc.items.forEach((it, i) => { if (missing.includes(it.id)) rows.push([isPdfFile(it) ? `Needs the score “${it.name}”.` : `Needs page image ${i + 1}, “${it.name}”.`, 'Add file', () => pickFile('image/*', f => fillScore(it, f))]); });
@@ -2086,5 +2089,5 @@ setPlayIcons();
   window.PPX?.start?.();
 })();
 // Internals shared with cloud.js (playlists and publishing).
-window.PP = { $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
+window.PP = { mapJSON, partOf, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
 })();

@@ -8,7 +8,8 @@ Music and scores never go in this repository: shared playlists live in a Cloudfl
 
 ## How sharing works
 
-- A playlist is `pl/<code>.json` in the bucket, where the code is 10 random characters (about 50 bits). Each piece is `s/<20 random characters>.zip`, the same bundle as Share > Whole piece.
+- A playlist is `pl/<code>.json` in the bucket, where the code is 10 random characters (about 50 bits).
+- Each piece is a small map `s/<20 random characters>.json` (title, lyrics, timings and the list of its files), plus one file per audio part, PDF or page image at `m/<20 random characters>.<ext>`. Singers download only their own voice part (picked in the playlist or in Settings) and can fetch other parts later from the piece. Media files never change: a new version gets a new name, so updating timings only re-downloads the small map. Older one-zip uploads (`s/….zip`) still download; **Split into parts** in Publishing converts them.
 - There is no list anywhere. Singers open a link like `https://d-huynh.github.io/practicepro/#pl=abcde23456`, or type the code under **Playlist code**. Downloaded pieces are stored on their device and work offline.
 - The admin (you) uploads straight from the browser to R2. The API key is stored in localStorage only encrypted (AES-GCM, key derived from your password with PBKDF2-SHA256, 600,000 rounds). You unlock it once per tab; the unlocked key is kept in sessionStorage and cleared when the tab closes or you tap Lock. Open the app with `#admin` once to show **Settings > Publishing**.
 
