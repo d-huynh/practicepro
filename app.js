@@ -2341,8 +2341,16 @@ function lookCtl() {
     seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === mode ? 'true' : 'false', 'aria-checked': k === mode ? 'true' : 'false', onclick: e => {
       T.set('themeMode', k); [...seg.children].forEach(b => { const on = b === e.currentTarget; b.setAttribute('aria-selected', on); b.setAttribute('aria-checked', on); }); draw();
     } }, l));
+  // Button shapes (trying out): Classic, Soft, Ink, Petal.
+  const shp = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': 'Button shapes' });
+  const curS = T.get('shape', 'classic');
+  for (const [k, l] of [['classic', 'Classic'], ['soft', 'Soft'], ['ink', 'Ink'], ['petal', 'Petal']])
+    shp.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === curS ? 'true' : 'false', 'aria-checked': k === curS ? 'true' : 'false', onclick: e => {
+      T.set('shape', k); [...shp.children].forEach(b => { const on = b === e.currentTarget; b.setAttribute('aria-selected', on); b.setAttribute('aria-checked', on); });
+    } }, l));
   draw();
-  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Look'), grid, seg, h('span', { class: 'muted small' }, 'Auto follows your phone’s light or dark setting.'));
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Look'), grid, seg, h('span', { class: 'muted small' }, 'Auto follows your phone’s light or dark setting.'),
+    h('span', { class: 'lbl2' }, 'Shapes (trying out)'), shp, h('span', { class: 'muted small' }, 'Soft: rounded and airy. Ink: hand-drawn edges. Petal: leaf-shaped corners with a serif touch.'));
 }
 function repeatCtl() {
   const c = h('input', { type: 'checkbox', id: 'expRep' }); c.checked = ls.get('expandRepeats', true);

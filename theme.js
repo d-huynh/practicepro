@@ -8,6 +8,7 @@
     var s = get('scheme', 'rubric'); if (!SCHEMES[s]) s = 'rubric';
     var mode = get('themeMode', 'auto'), r = document.documentElement;
     r.setAttribute('data-scheme', s);
+    var sh = get('shape', 'classic'); if (sh === 'classic') r.removeAttribute('data-shape'); else r.setAttribute('data-shape', sh);
     if (mode === 'light' || mode === 'dark') r.setAttribute('data-theme', mode); else r.removeAttribute('data-theme');
     var c = SCHEMES[s][dark(mode) ? 'dark' : 'light'];
     var ms = document.querySelectorAll('meta[name="theme-color"]');

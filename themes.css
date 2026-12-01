@@ -56,3 +56,44 @@
   --bg: #120e1c; --surface: #1b1629; --raise: #282039; --ink: #ece6f7; --muted: #a89ec0; --line: #332a48;
   --accent: #b9a0ff; --accent-ink: #140d24; --hl: #f2b84b; --hl-ink: #1a1206; --dot: #b9a0ff8c;
   --men: #3fb3a9; --men-bg: #173a3a; --men-ink: #8fe0da; --women: #e5759a; --women-bg: #452032; --women-ink: #f7a8c0; color-scheme: dark; }
+
+/* ---------- Shapes (trying out): data-shape on <html>, picked in Settings > Look ---------- */
+/* Soft: rounded, borderless, tinted fills and gentle shadows */
+:root[data-shape="soft"] .btn, :root[data-shape="soft"] .navtab, :root[data-shape="soft"] .bpop-b { border-radius: 999px; border-color: transparent; background: var(--raise); box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 14px -6px color-mix(in srgb, var(--accent) 35%, transparent); }
+:root[data-shape="soft"] .btn.primary { background: var(--accent); box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--accent) 70%, transparent); }
+:root[data-shape="soft"] .btn.icon { border-radius: 50%; }
+:root[data-shape="soft"] .segctl { border-radius: 999px; padding: 4px; }
+:root[data-shape="soft"] .segctl button { border-radius: 999px; }
+:root[data-shape="soft"] .voiceask .segctl button, :root[data-shape="soft"] .navtab { border-radius: 999px; border-color: transparent; background: var(--surface); box-shadow: 0 2px 10px -4px rgba(0,0,0,.18); }
+:root[data-shape="soft"] .navtab.on { background: var(--accent); }
+:root[data-shape="soft"] .piece-item, :root[data-shape="soft"] .opt, :root[data-shape="soft"] .laybtn, :root[data-shape="soft"] .schemebtn { border-radius: 22px; border-color: transparent; box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 10px 26px -14px rgba(0,0,0,.22); }
+:root[data-shape="soft"] .note { border-radius: 22px; }
+:root[data-shape="soft"] .navmap-b { border-radius: 18px; border-color: transparent; }
+:root[data-shape="soft"] .field input[type=text], :root[data-shape="soft"] .field input[type=password], :root[data-shape="soft"] .field textarea { border-radius: 16px; }
+:root[data-shape="soft"] .sheet-panel { border-radius: 28px 28px 0 0; }
+/* Ink: hand-drawn edges, like pen on manuscript paper */
+:root[data-shape="ink"] .btn, :root[data-shape="ink"] .navtab, :root[data-shape="ink"] .bpop-b, :root[data-shape="ink"] .voiceask .segctl button { border: 1.5px solid color-mix(in srgb, var(--ink) 70%, transparent); border-radius: 22px 6px 26px 8px / 8px 26px 6px 22px; background: var(--surface); transition: transform .15s; }
+:root[data-shape="ink"] .btn:nth-child(even), :root[data-shape="ink"] .navtab:nth-child(even), :root[data-shape="ink"] .voiceask .segctl button:nth-child(even) { border-radius: 8px 24px 6px 26px / 26px 6px 24px 8px; }
+:root[data-shape="ink"] .btn:hover, :root[data-shape="ink"] .navtab:hover, :root[data-shape="ink"] .voiceask .segctl button:hover { transform: rotate(-1deg); }
+:root[data-shape="ink"] .btn.primary, :root[data-shape="ink"] .navtab.on { background: var(--accent); border-color: var(--accent); box-shadow: 2px 3px 0 color-mix(in srgb, var(--ink) 75%, transparent); }
+:root[data-shape="ink"] .segctl { border-radius: 24px 8px 26px 6px / 6px 26px 8px 24px; border: 1.5px solid color-mix(in srgb, var(--ink) 45%, transparent); }
+:root[data-shape="ink"] .segctl button { border-radius: 22px 6px 26px 8px / 8px 26px 6px 22px; }
+:root[data-shape="ink"] .segctl button[aria-selected="true"] { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 70%, transparent); }
+:root[data-shape="ink"] .voiceask .segctl { border: 0; }
+:root[data-shape="ink"] .piece-item, :root[data-shape="ink"] .opt, :root[data-shape="ink"] .laybtn, :root[data-shape="ink"] .schemebtn { border: 1.5px solid color-mix(in srgb, var(--ink) 55%, transparent); border-radius: 30px 8px 34px 10px / 10px 34px 8px 30px; box-shadow: 2px 3px 0 color-mix(in srgb, var(--ink) 14%, transparent); }
+:root[data-shape="ink"] .note { border-radius: 16px 5px 18px 6px / 5px 18px 6px 16px; border: 1.5px dashed color-mix(in srgb, var(--ink) 30%, transparent); }
+:root[data-shape="ink"] .navmap-b { border: 1.5px solid color-mix(in srgb, var(--ink) 60%, transparent); border-radius: 14px 4px 16px 4px / 4px 16px 4px 14px; }
+:root[data-shape="ink"] .field input[type=text], :root[data-shape="ink"] .field input[type=password], :root[data-shape="ink"] .field textarea { border: 1.5px solid color-mix(in srgb, var(--ink) 55%, transparent); border-radius: 12px 4px 14px 4px / 4px 14px 4px 12px; }
+/* Petal: leaf-shaped corners, tinted fills, serif labels */
+:root[data-shape="petal"] .btn, :root[data-shape="petal"] .navtab, :root[data-shape="petal"] .bpop-b, :root[data-shape="petal"] .voiceask .segctl button { border-radius: 20px 4px 20px 4px; border-color: transparent; background: color-mix(in srgb, var(--accent) 9%, var(--surface)); font-family: var(--f-lyric); font-weight: 600; }
+:root[data-shape="petal"] .btn.primary, :root[data-shape="petal"] .navtab.on { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, var(--hl))); color: var(--accent-ink); }
+:root[data-shape="petal"] .btn.icon { border-radius: 50% 8% 50% 8%; }
+:root[data-shape="petal"] .segctl { border-radius: 22px 6px 22px 6px; }
+:root[data-shape="petal"] .segctl button { border-radius: 18px 4px 18px 4px; font-family: var(--f-lyric); font-weight: 600; }
+:root[data-shape="petal"] .voiceask .segctl { background: none; }
+:root[data-shape="petal"] .piece-item, :root[data-shape="petal"] .opt, :root[data-shape="petal"] .laybtn, :root[data-shape="petal"] .schemebtn { border-radius: 28px 6px 28px 6px; border-color: color-mix(in srgb, var(--accent) 18%, var(--line)); background: linear-gradient(160deg, var(--surface), color-mix(in srgb, var(--accent) 5%, var(--surface))); }
+:root[data-shape="petal"] .piece-item .pi-title { font-family: var(--f-lyric); font-weight: 600; }
+:root[data-shape="petal"] .note { border-radius: 26px 6px 26px 6px; background: color-mix(in srgb, var(--accent) 7%, var(--raise)); }
+:root[data-shape="petal"] .navmap-b { border-radius: 18px 4px 18px 4px; border-color: transparent; }
+:root[data-shape="petal"] .field input[type=text], :root[data-shape="petal"] .field input[type=password], :root[data-shape="petal"] .field textarea { border-radius: 16px 4px 16px 4px; }
+:root[data-shape="petal"] .sheet-panel { border-radius: 36px 8px 0 0; }
