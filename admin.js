@@ -49,7 +49,11 @@ function base() {
   const k = stored();
   return ((k && k.publicUrl) || P.ls.get('mediaBase', '') || CFG.mediaBase || '').trim().replace(/\/+$/, '');
 }
-const pretty = c => c.length === 10 ? c.slice(0, 5) + '-' + c.slice(5) : c;
+const pretty = c => /^[a-z2-9]{10}$/.test(c) ? c.slice(0, 5) + '-' + c.slice(5) : c;
+// Readable codes: the name you choose plus a random tail, so a code can't be guessed from the name alone.
+const codeName = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+const TAIL = 6;
+const makeCode = name => (codeName(name) ? codeName(name) + '-' : '') + rand(TAIL);
 const appUrl = () => location.origin + location.pathname.replace(/(index|admin)\.html$/, '');
 function shareLink(code) {
   const b = base(); const own = (CFG.mediaBase || '').replace(/\/+$/, '');
@@ -146,8 +150,9 @@ const putJSON = (key, j) => s3('PUT', key, { body: JSON.stringify(j, null, 1), t
 
 let plCache = null; // admin's playlists: [{code, j}]
 async function loadAll() {
-  const ks = (await listKeys('pl/')).filter(k => /^pl\/[a-z2-9]+\.json$/.test(k));
-  plCache = await Promise.all(ks.map(async k => ({ code: k.slice(3, -5), j: await getJSON(k).catch(() => ({ title: '(unreadable)', songs: [] })) })));
+  const ks = (await listKeys('pl/')).filter(k => /^pl\/[a-z0-9-]+\.json$/.test(k));
+  const all = await Promise.all(ks.map(async k => ({ code: k.slice(3, -5), j: await getJSON(k).catch(() => ({ title: '(unreadable)', songs: [] })) })));
+  plCache = all.filter(p => !p.j.movedTo);   // old codes that forward to a new one are not listed
   plCache.sort((a, b) => (a.j.title || '').localeCompare(b.j.title || ''));
   return plCache;
 }
@@ -282,15 +287,9 @@ async function adminSheet() {
   if (!keys()) return unlockSheet();
   const list = P.h('div', { class: 'alist' }, P.h('p', { class: 'muted' }, 'Loading…'));
   const newBtn = P.h('button', { class: 'btn primary' }, 'New playlist');
-  newBtn.onclick = async () => {
-    const title = (prompt('Name of the new playlist', 'Christmas concert') || '').trim(); if (!title) return;
-    const done = busy(newBtn, 'Creating…');
-    try { const code = rand(10); const j = { title, songs: [] }; await savePl(code, j); plCache.push({ code, j }); editPl(code); }
-    catch (e) { P.toast(e.message, 6000); }
-    done();
-  };
+  newBtn.onclick = () => newPlSheet();
   P.openSheet('Publishing', newBtn, list,
-    P.h('p', { class: 'muted small', style: 'margin:0' }, 'Playlists and pieces are stored in your R2 bucket under random names. There is no public list: people need the code.'),
+    P.h('p', { class: 'muted small', style: 'margin:0' }, 'Playlists and pieces are stored in your R2 bucket. Pieces have random names, and each playlist code ends in random characters. There is no public list: people need the code.'),
     P.h('div', { class: 'row', style: 'justify-content:space-between' },
       P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, 'R2 keys'),
       P.h('button', { class: 'linkbtn', type: 'button', onclick: () => { lock(); P.closeSheet(); P.toast('Publishing locked.'); } }, 'Lock')));
@@ -302,6 +301,60 @@ async function adminSheet() {
   } catch (e) { list.textContent = ''; list.append(P.h('p', { class: 'small', style: 'color:var(--danger)', text: e.message })); }
 }
 
+// Name and code for a new playlist (or a new code for an existing one).
+function codeFields(title, name) {
+  const tail = rand(TAIL);
+  const ti = title != null ? P.h('input', { type: 'text', id: 'plTitle', value: title, placeholder: 'Christmas concert' }) : null;
+  const ni = P.h('input', { type: 'text', id: 'plName', value: name, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'advent-choir' });
+  const pv = P.h('b', { style: 'font-variant-numeric:tabular-nums' });
+  let touched = !!name;
+  const code = () => (codeName(ni.value) ? codeName(ni.value) + '-' : '') + tail;
+  const upd = () => { pv.textContent = code(); };
+  if (ti) ti.oninput = () => { if (!touched) ni.value = codeName(ti.value); upd(); };
+  ni.oninput = () => { touched = true; upd(); };
+  upd();
+  const els = [
+    ti && P.h('div', { class: 'field' }, P.h('label', { for: 'plTitle' }, 'Playlist name'), ti),
+    P.h('div', { class: 'field' }, P.h('label', { for: 'plName' }, 'Code name (readable part)'), ni,
+      P.h('span', { class: 'muted small' }, 'Code: ', pv, '. The last ' + TAIL + ' characters are random, so nobody can guess the code from the name.'))].filter(Boolean);
+  return { els, code, title: () => ti?.value.trim(), focus: () => (ti || ni).focus() };
+}
+function newPlSheet() {
+  const f = codeFields('', '');
+  const go = P.h('button', { class: 'btn primary' }, 'Create');
+  go.onclick = async () => {
+    const title = f.title(); if (!title) { P.toast('Give the playlist a name.'); return; }
+    const done = busy(go, 'Creating…');
+    try { const code = f.code(); const j = { title, songs: [] }; await savePl(code, j); plCache.push({ code, j }); editPl(code); }
+    catch (e) { P.toast(e.message, 6000); done(); }
+  };
+  P.openSheet('New playlist', ...f.els, go, P.h('button', { class: 'linkbtn', type: 'button', onclick: adminSheet }, '‹ All playlists'));
+  setTimeout(f.focus, 50);
+}
+// A new code: the playlist moves to it. The old code either forwards to the new one or stops working.
+function changeCodeSheet(code) {
+  const ent = plCache.find(p => p.code === code); if (!ent) return adminSheet();
+  const j = ent.j;
+  const f = codeFields(null, (code.includes('-') ? codeName(code.slice(0, code.lastIndexOf('-'))) : '') || codeName(j.title));
+  const keep = P.h('input', { type: 'checkbox', id: 'keepOld', checked: true });
+  const go = P.h('button', { class: 'btn primary' }, 'Change code');
+  go.onclick = async () => {
+    const nc = f.code(); if (nc === code) return editPl(code);
+    const done = busy(go, 'Saving…');
+    try {
+      j.aliases = [...new Set([...(j.aliases || []), ...(keep.checked ? [code] : [])])];
+      await savePl(nc, j);
+      if (keep.checked) await putJSON(`pl/${code}.json`, { format: 'practicepro-playlist', version: 1, movedTo: nc });
+      else await s3('DELETE', `pl/${code}.json`);
+      // Older forwards point straight at the new code.
+      for (const a of j.aliases) if (a !== code) await putJSON(`pl/${a}.json`, { format: 'practicepro-playlist', version: 1, movedTo: nc });
+      ent.code = nc; P.toast(keep.checked ? 'New code saved. Old links still open the playlist.' : 'New code saved. The old code no longer works.', 5000); editPl(nc);
+    } catch (e) { P.toast(e.message, 6000); done(); }
+  };
+  P.openSheet('Change code', P.h('p', { class: 'muted', style: 'margin:0' }, 'Now: ', P.h('b', null, pretty(code))), ...f.els,
+    P.h('label', { class: 'opt', for: 'keepOld' }, P.h('div', null, P.h('b', null, 'Old code keeps working'), P.h('span', { class: 'muted' }, 'It forwards to the new code. Turn off if the old code was shared with people who shouldn’t have it.')), keep),
+    go, P.h('button', { class: 'linkbtn', type: 'button', onclick: () => editPl(code) }, '‹ Back'));
+}
 async function editPl(code) {
   const ent = plCache.find(p => p.code === code); if (!ent) return adminSheet();
   const j = ent.j; j.songs = j.songs || [];
@@ -337,14 +390,15 @@ async function editPl(code) {
   const del = P.h('button', { class: 'linkbtn', type: 'button', style: 'color:var(--danger)' }, 'Delete playlist');
   del.onclick = async () => {
     if (!confirm(`Delete “${j.title}”? People with the code won’t be able to open it any more. Pieces not used in another playlist are deleted from R2 too.`)) return;
-    try { await s3('DELETE', `pl/${code}.json`); plCache = plCache.filter(p => p.code !== code); await sweep(j.songs.map(s => s.key)); P.toast('Playlist deleted.'); adminSheet(); }
+    try { await s3('DELETE', `pl/${code}.json`); for (const a of j.aliases || []) await s3('DELETE', `pl/${a}.json`).catch(() => {}); plCache = plCache.filter(p => p.code !== code); await sweep(j.songs.map(s => s.key)); P.toast('Playlist deleted.'); adminSheet(); }
     catch (e) { P.toast(e.message, 6000); }
   };
   const note = P.h('textarea', { id: 'plNote', rows: 2, style: 'min-height:0;font-family:var(--f-ui)', placeholder: 'Optional note for singers' });
   note.value = j.note || '';
   note.onchange = async () => { j.note = note.value.trim() || undefined; try { await savePl(code, j); P.toast('Note saved.'); } catch (e) { P.toast(e.message, 6000); } };
   P.openSheet(j.title || 'Playlist',
-    P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, 'Code ' + pretty(code)), P.h('span', { class: 'muted', text: link })),
+    P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, 'Code ' + pretty(code)), P.h('span', { class: 'muted', text: link }),
+        P.h('button', { class: 'linkbtn', type: 'button', style: 'padding:0;align-self:flex-start', onclick: () => changeCodeSheet(code) }, 'Change code')),
       P.h('button', { class: 'btn primary', onclick: () => copy(link, 'Link copied. Send it to your singers.') }, 'Copy link')),
     P.h('div', { class: 'field' }, P.h('label', { for: 'plNote' }, 'Note'), note),
     P.h('span', { class: 'lbl2' }, `Pieces (${j.songs.length})`),

@@ -9,9 +9,9 @@ Music and scores never go in this repository: shared playlists live in a Cloudfl
 
 ## How sharing works
 
-- A playlist is `pl/<code>.json` in the bucket, where the code is 10 random characters (about 50 bits).
+- A playlist is `pl/<code>.json` in the bucket. The code is a readable name you choose plus 6 random characters, e.g. `advent-choir-k7f3qm` (about 30 bits of randomness on top of the name). Older playlists have 10 random characters (about 50 bits).
 - Each piece is a small map `s/<20 random characters>.json` (title, lyrics, timings and the list of its files), plus one file per audio part, PDF or page image at `m/<20 random characters>.<ext>`. Singers download the score and timings; audio streams from R2 when they press play. Tapping the piece title › **Available offline…** keeps chosen parts on the device. Media files never change: a new version gets a new name, so updating timings only re-downloads the small map. Older one-zip uploads (`s/….zip`) still download; **Split into parts** in Publishing converts them.
-- There is no list anywhere. Singers open a link like `https://d-huynh.github.io/practicepro/#pl=abcde23456`, or type the code under **Playlist code**. Downloaded pieces are stored on their device and work offline.
+- There is no list anywhere. Singers open a link like `https://d-huynh.github.io/practicepro/#pl=advent-choir-k7f3qm`, or type the code under **Playlist code**. Downloaded pieces are stored on their device and work offline.
 - The admin (you) uploads straight from the browser to R2. The API key is stored in localStorage only encrypted (AES-GCM, key derived from your password with PBKDF2-SHA256, 600,000 rounds). You unlock it once per tab; the unlocked key is kept in sessionStorage and cleared when the tab closes or you tap Lock. Publishing is its own page: `https://d-huynh.github.io/practicepro/admin.html` (`#admin` on the app redirects there).
 
 ## One-time R2 setup
@@ -36,7 +36,7 @@ Music and scores never go in this repository: shared playlists live in a Cloudfl
 5. Put the public URL in `config.js` (`mediaBase`) so share links stay short.
 6. Open `https://d-huynh.github.io/practicepro/admin.html`, enter the account ID, bucket, both keys, the public URL and a password. **Save and test** checks the connection, then saves the keys encrypted.
 
-Security notes: the key can only touch this one bucket. It is encrypted at rest, but while unlocked it sits in the tab's sessionStorage for `d-huynh.github.io`, which every GitHub Pages site under that account shares. Use a strong password, lock when done, and only enter it on your own device. The password can't be recovered; if you forget it, enter the keys again. Anyone who has a playlist code can download its pieces; a code can't be revoked except by deleting the playlist and making a new one.
+Security notes: the key can only touch this one bucket. It is encrypted at rest, but while unlocked it sits in the tab's sessionStorage for `d-huynh.github.io`, which every GitHub Pages site under that account shares. Use a strong password, lock when done, and only enter it on your own device. The password can't be recovered; if you forget it, enter the keys again. Anyone who has a playlist code can download its pieces; to cut off a leaked code, use **Change code** and turn off "Old code keeps working".
 
 ## Releasing
 

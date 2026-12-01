@@ -3,7 +3,8 @@
 (() => {
 'use strict';
 const CFG = window.PP_CONFIG || {};
-const PL_RE = /^[a-z2-9]{6,32}$/;
+// Codes: 10 random letters (older playlists) or a readable name plus a random tail, e.g. advent-choir-k7f3qm.
+const PL_RE = /^[a-z0-9][a-z0-9-]{4,58}[a-z0-9]$/;
 let P; // window.PP, set in start()
 
 const stored = () => P.ls.get('r2', null);
@@ -12,20 +13,25 @@ function base() {
   const k = stored();
   return ((k && k.publicUrl) || P.ls.get('mediaBase', '') || CFG.mediaBase || '').trim().replace(/\/+$/, '');
 }
-const cleanCode = s => String(s || '').toLowerCase().replace(/^.*[#&?]pl=/, '').replace(/[&#].*$/, '').replace(/[^a-z0-9]/g, '');
+const cleanCode = s => String(s || '').trim().toLowerCase().replace(/^.*[#&?]pl=/, '').replace(/[&#].*$/, '').replace(/[\s_]+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '');
 
 /* ---------------- Listener side: saved playlists ---------------- */
 const saved = () => P.ls.get('playlists', []);
 const songVers = () => P.ls.get('plSongs', {});   // song key -> version that is on this device
 
-async function fetchPlaylist(code) {
+async function fetchPlaylist(code, hops = 0) {
   const b = base(); if (!b) throw new Error('this copy of the app does not know where playlists are stored yet');
   try {
-    const r = await fetch(`${b}/pl/${code}.json?t=${Date.now()}`, { cache: 'no-store' });
+    let r = await fetch(`${b}/pl/${code}.json?t=${Date.now()}`, { cache: 'no-store' });
+    // Older codes are written "abcde-fghij"; the file name has no dash.
+    if ((r.status === 404 || r.status === 403) && /^[a-z2-9]{5}-[a-z2-9]{5}$/.test(code)) { const c2 = code.replace('-', ''); const r2 = await fetch(`${b}/pl/${c2}.json?t=${Date.now()}`, { cache: 'no-store' }); if (r2.ok) { r = r2; code = c2; } }
     if (r.status === 404 || r.status === 403) throw Object.assign(new Error('no playlist has that code'), { gone: true });
     if (!r.ok) throw new Error('the server answered ' + r.status);
     const j = await r.json();
     if (j.format !== 'practicepro-playlist') throw new Error('that is not a PracticePro playlist');
+    // The admin changed the code: the old file points to the new one.
+    if (j.movedTo && hops < 3 && PL_RE.test(j.movedTo)) return fetchPlaylist(j.movedTo, hops + 1);
+    j._code = code;
     P.ls.set('plCache.' + code, j);
     return j;
   } catch (e) {
@@ -127,6 +133,7 @@ async function playlistSheet(code, j) {
     P.toast('Loading playlist…', 1500);
     try { j = await fetchPlaylist(code); }
     catch (e) { P.toast('Could not load the playlist: ' + e.message, 5000); return; }
+    if (j._code && j._code !== code) { P.ls.set('playlists', saved().filter(x => x.code !== code)); try { localStorage.removeItem('pp.plCache.' + code); } catch {} code = j._code; }
   }
   remember(code, j); P.renderLibrary();
   const songs = j.songs || [];
@@ -178,13 +185,13 @@ async function playlistSheet(code, j) {
 }
 
 function codeSheet() {
-  const inp = P.h('input', { type: 'text', id: 'plCode', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'abcde-fghij or a link', style: 'font-size:1.15rem;letter-spacing:.05em' });
+  const inp = P.h('input', { type: 'text', id: 'plCode', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'e.g. advent-choir-k7f3qm, or a link', style: 'font-size:1.15rem;letter-spacing:.05em' });
   const err = P.h('span', { class: 'small', style: 'color:var(--danger)' });
   const go = async () => {
     const raw = inp.value; const c = cleanCode(raw);
     const src = (raw.match(/[#&]src=([^&#\s]+)/) || [])[1];
     if (src) P.ls.set('mediaBase', decodeURIComponent(src));
-    if (!PL_RE.test(c)) { err.textContent = 'That code doesn’t look right. It has 10 letters and numbers.'; return; }
+    if (!PL_RE.test(c)) { err.textContent = 'That code doesn’t look right. Check it with the person who gave it to you.'; return; }
     await playlistSheet(c);
   };
   inp.onkeydown = e => { if (e.key === 'Enter') go(); };
@@ -217,7 +224,7 @@ function renderPlaylists() {
 
 /* ---------------- Wiring ---------------- */
 function fromHash() {
-  const m = location.hash.match(/[#&]pl=([a-z2-9]+)/); const src = location.hash.match(/[#&]src=([^&]+)/);
+  const m = location.hash.match(/[#&]pl=([a-z0-9-]+)/); const src = location.hash.match(/[#&]src=([^&]+)/);
   if (src) try { P.ls.set('mediaBase', decodeURIComponent(src[1])); } catch {}
   if (/[#&]admin\b/.test(location.hash)) { location.replace('admin.html'); return; }
   if (m) { history.replaceState(null, '', location.pathname); playlistSheet(m[1]); }
