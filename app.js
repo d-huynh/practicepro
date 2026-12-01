@@ -1121,8 +1121,15 @@ function badTimes() {
 function timingPos() {
   const rank = new Map(); let k = 0;
   for (const li of model.order) for (const sg of model.lineSegs[li] || []) rank.set(sg.index, k++);
-  const r = routeSegs(piece.anchors, model), m = new Map();
-  piece.anchors.forEach((a, i) => { if (r[i] >= 0) m.set(a, rank.get(r[i]) ?? -1); });
+  // Position follows the line a timing is on. Only a repeated section shown again ("expand repeats") sends a later timing
+  // to its copy; verses sung to the same music are not used here, so a wrong time never moves a line into another verse.
+  const m = new Map(); let prev = -1;
+  for (const a of [...piece.anchors].sort((x, y) => x.t - y.t)) {
+    const k = segOf(a); if (k < 0) continue;
+    const g = model.alts?.get(k); let r = rank.get(k) ?? -1;
+    if (g) { const rs = g.map(x => rank.get(x) ?? -1).sort((x, y) => x - y); r = rs.find(x => x > prev) ?? rs[0]; }
+    m.set(a, r); if (r > prev && !g) prev = r; else if (g) prev = Math.max(prev, r);
+  }
   return m;
 }
 // Timings that belong to the part being edited (explicit part timings, or line timings on lines of that part).
@@ -1755,24 +1762,25 @@ function stamp(make) {
   const t = Math.max(0, Math.round(nowMs() - offsetMs * (speed / 100)));
   const before = piece.anchors;
   pushUndo();
-  let cleared = 0;
-  if (!takeActive) { takeDepth = undoStack.length - 1; const keep = before.filter(a => a.t < t || (a.parts || '') !== editFor); cleared = before.length - keep.length; piece.anchors = keep; takeActive = true; }
+  let cleared = 0, late = 0;
+  const lyr = isLyrics() && !!model, start = !takeActive;
+  // Score points: a new take replaces the timings after this moment. Lyrics: it replaces this line and the lines below (text order).
+  if (start) { takeDepth = undoStack.length - 1; if (!lyr) { const keep = before.filter(a => a.t < t || (a.parts || '') !== editFor); cleared = before.length - keep.length; piece.anchors = keep; } takeActive = true; }
   const a = make(t);
-  if (!a) { piece.anchors = before; undoStack.pop(); if (cleared) takeActive = false; return; }
-  piece.anchors.push(a);
-  let late = 0;
-  if (a.line != null && isLyrics() && model) {
-    piece.anchors.sort((x, y) => x.t - y.t);
-    const pos = timingPos(), bad = badTimes(), s = pos.get(a), was = piece.anchors.length;
-    piece.anchors = piece.anchors.filter(x => x === a || !(x.t < a.t && pos.get(x) >= s && (pos.get(x) > s || bad.has(x)) && editsTiming(x)));
-    late = was - piece.anchors.length;
+  if (!a) { piece.anchors = before; undoStack.pop(); if (start) takeActive = false; return; }
+  piece.anchors = [...piece.anchors, a];
+  if (lyr && a.line != null) {
+    const pos = timingPos(), s = pos.get(a), was = piece.anchors.length;
+    // At the start of a take: everything from this line down. During a take: later lines timed before this tap.
+    piece.anchors = piece.anchors.filter(x => x === a || !(x.line != null && editsTiming(x) && (pos.get(x) ?? -1) >= s && (start || x.t < a.t)));
+    if (start) cleared = was - piece.anchors.length; else late = was - piece.anchors.length;
   }
   piece.anchors.sort((x, y) => x.t - y.t);
   if (!piece.mapTrack) piece.mapTrack = activeTrack;
   deriveLinked();
   refreshGutter();
-  if (late) toast(`Cleared ${late} later line${late > 1 ? 's' : ''} timed before this one${cleared ? ` and ${cleared} timing${cleared > 1 ? 's' : ''} after ${fmt(t)}` : ''}. Undo brings ${late + cleared > 1 ? 'them' : 'it'} back.`, 4200);
-  else if (cleared) toast(`Recording from ${fmt(t)}. ${cleared} later timing${cleared > 1 ? 's were' : ' was'} replaced. Back brings ${cleared > 1 ? 'them' : 'it'} back.`, 4200);
+  if (late) toast(`Cleared ${late} later line${late > 1 ? 's' : ''} timed before this one. Back brings ${late > 1 ? 'them' : 'it'} back.`, 4200);
+  else if (cleared) toast(lyr ? `Recording from this line. ${cleared} timing${cleared > 1 ? 's' : ''} from here down ${cleared > 1 ? 'were' : 'was'} replaced. Back brings ${cleared > 1 ? 'them' : 'it'} back.` : `Recording from ${fmt(t)}. ${cleared} later timing${cleared > 1 ? 's were' : ' was'} replaced. Back brings ${cleared > 1 ? 'them' : 'it'} back.`, 4200);
   savePiece(); curIdx = -2; renderDots(); tick();
   if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
 }
