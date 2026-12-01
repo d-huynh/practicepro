@@ -109,13 +109,83 @@ const compMain = $('#compMain'), compEl = $('#comp');
 let compModel = null, compSegEls = [], compPdf = null, compToken = 0, compIdx = -2, compURLs = [], compMarker = null, compUserScroll = 0, altMd = null;
 
 /* ---------- Lyrics model ---------- */
+/* ---------- Voice-specific timings ----------
+   One audio file can serve every voice part: a timing (anchor) may carry parts, e.g. "TB", and then only the
+   tenors and basses follow it. A lyric line takes its part from "TB: text" at its start or from a "[Men]" … "[All]"
+   label above it; its timings inherit that unless they have their own tag. No tag = everyone. */
+const PART_TOK = { s: 'S', sop: 'S', soprano: 'S', sopranos: 'S', a: 'A', alt: 'A', alto: 'A', altos: 'A', t: 'T', ten: 'T', tenor: 'T', tenors: 'T', b: 'B', bass: 'B', basses: 'B',
+  men: 'TB', man: 'TB', gents: 'TB', male: 'TB', women: 'SA', woman: 'SA', ladies: 'SA', female: 'SA', all: '', tutti: '', everyone: '' };
+const normParts = x => 'SATB'.split('').filter(c => x.includes(c)).join('');
+// "TB", "T+B", "Men", "Sopranos & Altos", "All" -> "TB" / "SA" / "" ; anything else -> null.
+function partsOf(str) {
+  const raw = String(str || '').trim().toLowerCase(); if (!raw || raw.length > 40) return null;
+  if (/^[satb]{1,4}$/.test(raw)) return normParts(raw.toUpperCase());
+  const toks = raw.split(/\s*(?:\+|&|\/|,|\band\b|\s)\s*/).filter(Boolean); if (!toks.length) return null;
+  let out = ''; for (const t of toks) { if (!(t in PART_TOK)) return null; out += PART_TOK[t]; }
+  return normParts(out);
+}
+const PART_PREFIX = /^(\s*)([A-Za-z][A-Za-z +&\/,]{0,38}?)\s*:\s+(?=\S)/;
+const partsLabel = p => !p || p === 'SATB' ? 'All' : p === 'TB' ? 'Men' : p === 'SA' ? 'Women' : p.split('').join('+');
+// Parts of a timing: its own tag, else its lyric line's.
+const anchorParts = (a, md) => a.parts || (a.line != null && md?.lineParts ? md.lineParts[a.line] || '' : '');
+const overlaps = (x, p) => [...p].some(c => x.includes(c));
+const forPart = (a, p, md) => { if (!a) return false; if (!p) return true; const x = anchorParts(a, md); return !x || overlaps(x, p); };
+let editFor = '';   // Edit mode: which part new timings are for ('' = all)
+function practicePart() {
+  if (!piece) return '';
+  const lab = videoOnly() ? curVideo()?.name : (() => { const t = piece.tracks.find(x => x.id === activeTrack); return t ? trackLabel(t) : ''; })();
+  const p = partOf(lab || ''); if (p && 'SATB'.includes(p)) return p;
+  const my = ls.get('myPart', ''); return my && 'SATB'.includes(my) ? my : '';
+}
+const curPart = () => mode === 'practice' ? practicePart() : editFor;
+// Dim lyric lines meant for other parts.
+function applyPartDim(root = scoreEl) {
+  const p = curPart();
+  root.querySelectorAll('[data-parts]').forEach(el => el.classList.toggle('other', !!p && !!el.dataset.parts && !overlaps(el.dataset.parts, p)));
+}
+// All / S / A / T / B toggles; any combination, none = All.
+function partsToggles(cur, onChange, label) {
+  const box = h('div', { class: 'segctl parts', role: 'group', 'aria-label': label || 'Voice parts' });
+  const paint = () => {
+    box.textContent = '';
+    box.append(h('button', { type: 'button', 'aria-pressed': !cur ? 'true' : 'false', 'aria-selected': !cur ? 'true' : 'false', onclick: () => { cur = ''; onChange(cur); paint(); } }, 'All'));
+    for (const c of 'SATB') { const on = cur.includes(c); box.append(h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', 'aria-selected': on ? 'true' : 'false', 'aria-label': PART_NAMES[c], onclick: () => { cur = normParts(on ? cur.replace(c, '') : cur + c); if (cur === 'SATB') cur = ''; onChange(cur); paint(); } }, c)); }
+  };
+  paint(); return box;
+}
+function setEditFor(p) { editFor = p; applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); curIdx = -2; tick(); highlight(true); }
+function renderForRow() {
+  const r = $('#forRow'); if (!r) return;
+  r.hidden = mode !== 'sync' || videoOnly();
+  const c = $('#forCtl'); c.replaceWith(Object.assign(partsToggles(editFor, setEditFor, 'Timings for'), { id: 'forCtl' }));
+}
+// Change which parts one timing is for (from the timings list).
+function tagSheet(r) {
+  const lmd = isLyrics() ? model : r.la ? lyricModel(viewsOf(piece).lv.score) : null;
+  const a = r.la || r.pa; let cur = anchorParts(a, lmd); if (cur === 'SATB') cur = '';
+  openSheet('Who follows this timing?', partsToggles(cur, v => { cur = v; }),
+    h('p', { class: 'muted small', style: 'margin:0' }, 'All: everyone. Pick one or more parts when only they sing here, for example T and B when the men come in later.'),
+    h('button', { class: 'btn primary', onclick: () => {
+      for (const x of [r.la, r.pa]) if (x) { const inh = x.line != null && lmd ? lmd.lineParts[x.line] || '' : ''; if (cur && cur !== inh) x.parts = cur; else if (!cur && inh) x.parts = 'SATB'; else delete x.parts; }
+      closeSheet(); savePiece(); renderDots(); renderTPanel(); curIdx = -2; tick(); highlight(true);
+    } }, 'Done'));
+}
+function partChip(p) { return h('span', { class: 'pchip', 'data-p': p || 'all', contenteditable: 'false' }, partsLabel(p)); }
+
 function lyricModel(sc) {
   const lines = (sc.text || '').replace(/\r\n?/g, '\n').split('\n');
   const br = new Map();
   for (const [l, c] of (sc.breaks || [])) { const line = lines[l]; if (line == null) continue; if (c > 0 && c < line.length && /\s/.test(line[c - 1]) && /\S/.test(line[c])) { if (!br.has(l)) br.set(l, new Set()); br.get(l).add(c); } }
   const segs = [], byKey = new Map(), lineSegs = [], labels = [];
   const realCount = lines.length, order = [], virt = new Set(), srcOf = new Map();
-  lines.forEach((line, li) => { const lb = line.match(LABEL_RE); if (lb) labels[li] = lb[1].trim(); });
+  const partLbl = [], lineParts = [], prefixEnd = [];
+  lines.forEach((line, li) => { const lb = line.match(LABEL_RE); if (!lb) return; const pp = partsOf(lb[1]); if (pp != null) partLbl[li] = pp; else labels[li] = lb[1].trim(); });
+  { let blk = ''; lines.forEach((line, li) => {
+    if (labels[li] || !/\S/.test(line)) { blk = ''; return; }
+    if (partLbl[li] != null) { blk = partLbl[li]; return; }
+    const m = line.match(PART_PREFIX), pp = m ? partsOf(m[2]) : null;
+    if (pp != null) { lineParts[li] = pp; prefixEnd[li] = m[0].length; } else lineParts[li] = blk;
+  }); }
   // A label with no lines under it ("[Chorus]" again) repeats the earlier section of that name, shown in place.
   const expand = ls.get('expandRepeats', true) && labels.some(Boolean);
   const sects = []; let cs = null;
@@ -130,13 +200,13 @@ function lyricModel(sc) {
     const src = prev.find(x => x.name.toLowerCase() === me.name.toLowerCase()) || prev.find(x => stemOf(x.name) === stemOf(me.name));
     if (!src) return;
     let body = src.body.slice(); while (body.length && !/\S/.test(lines[body[body.length - 1]])) body.pop();
-    for (const sl of body) { const vl = lines.length; lines.push(lines[sl]); if (br.has(sl)) br.set(vl, br.get(sl)); virt.add(vl); srcOf.set(vl, sl); order.push(vl); }
+    for (const sl of body) { const vl = lines.length; lines.push(lines[sl]); if (br.has(sl)) br.set(vl, br.get(sl)); if (partLbl[sl] != null) partLbl[vl] = partLbl[sl]; lineParts[vl] = lineParts[sl]; if (prefixEnd[sl]) prefixEnd[vl] = prefixEnd[sl]; virt.add(vl); srcOf.set(vl, sl); order.push(vl); }
   });
   order.forEach(li => {
     lineSegs[li] = [];
     const line = lines[li];
-    if (labels[li]) return;
-    const first = line.search(/\S/); if (first < 0) return;
+    if (labels[li] || partLbl[li] != null) return;
+    const first = prefixEnd[li] || line.search(/\S/); if (first < 0) return;
     const starts = [first, ...[...(br.get(li) || [])].filter(c => c > first).sort((a, b) => a - b)];
     starts.forEach((s, k) => { const seg = { index: segs.length, line: li, ch: s, end: k + 1 < starts.length ? starts[k + 1] : line.length, brk: k > 0 }; seg.text = line.slice(seg.ch, seg.end).trim(); segs.push(seg); byKey.set(li + ':' + s, seg.index); lineSegs[li].push(seg); });
   });
@@ -144,7 +214,7 @@ function lyricModel(sc) {
   const alts = new Map();
   for (const [vl, sl] of srcOf) (lineSegs[vl] || []).forEach(sg => { const k = byKey.get(sl + ':' + sg.ch); if (k == null) return; const g = alts.get(k) || [k]; g.push(sg.index); alts.set(k, g); alts.set(sg.index, g); });
   for (const g of new Set(alts.values())) g.sort((a, b) => a - b);
-  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, alts };
+  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, alts, partLbl, lineParts, prefixEnd };
 }
 // Which line each timing shows at, walking forward through the song: a timing on a section that repeats goes to
 // the next copy after the line shown before it, so the view never jumps back up to the first chorus.
@@ -190,7 +260,7 @@ function verseInfo(md, anchors) {
       return;
     }
     // older pieces without labels: blank lines separate verses
-    if (md.lineSegs[li].length) { if (!cur) { cur = { lines: [], alts: [] }; blocks.push(cur); } cur.lines.push(li); } else cur = null;
+    if (md.lineSegs[li].length) { if (!cur) { cur = { lines: [], alts: [] }; blocks.push(cur); } cur.lines.push(li); } else if (md.partLbl?.[li] == null) cur = null;
   });
   for (let k = blocks.length - 1; k >= 0; k--) if (!blocks[k].lines.length) blocks.splice(k, 1);
   const timed = new Set(anchors.map(a => a.line).filter(x => x != null));
@@ -303,12 +373,12 @@ function deriveLinked(from) {
   const src = from || (lv.active ? 'lyrics' : 'sheet');
   let n = 0;
   if (src === 'sheet') {
-    const got = viewAnchors(piece, sv).filter(a => a.pid).map(a => { const s_ = mp.ptSeg[pts.findIndex(q => q.id === a.pid)]; return s_ >= 0 ? { t: a.t, line: md.segs[s_].line, ch: md.segs[s_].ch } : null; }).filter(Boolean);
+    const got = viewAnchors(piece, sv).filter(a => a.pid).map(a => { const s_ = mp.ptSeg[pts.findIndex(q => q.id === a.pid)]; return s_ >= 0 ? { t: a.t, line: md.segs[s_].line, ch: md.segs[s_].ch, parts: a.parts && a.parts !== (md.lineParts[md.segs[s_].line] || '') ? a.parts : undefined } : null; }).filter(Boolean);
     const keep = viewAnchors(piece, lv).filter(a => !mp.isStart(segOf(a, md)));
     n = got.length; setViewAnchors(piece, lv, [...keep, ...got].sort((a, b) => a.t - b.t));
   } else {
     const linkedIds = new Set(mp.ptSeg.map((s_, i) => s_ >= 0 ? pts[i].id : null).filter(Boolean));
-    const got = viewAnchors(piece, lv).map(a => { const k = segOf(a, md); if (!mp.isStart(k)) return null; const q = pts[mp.segPt[k]]; return { t: a.t, page: q.page, pt: q.pt.slice(), pid: q.id }; }).filter(Boolean);
+    const got = viewAnchors(piece, lv).map(a => { const k = segOf(a, md); if (!mp.isStart(k)) return null; const q = pts[mp.segPt[k]]; return { t: a.t, page: q.page, pt: q.pt.slice(), pid: q.id, parts: anchorParts(a, md) || undefined }; }).filter(Boolean);
     const keep = viewAnchors(piece, sv).filter(a => !a.pid || !linkedIds.has(a.pid));
     n = got.length; setViewAnchors(piece, sv, [...keep, ...got].sort((a, b) => a.t - b.t));
   }
@@ -764,7 +834,7 @@ async function openPiece(id) {
   const p = await idb.get('pieces', id); if (!p) return toast('That piece is gone.');
   stopAudio(); piece = p; piece.anchors = (piece.anchors || []).sort((a, b) => a.t - b.t);
   if (piece.video) { piece.videos = getVideos(piece); delete piece.video; }
-  undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; zoom = piece.vstate?.[orient()]?.z || piece.zoom || 1; selPoint = null; pointsUndo = [];
+  editFor = ''; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; zoom = piece.vstate?.[orient()]?.z || piece.zoom || 1; selPoint = null; pointsUndo = [];
   $('#libView').hidden = true; $('#pieceView').hidden = false;
   $('#pTitle').textContent = piece.title;
   setMode('practice', true);
@@ -981,7 +1051,7 @@ async function loadTrack(id) {
     if (ref && ref.id !== id && ref.durationMs && Math.abs(ref.durationMs - d) > 1000 && piece.anchors.length) toast(`This track is ${fmt(Math.abs(ref.durationMs - d))} ${d > ref.durationMs ? 'longer' : 'shorter'} than the one the timings were made with, so they may drift.`, 5000);
   }
   if (wasPlaying) audio.play().catch(() => {});
-  renderTracks(); updateTimes();
+  renderTracks(); updateTimes(); applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); curIdx = -2; compIdx = -2; tick();
   try { navigator.mediaSession.metadata = new MediaMetadata({ title: piece.title, artist: [piece.part, stripExt(t?.name)].filter(Boolean).join(' · ') }); } catch {}
   return true;
 }
@@ -1013,7 +1083,13 @@ try {
 } catch {}
 
 function nowMs() { return (audio.currentTime || 0) * 1000; }
-function findIdx(t) { const a = piece.anchors; let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; } return r; }
+function findIdx(t) {
+  const a = piece.anchors; let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
+  const p = curPart(), md = isLyrics() ? model : null; while (r >= 0 && !forPart(a[r], p, md)) r--;
+  return r;
+}
+// Next timing after index i that the current part follows.
+function nextFor(a, i, md) { const p = curPart(); let k = i + 1; while (k < a.length && !forPart(a[k], p, md)) k++; return k; }
 function tick() {
   if (!piece) return;
   const t = nowMs();
@@ -1082,10 +1158,12 @@ function renderLyrics() {
   model.order.forEach(li => {
     const line = model.lines[li], vl = model.virt.has(li);
     if (model.labels[li]) { scoreEl.append(h('div', { class: 'sect', text: ed ? '[' + model.labels[li] + ']' : model.labels[li] })); return; }
+    if (model.partLbl[li] != null) { const pl = model.partLbl[li]; const d = h('div', { class: 'sect plabel' + (vl ? ' virt' : ''), 'data-p': pl || 'all' }); if (ed) d.textContent = line.trim(); else d.append(partChip(pl)); if (vl && ed) d.contentEditable = 'false'; scoreEl.append(d); return; }
     const segs = model.lineSegs[li];
     if (!segs.length) { const g = h('div', { class: 'gap' + (vl ? ' virt' : '') }); if (ed && !vl) g.append(h('br')); if (vl) g.contentEditable = 'false'; scoreEl.append(g); return; }
-    const div = h('div', { class: 'line' + (vl ? ' virt' : '') }); if (vl && ed) div.contentEditable = 'false';
-    if (segs[0].ch > 0) div.append(line.slice(0, segs[0].ch));
+    const lp = model.lineParts[li] || '';
+    const div = h('div', { class: 'line' + (vl ? ' virt' : '') + (lp ? ' tagged' : ''), 'data-parts': lp, 'data-p': lp || 'all' }); if (vl && ed) div.contentEditable = 'false';
+    if (segs[0].ch > 0) { if (!ed && model.prefixEnd[li]) div.append(partChip(lp), ' '); else div.append(line.slice(0, segs[0].ch)); }
     segs.forEach((s_, k) => {
       const raw = line.slice(s_.ch, s_.end), body = raw.replace(/\s+$/, ''), trail = raw.slice(body.length);
       const sp = h('span', { class: 'seg' + (s_.brk ? ' brk' : ''), 'data-i': s_.index });
@@ -1102,6 +1180,7 @@ function renderLyrics() {
     });
     scoreEl.append(div);
   });
+  applyPartDim();
   highlight(true);
 }
 // Reads the edited lyrics pane back: text, soft breaks ("|"), @N / @- marks, and keeps each line's timings.
@@ -1176,7 +1255,7 @@ function nextPoint() {
   stamp(t => {
     const pts = points(), n = nextPointIndex(t);
     if (n >= pts.length) { toast('That was the last point.'); return null; }
-    return { t, page: pts[n].page, pt: pts[n].pt.slice(), pid: pts[n].id };
+    return { t, page: pts[n].page, pt: pts[n].pt.slice(), pid: pts[n].id, parts: editFor || undefined };
   });
 }
 function renderDots() {
@@ -1194,7 +1273,8 @@ function renderDots() {
   piece.anchors.forEach((a, i) => {
     if (a.page == null) return;
     const pg = scoreEl.querySelector(`.page[data-p="${a.page}"]`); if (!pg) return;
-    pg.append(h('button', { class: 'dot', 'data-a': i, 'aria-label': 'Jump to ' + fmt(a.t), style: `left:${a.pt[0] * 100}%;top:${a.pt[1] * 100}%` }));
+    const mine = forPart(a, curPart(), null); if (!mine && mode === 'practice') return;
+    pg.append(h('button', { class: 'dot' + (mine ? '' : ' other') + (a.parts ? ' tagged' : ''), 'data-a': i, 'data-parts': a.parts || '', 'aria-label': 'Jump to ' + fmt(a.t) + (a.parts ? ' (' + partsLabel(a.parts) + ')' : ''), style: `left:${a.pt[0] * 100}%;top:${a.pt[1] * 100}%` }));
   });
 }
 
@@ -1243,13 +1323,16 @@ async function renderComp() {
     compModel.order.forEach(li => {
       const line = compModel.lines[li];
       if (compModel.labels[li]) { compEl.append(h('div', { class: 'sect', text: compModel.labels[li] })); return; }
+      if (compModel.partLbl[li] != null) { compEl.append(h('div', { class: 'sect plabel', 'data-p': compModel.partLbl[li] || 'all' }, partChip(compModel.partLbl[li]))); return; }
       const segs = compModel.lineSegs[li];
       if (!segs.length) { compEl.append(h('div', { class: 'gap' })); return; }
-      const div = h('div', { class: 'line' });
-      if (segs[0].ch > 0) div.append(line.slice(0, segs[0].ch));
+      const lp = compModel.lineParts[li] || '';
+      const div = h('div', { class: 'line' + (lp ? ' tagged' : ''), 'data-parts': lp, 'data-p': lp || 'all' });
+      if (segs[0].ch > 0) { if (compModel.prefixEnd[li]) div.append(partChip(lp), ' '); else div.append(line.slice(0, segs[0].ch)); }
       for (const s_ of segs) { const raw = line.slice(s_.ch, s_.end), body = raw.replace(/\s+$/, ''); const sp = h('span', { class: 'seg', 'data-i': s_.index }, body); div.append(sp); if (raw.length > body.length) div.append(raw.slice(body.length)); compSegEls[s_.index] = sp; }
       compEl.append(div);
     });
+    applyPartDim(compEl);
     return compTick(nowMs(), true);
   }
   compEl.classList.add('pages');
@@ -1260,7 +1343,8 @@ async function renderComp() {
   if (tok !== compToken) return;
   (piece.alt.anchors || []).forEach((a, i) => {
     if (a.page == null) return; const pg = compEl.querySelector(`.page[data-p="${a.page}"]`); if (!pg) return;
-    pg.append(h('button', { class: 'dot', 'data-a': i, 'aria-label': 'Jump to ' + fmt(a.t), style: `left:${a.pt[0] * 100}%;top:${a.pt[1] * 100}%` }));
+    const mine = forPart(a, curPart(), null); if (!mine && mode === 'practice') return;
+    pg.append(h('button', { class: 'dot' + (mine ? '' : ' other') + (a.parts ? ' tagged' : ''), 'data-a': i, 'data-parts': a.parts || '', 'aria-label': 'Jump to ' + fmt(a.t) + (a.parts ? ' (' + partsLabel(a.parts) + ')' : ''), style: `left:${a.pt[0] * 100}%;top:${a.pt[1] * 100}%` }));
   });
   compTick(nowMs(), true);
 }
@@ -1274,6 +1358,7 @@ function compTick(t, force) {
   if (!splitOn() || compMain.hidden) return;
   const a = compAnchors(); let lo = 0, hi = a.length - 1, i = -1;
   while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { i = m; lo = m + 1; } else hi = m - 1; }
+  { const p = curPart(); while (i >= 0 && !forPart(a[i], p, compModel)) i--; }
   if (i === compIdx && !force) return;
   compIdx = i; const cur = i >= 0 ? a[i] : null;
   if (compModel) {
@@ -1284,7 +1369,7 @@ function compTick(t, force) {
     return;
   }
   if (!compMarker) compMarker = h('div', { class: 'marker' });
-  markSoon(compEl, i + 1);
+  markSoon(compEl, nextFor(a, i, null));
   if (!cur || cur.page == null) { compMarker.remove(); return; }
   const pg = compEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
   if (compMarker.parentNode !== pg) pg.append(compMarker);
@@ -1320,7 +1405,7 @@ function highlight(force) {
     if (!model) return;
     const vc = mode === 'practice' ? verses() : null;
     const cs = cur ? routeSegs(a, model, vc && vc.v > 0 && vc.md === model ? vc.map.fwd : null)[curIdx] : -1;
-    let ns = mode === 'sync' ? cs + 1 : -1;
+    let ns = mode === 'sync' ? nextSegFor(cs) : -1;
     if (ns >= model.segs.length) ns = -1;
     if (mode === 'breaks') ns = -1;
     if (force || cs !== lastCs || ns !== lastNs) {
@@ -1342,7 +1427,7 @@ function highlight(force) {
       if (!cur && pts[n]) { const pgEl = scoreEl.querySelector(`.page[data-p="${pts[n].page}"]`); if (pgEl) requestAnimationFrame(() => follow(pgEl, true, pts[n].pt)); }
     }
     if (mode === 'points') { markerEl.remove(); return; }
-    if (!cur || cur.page == null) { markerEl.remove(); markSoon(scoreEl, curIdx + 1); return; }
+    if (!cur || cur.page == null) { markerEl.remove(); markSoon(scoreEl, nextFor(a, curIdx, null)); return; }
     const pg = scoreEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
     if (markerEl.parentNode !== pg) pg.append(markerEl);
     markerEl.style.left = cur.pt[0] * 100 + '%'; markerEl.style.top = cur.pt[1] * 100 + '%';
@@ -1390,6 +1475,7 @@ function setMode(m, silent) {
   const kind = piece.score?.kind === 'lyrics' ? 'lyrics' : 'pages';
   $('#hint').textContent = piece.score ? HINTS[kind][m] : '';
   $('#syncRow').hidden = m !== 'sync' || videoOnly();
+  renderForRow();
   $('#loopBtn').hidden = m === 'sync';
   if (videoOnly()) $('#hint').textContent = piece.anchors.length ? '' : 'Add timestamps like “0:45” at the start of lyric lines (⋯ › Edit lyrics) to link lines to the video.';
   const stepper = kind === 'lyrics' || points().length > 0;
@@ -1446,6 +1532,8 @@ function renderTPanel() {
     const links = h('div', { class: 'lnk', hidden: !r.lo });
     if (lv) { const sel = h('select', { 'aria-label': 'Lyric line', onchange: e => tpEdit(r, 'line', e.target.value) }, h('option', { value: '' }, '♪ no line'), lmd.segs.map((sg, k) => h('option', { value: k }, sg.text.slice(0, 34)))); sel.value = r.la ? String(segOf(r.la, lmd)) : ''; links.append(sel); }
     if (sv && pts.length) { const sel = h('select', { 'aria-label': 'Score point', onchange: e => tpEdit(r, 'point', e.target.value) }, h('option', { value: '' }, '● no point'), pts.map((q, k) => h('option', { value: k }, `Point ${k + 1} · p.${q.page + 1}`))); sel.value = r.pa?.pid ? String(pts.findIndex(q => q.id === r.pa.pid)) : ''; links.append(sel); }
+    const ap = anchorParts(r.la || r.pa || {}, lmd);
+    if (r.la || r.pa) lab.prepend(h('button', { type: 'button', class: 'pchip', 'data-p': ap || 'all', 'aria-label': 'For ' + partsLabel(ap) + '. Change', onclick: e => { e.stopPropagation(); tagSheet(r); } }, partsLabel(ap)));
     lab.setAttribute('role', 'button'); lab.tabIndex = 0; lab.title = 'Show on the score / in the lyrics';
     lab.onclick = () => tpShow(r, i);
     list.append(h('li', { class: 'tp-row' + (i === tpSel ? ' picked' : ''), 'data-t': r.t },
@@ -1525,7 +1613,7 @@ function renderTFoot() {
   const { lv, sv } = viewsOf(piece), hasPts = !!(sv && (sv.score.points || []).length);
   f.hidden = !lv && !hasPts;
   const mk = (kind, label) => { const b = h('button', { class: 'btn', type: 'button', onclick: () => { if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Tap again to reset'; setTimeout(() => { b.classList.remove('armed'); b.textContent = label; }, 3000); return; } tpReset(kind); } }, label); return b; };
-  f.append(h('span', { class: 'muted' }, 'Reset in order:'), hasPts ? mk('points', 'Points') : null, lv ? mk('lyrics', 'Lyrics') : null);
+  f.append(...[h('span', { class: 'muted' }, 'Reset in order:'), hasPts ? mk('points', 'Points') : null, lv ? mk('lyrics', 'Lyrics') : null].filter(Boolean));
 }
 function tpAdd() {
   const t = Math.round(nowMs()); piece.loose = piece.loose || []; piece.loose.push({ t }); piece.loose.sort((a, b) => a.t - b.t);
@@ -1555,7 +1643,7 @@ function stamp(make) {
   const before = piece.anchors;
   pushUndo();
   let cleared = 0;
-  if (!takeActive) { takeDepth = undoStack.length - 1; const keep = before.filter(a => a.t < t); cleared = before.length - keep.length; piece.anchors = keep; takeActive = true; }
+  if (!takeActive) { takeDepth = undoStack.length - 1; const keep = before.filter(a => a.t < t || (a.parts || '') !== editFor); cleared = before.length - keep.length; piece.anchors = keep; takeActive = true; }
   const a = make(t);
   if (!a) { piece.anchors = before; undoStack.pop(); if (cleared) takeActive = false; return; }
   piece.anchors.push(a); piece.anchors.sort((x, y) => x.t - y.t);
@@ -1572,13 +1660,15 @@ function undo() {
   if (undoStack.length <= takeDepth) takeActive = false;
   deriveLinked(); savePiece(); curIdx = -2; renderDots(); tick(); highlight(true);
 }
+function nextSegFor(cs) { let n = cs + 1; const p = editFor; while (p && n < model.segs.length && model.lineParts[model.segs[n].line] && !overlaps(model.lineParts[model.segs[n].line], p)) n++; return n; }
 function nextSeg() {
   commitLyricEdits();
   if (!model) return;
   stamp(t => {
-    const i = findIdx(t), cs = i >= 0 ? segOf(piece.anchors[i]) : -1, n = cs + 1;
+    const i = findIdx(t), cs = i >= 0 ? segOf(piece.anchors[i]) : -1, n = nextSegFor(cs);
     if (n >= model.segs.length) { toast('That was the last line.'); return null; }
-    return { t, line: model.segs[n].line, ch: model.segs[n].ch };
+    const lp = model.lineParts[model.segs[n].line] || '';
+    return { t, line: model.segs[n].line, ch: model.segs[n].ch, parts: editFor && editFor !== lp ? editFor : undefined };
   });
 }
 function toggleBreak(line, ch) {
@@ -1986,7 +2076,7 @@ async function importFile(f, demo, quiet) {
       score: j.score ? JSON.parse(JSON.stringify(j.score)) : null,
       alt: j.alt?.score ? { score: JSON.parse(JSON.stringify(j.alt.score)), anchors: (j.alt.anchors || []).filter(a => typeof a.t === 'number') } : undefined,
       videos: (() => { const vs = (j.videos || (j.video ? [j.video] : [])).filter(v => v?.id && /^[\w-]{11}$/.test(v.id)).map((v, i) => ({ kind: 'youtube', id: v.id, url: ytUrl(v.id), name: String(v.name || 'Video ' + (i + 1)).slice(0, 60) })); return vs.length ? vs : undefined; })(),
-      anchors: (j.anchors || []).filter(a => typeof a.t === 'number').map(a => a.page != null ? { t: a.t, page: a.page | 0, pt: [+a.pt[0], +a.pt[1]], pid: typeof a.pid === 'string' ? a.pid.slice(0, 20) : undefined } : { t: a.t, line: a.line | 0, ch: a.ch | 0 }),
+      anchors: (j.anchors || []).filter(a => typeof a.t === 'number').map(a => ({ ...(a.page != null ? { t: a.t, page: a.page | 0, pt: [+a.pt[0], +a.pt[1]], pid: typeof a.pid === 'string' ? a.pid.slice(0, 20) : undefined } : { t: a.t, line: a.line | 0, ch: a.ch | 0 }), parts: typeof a.parts === 'string' && /^[SATB]{1,4}$/.test(a.parts) ? a.parts : undefined })),
     };
     if (p.score?.kind === 'lyrics' && !Array.isArray(p.score.breaks)) p.score.breaks = [];
     if (demo) { p.updated = Date.now() - 1000; await idb.put('pieces', p); return; }
@@ -2031,7 +2121,9 @@ $('#loopBtn').onclick = loopClick;
 function jumpPoint(dir) {
   const a = piece?.anchors || []; if (!a.length) return skip(dir * 5);
   const t = nowMs(), i = findIdx(t + 30);
-  let k = dir > 0 ? i + 1 : (i >= 0 && t - a[i].t > 1500 ? i : i - 1);
+  const p = curPart(), md = isLyrics() ? model : null;
+  let k = dir > 0 ? nextFor(a, i, md) : (i >= 0 && t - a[i].t > 1500 ? i : i - 1);
+  if (dir < 0) while (k >= 0 && !forPart(a[k], p, md)) k--;
   if (dir < 0 && k < 0) return seekTo(0);
   if (k >= a.length) return toast('That was the last timing.');
   lastUserScroll = 0; compUserScroll = 0; seekTo(a[k].t + 5);

@@ -4,7 +4,7 @@
 const getVideos = p => p ? (p.videos || (p.video ? [p.video] : [])) : [];
 function mapJSON(p, offsetMs) {
   const scoreRef = sc => !sc ? null : sc.kind === 'lyrics' ? { kind: 'lyrics', text: sc.text, breaks: sc.breaks || [], links: sc.links || undefined } : sc.kind === 'pdf' ? { kind: 'pdf', id: sc.id, name: sc.name, type: sc.type, points: sc.points || [] } : { kind: 'images', items: sc.items.map(({ id, name, type, pages }) => ({ id, name, type, pages })), points: sc.points || [] };
-  const anchorsOut = list => (list || []).map(a => a.page != null ? { t: a.t, page: a.page, pt: a.pt, pid: a.pid } : { t: a.t, line: a.line, ch: a.ch });
+  const anchorsOut = list => (list || []).map(a => ({ ...(a.page != null ? { t: a.t, page: a.page, pt: a.pt, pid: a.pid } : { t: a.t, line: a.line, ch: a.ch }), parts: a.parts || undefined }));
   return {
     format: 'practicepro-map', version: 1, id: p.id, title: p.title, part: p.part || '', updated: new Date(p.updated || Date.now()).toISOString(),
     tracks: p.tracks.map(({ id, name, type, durationMs, label, oneVerse }) => ({ id, name, type, durationMs, label, oneVerse })),
@@ -15,7 +15,7 @@ function mapJSON(p, offsetMs) {
     videos: getVideos(p).length ? getVideos(p).map(({ id, url, name }) => ({ kind: 'youtube', id, url, name })) : undefined,
     verses: p.verses?.length ? p.verses : undefined, verseRow: p.verseRow || undefined,
     tapOffsetMs: offsetMs,
-    anchors: p.anchors.map(a => a.page != null ? { t: a.t, page: a.page, pt: a.pt, pid: a.pid } : { t: a.t, line: a.line, ch: a.ch }),
+    anchors: anchorsOut(p.anchors),
   };
 }
 window.PPF = { mapJSON };

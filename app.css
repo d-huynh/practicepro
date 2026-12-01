@@ -317,3 +317,18 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .laybtn { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-weight: 700; color: var(--ink); }
 .laybtn svg { color: var(--accent); }
 .laybtn:hover, .laybtn:focus-visible { border-color: var(--accent); }
+/* Voice-specific timings */
+.pchip { display: inline-flex; align-items: center; font-family: var(--f-ui); font-size: .62em; font-weight: 700; letter-spacing: .04em; padding: 1px 7px; border-radius: 999px; vertical-align: .2em; background: var(--raise); color: var(--muted); border: 0; white-space: nowrap; }
+.tp-row .pchip { font-size: .72rem; margin-right: 6px; vertical-align: baseline; cursor: pointer; align-self: flex-start; flex: none; width: auto; }
+.pchip[data-p="TB"], .pchip[data-p="T"], .pchip[data-p="B"] { background: #dbe8ff; color: #1d4aa8; }
+.pchip[data-p="SA"], .pchip[data-p="S"], .pchip[data-p="A"] { background: #ffe1ec; color: #a3285a; }
+.lyrics .line.tagged[data-p="TB"], .lyrics .line.tagged[data-p="T"], .lyrics .line.tagged[data-p="B"] { border-left: 3px solid #6f97e8; padding-left: 8px; }
+.lyrics .line.tagged[data-p="SA"], .lyrics .line.tagged[data-p="S"], .lyrics .line.tagged[data-p="A"] { border-left: 3px solid #e57aa3; padding-left: 8px; }
+.lyrics .line.tagged { border-left: 3px solid var(--line); padding-left: 8px; }
+.lyrics .line.other, .lyrics .plabel.other { opacity: .38; }
+.lyrics .plabel { margin: .6em 0 .1em; }
+.dot.other { opacity: .25; }
+.forrow { flex-wrap: wrap; gap: 8px; }
+.segctl.parts button { min-width: 40px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pchip[data-p="TB"], :root:not([data-theme="light"]) .pchip[data-p="T"], :root:not([data-theme="light"]) .pchip[data-p="B"] { background: #22345e; color: #a9c3ff; }
+  :root:not([data-theme="light"]) .pchip[data-p="SA"], :root:not([data-theme="light"]) .pchip[data-p="S"], :root:not([data-theme="light"]) .pchip[data-p="A"] { background: #4a2236; color: #ffb3cf; } }
