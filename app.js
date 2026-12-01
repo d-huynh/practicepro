@@ -2126,7 +2126,21 @@ document.addEventListener('keydown', e => {
 document.addEventListener('visibilitychange', () => { if (document.hidden && piece) savePiece(true); });
 setPlayIcons();
 
+// First visit: ask for the singer's voice part once (optional). It picks the track or video on every piece.
+function voicePrompt() {
+  if (ls.get('myPart', '') || ls.get('partAsked', false)) return;
+  const box = h('div', { class: 'note voiceask', role: 'region', 'aria-label': 'Your voice part' });
+  const done = (msg) => { ls.set('partAsked', true); box.textContent = ''; box.append(h('span', null, msg)); setTimeout(() => box.remove(), 3500); };
+  const seg = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': 'My voice part' });
+  for (const [k, l] of [['S', 'Soprano'], ['A', 'Alto'], ['T', 'Tenor'], ['B', 'Bass']])
+    seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': 'false', onclick: () => { ls.set('myPart', k); done(`Pieces will open with the ${l.toLowerCase()} part when there is one. You can change it any time in Settings.`); } }, l));
+  box.append(h('div', { class: 'voiceask-head' }, h('b', null, 'Which part do you sing?'), h('button', { class: 'linkbtn', type: 'button', onclick: () => done('No problem. You can pick your part later in Settings.') }, 'Skip')),
+    seg, h('span', { class: 'muted small' }, 'Pieces then open with your part. You can change it later in Settings (top right).'));
+  $('.lib-inner').prepend(box);
+}
+
 (async () => {
+  voicePrompt();
   try {
     const keys = await idb.keys('pieces');
     if (!keys.length && !ls.get('exampleMade', false)) ls.set('exampleV', 0);
