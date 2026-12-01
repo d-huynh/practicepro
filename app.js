@@ -1729,6 +1729,7 @@ async function renderComp() {
   const tok = ++compToken;
   compURLs.forEach(u => URL.revokeObjectURL(u)); compURLs = []; compPdf = null; compModel = null; compSegEls = []; compIdx = -2; compMarker = null;
   compEl.textContent = ''; compEl.className = 'gut';
+  $('#compZoomPill').hidden = true;
   $('#cpane').hidden = $('#divider').hidden = compMain.hidden = !splitOn(); applySplitDir();
   if (compMain.hidden) return;
   const sc = piece.alt.score;
@@ -1749,7 +1750,8 @@ async function renderComp() {
     applyPartDim(compEl);
     return compTick(nowMs(), true);
   }
-  compEl.classList.add('pages');
+  compEl.classList.add('pages'); compZoom = piece.compZoom || 1; compEl.style.setProperty('--zoom', compZoom);
+  wakeCompZoom();
   const todo = await buildPages(compEl, sc, () => tok === compToken, compURLs, () => compTick(nowMs(), true), false);
   if (!todo) return;
   compPdf = todo.length ? todo : null;
@@ -1764,7 +1766,7 @@ async function renderComp() {
 }
 async function drawCompPdf(tok) {
   if (!compPdf) return;
-  await drawPages(compPdf, Math.max(240, compMain.clientWidth - 32), () => tok === compToken && !!compPdf, () => compTick(nowMs(), true));
+  await drawPages(compPdf, Math.max(240, compMain.clientWidth - 32) * compZoom, () => tok === compToken && !!compPdf, () => compTick(nowMs(), true));
 }
 function compAnchors() { const a = piece.alt.anchors || []; for (let i = 1; i < a.length; i++) if (a[i].t < a[i - 1].t) { a.sort((x, y) => x.t - y.t); break; } return a; }
 function compTick(t, force) {
@@ -2717,16 +2719,54 @@ function wakeZoom() { const z = $('#zoomPill'); z.classList.remove('idle'); clea
 ['pointerdown', 'pointermove', 'wheel', 'scroll', 'touchstart'].forEach(ev => { main.addEventListener(ev, wakeZoom, { passive: true }); $('#zoomPill').addEventListener(ev, wakeZoom, { passive: true }); });
 $('#zoomPill').addEventListener('click', wakeZoom); wakeZoom();
 $('#zoomLbl').onclick = () => { if (!isLyrics()) setZoom(1); };
+// The second pane (score beside the lyrics) zooms on its own: pinch, ctrl+wheel or its own − % + control.
+let compZoom = 1, compZoomT;
+const compPages = () => !compMain.hidden && compEl.classList.contains('pages');
+function setCompZoom(z, fx, fy) {
+  z = Math.max(0.4, Math.min(4, Math.round(z * 100) / 100)); if (z === compZoom) return;
+  const mr = compMain.getBoundingClientRect();
+  const mx = fx != null ? fx - mr.left : mr.width / 2, my = fy != null ? fy - mr.top : mr.height * 0.3;
+  const cx = compMain.scrollLeft + mx, cy = compMain.scrollTop + my, r = z / compZoom;
+  compZoom = z; compEl.style.setProperty('--zoom', compZoom);
+  compMain.scrollLeft = cx * r - mx; compMain.scrollTop = cy * r - my;
+  compUserScroll = Date.now(); updateCompZoomLbl();
+  if (piece) { piece.compZoom = compZoom; savePiece(); }
+  clearTimeout(compZoomT); compZoomT = setTimeout(() => { if (compPdf) drawCompPdf(++compToken); }, 350);
+}
+function updateCompZoomLbl() {
+  const pill = $('#compZoomPill'); if (!pill) return;
+  pill.hidden = !compPages(); $('#cZoomLbl').textContent = Math.round(compZoom * 100) + '%';
+}
+let cZoomIdleT;
+function wakeCompZoom() { const z = $('#compZoomPill'); if (!z) return; updateCompZoomLbl(); z.classList.remove('idle'); clearTimeout(cZoomIdleT); cZoomIdleT = setTimeout(() => z.classList.add('idle'), 2500); }
+['pointerdown', 'pointermove', 'wheel', 'scroll', 'touchstart'].forEach(ev => { compMain.addEventListener(ev, wakeCompZoom, { passive: true }); $('#compZoomPill').addEventListener(ev, wakeCompZoom, { passive: true }); });
+$('#cZoomIn').onclick = () => setCompZoom(compZoom * 1.25);
+$('#cZoomOut').onclick = () => setCompZoom(compZoom / 1.25);
+$('#cZoomLbl').onclick = () => setCompZoom(1);
+compMain.addEventListener('wheel', e => {
+  if (!e.ctrlKey || !piece?.alt?.score) return;
+  e.preventDefault(); const f = Math.exp(-e.deltaY * 0.01);
+  if (compPages()) setCompZoom(compZoom * f, e.clientX, e.clientY); else setLyricRem(lyricRem * f);
+}, { passive: false });
 let pinch = null, pinchEnd = 0;
 const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-main.addEventListener('touchstart', e => { if (e.touches.length === 2 && piece?.score) pinch = { d: dist(e.touches[0], e.touches[1]), z: isLyrics() ? lyricRem : zoom }; }, { passive: true });
-main.addEventListener('touchmove', e => {
+// Pinch is caught on the whole score area, not per pane: with two panes the second finger often lands in the
+// other pane or on the divider, and the browser would then zoom the whole page. The pane under the first finger zooms.
+const scoreWrapEl = $('#scoreWrap');
+scoreWrapEl.addEventListener('touchstart', e => {
+  if (e.touches.length !== 2 || !piece?.score) return;
+  const t0 = e.touches[0].target, comp = !compMain.hidden && compMain.contains(t0 instanceof Element ? t0 : t0.parentElement);
+  const pages = comp ? compPages() : !isLyrics();
+  pinch = { d: dist(e.touches[0], e.touches[1]), comp, pages, z: pages ? (comp ? compZoom : zoom) : lyricRem };
+}, { passive: true });
+scoreWrapEl.addEventListener('touchmove', e => {
   if (!pinch || e.touches.length !== 2) return;
   e.preventDefault();
-  const [a, b] = e.touches, f = dist(a, b) / pinch.d;
-  if (isLyrics()) setLyricRem(pinch.z * f); else setZoom(pinch.z * f, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+  const [a, b] = e.touches, f = dist(a, b) / pinch.d, fx = (a.clientX + b.clientX) / 2, fy = (a.clientY + b.clientY) / 2;
+  if (!pinch.pages) setLyricRem(pinch.z * f); else if (pinch.comp) setCompZoom(pinch.z * f, fx, fy); else setZoom(pinch.z * f, fx, fy);
 }, { passive: false });
-main.addEventListener('touchend', e => { if (pinch && e.touches.length < 2) { pinch = null; pinchEnd = Date.now(); } });
+scoreWrapEl.addEventListener('touchend', e => { if (pinch && e.touches.length < 2) { pinch = null; pinchEnd = Date.now(); } });
+scoreWrapEl.addEventListener('touchcancel', () => { pinch = null; });
 main.addEventListener('wheel', e => {
   if (!e.ctrlKey || !piece?.score) return;
   e.preventDefault(); const f = Math.exp(-e.deltaY * 0.01);
