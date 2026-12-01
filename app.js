@@ -2659,7 +2659,12 @@ setPlayIcons();
 function showVersion() {
   const el = $('#verInfo'); if (!el) return;
   const v = window.PP_VERSION || 'dev';
-  el.textContent = 'PracticePro ' + v;
+  // Build time in the viewer's own time zone (the version id itself is UTC).
+  const m = v.match(/^(\d{4})\.(\d\d)\.(\d\d)-(\d\d)(\d\d)$/);
+  const at = window.PP_BUILT ? new Date(window.PP_BUILT) : m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5])) : null;
+  let when = '';
+  if (at && !isNaN(at)) try { when = ' · updated ' + at.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { when = ' · updated ' + at.toLocaleString(); }
+  el.textContent = 'PracticePro ' + v + when;
   navigator.serviceWorker?.getRegistration?.().then(r => { if (r?.waiting) el.textContent += ' · update ready, close and reopen the app'; }).catch(() => {});
 }
 function voicePrompt() {
