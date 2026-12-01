@@ -97,3 +97,10 @@
 :root[data-shape="petal"] .navmap-b { border-radius: 18px 4px 18px 4px; border-color: transparent; }
 :root[data-shape="petal"] .field input[type=text], :root[data-shape="petal"] .field input[type=password], :root[data-shape="petal"] .field textarea { border-radius: 16px 4px 16px 4px; }
 :root[data-shape="petal"] .sheet-panel { border-radius: 36px 8px 0 0; }
+/* Shapes: keep coloured button states (pressed Edit/Times, armed delete, part chips) above the shape backgrounds */
+:root[data-shape] .btn.editbtn[aria-pressed="true"], :root[data-shape] .btn.timesbtn[aria-pressed="true"], :root[data-shape] .btn#timesBtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+:root[data-shape="petal"] .btn.editbtn[aria-pressed="true"], :root[data-shape="petal"] .btn.timesbtn[aria-pressed="true"], :root[data-shape="petal"] .btn#timesBtn[aria-pressed="true"] { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, var(--hl))); }
+:root[data-shape="ink"] .btn.editbtn[aria-pressed="true"], :root[data-shape="ink"] .btn.timesbtn[aria-pressed="true"], :root[data-shape="ink"] .btn#timesBtn[aria-pressed="true"] { box-shadow: 2px 3px 0 color-mix(in srgb, var(--ink) 75%, transparent); }
+:root[data-shape] .tp-foot .btn.armed { background: var(--danger); color: #fff; border-color: var(--danger); }
+:root[data-shape] .bpop-b.part[data-p="TB"], :root[data-shape] .bpop-b.part[data-p="T"], :root[data-shape] .bpop-b.part[data-p="B"] { background: var(--men-bg, #dbe8ff); color: var(--men-ink, #1d4aa8); }
+:root[data-shape] .bpop-b.part[data-p="SA"], :root[data-shape] .bpop-b.part[data-p="S"], :root[data-shape] .bpop-b.part[data-p="A"] { background: var(--women-bg, #ffe1ec); color: var(--women-ink, #a3285a); }
