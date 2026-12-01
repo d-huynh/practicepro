@@ -1306,6 +1306,11 @@ function autoTiming(seg) {
   const bl = b.base.lines[b.lines.indexOf(li)]; const bs = bl != null && model.lineSegs[bl]?.[0]; if (!bs) return null;
   const a = lineTiming(bs.index); return a ? { t: a.t, from: bl } : null;
 }
+// ▶ left of a time in the gutter: play from that moment (the time itself opens its menu).
+function playBtn(t) {
+  const b = h('button', { type: 'button', class: 'gplay', 'aria-label': 'Play from ' + fmt(t), onclick: e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); lastUserScroll = 0; seekPlay(Math.max(0, t - 300)); } });
+  b.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7.5-4.5z" fill="currentColor"/></svg>'; return b;
+}
 function refreshGutter() {
   if (!lyricEditable() || !model) return;
   const bad = badTimes(), lim = onePassEnd();
@@ -1320,18 +1325,18 @@ function refreshGutter() {
       const b = h('button', { type: 'button', class: 'gtime' + (au ? ' auto' : ' none'), 'data-seg': seg, title: au ? 'Automatic: same as the matching line in the first verse' : '',
         'aria-label': au ? 'Automatic ' + fmt(au.t) + ', from the first verse. Hear it' : late ? 'No timing: this track has one verse' : 'No timing yet. Options' }, au ? fmt(au.t) : '–');
       b.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits();
-        if (au) { lastUserScroll = 0; seekPlay(Math.max(0, au.t - 500)); return toast('This verse uses the first verse’s timings. Change them there.'); }
+        if (au) return toast('This verse uses the first verse’s timings. Change them there.');
         if (late) return toast('This track has one verse. Later verses reuse its timings.');
         timePop(seg, null); };
-      box.append(b);
+      box.append(h('span', { class: 'grow' }, au ? playBtn(au.t) : h('span', { class: 'gplay none', 'aria-hidden': 'true' }), b));
     } else for (const a of list) {
       const pl = a.parts ? partsLabel(a.parts) : multi ? 'All' : '';
       const b = h('button', { type: 'button', class: 'gtime' + (bad.has(a) ? ' bad' : '') + (multi && editFor && !forPart(a, editFor, model) ? ' dim' : ''), 'data-seg': seg,
         'aria-label': (bad.has(a) ? 'Out of order: ' : '') + fmt(a.t) + (pl ? ' for ' + pl : '') + '. Hear it and fix it' }, fmt(a.t), multi ? h('small', null, pl) : null);
-      b.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); lastUserScroll = 0; seekPlay(Math.max(0, a.t - 500)); timePop(seg, a); };
-      box.append(b);
+      b.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); timePop(seg, a); };
+      box.append(h('span', { class: 'grow' }, playBtn(a.t), b));
     }
-    const ln = box.closest('.line'); if (ln) ln.style.minHeight = multi ? (list.length * 1.75) + 'rem' : '';
+    const ln = box.closest('.line'); if (ln) ln.style.minHeight = multi ? (list.length * 2.1) + 'rem' : '';
   });
 }
 function closeTimePop() { document.querySelector('.tpop')?.remove(); }
@@ -2656,7 +2661,7 @@ function applySplitPos(p) { const on = splitOn(); $('.pane').style.flex = on ? `
     return ls.get('splitSwap', false) ? 1 - v : v;
   };
   d.addEventListener('pointerdown', e => { drag = true; d.setPointerCapture(e.pointerId); d.classList.add('drag'); e.preventDefault(); });
-  d.addEventListener('pointermove', e => { if (drag) applySplitPos(at(e)); });
+  d.addEventListener('pointermove', e => { if (drag && !pinch) applySplitPos(at(e)); });   // a pinch that lands on the divider zooms, it doesn't resize
   const end = e => {
     if (!drag) return; drag = null; d.classList.remove('drag');
     const p = at(e); applySplitPos(p); ls.set('splitPos', p);
