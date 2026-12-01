@@ -1226,6 +1226,21 @@ try {
 } catch {}
 
 function nowMs() { return (audio.currentTime || 0) * 1000; }
+// Practice with a voice part picked: the line another part is singing right now gets a soft highlight,
+// so the singer can follow along while waiting for their turn.
+let othIdx = -1;
+function othIdxAt(t) {
+  if (mode !== 'practice' || !isLyrics() || !model || !curPart()) return -1;
+  const a = piece.anchors; let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
+  return r > curIdx && !forPart(a[r], curPart(), model) ? r : -1;
+}
+function markOther() {
+  scoreEl.querySelectorAll('.seg.othcur').forEach(e => e.classList.remove('othcur'));
+  if (othIdx < 0 || !model) return;
+  const vc = verses();
+  const cs = routeSegs(piece.anchors, model, vc && vc.v > 0 && vc.md === model ? vc.map.fwd : null)[othIdx];
+  if (cs >= 0) segEls[cs]?.classList.add('othcur');
+}
 function findIdx(t) {
   const a = piece.anchors; let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
   const p = curPart(), md = isLyrics() ? model : null, bad = mode === 'sync' && md ? badTimes() : null;
@@ -1336,6 +1351,7 @@ function tick() {
   updateTimes();
   const i = findIdx(t);
   if (i !== curIdx) { curIdx = i; highlight(); }
+  const o = othIdxAt(t); if (o !== othIdx) { othIdx = o; markOther(); }
   tpFollow();
   compTick(t);
   navTick(t);
@@ -1769,7 +1785,7 @@ function highlight(force) {
       if (ns >= 0 && ns !== cs) segEls[ns]?.classList.add('next');
       const target = (cs >= 0 && mode !== 'breaks') ? segEls[cs] : (mode === 'sync' && ns >= 0 ? segEls[ns] : null);
       if (target && (cs !== lastCs || force) && mode !== 'breaks') follow(target);
-      lastCs = cs; lastNs = ns;
+      lastCs = cs; lastNs = ns; markOther();
     }
     $('#nextLbl').textContent = ns >= 0 ? model.segs[ns].text : (model.segs.length ? (mode === 'sync' && onePassEnd() < model.segs.length ? 'End of the verse' : 'End of lyrics') : '');
   } else {

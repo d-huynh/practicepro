@@ -390,3 +390,6 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 @media (max-width: 420px) { .lyrics.editing .sect, .lyrics.editing .plabel { padding-left: 5.5rem; } }
 .lyrics.editing:not(.hasparts) .sect, .lyrics.editing:not(.hasparts) .plabel { padding-left: 3.4rem; }
 .forrow .partpick { gap: 6px; }
+/* Practice: the line another part sings now, while this part waits */
+.lyrics .line.other:has(.seg.othcur) { opacity: .75; transition: opacity .3s; }
+.seg.othcur { background: color-mix(in srgb, var(--hl) 40%, transparent); box-shadow: -.12em 0 0 color-mix(in srgb, var(--hl) 40%, transparent), .12em 0 0 color-mix(in srgb, var(--hl) 40%, transparent); border-radius: 3px; }
