@@ -2329,7 +2329,7 @@ function lookCtl() {
   const T = window.PPTheme; if (!T) return null;
   const grid = h('div', { class: 'schemes', role: 'radiogroup', 'aria-label': 'Colour scheme' });
   const draw = () => {
-    const cur = T.get('scheme', 'vespers'), dk = T.isDark();
+    const cur = T.get('scheme', 'rubric'), dk = T.isDark();
     grid.replaceChildren(...Object.entries(T.schemes).map(([k, s]) => {
       const sw = h('span', { class: 'sw', 'aria-hidden': 'true' }); for (const c of (dk ? s.swd : s.sw)) sw.append(h('i', { style: 'background:' + c }));
       return h('button', { type: 'button', class: 'schemebtn', role: 'radio', 'aria-checked': k === cur ? 'true' : 'false', onclick: () => { T.set('scheme', k); draw(); } }, sw, s.name);

@@ -5,7 +5,7 @@
   function get(k, d) { try { var v = localStorage.getItem('pp.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
   function dark(mode) { return mode === 'dark' || (mode !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); }
   function apply() {
-    var s = get('scheme', 'vespers'); if (!SCHEMES[s]) s = 'vespers';
+    var s = get('scheme', 'rubric'); if (!SCHEMES[s]) s = 'rubric';
     var mode = get('themeMode', 'auto'), r = document.documentElement;
     r.setAttribute('data-scheme', s);
     if (mode === 'light' || mode === 'dark') r.setAttribute('data-theme', mode); else r.removeAttribute('data-theme');
