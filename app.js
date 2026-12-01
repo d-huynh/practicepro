@@ -2777,6 +2777,27 @@ main.addEventListener('wheel', e => {
   e.preventDefault(); const f = Math.exp(-e.deltaY * 0.01);
   if (isLyrics()) setLyricRem(lyricRem * f); else setZoom(zoom * f, e.clientX, e.clientY);
 }, { passive: false });
+// Desktop-style Chrome (Samsung DeX, laptops) turns a pinch into ctrl+wheel: over the divider or the pane edges it must
+// not zoom the whole page either.
+scoreWrapEl.addEventListener('wheel', e => { if (e.ctrlKey && piece?.score && !main.contains(e.target) && !compMain.contains(e.target)) e.preventDefault(); }, { passive: false });
+// Same pinch from pointer events, for browsers that send no touch events (desktop mode). Only used when no touch events came.
+let touchSeen = 0, ptrs = new Map(), ppinch = null;
+['touchstart', 'touchmove'].forEach(ev => scoreWrapEl.addEventListener(ev, () => { touchSeen = Date.now(); }, { passive: true, capture: true }));
+scoreWrapEl.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch') return; ptrs.set(e.pointerId, e);
+  if (ptrs.size === 2 && piece?.score) {
+    const [a, b] = [...ptrs.values()], t0 = a.target, comp = !compMain.hidden && compMain.contains(t0);
+    const pages = comp ? compPages() : !isLyrics();
+    ppinch = { d: dist(a, b), comp, pages, z: pages ? (comp ? compZoom : zoom) : lyricRem };
+  }
+});
+scoreWrapEl.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, e);
+  if (!ppinch || ptrs.size !== 2 || Date.now() - touchSeen < 800) return;
+  const [a, b] = [...ptrs.values()], f = dist(a, b) / ppinch.d, fx = (a.clientX + b.clientX) / 2, fy = (a.clientY + b.clientY) / 2;
+  if (!ppinch.pages) setLyricRem(ppinch.z * f); else if (ppinch.comp) setCompZoom(ppinch.z * f, fx, fy); else setZoom(ppinch.z * f, fx, fy);
+});
+['pointerup', 'pointercancel'].forEach(ev => scoreWrapEl.addEventListener(ev, e => { ptrs.delete(e.pointerId); if (ptrs.size < 2 && ppinch) { ppinch = null; pinchEnd = Date.now(); } }));
 applySize();
 let resizeT, lastW = 0; window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => {
   if (piece && vsOrient && orient() !== vsOrient) { clearTimeout(vsT); restoreVState(); } if (pdfDoc) drawPdfPages(++renderToken); if (compPdf) drawCompPdf(++compToken); }, 400); });
