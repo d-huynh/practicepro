@@ -1276,7 +1276,7 @@ function gutterFor(li, segs, lp, vl) {
     if (a || au) { lastUserScroll = 0; seekPlay(Math.max(0, (a || au).t - 500)); }
     if (au) toast('This verse uses the first verse’s timings. Change them there.'); else timePop(seg);
   };
-  g.append(chip, tm);
+  g.append(tm, chip);   // time first, so the times line up in one column
   return g;
 }
 function lineTagSheet(li, g, lp, own) {
@@ -1333,7 +1333,84 @@ function renderLyrics() {
 }
 // Reads the edited lyrics pane back: text, soft breaks ("|"), @N / @- marks, and keeps each line's timings.
 let lyrDirty = false;
-scoreEl.addEventListener('input', () => { if (scoreEl.isContentEditable) lyrDirty = true; });
+scoreEl.addEventListener('input', e => { if (scoreEl.isContentEditable) { lyrDirty = true; bracketCheck(e); } });
+/* ---------- "[" in the lyrics editor: suggestions for section labels and voice parts ---------- */
+// Only at the start of a line (mid-line brackets stay free for chords). "]" or a tap re-reads the lyrics at once.
+function caretLine() {
+  const sel = getSelection(); if (!sel.rangeCount || !sel.isCollapsed) return null;
+  const node = sel.anchorNode, off = sel.anchorOffset; if (!node || node.nodeType !== 3 || !scoreEl.contains(node)) return null;
+  let el = node.parentNode; while (el && el.parentNode !== scoreEl) el = el.parentNode; if (!el || el.classList?.contains('virt')) return null;
+  let before = '', after = '', seen = false;
+  const walk = n => { for (const c of n.childNodes) {
+    if (c.nodeType === 3) { if (c === node) { before += c.data.slice(0, off); after += c.data.slice(off); seen = true; } else if (seen) after += c.data; else before += c.data; }
+    else if (c.nodeType === 1 && !c.classList.contains('gtag')) walk(c);
+  } };
+  walk(el);
+  return { el, node, off, before: before.replace(/ /g, ' '), after: after.replace(/ /g, ' ') };
+}
+function bracketSugs(q, lineHasText) {
+  const nVerse = 1 + (model?.labels || []).filter(l => l && /^verse/i.test(l)).length;
+  const sect = lineHasText ? [] : [`Verse ${nVerse}`, 'Chorus', 'Pre-chorus', 'Bridge', 'Intro', 'Outro'];
+  const parts = ['All', 'Men', 'Women', 'S', 'A', 'T', 'B', 'S+A', 'T+B'];
+  const ok = x => !q || x.toLowerCase().startsWith(q.toLowerCase());
+  return { sect: sect.filter(ok), parts: parts.filter(ok) };
+}
+function closeBracketPop() { document.querySelector('.bpop')?.remove(); }
+function bracketCheck(e) {
+  const c = caretLine(); if (!c) return closeBracketPop();
+  const open = c.before.match(/^\s*\[([^\[\]]{0,24})$/);
+  if (open) return showBracketPop(c, open[1]);
+  closeBracketPop();
+  // "]" just typed to close a tag at the start of the line: read the lyrics again so it shows in place.
+  const done = e?.data === ']' && c.before.match(/^\s*\[([^\[\]]{1,40})\]$/);
+  if (done) finishBracket(c, done[1].trim(), true);
+}
+function showBracketPop(c, q) {
+  const hasText = /\S/.test(c.after);
+  const sg = bracketSugs(q.trim(), hasText);
+  if (!sg.sect.length && !sg.parts.length) return closeBracketPop();
+  let pop = document.querySelector('.bpop');
+  if (!pop) { pop = h('div', { class: 'bpop', role: 'listbox', 'aria-label': 'Tag suggestions' }); pop.addEventListener('pointerdown', e => e.preventDefault()); document.body.append(pop); }
+  pop.textContent = '';
+  const row = (title, list, kind) => { if (!list.length) return; pop.append(h('div', { class: 'bpop-h' }, title));
+    const r = h('div', { class: 'bpop-r' }); for (const x of list) r.append(h('button', { type: 'button', class: 'bpop-b' + (kind === 'part' ? ' part' : ''), 'data-p': kind === 'part' ? (partsOf(x) || 'all') : '', role: 'option', onclick: () => { const cc = caretLine(); if (cc) finishBracket(cc, x, false); } }, x)); pop.append(r); };
+  row('Section', sg.sect, 'sect');
+  row(hasText ? 'Who sings this line' : 'Voice part (lines below)', sg.parts, 'part');
+  const sel = getSelection(), rr = sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
+  const er = c.el.getBoundingClientRect(), y = rr && rr.height ? rr : er;
+  const vh = window.visualViewport ? window.visualViewport.height + window.visualViewport.offsetTop : window.innerHeight;
+  const vw = document.documentElement.clientWidth, w = Math.min(vw - 16, 360);
+  pop.style.width = w + 'px'; pop.style.left = Math.max(8, Math.min(vw - w - 8, (rr?.left ?? er.left) - 20)) + 'px';
+  const hgt = pop.offsetHeight;
+  pop.style.top = (y.bottom + 6 + hgt > vh - 8 ? Math.max(8, y.top - hgt - 6) : y.bottom + 6) + 'px';
+}
+// Write the tag into the line, then re-read the lyrics and put the caret back on that line.
+function finishBracket(c, name, typed) {
+  closeBracketPop();
+  const isPart = partsOf(name) != null, hasText = /\S/.test(c.after);
+  const tag = isPart ? (name === 'S+A' ? 'Women' : name === 'T+B' ? 'Men' : name) : name;
+  if (typed && !isPart && hasText) return;   // a section label needs its own line; leave the text as typed
+  const d = c.node.data, start = d.lastIndexOf('[', c.off - 1);
+  if (start < 0) return;
+  const head = d.slice(0, start), tail = d.slice(c.off);   // the query (or the typed "]") sits between them
+  // A part tag before words needs a space after "]" ("[A]men" stays free for chords).
+  c.node.data = isPart && hasText ? head + '[' + tag + '] ' + tail.replace(/^\s+/, '') : head + '[' + tag + ']' + tail;
+  if (isPart && hasText) { const g = c.el.querySelector('.gtag'); if (g) g.dataset.prefix = ''; }
+  const idx = [...scoreEl.children].filter(x => !x.classList.contains('virt')).indexOf(c.el);
+  lyrDirty = true; commitLyricEdits();
+  const el = [...scoreEl.children].filter(x => !x.classList.contains('virt'))[idx]; if (!el) return;
+  const r = document.createRange();
+  const tn = el.classList.contains('line') ? [...(el.querySelector('.seg')?.childNodes || [])].find(n => n.nodeType === 3) : null;
+  if (tn) r.setStart(tn, 0); else { r.selectNodeContents(el); r.collapse(false); }
+  r.collapse(true); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  scoreEl.focus({ preventScroll: true }); sel.removeAllRanges(); sel.addRange(r);
+}
+scoreEl.addEventListener('keydown', e => {
+  const pop = document.querySelector('.bpop'); if (!pop) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeBracketPop(); }
+  else if (e.key === 'Tab' || e.key === 'Enter') { const b = pop.querySelector('.bpop-b'); if (b) { e.preventDefault(); e.stopPropagation(); b.click(); } }
+});
+document.addEventListener('selectionchange', () => { if (document.querySelector('.bpop') && !caretLine()?.before.match(/^\s*\[[^\[\]]*$/)) closeBracketPop(); });
 scoreEl.addEventListener('focusout', () => setTimeout(() => { if (!scoreEl.contains(document.activeElement)) commitLyricEdits(); }, 0));
 function readEditedLines() {
   const lines = []; let cur = null;

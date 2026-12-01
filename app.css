@@ -344,12 +344,18 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .gtag .pchip { font-size: .72rem; vertical-align: baseline; cursor: pointer; min-width: 2.6em; justify-content: center; }
 .gtag .pchip.none { background: none; border: 1px dashed var(--line); color: var(--muted); opacity: .7; }
 .gtag .pchip.inh { opacity: .6; }
-.gtag .gtime { border: 0; background: none; color: var(--accent); font-size: .72rem; font-variant-numeric: tabular-nums; padding: 2px; cursor: pointer; }
+.gtag .gtime { border: 0; background: none; color: var(--accent); font-size: .72rem; font-variant-numeric: tabular-nums; padding: 2px; cursor: pointer; width: 2.7em; flex: none; text-align: left; }
 .gtag .gtime.auto { color: var(--muted); font-style: italic; opacity: .75; }
 .gtag .gtime.none { color: var(--muted); opacity: .6; }
 .gtag .gtime.bad { color: var(--danger); font-weight: 700; text-decoration: underline wavy; text-underline-offset: 3px; }
+.bpop { position: fixed; z-index: 16; padding: 8px 10px 10px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.18); font-family: var(--f-ui); max-height: 45vh; overflow: auto; }
+.bpop-h { font-size: .7rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 4px 2px; }
+.bpop-r { display: flex; flex-wrap: wrap; gap: 6px; }
+.bpop-b { border: 1px solid var(--line); background: var(--raise); color: var(--ink); border-radius: 999px; padding: 6px 12px; min-height: 36px; font: inherit; font-weight: 700; font-size: .9rem; cursor: pointer; }
+.bpop-b.part[data-p="TB"], .bpop-b.part[data-p="T"], .bpop-b.part[data-p="B"] { background: #dbe8ff; color: #1d4aa8; border-color: transparent; }
+.bpop-b.part[data-p="SA"], .bpop-b.part[data-p="S"], .bpop-b.part[data-p="A"] { background: #ffe1ec; color: #a3285a; border-color: transparent; }
 .tpop { position: fixed; z-index: 15; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-width: calc(100vw - 16px); padding: 8px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.18); font-family: var(--f-ui); }
 .tpop .btn { min-height: 36px; padding: 4px 10px; }
 .tpop-t { font-variant-numeric: tabular-nums; font-size: .9rem; padding: 0 4px; }
 .gtag .gtime:disabled { color: var(--muted); opacity: .5; cursor: default; }
-@media (max-width: 420px) { .lyrics.editing .line, .lyrics.editing .line.tagged { padding-left: 5rem; } .gtag { width: 4.7rem; } }
+@media (max-width: 420px) { .lyrics.editing .line, .lyrics.editing .line.tagged { padding-left: 5.5rem; } .gtag { width: 5.2rem; } }
