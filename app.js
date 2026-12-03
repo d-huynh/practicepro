@@ -1348,7 +1348,8 @@ function timePop(seg, anchor) {
   const cur = () => anchor && piece.anchors.includes(anchor) ? anchor : null;
   const show = () => { const a = cur(); lbl.textContent = a ? fmt(a.t, true) + (a.parts ? ' · ' + partsLabel(a.parts) : '') + (badTimes().has(a) ? ' (out of order)' : '') : 'No timing'; minus.disabled = plus.disabled = rm.disabled = sep.disabled = !a; };
   const done = () => { deriveLinked(); savePiece(); curIdx = -2; tick(); highlight(true); refreshGutter(); };
-  const nudge = d => { const a = cur(); if (!a) return; pushUndo(); takeActive = false; a.t = Math.max(0, a.t + d); piece.anchors.sort((x, y) => x.t - y.t); done(); show(); lastUserScroll = 0; seekPlay(Math.max(0, a.t - 500)); };
+  // Nudging moves the time and cues the audio just before it, but never starts playback.
+  const nudge = d => { const a = cur(); if (!a) return; pushUndo(); takeActive = false; a.t = Math.max(0, a.t + d); piece.anchors.sort((x, y) => x.t - y.t); done(); show(); lastUserScroll = 0; seekTo(Math.max(0, a.t - 500)); };
   const minus = h('button', { type: 'button', class: 'btn', 'aria-label': 'Earlier by a tenth of a second', onclick: () => nudge(-100) }, '−0.1s');
   const plus = h('button', { type: 'button', class: 'btn', 'aria-label': 'Later by a tenth of a second', onclick: () => nudge(100) }, '+0.1s');
   const rm = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); pushUndo(); takeActive = false; piece.anchors = piece.anchors.filter(x => x !== a); if (+seg === 0 && !lineTimings(0).length) piece.noAutoStart = true; done(); toast('Removed this time. Undo brings it back.'); } }, 'Remove');
@@ -1736,6 +1737,7 @@ async function renderComp() {
   compEl.textContent = ''; compEl.className = 'gut';
   $('#compZoomPill').hidden = true;
   $('#cpane').hidden = $('#divider').hidden = compMain.hidden = !splitOn(); applySplitDir();
+  markEditPane();
   if (compMain.hidden) return;
   const sc = piece.alt.score;
   if (sc.kind === 'lyrics') {
@@ -1797,6 +1799,39 @@ function compTick(t, force) {
   compMarker.style.left = cur.pt[0] * 100 + '%'; compMarker.style.top = cur.pt[1] * 100 + '%';
   requestAnimationFrame(() => follow(pg, true, cur.pt, compMain));
 }
+// Edit with two views: the view you edit is the main pane. A tap on the other view makes it the one you edit;
+// the views stay where they are on screen (the swap flag and the divider share are flipped with them).
+const editSplit = () => !!(piece && mode !== 'practice' && splitOn() && !compMain.hidden);
+function markEditPane() {
+  const on = editSplit(); $('#scoreWrap').classList.toggle('editsplit', on);
+  const t = $('#editOther'); t.hidden = !on;
+  if (on) t.textContent = 'Tap to edit ' + viewName(piece.alt.score).toLowerCase();
+}
+function editOtherView() {
+  if (!editSplit()) return;
+  const toLyrics = piece.alt.score.kind === 'lyrics';
+  const fr = el => el.scrollHeight ? el.scrollTop / el.scrollHeight : 0, mainY = fr(main), compY = fr(compMain);
+  if (toLyrics && mode === 'points') mode = 'sync';
+  if (!toLyrics && mode === 'breaks') mode = 'sync';
+  ls.set('splitSwap', !ls.get('splitSwap', false)); ls.set('splitPos', 1 - ls.get('splitPos', 0.5));
+  switchView(true);
+  setMode(mode, true); updateLoopBtn();
+  (async () => {
+    await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); tick(); highlight(true);
+    if (isPages()) restoreVState();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!isPages()) main.scrollTop = compY * main.scrollHeight;
+      if (piece.alt?.score?.kind === 'lyrics') compMain.scrollTop = mainY * compMain.scrollHeight;
+      lastUserScroll = Date.now(); compUserScroll = Date.now();
+    }));
+    navSoon();
+  })();
+}
+$('#cpane').addEventListener('click', e => {
+  if (!editSplit() || e.target.closest('.splitctl, .zoompill')) return;
+  e.stopPropagation(); e.preventDefault(); editOtherView();
+}, true);
+$('#editOther').addEventListener('click', e => { e.stopPropagation(); editOtherView(); });
 compEl.addEventListener('click', e => {
   if (!splitOn()) return;
   const a = compAnchors(), d = e.target.closest('.dot');
@@ -1925,6 +1960,7 @@ function setMode(m, silent) {
   if (piece.score?.kind === 'lyrics' && scoreEl.isContentEditable !== lyricEditable()) renderLyrics();
   if (isPages()) renderDots();
   if (m !== 'practice') autoFirstTime();
+  markEditPane();
   if (!silent) highlight(true);
 }
 $('#modeCtl').addEventListener('click', e => { const b = e.target.closest('button[data-mode]'); if (b) setMode(b.dataset.mode); });
