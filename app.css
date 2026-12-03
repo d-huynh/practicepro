@@ -266,6 +266,9 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .seg-n { white-space: nowrap; font-weight: 700; }
 .seg-t { font: inherit; width: 4.2em; min-width: 0; flex: 0 1 4.2em; min-height: 36px; padding: 4px 6px; border: 1px solid var(--line); background: var(--bg); color: inherit; border-radius: 10px; }
 .seg-btns { display: flex; gap: 3px; margin-left: auto; }
+.tm-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tm-row .btn.icon { width: 36px; min-height: 36px; padding: 0; }
+.tm-sel { flex: 1 1 10em; min-width: 0; min-height: 36px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; padding: 2px 6px; }
 .seg-foot { display: flex; gap: 8px; flex-wrap: wrap; }
 .opt { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
 .opt > div { flex: 1; min-width: 0; }
