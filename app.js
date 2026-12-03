@@ -1351,7 +1351,7 @@ function timePop(seg, anchor) {
   const nudge = d => { const a = cur(); if (!a) return; pushUndo(); takeActive = false; a.t = Math.max(0, a.t + d); piece.anchors.sort((x, y) => x.t - y.t); done(); show(); lastUserScroll = 0; seekPlay(Math.max(0, a.t - 500)); };
   const minus = h('button', { type: 'button', class: 'btn', 'aria-label': 'Earlier by a tenth of a second', onclick: () => nudge(-100) }, '−0.1s');
   const plus = h('button', { type: 'button', class: 'btn', 'aria-label': 'Later by a tenth of a second', onclick: () => nudge(100) }, '+0.1s');
-  const rm = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); pushUndo(); takeActive = false; piece.anchors = piece.anchors.filter(x => x !== a); done(); toast('Removed this time. Undo brings it back.'); } }, 'Remove');
+  const rm = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); pushUndo(); takeActive = false; piece.anchors = piece.anchors.filter(x => x !== a); if (+seg === 0 && !lineTimings(0).length) piece.noAutoStart = true; done(); toast('Removed this time. Undo brings it back.'); } }, 'Remove');
   const sep = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (a) { closeTimePop(); splitTimeSheet(seg, a); } } }, 'Time per part…');
   const clr = h('button', { type: 'button', class: 'btn danger', onclick: () => { closeTimePop(); clearFrom(seg); } }, 'Clear from here');
   pop.append(lbl, minus, plus, rm, sep, clr); show();
@@ -1644,7 +1644,7 @@ function commitLyricEdits() {
   piece.anchors = [...moved.filter(a => !typed.has(a.line + ':' + a.ch)), ...r.anchors].sort((a, b) => a.t - b.t);
   vCache = null;
   if (isLinked(piece)) deriveLinked(r.anchors.length ? 'lyrics' : 'sheet');
-  savePiece(); renderLyrics(); dropLateVerseTimings(); curIdx = -2; tick(); renderComp();
+  savePiece(); renderLyrics(); dropLateVerseTimings(); autoFirstTime(); curIdx = -2; tick(); renderComp();
   return true;
 }
 const isPages = () => !!piece?.score && piece.score.kind !== 'lyrics';
@@ -1924,6 +1924,7 @@ function setMode(m, silent) {
   if (m === 'points' || (m === 'sync' && isPages())) { if (selPoint == null || selPoint >= points().length) selPoint = points().length - 1; updatePointsHint(); }
   if (piece.score?.kind === 'lyrics' && scoreEl.isContentEditable !== lyricEditable()) renderLyrics();
   if (isPages()) renderDots();
+  if (m !== 'practice') autoFirstTime();
   if (!silent) highlight(true);
 }
 $('#modeCtl').addEventListener('click', e => { const b = e.target.closest('button[data-mode]'); if (b) setMode(b.dataset.mode); });
@@ -2107,6 +2108,17 @@ function undo() {
   piece.anchors = JSON.parse(undoStack.pop());
   if (undoStack.length <= takeDepth) takeActive = false;
   deriveLinked(); savePiece(); curIdx = -2; renderDots(); tick(); highlight(true); refreshGutter();
+}
+// The first lyric line (not a [Verse 1] label or a [T+B] label line) starts at 0:00 when it has no time of its own.
+// It never replaces a time on that line, and stays off for a piece where the editor removed that time.
+function autoFirstTime() {
+  if (!isLyrics() || !model?.segs.length || piece.noAutoStart) return false;
+  const sg = model.segs[0];
+  if (piece.anchors.some(a => a.line != null && segOf(a) === 0)) return false;
+  piece.anchors = [{ t: 0, line: sg.line, ch: sg.ch }, ...piece.anchors].sort((a, b) => a.t - b.t);
+  if (isLinked(piece)) deriveLinked('lyrics');
+  savePiece(); curIdx = -2; tick(); refreshGutter();
+  return true;
 }
 // One-verse audio: Sync stops at the end of the first pass (first verse plus sections like the chorus that come before the next verse).
 // One-verse tracks: timings typed or imported on later verses are dropped (those verses reuse the first verse's times).
