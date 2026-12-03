@@ -185,12 +185,13 @@ async function publishPiece(id, onProgress) {
   const key = /\.json$/.test(old.key || '') ? old.key : `s/${pre}${rand(12)}.json`;
   const media = { ...(old.media || {}) }, sizes = { ...(old.sizes || {}) };
   const j = P.mapJSON(p); j.files = {}; j.sizes = {};
-  const refs = [...p.tracks, ...[p.score, p.alt?.score].flatMap(sc => !sc ? [] : sc.kind === 'pdf' ? [sc] : sc.kind === 'images' ? sc.items : [])];
+  const refs = [...p.tracks, ...p.tracks.flatMap(t => t.more || []), ...[p.score, p.alt?.score].flatMap(sc => !sc ? [] : sc.kind === 'pdf' ? [sc] : sc.kind === 'images' ? sc.items : [])];
   for (const [k, ref] of refs.entries()) {
     if (!media[ref.id]) {
       const m = await P.idb.get('media', ref.id); if (!m) continue;
       onProgress?.(k, refs.length);
-      const tl = p.tracks.includes(ref) ? codeName(P.trackLabel(ref)).slice(0, 20).replace(/-+$/, '') : '';
+      const own = p.tracks.find(t => t === ref || (t.more || []).includes(ref));
+      const tl = own ? codeName(P.trackLabel(own)).slice(0, 20).replace(/-+$/, '') : '';
       const mk = `m/${pre}${rand(12)}${tl ? '-' + tl : ''}${extOf(ref.name || m.name)}`;
       await s3('PUT', mk, { body: m.blob, type: m.type || 'application/octet-stream', cache: 'public, max-age=31536000, immutable' });
       media[ref.id] = mk; sizes[ref.id] = m.size;

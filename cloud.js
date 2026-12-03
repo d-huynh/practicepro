@@ -58,7 +58,7 @@ async function songState(s) {
 }
 const scoreIds = j => [j.score, j.alt?.score].flatMap(sc => !sc ? [] : sc.kind === 'pdf' ? [sc.id] : sc.kind === 'images' ? sc.items.map(i => i.id) : []);
 function refOf(j, id) {
-  for (const t of j.tracks || []) if (t.id === id) return t;
+  for (const t of j.tracks || []) { if (t.id === id) return t; for (const m of t.more || []) if (m.id === id) return m; }
   for (const sc of [j.score, j.alt?.score]) { if (sc?.kind === 'pdf' && sc.id === id) return sc; if (sc?.kind === 'images') for (const i of sc.items) if (i.id === id) return i; }
   return {};
 }
@@ -87,7 +87,7 @@ async function download(s, onProgress) {
     // Score now; audio streams when played. Parts saved offline before are refreshed if they changed.
     const prev = j.id ? await P.idb.get('pieces', j.id) : null, had = new Set();
     if (prev) for (const t of prev.tracks || []) if (await P.idb.get('media', t.id)) had.add(P.trackLabel(t));
-    const ids = [...scoreIds(j), ...(j.tracks || []).filter(t => had.has(P.trackLabel(t))).map(t => t.id)];
+    const ids = [...scoreIds(j), ...(j.tracks || []).filter(t => had.has(P.trackLabel(t))).flatMap(t => [t.id, ...(t.more || []).map(m => m.id)])];
     for (const [k, mid] of ids.entries()) { onProgress?.(k, ids.length); await fetchMedia(j, mid); }
     id = await P.importFile(new File([JSON.stringify(j)], 'piece.json', { type: 'application/json' }), false, true);
     const p = await P.idb.get('pieces', id); if (p) { p.src = { key: s.key, files: j.files, sizes: j.sizes }; await P.idb.put('pieces', p); }
@@ -110,8 +110,8 @@ async function offlineSheet(pid) {
     cb.onchange = async () => {
       cb.disabled = true;
       try {
-        if (cb.checked) { meta.textContent = 'Saving…'; await fetchMedia({ files: p.src.files, tracks: p.tracks }, t.id); }
-        else if (!(await usedElsewhere(t.id))) await P.idb.del('media', t.id);
+        if (cb.checked) { meta.textContent = 'Saving…'; for (const mid of [t.id, ...(t.more || []).map(m => m.id)]) await fetchMedia({ files: p.src.files, tracks: p.tracks }, mid); }
+        else for (const mid of [t.id, ...(t.more || []).map(m => m.id)]) if (!(await usedElsewhere(mid))) await P.idb.del('media', mid);
       } catch (e) { cb.checked = !cb.checked; P.toast('Could not save: ' + e.message, 5000); }
       cb.disabled = false; paint(); P.checkMissing();
     };

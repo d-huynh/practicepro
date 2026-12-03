@@ -110,16 +110,18 @@ function cleanSegments(list) {
   return out.length ? out : undefined;
 }
 // The segments laid out on the timeline, for a file of fileMs (unknown: NaN). Touching segments are merged.
+// A segment may name another file (src, appended audio) and its length (dur); otherwise it is the track's own file.
 function segLayout(list, fileMs) {
-  const end = isFinite(fileMs) && fileMs > 0 ? fileMs : Infinity, out = [];
+  const end0 = isFinite(fileMs) && fileMs > 0 ? fileMs : Infinity, out = [];
   for (const s of list?.length ? list : [{ from: 0 }]) {
+    const end = s.dur > 0 ? s.dur : end0;
     const from = Math.min(s.from || 0, end), to = Math.min(s.to ?? Infinity, end);
     if (!(to > from)) continue;
     const prev = out[out.length - 1];
-    if (prev && Math.abs(prev.to - from) < 1) { prev.to = to; continue; }
-    out.push({ from, to, at: prev ? prev.at + prev.to - prev.from : 0 });
+    if (prev && prev.src === s.src && Math.abs(prev.to - from) < 1) { prev.to = to; continue; }
+    out.push({ from, to, at: prev ? prev.at + prev.to - prev.from : 0, src: s.src });
   }
-  if (!out.length) out.push({ from: 0, to: end, at: 0 });
+  if (!out.length) out.push({ from: 0, to: end0, at: 0 });
   return out;
 }
 const joinedMs = (list, fileMs) => { if (!list?.length) return fileMs; const l = segLayout(list, fileMs), s = l[l.length - 1]; return s.at + s.to - s.from; };
@@ -190,7 +192,8 @@ const timingTracks = () => piece ? groupTracks(timingOwner()) : [];
 function makeSegAudio(el0) {
   const els = [el0, document.createElement('audio')], et = new EventTarget();
   els[1].preload = 'auto';
-  let cur = 0, list = null, segs = segLayout(null, NaN), si = 0, timer = 0, unlocked = false, want = false;
+  let cur = 0, list = null, segs = segLayout(null, NaN), si = 0, timer = 0, unlocked = false, want = false, main = '';
+  const srcOf = s => s.src || main;
   const A = () => els[cur], B = () => els[1 - cur];
   const fileMs = () => { const d = A().duration; return isFinite(d) ? d * 1000 : NaN; };
   const joined = () => !!list && list.length > 0;
@@ -205,7 +208,9 @@ function makeSegAudio(el0) {
   function prep() {
     const b = B(), nx = segs[si + 1];
     if (!joined() || !nx || !A().src) return;
-    if (b.src !== A().src) { b.src = A().src; b.playbackRate = A().playbackRate; }
+    const u = srcOf(nx);
+    if (b.src !== u) { b.src = u; b.playbackRate = A().playbackRate; b.addEventListener('loadedmetadata', () => { if (B() === b) prep(); }, { once: true }); return; }
+    if (b.readyState < 1) return;
     if (Math.abs(b.currentTime * 1000 - nx.from) > 30) { mute(b, 'seeking', 'seeked'); try { b.currentTime = nx.from / 1000; } catch {} }
   }
   function kick() {
@@ -215,7 +220,17 @@ function makeSegAudio(el0) {
     if (left <= 8) { advance(); return; }
     timer = setTimeout(kick, Math.max(4, Math.min(left / (a.playbackRate || 1) - 6, 200)));
   }
-  function jumpIn(a, nx) { mute(a, 'seeking', 'seeked'); try { a.currentTime = nx.from / 1000; } catch {} if (a.paused && want) a.play().catch(() => {}); kick(); }
+  // Puts the playing element at posMs of segment s, loading that segment's file first when it is another one.
+  function jumpIn(a, s, posMs = s.from) {
+    const u = srcOf(s);
+    if (a.src !== u) {
+      const r = a.playbackRate; mute(a, 'pause', 'loadedmetadata', 'durationchange', 'waiting');
+      a.src = u;
+      a.addEventListener('loadedmetadata', () => { a.playbackRate = r; mute(a, 'seeking', 'seeked'); try { a.currentTime = posMs / 1000; } catch {} if (want) a.play().catch(() => {}); prep(); kick(); fire('timeupdate'); }, { once: true });
+      return;
+    }
+    mute(a, 'seeking', 'seeked'); try { a.currentTime = posMs / 1000; } catch {} if (a.paused && want) a.play().catch(() => {}); kick();
+  }
   function advance() {
     clearTimeout(timer);
     const a = A(), s = segs[si];
@@ -224,7 +239,7 @@ function makeSegAudio(el0) {
       want = false; mute(a, 'pause'); a.pause(); fire('timeupdate'); fire('pause'); fire('ended'); return;
     }
     const nx = segs[++si], b = B();
-    if (unlocked && b.src && b.src === a.src && b.readyState >= 3 && Math.abs(b.currentTime * 1000 - nx.from) < 80) {
+    if (unlocked && b.src && b.src === srcOf(nx) && b.readyState >= 3 && Math.abs(b.currentTime * 1000 - nx.from) < 80) {
       b.playbackRate = a.playbackRate; b.muted = false; mute(b, 'play', 'playing'); cur = 1 - cur;
       b.play().then(() => {}, () => { if (A() === b && want) { cur = 1 - cur; jumpIn(a, nx); } });
       a.pause(); setTimeout(prep, 50); kick();
@@ -245,7 +260,7 @@ function makeSegAudio(el0) {
   return {
     addEventListener: (ty, f, o) => et.addEventListener(ty, f, o), removeEventListener: (ty, f, o) => et.removeEventListener(ty, f, o),
     get src() { return A().src; },
-    set src(u) { clearTimeout(timer); for (const el of els) el.pause(); B().removeAttribute('src'); B().load(); A().src = u; si = 0; build(); },
+    set src(u) { clearTimeout(timer); for (const el of els) el.pause(); B().removeAttribute('src'); B().load(); A().src = u; main = A().src; si = 0; build(); },
     removeAttribute(k) { if (k !== 'src') return; clearTimeout(timer); for (const el of els) { el.pause(); el.removeAttribute('src'); } si = 0; },
     load() { A().load(); },
     get error() { return A().error; },
@@ -256,8 +271,9 @@ function makeSegAudio(el0) {
     get currentTime() { return joined() ? timeMs() / 1000 : A().currentTime; },
     set currentTime(sec) {
       if (!joined()) { A().currentTime = sec; return; }
-      const ms = Math.max(0, sec * 1000), i = segAt(ms), s = segs[i];
-      si = i; A().currentTime = (s.from + Math.min(ms - s.at, s.to - s.from)) / 1000; prep(); kick();
+      const ms = Math.max(0, sec * 1000), i = segAt(ms), s = segs[i], pos = s.from + Math.min(ms - s.at, s.to - s.from);
+      si = i; if (A().src !== srcOf(s)) { jumpIn(A(), s, pos); return; }
+      A().currentTime = pos / 1000; prep(); kick();
     },
     play() {
       if (joined()) {
@@ -275,7 +291,7 @@ function makeSegAudio(el0) {
       const fpos = A().currentTime * 1000;
       list = l?.length ? l : null; build();
       if (!list) { B().removeAttribute('src'); fire('durationchange'); return; }
-      let i = segs.findIndex(s => fpos >= s.from && fpos < s.to); if (i < 0) { i = 0; if (A().src) try { A().currentTime = segs[0].from / 1000; } catch {} }
+      let i = segs.findIndex(s => srcOf(s) === A().src && fpos >= s.from && fpos < s.to); if (i < 0) { i = 0; if (A().src) { si = 0; jumpIn(A(), segs[0]); } }
       si = i; prep(); kick(); fire('durationchange');
     },
     // Where the file is now (for setting segment ends from what you hear).
@@ -285,6 +301,21 @@ function makeSegAudio(el0) {
 
 /* ---------- App state ---------- */
 const audio = makeSegAudio($('#audio'));
+// What the loaded track plays: the play order of its own file, then each appended file whole.
+let extraURLs = new Map();
+function trackSegs() {
+  const t = piece?.tracks.find(x => x.id === activeTrack);
+  if (!t?.more?.length) return piece?.segments;
+  const base = (piece.segments?.length ? piece.segments : [{ from: 0 }]).map(s => ({ ...s, dur: t.durationMs }));
+  return [...base, ...t.more.filter(m => extraURLs.has(m.id)).map(m => ({ from: 0, src: extraURLs.get(m.id), dur: m.durationMs }))];
+}
+const applySegs = () => audio.setSegments(trackSegs());
+async function prepExtras(t) {
+  for (const u of extraURLs.values()) if (u.startsWith('blob:')) URL.revokeObjectURL(u);
+  extraURLs = new Map();
+  for (const m of t?.more || []) { const md = await idb.get('media', m.id), u = md ? URL.createObjectURL(md.blob) : remoteUrl(m.id); if (u) extraURLs.set(m.id, new URL(u, location.href).href); }
+}
+const extraIds = p => (p?.tracks || []).flatMap(t => (t.more || []).map(m => m.id));
 const main = $('#scoreMain'), scoreEl = $('#score');
 let piece = null, mode = 'practice', curIdx = -2, model = null, segEls = [];
 let audioURL = null, activeTrack = null, imgURLs = [], raf = 0, seeking = false;
@@ -1015,7 +1046,7 @@ function powerSheet(existing, lyricsOnly) {
     if (r.videos.length) piece.videos = r.videos; else delete piece.videos;
     for (const t of r.tracks) { const x = piece.tracks.find(y => y.name === t.file || stripExt(y.name) === stripExt(t.file)); if (x) { if (t.label && t.label !== stripExt(x.name)) x.label = t.label; else delete x.label; if (t.oneVerse) x.oneVerse = true; else delete x.oneVerse; } }
     if (r.segments?.length > 1 || r.segments?.length === 1 && (r.segments[0].from || r.segments[0].to != null)) piece.segments = r.segments; else if (r.tracksSec) delete piece.segments;
-    audio.setSegments(piece.segments);
+    applySegs();
     const lv = lyricsView(piece);
     const svv = viewsOf(piece).sv;
     if (svv) for (const q of svv.score.points || []) delete q.seg;
@@ -1181,7 +1212,7 @@ async function drawPages(todo, width, alive, onFirst) {
     if (i === 0) onFirst();
   }
 }
-function allScoreIds(p) { return [...scoreMediaIds(p.score), ...scoreMediaIds(p.alt?.score)]; }
+function allScoreIds(p) { return [...scoreMediaIds(p.score), ...scoreMediaIds(p.alt?.score), ...extraIds(p)]; }   // (and appended audio)
 function lyricsView(p) { return p.score?.kind === 'lyrics' ? { score: p.score, anchors: p.anchors } : p.alt?.score?.kind === 'lyrics' ? p.alt : null; }
 function scoreMediaIds(sc) { if (!sc) return []; if (sc.kind === 'pdf') return [sc.id]; if (sc.kind === 'images') return sc.items.map(i => i.id); return []; }
 
@@ -1244,7 +1275,7 @@ async function openPiece(id) {
   setMode('practice', true);
   await checkMissing();
   renderTracks();
-  audio.setSegments(piece.segments);
+  applySegs();
   const first = initialTrack();
   if (first) await loadTrack(first.id); else { audio.removeAttribute('src'); audio.load(); }
   await renderScore();
@@ -1312,7 +1343,7 @@ async function checkMissing() {
   const ids = [...piece.tracks.map(t => t.id), ...allScoreIds(piece)];
   for (const id of ids) if (!(await idb.get('media', id))) missing.push(id);
   // Pieces from a shared playlist: parts that aren't saved on the device stream from the server.
-  streamed = new Set(piece.tracks.filter(t => missing.includes(t.id) && remoteUrl(t.id)).map(t => t.id));
+  streamed = new Set([...piece.tracks.map(t => t.id), ...extraIds(piece)].filter(id => missing.includes(id) && remoteUrl(id)));
   missing = missing.filter(id => !streamed.has(id));
   const b = $('#banner'); b.textContent = '';
   const rows = [];
@@ -1342,6 +1373,22 @@ async function fillScore(ref, f) {
   if (m.id !== ref.id) toast('This file is different from the one the timings were made with. Points may be in the wrong place.', 5000); else toast('Score matched.');
   ref.id = m.id; ref.name = m.name; ref.type = m.type; savePiece(true);
   await checkMissing(); await renderScore(); highlight(true);
+}
+// A track can be several files played one after another (one timeline, one timing).
+async function appendAudio(t, f) {
+  const m = await addMedia(f);
+  if (m.id === t.id || (t.more || []).some(x => x.id === m.id)) return toast('That file is already in this track.');
+  const d = await audioDur(f); if (!d) return toast('Could not read the length of that audio file.');
+  (t.more = t.more || []).push({ id: m.id, name: m.name, type: m.type, durationMs: d });
+  await savePiece(true); await checkMissing();
+  if (t.id === activeTrack) { await prepExtras(t); applySegs(); updateTimes(); navSoon(); }
+  editToolsSheet(); toast(`“${stripExt(m.name)}” now plays after ${trackLabel(t)}’s audio.`);
+}
+async function removeExtra(t, id) {
+  t.more = (t.more || []).filter(x => x.id !== id); if (!t.more.length) delete t.more;
+  await savePiece(true); await gcMedia([id]); await checkMissing();
+  if (t.id === activeTrack) { await prepExtras(t); applySegs(); updateTimes(); navSoon(); }
+  editToolsSheet();
 }
 function audioDur(blob) {
   return new Promise(res => {
@@ -1477,11 +1524,12 @@ async function loadTrack(id) {
   await new Promise(r => { const done = () => { audio.removeEventListener('loadedmetadata', done); audio.removeEventListener('error', done); r(); }; audio.addEventListener('loadedmetadata', done); audio.addEventListener('error', done); });
   if (!m && audio.error) toast(navigator.onLine === false ? 'You’re offline and this part isn’t saved on this device. Turn on “Available offline” for it next time.' : 'Could not load this part from the server.', 5000);
   applySpeed();
-  if (posMs) try { audio.currentTime = posMs / 1000; } catch {}
   const t = piece.tracks.find(x => x.id === id);
+  if (t && isFinite(audio.fileDuration) && Math.round(audio.fileDuration * 1000) !== t.durationMs) { t.durationMs = Math.round(audio.fileDuration * 1000); savePiece(); }
+  await prepExtras(t); applySegs();
+  if (posMs) try { audio.currentTime = posMs / 1000; } catch {}
   if (t && isFinite(audio.fileDuration)) {
     const d = Math.round(audio.fileDuration * 1000);
-    if (t.durationMs !== d) { t.durationMs = d; savePiece(); }
     const ref = piece.tracks.find(x => x.id === piece.mapTrack);
     if (ref && ref.id !== id && ownerOf(t) === null && ownerOf(ref) === null && ref.durationMs && Math.abs(ref.durationMs - d) > 1000 && piece.anchors.length) toast(`This track is ${fmt(Math.abs(ref.durationMs - d))} ${d > ref.durationMs ? 'longer' : 'shorter'} than the one the timings were made with, so they may drift.`, 5000);
   }
@@ -2645,7 +2693,7 @@ function playOrderBox() {
   const fileMs = () => Math.round((audio.fileDuration || 0) * 1000) || piece.tracks.find(t => t.id === activeTrack)?.durationMs || NaN;
   const changed = () => {
     piece.segments = cleanSegments(piece.segments); if (!piece.segments) delete piece.segments;
-    audio.setSegments(piece.segments); vCache = null; opCache = {};
+    applySegs(); vCache = null; opCache = {};
     savePiece(); updateTimes(); navSoon(); renderDots(); renderTracks(); curIdx = -2; compIdx = -2; tick(); highlight(true); draw();
   };
   const draw = () => {
@@ -2704,7 +2752,9 @@ function editToolsSheet(isNew) {
   const files = scoreFiles(ssc);
   const audioRows = piece.tracks.map(t => h('div', { class: 'tr-row' },
     h('div', { class: 'tr-main' }, h('b', { class: 'tr-file' }, t.name), h('span', { class: 'muted small' }, 'Audio' + (t.durationMs ? ' · ' + fmt(t.durationMs) : '') + ' · track “' + trackLabel(t) + '”' + (missing.includes(t.id) ? ' · file missing' : ''))),
-    twoTap('Remove ' + t.name, () => removeTrack(t.id))));
+    twoTap('Remove ' + t.name, () => removeTrack(t.id)))).concat(piece.tracks.flatMap(t => (t.more || []).map(m => h('div', { class: 'tr-row' },
+    h('div', { class: 'tr-main' }, h('b', { class: 'tr-file' }, m.name), h('span', { class: 'muted small' }, 'Audio' + (m.durationMs ? ' · ' + fmt(m.durationMs) : '') + ' · appended to track “' + trackLabel(t) + '”' + (missing.includes(m.id) ? ' · file missing' : ''))),
+    twoTap('Remove ' + m.name, () => removeExtra(t, m.id))))));
   const fileRows = files.map((it, i) => h('div', { class: 'tr-row' },
     h('div', { class: 'tr-main' }, h('b', { class: 'tr-file' }, it.name), h('span', { class: 'muted small' }, (isPdfFile(it) ? 'PDF' + (it.pages ? ` · ${it.pages} page${it.pages > 1 ? 's' : ''}` : '') : 'Photo') + ' · score' + (missing.includes(it.id) ? ' · file missing' : ''))),
     files.length > 1 ? h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Move up', disabled: i === 0 || undefined, onclick: () => editScoreFiles(l => { [l[i - 1], l[i]] = [l[i], l[i - 1]]; }) }, '↑') : null,
@@ -2730,9 +2780,10 @@ function editToolsSheet(isNew) {
     one.onchange = () => { if (one.checked) t.oneVerse = true; else delete t.oneVerse; vCache = null; opCache = {}; savePiece(); renderTracks(); curIdx = -2; compIdx = -2; tick(); highlight(true); if (one.checked && mode === 'sync') { pushUndo(); if (!dropLateVerseTimings()) undoStack.pop(); } refreshGutter(); };
     const n = setsCount(setsOf(ownerOf(t)));
     return h('div', { class: 'tr-row' + (t.id === activeTrack ? ' cur' : '') },
-      h('div', { class: 'tr-main' }, lab, h('span', { class: 'muted small tr-file' }, t.name + (t.durationMs ? ' · ' + fmt(t.durationMs) : '')),
+      h('div', { class: 'tr-main' }, lab, h('span', { class: 'muted small tr-file' }, [t, ...(t.more || [])].map(x => x.name + (x.durationMs ? ' · ' + fmt(x.durationMs) : '')).join('  +  ')),
         h('span', { class: 'small tr-tm' + (n ? '' : ' none') }, '⏱ ' + timingState(t, true).replace(/^./, c => c.toUpperCase()) + (n ? ` · ${n} time${n > 1 ? 's' : ''}` : ''))),
       h('label', { class: 'small tr-one' }, one, 'One verse only'),
+      h('button', { class: 'btn', type: 'button', title: 'Play another audio file after this one, as one track', onclick: () => pickFile('audio/*,.mp3,.m4a,.wav', f => appendAudio(t, f)) }, '+ Append audio'),
       t.id !== activeTrack ? h('button', { class: 'btn', type: 'button', onclick: async () => { piece.userTrack = t.id; savePiece(); await loadTrack(t.id); editToolsSheet(); } }, 'Select') : null);
   });
 
@@ -2757,7 +2808,7 @@ function editToolsSheet(isNew) {
     sect('Text', h('div', { class: 'field' }, ta), txtRow,
       lv && setsCount(setsOf(timingOwner())) ? h('span', { class: 'muted small' }, 'Fixing words, adding or removing lines keeps the timings of the other lines.') : null),
     piece.tracks.length ? sect('Tracks', ...trackRows,
-      h('span', { class: 'muted small' }, 'Select a track to time it in Sync. A one-verse track uses the first verse’s timings for every verse.')) : null,
+      h('span', { class: 'muted small' }, 'Select a track to time it in Sync. Append audio plays another file after the track’s own (after its play order), as one timeline, for example a verse recorded separately. A one-verse track uses the first verse’s timings for every verse.')) : null,
     piece.tracks.length ? sect('Play order', playOrderBox()) : null,
     (() => { const vc = verses(), vn = vc ? vc.vi.count : 1; return vn > 1 ? sect('Verses', versesCtl(vn, 'Verses the choir sings', 'Saved with the piece and shared with it. Singers can still change it for themselves.')) : null; })(),
     sect('Videos', h('div', { class: 'field' }, ytIn, h('span', { class: 'muted small' }, 'One per line, with the voice part before the link, like “Alto https://youtu.be/…”. They all share the same timings.' + (piece.tracks.length ? ' Used when the piece has no audio file.' : '')))),
@@ -2980,7 +3031,7 @@ async function removeTrack(id) {
   const rt = piece.tracks.find(t => t.id === id); if (rt) releaseOwner(rt);
   piece.tracks = piece.tracks.filter(t => t.id !== id); if (piece.userTrack === id) delete piece.userTrack;
   if (piece.mapTrack === id) piece.mapTrack = piece.tracks[0]?.id || null;
-  await savePiece(true); closeSheet(); await gcMedia([id]); await checkMissing(); renderTracks();
+  await savePiece(true); closeSheet(); await gcMedia([id, ...(rt?.more || []).map(m => m.id)]); await checkMissing(); renderTracks();
   const nt = initialTrack(); if (nt) await loadTrack(nt.id); else { audio.removeAttribute('src'); activeTrack = null; delete piece.activeTrack; updateTimes(); renderTrackRow(); }
   if (mode !== 'practice') editToolsSheet();
 }
@@ -3021,7 +3072,7 @@ async function deletePiece() {
 async function gcMedia(ids) {
   if (!ids.length) return;
   const pieces = await idb.all('pieces'); const used = new Set();
-  for (const p of pieces) { p.tracks.forEach(t => used.add(t.id)); allScoreIds(p).forEach(i => used.add(i)); }
+  for (const p of pieces) { p.tracks.forEach(t => used.add(t.id)); allScoreIds(p).forEach(i => used.add(i)); }   // allScoreIds includes appended audio
   for (const id of ids) if (!used.has(id)) await idb.del('media', id);
 }
 
@@ -3037,7 +3088,7 @@ async function buildBundle(p) {
     used.add(dir + n); j.files[ref.id] = dir + n;
     files[dir + n] = [new Uint8Array(await m.blob.arrayBuffer()), { level: 0 }];
   };
-  for (const t of p.tracks) await add(t, 'audio/');
+  for (const t of p.tracks) { await add(t, 'audio/'); for (const m of t.more || []) await add(m, 'audio/'); }
   for (const sc of [p.score, p.alt?.score]) {
     if (sc?.kind === 'pdf') await add(sc, 'score/');
     if (sc?.kind === 'images') for (const it of sc.items) await add(it, 'score/');
@@ -3083,7 +3134,7 @@ async function importFile(f, demo, quiet) {
       for (const [id, path] of Object.entries(j.files || {})) if (z[path]) files[id] = z[path];
     }
     if (!j || !/^practicepro-(map|bundle)$/.test(j.format)) throw new Error('this file is not a PracticePro piece');
-    const refs = new Map(); (j.tracks || []).forEach(t => refs.set(t.id, t));
+    const refs = new Map(); (j.tracks || []).forEach(t => { refs.set(t.id, t); (Array.isArray(t.more) ? t.more : []).forEach(m => m?.id && refs.set(m.id, m)); });
     for (const sc of [j.score, j.alt?.score]) { if (sc?.kind === 'pdf') refs.set(sc.id, sc); if (sc?.kind === 'images') sc.items.forEach(i => refs.set(i.id, i)); }
     for (const [id, u8] of Object.entries(files)) {
       const r = refs.get(id) || {}; const type = r.type || guessType(r.name);
@@ -3093,7 +3144,7 @@ async function importFile(f, demo, quiet) {
     const existing = j.id ? await idb.get('pieces', j.id) : null;
     const p = {
       id: j.id || uid(), demo: demo || undefined, title: j.title || stripExt(f.name), part: j.part || '', created: existing?.created || Date.now(), updated: Date.now(),
-      tracks: (j.tracks || []).map(({ id, name, type, durationMs, label, oneVerse, times, timingOf }) => ({ id, name, type, durationMs, label: typeof label === 'string' ? label.slice(0, 60) : undefined, oneVerse: oneVerse === true || undefined, times: times && typeof times === 'object' ? { lyrics: cleanAnchors(times.lyrics), sheet: cleanAnchors(times.sheet) } : undefined, timingOf: typeof timingOf === 'string' ? timingOf : undefined })), mapTrack: j.mapTrack,
+      tracks: (j.tracks || []).map(({ id, name, type, durationMs, label, oneVerse, times, timingOf, more }) => ({ id, name, type, durationMs, label: typeof label === 'string' ? label.slice(0, 60) : undefined, oneVerse: oneVerse === true || undefined, times: times && typeof times === 'object' ? { lyrics: cleanAnchors(times.lyrics), sheet: cleanAnchors(times.sheet) } : undefined, timingOf: typeof timingOf === 'string' ? timingOf : undefined, more: Array.isArray(more) && more.length ? more.filter(m => m && typeof m.id === 'string').map(({ id, name, type, durationMs }) => ({ id, name, type, durationMs: +durationMs || undefined })) : undefined })), mapTrack: j.mapTrack,
       verses: Array.isArray(j.verses) && j.verses.length ? [...new Set(j.verses.filter(v => Number.isInteger(v) && v >= 0 && v < 50))].sort((a, b) => a - b) : undefined, verseRow: j.verseRow === true || undefined,
       segments: cleanSegments(j.segments),
       linked: j.linked === false ? false : undefined, loose: Array.isArray(j.loose) ? j.loose.filter(a => typeof a.t === 'number').map(a => ({ t: a.t })) : undefined,
