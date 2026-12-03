@@ -1145,25 +1145,25 @@ function sourceSheet(full) {
   if (vn > 1) {
     verseCtl = versesCtl(vn, 'Verses');
   }
-  const extras = full ? fullExtras() : [];
+  // Order: track, verses, then the view (Show + follow the music), then the rest.
+  const [showC, exitRow] = full ? fullExtras() : [null, null];
   const followC = piece.score ? followCtl(true) : null;
   const navC = mode === 'practice' ? navSettings() : null;
-  if (src.length < 2) return openSheet(full ? piece.title : 'Playback', ...extras, verseCtl, followC, navC, offBtn);
-  openSheet(full ? piece.title : 'Playback', ...extras, verseCtl, followC, navC, h('span', { class: 'lbl2' }, videoOnly() ? 'Video' : 'Track'), list,
-    h('p', { class: 'muted small', style: 'margin:0' }, my ? `Pieces open with your part (${PART_NAMES[my]}) when there is one. Change it in Settings.` : 'Set your voice part in Settings and pieces will open with it.'), offBtn);
+  const trackC = src.length < 2 ? [] : [h('span', { class: 'lbl2' }, videoOnly() ? 'Video' : 'Track'), list,
+    h('p', { class: 'muted small', style: 'margin:0' }, my ? `Pieces open with your part (${PART_NAMES[my]}) when there is one. Change it in Settings.` : 'Set your voice part in Settings and pieces will open with it.')];
+  openSheet(full ? piece.title : 'Playback', ...trackC, verseCtl, showC, followC, navC, offBtn, exitRow);
 }
 function fullExtras() {
-  const out = [];
+  let show = null;
   const vc = $('#viewCtl');
   if (!vc.hidden && vc.children.length) {
     const copy = h('div', { class: 'segctl views', role: 'group', 'aria-label': 'Show' });
     const fill = () => { copy.textContent = ''; [...vc.children].forEach((b, i) => { const c = b.cloneNode(true); c.onclick = () => { vc.children[i]?.click(); fill(); }; copy.append(c); }); };
-    fill(); out.push(h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Show'), copy));
+    fill(); show = h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Show'), copy);
   }
-  out.push(h('div', { class: 'row' },
+  return [show, h('div', { class: 'row' },
     h('button', { class: 'btn', style: 'flex:1', onclick: () => { closeSheet(); goLibrary(); } }, '‹ Library'),
-    h('button', { class: 'btn', style: 'flex:1', onclick: () => { closeSheet(); $('#editBtn').click(); } }, 'Edit')));
-  return out;
+    h('button', { class: 'btn', style: 'flex:1', onclick: () => { closeSheet(); $('#editBtn').click(); } }, 'Edit'))];
 }
 // Short label for the player bar's voice button: the part letter (S, A, T, B) or the start of the track name, plus the verse.
 function renderVoiceBtn() {
