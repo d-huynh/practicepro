@@ -10,6 +10,8 @@ function mapJSON(p, offsetMs) {
     tracks: p.tracks.map(({ id, name, type, durationMs, label, oneVerse }) => ({ id, name, type, durationMs, label, oneVerse })),
     linked: p.linked === false ? false : undefined, loose: p.loose?.length ? p.loose.map(a => ({ t: a.t })) : undefined,
     mapTrack: p.mapTrack || p.tracks[0]?.id || null,
+    // Play order: ranges of each part's audio file, played back to back (the same file can repeat). Timings are on that joined timeline.
+    segments: p.segments?.length ? p.segments.map(({ from, to }) => (to != null ? { from, to } : { from })) : undefined,
     score: scoreRef(p.score),
     alt: p.alt?.score ? { score: scoreRef(p.alt.score), anchors: anchorsOut(p.alt.anchors) } : undefined,
     videos: getVideos(p).length ? getVideos(p).map(({ id, url, name }) => ({ kind: 'youtube', id, url, name })) : undefined,

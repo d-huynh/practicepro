@@ -259,6 +259,14 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .tr-main .tr-lab { font: inherit; font-weight: 700; color: inherit; padding: 4px 10px; min-height: 36px; width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; }
 .tr-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tr-one { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.seg-box { display: flex; flex-direction: column; gap: 8px; }
+.seg-row { gap: 5px; padding: 6px 6px; flex-wrap: nowrap; }
+.seg-row .btn { min-width: 34px; min-height: 36px; padding: 0 6px; }
+.seg-row .btn.icon { width: 34px; padding: 0; }
+.seg-n { white-space: nowrap; font-weight: 700; }
+.seg-t { font: inherit; width: 4.2em; min-width: 0; flex: 0 1 4.2em; min-height: 36px; padding: 4px 6px; border: 1px solid var(--line); background: var(--bg); color: inherit; border-radius: 10px; }
+.seg-btns { display: flex; gap: 3px; margin-left: auto; }
+.seg-foot { display: flex; gap: 8px; flex-wrap: wrap; }
 .opt { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
 .opt > div { flex: 1; min-width: 0; }
 .opt b { display: block; }

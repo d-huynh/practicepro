@@ -97,8 +97,132 @@ async function saveFile(filename, blob) {
   catch { toast('Saving files is not available here.'); return false; }
 }
 
+/* ---------- Joined audio: a track can play as a list of segments ---------- */
+// piece.segments = [{ from, to }]: ranges of the part's audio file in ms (no `to` = to the end of the file),
+// played back to back as one timeline. Every voice part uses the same list, as they share timing.
+// Timings live on the joined timeline. No list = the whole file once (older pieces).
+function cleanSegments(list) {
+  if (!Array.isArray(list)) return undefined;
+  const out = list.filter(s => s && typeof s === 'object').slice(0, 100).map(s => {
+    const from = Math.max(0, Math.round(+s.from || 0)), to = s.to == null || s.to === '' ? undefined : Math.round(+s.to);
+    return to != null && isFinite(to) && to > from ? { from, to } : { from };
+  });
+  return out.length ? out : undefined;
+}
+// The segments laid out on the timeline, for a file of fileMs (unknown: NaN). Touching segments are merged.
+function segLayout(list, fileMs) {
+  const end = isFinite(fileMs) && fileMs > 0 ? fileMs : Infinity, out = [];
+  for (const s of list?.length ? list : [{ from: 0 }]) {
+    const from = Math.min(s.from || 0, end), to = Math.min(s.to ?? Infinity, end);
+    if (!(to > from)) continue;
+    const prev = out[out.length - 1];
+    if (prev && Math.abs(prev.to - from) < 1) { prev.to = to; continue; }
+    out.push({ from, to, at: prev ? prev.at + prev.to - prev.from : 0 });
+  }
+  if (!out.length) out.push({ from: 0, to: end, at: 0 });
+  return out;
+}
+const joinedMs = (list, fileMs) => { if (!list?.length) return fileMs; const l = segLayout(list, fileMs), s = l[l.length - 1]; return s.at + s.to - s.from; };
+// Stands in for the <audio> element. Two elements take turns so a jump inside the file is (almost) gapless:
+// the idle one waits, already seeked, at the start of the next segment. If it can't start, the playing one seeks.
+function makeSegAudio(el0) {
+  const els = [el0, document.createElement('audio')], et = new EventTarget();
+  els[1].preload = 'auto';
+  let cur = 0, list = null, segs = segLayout(null, NaN), si = 0, timer = 0, unlocked = false, want = false;
+  const A = () => els[cur], B = () => els[1 - cur];
+  const fileMs = () => { const d = A().duration; return isFinite(d) ? d * 1000 : NaN; };
+  const joined = () => !!list && list.length > 0;
+  const fire = ty => et.dispatchEvent(new Event(ty));
+  // Events caused by our own jumps are not passed on (a "seeking" would end a tap-along take).
+  const mute = (el, ...tys) => { el._mute = el._mute || {}; for (const ty of tys) el._mute[ty] = Date.now() + 2000; };
+  const muted = (el, ty) => { const m = el._mute?.[ty]; if (!m) return false; delete el._mute[ty]; return m > Date.now(); };
+  const build = () => { segs = segLayout(list, fileMs()); si = Math.min(si, segs.length - 1); };
+  const segAt = ms => { let i = 0; while (i < segs.length - 1 && ms >= segs[i + 1].at) i++; return i; };
+  const timeMs = () => { const s = segs[si]; return s.at + Math.min(Math.max(A().currentTime * 1000 - s.from, 0), s.to - s.from); };
+  // Keep the idle element waiting at the next segment's start.
+  function prep() {
+    const b = B(), nx = segs[si + 1];
+    if (!joined() || !nx || !A().src) return;
+    if (b.src !== A().src) { b.src = A().src; b.playbackRate = A().playbackRate; }
+    if (Math.abs(b.currentTime * 1000 - nx.from) > 30) { mute(b, 'seeking', 'seeked'); try { b.currentTime = nx.from / 1000; } catch {} }
+  }
+  function kick() {
+    clearTimeout(timer);
+    const a = A(); if (a.paused || !joined()) return;
+    const s = segs[si], left = s.to - a.currentTime * 1000;
+    if (left <= 8) { advance(); return; }
+    timer = setTimeout(kick, Math.max(4, Math.min(left / (a.playbackRate || 1) - 6, 200)));
+  }
+  function jumpIn(a, nx) { mute(a, 'seeking', 'seeked'); try { a.currentTime = nx.from / 1000; } catch {} if (a.paused && want) a.play().catch(() => {}); kick(); }
+  function advance() {
+    clearTimeout(timer);
+    const a = A(), s = segs[si];
+    if (si >= segs.length - 1) {
+      if (s.to >= fileMs() - 60) return;   // ends with the file: the element's own "ended" follows
+      want = false; mute(a, 'pause'); a.pause(); fire('timeupdate'); fire('pause'); fire('ended'); return;
+    }
+    const nx = segs[++si], b = B();
+    if (unlocked && b.src && b.src === a.src && b.readyState >= 3 && Math.abs(b.currentTime * 1000 - nx.from) < 80) {
+      b.playbackRate = a.playbackRate; b.muted = false; mute(b, 'play', 'playing'); cur = 1 - cur;
+      b.play().then(() => {}, () => { if (A() === b && want) { cur = 1 - cur; jumpIn(a, nx); } });
+      a.pause(); setTimeout(prep, 50); kick();
+    } else jumpIn(a, nx);
+  }
+  function onEv(el, ty) {
+    const m = muted(el, ty); if (el !== A() || m) return;
+    if (ty === 'loadedmetadata' || ty === 'durationchange') build();
+    if (ty === 'pause' && el.ended && si < segs.length - 1) return;
+    if (ty === 'ended' && si < segs.length - 1) { advance(); return; }
+    if (ty === 'pause') want = false; else if (ty === 'play') want = true;
+    if (ty === 'play' || ty === 'playing' || ty === 'timeupdate' || ty === 'seeked') kick();
+    if (ty === 'play' || ty === 'seeked' || ty === 'canplay') prep();
+    fire(ty);
+  }
+  for (const el of els) for (const ty of ['play', 'playing', 'pause', 'ended', 'seeking', 'seeked', 'timeupdate', 'durationchange', 'loadedmetadata', 'error', 'canplay', 'waiting', 'ratechange']) el.addEventListener(ty, () => onEv(el, ty));
+  const both = (k, v) => { for (const el of els) try { el[k] = v; } catch {} };
+  return {
+    addEventListener: (ty, f, o) => et.addEventListener(ty, f, o), removeEventListener: (ty, f, o) => et.removeEventListener(ty, f, o),
+    get src() { return A().src; },
+    set src(u) { clearTimeout(timer); for (const el of els) el.pause(); B().removeAttribute('src'); B().load(); A().src = u; si = 0; build(); },
+    removeAttribute(k) { if (k !== 'src') return; clearTimeout(timer); for (const el of els) { el.pause(); el.removeAttribute('src'); } si = 0; },
+    load() { A().load(); },
+    get error() { return A().error; },
+    get paused() { return A().paused; },
+    get ended() { return A().ended || (si === segs.length - 1 && A().paused && A().currentTime * 1000 >= segs[si].to - 30); },
+    get duration() { const d = fileMs(); return isFinite(d) ? joinedMs(list, d) / 1000 : A().duration; },
+    get fileDuration() { return A().duration; },
+    get currentTime() { return joined() ? timeMs() / 1000 : A().currentTime; },
+    set currentTime(sec) {
+      if (!joined()) { A().currentTime = sec; return; }
+      const ms = Math.max(0, sec * 1000), i = segAt(ms), s = segs[i];
+      si = i; A().currentTime = (s.from + Math.min(ms - s.at, s.to - s.from)) / 1000; prep(); kick();
+    },
+    play() {
+      if (joined()) {
+        if (this.ended && !A().ended) this.currentTime = 0;
+        if (!unlocked) { unlocked = true; const b = B(); if (!b.src && A().src) prep(); b.muted = true; b.play().then(() => { if (B() === b) { b.pause(); prep(); } b.muted = false; }, () => { b.muted = false; unlocked = false; }); }
+      }
+      want = true; return A().play();
+    },
+    pause() { want = false; clearTimeout(timer); A().pause(); },
+    set playbackRate(r) { both('playbackRate', r); }, get playbackRate() { return A().playbackRate; },
+    set defaultPlaybackRate(r) { both('defaultPlaybackRate', r); },
+    set preservesPitch(v) { both('preservesPitch', v); }, set webkitPreservesPitch(v) { both('webkitPreservesPitch', v); },
+    // A new play order: the timeline is rebuilt and playback stays where it is in the file when it can.
+    setSegments(l) {
+      const fpos = A().currentTime * 1000;
+      list = l?.length ? l : null; build();
+      if (!list) { B().removeAttribute('src'); fire('durationchange'); return; }
+      let i = segs.findIndex(s => fpos >= s.from && fpos < s.to); if (i < 0) { i = 0; if (A().src) try { A().currentTime = segs[0].from / 1000; } catch {} }
+      si = i; prep(); kick(); fire('durationchange');
+    },
+    // Where the file is now (for setting segment ends from what you hear).
+    get fileTime() { return A().currentTime; },
+  };
+}
+
 /* ---------- App state ---------- */
-const audio = $('#audio');
+const audio = makeSegAudio($('#audio'));
 const main = $('#scoreMain'), scoreEl = $('#score');
 let piece = null, mode = 'practice', curIdx = -2, model = null, segEls = [];
 let audioURL = null, activeTrack = null, imgURLs = [], raf = 0, seeking = false;
@@ -327,7 +451,7 @@ function verses() {
   else if (piece?.alt?.score?.kind === 'lyrics') { md = altModel(); an = piece.alt.anchors || []; sc = piece.alt.score; }
   if (!md) return null;
   const tr = piece.tracks?.find(t => t.id === activeTrack);
-  if (tr?.oneVerse && tr.durationMs) an = an.filter(a => a.t <= tr.durationMs + 500);
+  if (tr?.oneVerse && tr.durationMs) an = an.filter(a => a.t <= joinedMs(piece.segments, tr.durationMs) + 500);
   const key = (tr?.oneVerse ? 'one|' : '') + md.lines.length + '|' + an.length + '|' + (piece.verse || 0) + '|' + sc.text.length + '|' + (an[0]?.t ?? '');
   if (vCache?.key === key && vCache.md === md) return vCache;
   const vi = verseInfo(md, an); const v = Math.min(piece.verse || 0, vi.count - 1);
@@ -643,6 +767,8 @@ function parsePower(src) {
     if (!r.title && !sec && !inLyrics && (m = t.match(/^#\s*(.+)$/))) { r.title = m[1].trim(); continue; }
     if (!inLyrics && sec !== 'lyrics' && (m = t.match(/^(?:subtitle|part|voice(?: part)?)\s*:\s*(.*)$/i))) { r.part = m[1].trim(); continue; }
     if (sec === 'videos') { if (t) addVideo(t); continue; }
+    if (sec === 'tracks') r.tracksSec = true;
+    if (sec === 'tracks' && (m = t.match(/^[-*•]?\s*(?:play order|order|segments)\s*:\s*(.*)$/i))) { r.segments = parsePlayOrder(m[1]); continue; }
     if (sec === 'tracks' && t) { const ov = /\(\s*one verse\s*\)\s*$/i.test(t); const t2 = t.replace(/\s*\(\s*one verse\s*\)\s*$/i, ''); const n0 = r.tracks.length; parseTrackLine(t2); if (r.tracks.length > n0 && ov) r.tracks[n0].oneVerse = true; continue; }
     if (sec === 'tracks') { if (t && (m = t.replace(/^[-*•]\s*/, '').match(/^(.*?)\s*[:–—]\s+(.+)$/))) r.tracks.push({ label: m[1].trim(), file: m[2].trim() }); else if (t) r.tracks.push({ label: '', file: t.replace(/^[-*•]\s*/, '') }); continue; }
     if (sec === 'lyrics') { lyr.push(raw.replace(/\s+$/, '')); continue; }
@@ -656,10 +782,21 @@ function parsePower(src) {
   Object.assign(r, parseLyricLines(lyr));
   return r;
 }
+// "Play order: 0:00–2:10 ×2, 0:00–end": ranges of the audio file, played one after another.
+function parsePlayOrder(txt) {
+  const T = String.raw`(\d{1,2}(?::\d{1,2}){1,2}(?:\.\d{1,3})?)`, re = new RegExp(String.raw`^${T}?\s*(?:[-–—]|to)?\s*(?:${T}|end)?\s*(?:[x×*]\s*(\d{1,2}))?$`, 'i'), out = [];
+  for (const it of txt.split(/[,;]/).map(x => x.trim()).filter(Boolean)) {
+    const m = it.match(re); if (!m) continue;
+    const seg = { from: m[1] ? Math.round(tsToMs(m[1])) : 0 }; if (m[2]) seg.to = Math.round(tsToMs(m[2]));
+    for (let k = 0; k < Math.min(+(m[3] || 1), 20); k++) out.push({ ...seg });
+  }
+  return cleanSegments(out) || [];
+}
+const playOrderText = list => list.map(s => fmtTs(s.from) + '–' + (s.to != null ? fmtTs(s.to) : 'end')).join(', ');
 function pieceToPower(p) {
   const out = ['# ' + p.title];
   if (p.part) out.push('subtitle: ' + p.part);
-  if (p.tracks.length) { out.push('', '## Tracks'); for (const t of p.tracks) out.push(`${trackLabel(t)}: ${t.name}${t.oneVerse ? ' (one verse)' : ''}`); }
+  if (p.tracks.length) { out.push('', '## Tracks'); for (const t of p.tracks) out.push(`${trackLabel(t)}: ${t.name}${t.oneVerse ? ' (one verse)' : ''}`); if (p.segments?.length) out.push('Play order: ' + playOrderText(p.segments)); }
   if (getVideos(p).length) { out.push('', '## Videos'); for (const v of getVideos(p)) out.push(`${v.name}: ${v.url || ytUrl(v.id)}`); }
   const lv = lyricsView(p);
   if (lv) {
@@ -753,6 +890,8 @@ function powerSheet(existing, lyricsOnly) {
     piece.title = r.title; piece.part = r.part;
     if (r.videos.length) piece.videos = r.videos; else delete piece.videos;
     for (const t of r.tracks) { const x = piece.tracks.find(y => y.name === t.file || stripExt(y.name) === stripExt(t.file)); if (x) { if (t.label && t.label !== stripExt(x.name)) x.label = t.label; else delete x.label; if (t.oneVerse) x.oneVerse = true; else delete x.oneVerse; } }
+    if (r.segments?.length > 1 || r.segments?.length === 1 && (r.segments[0].from || r.segments[0].to != null)) piece.segments = r.segments; else if (r.tracksSec) delete piece.segments;
+    audio.setSegments(piece.segments);
     const lv = lyricsView(piece);
     const svv = viewsOf(piece).sv;
     if (svv) for (const q of svv.score.points || []) delete q.seg;
@@ -784,7 +923,7 @@ function powerSheet(existing, lyricsOnly) {
       h('pre', { text: PW_EXAMPLE }),
       h('ul', { class: 'small', style: 'margin:0;padding-left:1.2em' },
         h('li', null, '“# ” is the title. “subtitle:” adds a line under it (optional).'),
-        h('li', null, '“## Tracks”: the audio files of the piece, with the voice part before each (“Alto: alto.mp3”).'),
+        h('li', null, '“## Tracks”: the audio files of the piece, with the voice part before each (“Alto: alto.mp3”). “Play order: 0:00–2:10 ×2, 0:00–1:05” plays parts of the audio one after another (every voice part the same way); timings follow that joined order.'),
         h('li', null, '“## Videos”: one YouTube link per line, with the voice part before it.'),
         h('li', null, '“## Lyrics”: the words. Empty lines only add space. “[Verse 2]” or “[Chorus]” on its own line names a section.'),
         h('li', null, 'A time like 0:12 or [1:02:10] at the start of a line sets when it starts. Times are taken out of the text when you save and kept as the piece’s timings.'),
@@ -863,7 +1002,7 @@ async function renderLibrary() {
   for (const p of pieces) {
     const ids = [...p.tracks.map(t => t.id), ...allScoreIds(p)];
     const size = ids.reduce((s, id) => s + (media.get(id)?.size || 0), 0);
-    const dur = p.tracks[0]?.durationMs;
+    const dur = joinedMs(p.segments, p.tracks[0]?.durationMs);
     const kn = sc => ({ lyrics: 'Lyrics', pdf: 'PDF', images: 'Images' })[sc.kind];
     const kind = (getVideos(p).length && !p.tracks.length ? 'YouTube · ' : '') + (p.score ? [p.score, p.alt?.score].filter(Boolean).map(kn).join(' + ') : 'No score');
     // Which voice parts the piece has (from its track or video names), instead of counts.
@@ -1027,6 +1166,7 @@ async function openPiece(id) {
   setMode('practice', true);
   await checkMissing();
   renderTracks();
+  audio.setSegments(piece.segments);
   const first = initialTrack();
   if (first) await loadTrack(first.id); else { audio.removeAttribute('src'); audio.load(); }
   await renderScore();
@@ -1244,8 +1384,8 @@ async function loadTrack(id) {
   applySpeed();
   if (pos) try { audio.currentTime = pos; } catch {}
   const t = piece.tracks.find(x => x.id === id);
-  if (t && isFinite(audio.duration)) {
-    const d = Math.round(audio.duration * 1000);
+  if (t && isFinite(audio.fileDuration)) {
+    const d = Math.round(audio.fileDuration * 1000);
     if (t.durationMs !== d) { t.durationMs = d; savePiece(); }
     const ref = piece.tracks.find(x => x.id === piece.mapTrack);
     if (ref && ref.id !== id && ref.durationMs && Math.abs(ref.durationMs - d) > 1000 && piece.anchors.length) toast(`This track is ${fmt(Math.abs(ref.durationMs - d))} ${d > ref.durationMs ? 'longer' : 'shorter'} than the one the timings were made with, so they may drift.`, 5000);
@@ -2377,6 +2517,55 @@ function practiceMenu() {
     h('button', { class: 'btn', onclick: () => { closeSheet(); $('#editBtn').click(); } }, 'Edit this piece (timings, text, files)'),
     h('button', { class: 'btn', onclick: settingsSheet }, 'Settings'), del);
 }
+// Info › Play order: repeat the audio, or parts of it, so it covers every verse. Shared by all voice parts.
+function playOrderBox() {
+  const box = h('div', { class: 'seg-box' });
+  const fileMs = () => Math.round((audio.fileDuration || 0) * 1000) || piece.tracks.find(t => t.id === activeTrack)?.durationMs || NaN;
+  const changed = () => {
+    piece.segments = cleanSegments(piece.segments); if (!piece.segments) delete piece.segments;
+    audio.setSegments(piece.segments); vCache = null; opCache = {};
+    savePiece(); updateTimes(); navSoon(); renderDots(); renderTracks(); curIdx = -2; compIdx = -2; tick(); highlight(true); draw();
+  };
+  const draw = () => {
+    const l = piece.segments || [], fm = fileMs(), end = isFinite(fm) ? fm : Infinity;
+    box.replaceChildren();
+    if (!l.length) {
+      box.append(h('span', { class: 'muted small' }, 'The audio plays once, start to end. If it holds fewer verses than the lyrics, repeat it, or part of it, here.'),
+        h('button', { class: 'btn', type: 'button', onclick: () => { piece.segments = [{ from: 0 }, { from: 0 }]; changed(); } }, 'Repeat the audio'));
+      return;
+    }
+    let at = 0;
+    l.forEach((sg, i) => {
+      const start = at; at += Math.max(0, Math.min(sg.to ?? end, end) - Math.min(sg.from, end));
+      const inp = key => {
+        const x = h('input', { type: 'text', class: 'seg-t', inputmode: 'decimal', autocomplete: 'off', value: sg[key] != null ? fmtTs(sg[key]) : '', placeholder: key === 'to' ? 'end' : '0:00', 'aria-label': (key === 'from' ? 'Start' : 'End') + ' of ' + (i + 1) });
+        x.onchange = () => {
+          const v = x.value.trim();
+          if (!v || /^end$/i.test(v)) { if (key === 'to') delete sg.to; else sg.from = 0; }
+          else if (/^\d{1,2}(?::\d{1,2}){0,2}(?:\.\d{1,3})?$/.test(v)) sg[key] = Math.round(tsToMs(v));
+          else { toast('Type a time in the audio file, like 2:10 or 2:10.5' + (key === 'to' ? ', or leave it empty for the end.' : '.')); x.value = sg[key] != null ? fmtTs(sg[key]) : ''; return; }
+          if (sg.to != null && sg.to <= sg.from) { toast('The end has to come after the start.'); delete sg.to; }
+          changed();
+        };
+        return x;
+      };
+      const mv = d => { const j = i + d; [l[i], l[j]] = [l[j], l[i]]; changed(); };
+      box.append(h('div', { class: 'tr-row seg-row' },
+        h('button', { class: 'btn seg-n', type: 'button', 'aria-label': 'Play from ' + (i + 1) + ' (' + fmt(start) + ' in the piece)', title: fmt(start) + ' in the piece', onclick: () => seekPlay(start) }, '▶ ' + (i + 1)), inp('from'), h('span', { class: 'muted' }, '–'), inp('to'),
+        h('span', { class: 'seg-btns' },
+          h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Repeat ' + (i + 1), title: 'Repeat', onclick: () => { l.splice(i + 1, 0, { ...sg }); changed(); } }, '⧉'),
+          h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Move up', disabled: i === 0 || undefined, onclick: () => mv(-1) }, '↑'),
+          h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Move down', disabled: i === l.length - 1 || undefined, onclick: () => mv(1) }, '↓'),
+          h('button', { class: 'btn icon danger', type: 'button', 'aria-label': 'Remove ' + (i + 1), onclick: () => { l.splice(i, 1); changed(); } }, '✕'))));
+    });
+    box.append(h('span', { class: 'muted small' }, 'Times are positions in the audio file; leave the end empty for the end of the file. These play one after another' + (isFinite(at) ? ', ' + fmt(at) + ' in all' : '') + '. Timings and lyric times follow this joined order, for every voice part.'),
+      h('div', { class: 'seg-foot' },
+        h('button', { class: 'btn', type: 'button', onclick: () => { l.push({ from: 0 }); changed(); } }, '+ Add'),
+        h('button', { class: 'btn', type: 'button', onclick: () => { delete piece.segments; changed(); } }, 'Play once')));
+  };
+  draw();
+  return box;
+}
 function editToolsSheet() {
   commitLyricEdits();
   const sect = (name, ...kids) => h('section', { class: 'info-sect' }, h('h3', null, name), ...kids);
@@ -2430,6 +2619,7 @@ function editToolsSheet() {
     sect('Tracks', ...trackRows,
       piece.tracks.length ? h('span', { class: 'muted small' }, 'Tracks are full length unless marked “One verse only”. A one-verse track uses the first verse’s timings, and you pick which verse’s words to show from the title.') : null,
       h('button', { class: 'btn', type: 'button', onclick: () => pickFile('audio/*,.mp3,.m4a,.wav', addTrackFiles, true) }, '+ Add tracks')),
+    piece.tracks.length ? sect('Play order', playOrderBox()) : null,
     sect('Videos', h('div', { class: 'field' }, ytIn, h('span', { class: 'muted small' }, 'One per line, with the voice part before the link, like “Alto https://youtu.be/…”. They all share the same timings.' + (piece.tracks.length ? ' Used when the piece has no audio file.' : '')))),
     sect('Lyrics and score',
       has.length ? null : h('span', { class: 'muted small' }, 'None yet'),
@@ -2675,6 +2865,7 @@ async function importFile(f, demo, quiet) {
       id: j.id || uid(), demo: demo || undefined, title: j.title || stripExt(f.name), part: j.part || '', created: existing?.created || Date.now(), updated: Date.now(),
       tracks: (j.tracks || []).map(({ id, name, type, durationMs, label, oneVerse }) => ({ id, name, type, durationMs, label: typeof label === 'string' ? label.slice(0, 60) : undefined, oneVerse: oneVerse === true || undefined })), mapTrack: j.mapTrack,
       verses: Array.isArray(j.verses) && j.verses.length ? [...new Set(j.verses.filter(v => Number.isInteger(v) && v >= 0 && v < 50))].sort((a, b) => a - b) : undefined, verseRow: j.verseRow === true || undefined,
+      segments: cleanSegments(j.segments),
       linked: j.linked === false ? false : undefined, loose: Array.isArray(j.loose) ? j.loose.filter(a => typeof a.t === 'number').map(a => ({ t: a.t })) : undefined,
       score: j.score ? JSON.parse(JSON.stringify(j.score)) : null,
       alt: j.alt?.score ? { score: JSON.parse(JSON.stringify(j.alt.score)), anchors: (j.alt.anchors || []).filter(a => typeof a.t === 'number') } : undefined,
