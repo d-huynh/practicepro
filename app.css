@@ -364,6 +364,8 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .gtag .gtime { border: 0; background: none; color: var(--accent); font-size: .72rem; font-variant-numeric: tabular-nums; padding: 2px; cursor: pointer; width: 2.7em; flex: none; text-align: left; }
 .gtag .gtime.auto { color: var(--muted); font-style: italic; opacity: .75; }
 .gtag .gtime.sfrom { background: var(--accent); color: var(--bg); border-radius: 6px; }
+.tr-tm { color: var(--accent); font-weight: 600; }
+.tr-tm.none { color: var(--muted); font-weight: 400; }
 .trackrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .trackrow .trk { min-height: 36px; font-weight: 700; }
 .trackrow .trk-st { flex: 1; min-width: 8em; }
