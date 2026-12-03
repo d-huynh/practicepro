@@ -144,20 +144,36 @@ function storedPiece(p) {
   const t = c.tracks.find(x => x.id === on); if (t) t.times = cloneJ(liveSets(p));
   setLive(c, cloneJ(p._shared || {})); return c;
 }
+// A track's timing group: its own (t.times), another track's (t.timingOf), or the shared one (null).
+function ownerOf(t, p = piece) { if (!t) return null; if (t.times) return t.id; const o = t.timingOf && p.tracks.find(x => x.id === t.timingOf && x.times); return o ? o.id : null; }
+// The timing sets of a group, wherever they are now.
+function setsOf(owner) { const on = timingOwner(); if (owner === on) return liveSets(piece); if (owner) return piece.tracks.find(x => x.id === owner)?.times || {}; return piece._shared || {}; }
+const setsCount = o => (o?.lyrics?.length || 0) + (o?.sheet?.length || 0);
+const groupTracks = owner => piece.tracks.filter(t => ownerOf(t) === owner);
+// Before a track stops owning its timing, hand the timing to the next track of its group (if any).
+function releaseOwner(t) {
+  if (!t.times) return;
+  const heirs = piece.tracks.filter(x => x !== t && x.timingOf === t.id); if (!heirs.length) { delete t.times; return; }
+  const h0 = heirs[0], on = timingOwner();
+  h0.times = on === t.id ? liveSets(piece) : t.times; delete h0.timingOf;
+  for (const x of heirs.slice(1)) x.timingOf = h0.id;
+  if (on === t.id) hideProp(piece, '_tOn', h0.id);
+  delete t.times;
+}
 const timingKey = a => a.pid ? 'p' + a.pid : a.line + ':' + a.ch + ':' + (a.parts || '');
 // Loads the timing a track uses (its own, or the shared one). Returns true when it changed.
 function useTiming(id) {
-  const t = piece.tracks.find(x => x.id === id), want = t?.times ? id : null, on = timingOwner();
+  const t = piece.tracks.find(x => x.id === id), want = ownerOf(t), on = timingOwner();
   if (want === on) return false;
   const live = liveSets(piece);
   if (on) { const o = piece.tracks.find(x => x.id === on); if (o) o.times = live; } else hideProp(piece, '_shared', live);
   hideProp(piece, '_tOn', want);
-  setLive(piece, want ? t.times : piece._shared);
+  setLive(piece, want ? piece.tracks.find(x => x.id === want).times : piece._shared);
   syncPointTimes();
   timingReset();
   return true;
 }
-function timingReset() { undoStack = []; takeActive = false; curIdx = -2; compIdx = -2; vCache = null; opCache = {}; }
+function timingReset() { stretchFrom = null; undoStack = []; takeActive = false; curIdx = -2; compIdx = -2; vCache = null; opCache = {}; }
 // Score-point timings keep a copy of the point's page and place: refresh them from the points (they may have moved).
 function syncPointTimes() {
   const pts = viewsOf(piece).sv?.score.points; if (!pts) return;
@@ -168,7 +184,7 @@ function syncPointTimes() {
   }
 }
 // The tracks whose timing is the one loaded now (for one-verse rules).
-const timingTracks = () => { const on = timingOwner(); return (piece?.tracks || []).filter(t => on ? t.id === on : !t.times); };
+const timingTracks = () => piece ? groupTracks(timingOwner()) : [];
 // Stands in for the <audio> element. Two elements take turns so a jump inside the file is (almost) gapless:
 // the idle one waits, already seeked, at the start of the next segment. If it can't start, the playing one seeks.
 function makeSegAudio(el0) {
@@ -272,7 +288,7 @@ const audio = makeSegAudio($('#audio'));
 const main = $('#scoreMain'), scoreEl = $('#score');
 let piece = null, mode = 'practice', curIdx = -2, model = null, segEls = [];
 let audioURL = null, activeTrack = null, imgURLs = [], raf = 0, seeking = false;
-let undoStack = [], takeActive = false, takeDepth = 0, loopA = null, loopB = null, lastUserScroll = 0;
+let stretchFrom = null, undoStack = [], takeActive = false, takeDepth = 0, loopA = null, loopB = null, lastUserScroll = 0;
 let offsetMs = ls.get('offset', 150), speed = 100, lyricRem = ls.get('lyricRem', SIZES[ls.get('lyricSize', 2)] || 1.5), zoom = 1, missing = [];
 let pdfDoc = null, renderToken = 0;
 const compMain = $('#compMain'), compEl = $('#comp');
@@ -337,6 +353,68 @@ function partsToggles(cur, onChange, label, presets) {
   paint(); return quick ? h('div', { class: 'partpick' }, box, quick) : box;
 }
 function setEditFor(p) { editFor = p; applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); curIdx = -2; tick(); highlight(true); refreshGutter(); closeTimePop(); }
+/* ---------- Edit: which track is being timed ---------- */
+// "Bass: own timing, 24 times" / "shared with Alto, Tenor" / "no timing yet".
+function timingState(t, short) {
+  const o = ownerOf(t), n = setsCount(setsOf(o)), mates = groupTracks(o).filter(x => x !== t).map(trackLabel);
+  const what = !n ? 'no timing yet' : mates.length ? 'timing shared with ' + mates.join(', ') : 'own timing';
+  return short ? what : `${trackLabel(t)}: ${what}` + (n ? ` (${n} time${n > 1 ? 's' : ''})` : '') + '.';
+}
+function renderTrackRow() {
+  const r = $('#trackRow'); if (!r) return;
+  const t = piece?.tracks.find(x => x.id === activeTrack);
+  r.hidden = !t || mode === 'practice' || piece.tracks.length < 2 || videoOnly();
+  if (r.hidden) return;
+  const n = setsCount(setsOf(ownerOf(t))), others = piece.tracks.some(x => x !== t && ownerOf(x) !== ownerOf(t) && setsCount(setsOf(ownerOf(x))));
+  r.replaceChildren(...[
+    h('button', { class: 'btn trk', type: 'button', onclick: trackTimingSheet, 'aria-label': 'Track to time: ' + trackLabel(t) + '. Change' }, '♪ ' + trackLabel(t) + ' ▾'),
+    h('span', { class: 'small muted trk-st' }, timingState(t, true)),
+    !n && others ? h('button', { class: 'btn', type: 'button', onclick: trackTimingSheet }, 'Use or copy…') : null].filter(Boolean));
+}
+// Pick the track to time, and give it a timing: another track's (linked), a copy, or its own from scratch.
+function trackTimingSheet() {
+  const t = piece.tracks.find(x => x.id === activeTrack); if (!t) return;
+  const after = msg => { vCache = null; opCache = {}; curIdx = -2; compIdx = -2; savePiece(); renderDots(); tick(); highlight(true); refreshGutter(); navSoon(); if (tpOpen) renderTPanel(); renderTracks(); renderTrackRow(); closeSheet(); if (msg) toast(msg, 4500); };
+  const list = h('div', { class: 'alist' });
+  for (const x of piece.tracks.filter(x => !missing.includes(x.id)))
+    list.append(h('button', { class: 'opt' + (x === t ? ' sel' : ''), style: 'text-align:left;background:var(--surface);width:100%', onclick: async () => { closeSheet(); if (x !== t) { piece.userTrack = x.id; savePiece(); await loadTrack(x.id); } } },
+      h('span', { class: 'check', 'aria-hidden': 'true' }), h('div', null, h('b', { text: trackLabel(x) }), h('span', { class: 'muted' }, timingState(x, true) + (x.durationMs ? ' · ' + fmt(x.durationMs) : '')))));
+  const me = ownerOf(t), srcs = [];   // one entry per other timing group that has times
+  for (const x of piece.tracks) { const o = ownerOf(x); if (x === t || !setsCount(setsOf(o)) || srcs.some(s => s.o === o)) continue; srcs.push({ o, x, label: groupTracks(o).map(trackLabel).join(', ') }); }
+  const useSrcs = srcs.filter(s => s.o !== me);
+  const pick = (cb, verb, l) => {
+    const sel = h('select', { class: 'tm-sel', 'aria-label': verb + ' the timing of' }, l.map((s, i) => h('option', { value: i }, s.label)));
+    return h('div', { class: 'tm-row' }, sel, h('button', { class: 'btn', type: 'button', onclick: () => cb(l[+sel.value]) }, verb));
+  };
+  const use = s => {
+    if (s.o === me) return after();
+    parkLive(); releaseOwner(t);
+    if (s.o) t.timingOf = s.o; else delete t.timingOf;
+    useTiming(t.id); timingReset(); after(`${trackLabel(t)} now uses the timing of ${s.label}. Edits change it for all of them.`);
+  };
+  const copy = s => {
+    const src = cloneJ(setsOf(s.o));
+    makeOwn(t); pushUndoAll(); setLive(piece, src); syncPointTimes(); after(`Copied the timing of ${s.label}. Retime it here; the others stay as they are. Undo brings back the times before.`);
+  };
+  const fresh = () => { makeOwn(t); pushUndoAll(); setLive(piece, {}); after(`${trackLabel(t)} has its own timing now, empty. Press play and Next to sync it.`); };
+  const mates = groupTracks(me).filter(x => x !== t);
+  openSheet('Track timing', list,
+    useSrcs.length ? h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Use the timing of'), pick(use, 'Use', useSrcs), h('span', { class: 'muted small' }, `${trackLabel(t)} follows that timing; edits change it for all of them.` + (me === t.id && !mates.length && setsCount(setsOf(me)) ? ' Its own times are dropped.' : ''))) : null,
+    srcs.length ? h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Copy the timing of'), pick(copy, 'Copy', srcs), h('span', { class: 'muted small' }, `${trackLabel(t)} gets its own copy to retime, for a recording with another length or tempo. Tap a time › Stretch from here to fit it quickly.`)) : null,
+    mates.length || setsCount(setsOf(me)) ? h('button', { class: 'btn', type: 'button', onclick: fresh }, mates.length ? `Start ${trackLabel(t)}’s own timing from scratch` : 'Clear and start from scratch') : null);
+}
+// Stores the loaded timing back in its group and loads the shared one.
+function parkLive() {
+  const on = timingOwner(); if (!on) return;
+  const o = piece.tracks.find(x => x.id === on); if (o) o.times = liveSets(piece);
+  hideProp(piece, '_tOn', null); setLive(piece, piece._shared);
+}
+// Gives a track a timing of its own, starting as a copy of the one it had; the rest of its group keeps theirs.
+function makeOwn(t) {
+  const o = ownerOf(t); if (o === t.id && !piece.tracks.some(x => x.timingOf === t.id)) return;
+  parkLive(); const copy = cloneJ(setsOf(o));
+  releaseOwner(t); delete t.timingOf; t.times = copy; useTiming(t.id); timingReset();
+}
 function renderForRow() {
   const r = $('#forRow'); if (!r) return;
   r.hidden = mode !== 'sync' || videoOnly();
@@ -1347,7 +1425,7 @@ function initialTrack() {
 }
 function sources() {
   if (videoOnly()) return getVideos(piece).map(v => ({ id: v.id, label: v.name, cur: v.id === curVideo().id }));
-  return piece.tracks.filter(t => !missing.includes(t.id)).map(t => ({ id: t.id, label: trackLabel(t), cur: t.id === activeTrack, offline: !!piece.src && !streamed.has(t.id), own: !!t.times }));
+  return piece.tracks.filter(t => !missing.includes(t.id)).map(t => ({ id: t.id, label: trackLabel(t), cur: t.id === activeTrack, offline: !!piece.src && !streamed.has(t.id), own: ownerOf(t) !== null }));
 }
 function switchView(noRender) {
   commitLyricEdits();
@@ -1374,7 +1452,7 @@ function sourceSheet(full) {
       closeSheet();
       if (videoOnly()) { piece.activeVideo = s.id; savePiece(); renderTracks(); setYtLink(ytMs, ytLabel); }
       else { piece.userTrack = s.id; savePiece(); await loadTrack(s.id); }
-    } }, h('span', { class: 'check', 'aria-hidden': 'true' }), h('div', null, h('b', { text: s.label }), (my && pt === my) || s.offline || (s.own && mode !== 'practice') ? h('span', { class: 'muted' }, [my && pt === my ? 'Your voice part' : '', s.offline ? 'Available offline' : '', s.own && mode !== 'practice' ? 'Own timing' : ''].filter(Boolean).join(' · ')) : null)));
+    } }, h('span', { class: 'check', 'aria-hidden': 'true' }), h('div', null, h('b', { text: s.label }), (my && pt === my) || s.offline || (s.own && mode !== 'practice') ? h('span', { class: 'muted' }, [my && pt === my ? 'Your voice part' : '', s.offline ? 'Available offline' : '', s.own && mode !== 'practice' ? timingState(piece.tracks.find(x => x.id === s.id), true) : ''].filter(Boolean).join(' · ')) : null)));
   }
   let verseCtl = null;
   if (vn > 1) {
@@ -1438,11 +1516,12 @@ async function loadTrack(id) {
     const d = Math.round(audio.fileDuration * 1000);
     if (t.durationMs !== d) { t.durationMs = d; savePiece(); }
     const ref = piece.tracks.find(x => x.id === piece.mapTrack);
-    if (ref && ref.id !== id && !t.times && !ref.times && ref.durationMs && Math.abs(ref.durationMs - d) > 1000 && piece.anchors.length) toast(`This track is ${fmt(Math.abs(ref.durationMs - d))} ${d > ref.durationMs ? 'longer' : 'shorter'} than the one the timings were made with, so they may drift.`, 5000);
+    if (ref && ref.id !== id && ownerOf(t) === null && ownerOf(ref) === null && ref.durationMs && Math.abs(ref.durationMs - d) > 1000 && piece.anchors.length) toast(`This track is ${fmt(Math.abs(ref.durationMs - d))} ${d > ref.durationMs ? 'longer' : 'shorter'} than the one the timings were made with, so they may drift.`, 5000);
   }
   if (wasPlaying) audio.play().catch(() => {});
   renderTracks(); updateTimes(); applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); curIdx = -2; compIdx = -2; tick();
-  if (swapped) { refreshGutter(); highlight(true); navSoon(); if (tpOpen) renderTPanel(); if (mode !== 'practice') toast(t?.times ? `${trackLabel(t)} has its own timing.` : 'This track uses the shared timing.'); }
+  if (swapped) { refreshGutter(); highlight(true); navSoon(); if (tpOpen) renderTPanel(); if (mode !== 'practice') toast(timingState(t)); }
+  renderTrackRow();
   try { navigator.mediaSession.metadata = new MediaMetadata({ title: piece.title, artist: [piece.part, stripExt(t?.name)].filter(Boolean).join(' · ') }); } catch {}
   return true;
 }
@@ -1571,13 +1650,23 @@ function refreshGutter() {
       box.append(h('span', { class: 'grow' }, au ? playBtn(au.t) : h('span', { class: 'gplay none', 'aria-hidden': 'true' }), b));
     } else for (const a of list) {
       const pl = a.parts ? partsLabel(a.parts) : multi ? 'All' : '';
-      const b = h('button', { type: 'button', class: 'gtime' + (bad.has(a) ? ' bad' : '') + (multi && editFor && !forPart(a, editFor, model) ? ' dim' : ''), 'data-seg': seg,
+      const b = h('button', { type: 'button', class: 'gtime' + (a === stretchFrom ? ' sfrom' : '') + (bad.has(a) ? ' bad' : '') + (multi && editFor && !forPart(a, editFor, model) ? ' dim' : ''), 'data-seg': seg,
         'aria-label': (bad.has(a) ? 'Out of order: ' : '') + fmt(a.t) + (pl ? ' for ' + pl : '') + '. Hear it and fix it' }, fmt(a.t), multi ? h('small', null, pl) : null);
       b.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); timePop(seg, a); };
       box.append(h('span', { class: 'grow' }, playBtn(a.t), b));
     }
     const ln = box.closest('.line'); if (ln) ln.style.minHeight = multi ? (list.length * 2.1) + 'rem' : '';
   });
+}
+function stretchTo(a, l2) {
+  const f = stretchFrom?.t, l = a.t;
+  if (f == null || !(l > f) || !(l2 > f + 100)) return toast('Play past the start of the stretch first.');
+  const m = x => x <= f ? x : x <= l ? Math.round(f + (x - f) * (l2 - f) / (l - f)) : Math.round(x + l2 - l);
+  pushUndoAll(); takeActive = false;
+  for (const host of [piece, piece.alt]) if (host?.anchors) { for (const x of host.anchors) x.t = m(x.t); host.anchors.sort(byT); }
+  stretchFrom = a;   // the next stretch can go on from here
+  deriveLinked(); vCache = null; savePiece(); curIdx = -2; compIdx = -2; tick(); highlight(true); refreshGutter(); navSoon(); if (tpOpen) renderTPanel();
+  toast(`Stretched: ${fmt(l, true)} is now ${fmt(l2, true)}, the lines between scaled and the ones after moved with it. The next stretch starts here. Undo brings back the times before.`, 6000);
 }
 function closeTimePop() { document.querySelector('.tpop')?.remove(); }
 function timePop(seg, anchor) {
@@ -1595,7 +1684,17 @@ function timePop(seg, anchor) {
   const rm = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); pushUndo(); takeActive = false; piece.anchors = piece.anchors.filter(x => x !== a); if (+seg === 0 && !lineTimings(0).length) piece.noAutoStart = true; done(); toast('Removed this time. Undo brings it back.'); } }, 'Remove');
   const sep = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (a) { closeTimePop(); splitTimeSheet(seg, a); } } }, 'Time per part…');
   const clr = h('button', { type: 'button', class: 'btn danger', onclick: () => { closeTimePop(); clearFrom(seg); } }, 'Clear from here');
-  pop.append(lbl, minus, plus, rm, sep, clr); show();
+  // Stretch: this time is the fixed start; play on, tap a later time, and "Stretch to now" moves that one to the
+  // playing position. The times between scale evenly; later times move by the same amount.
+  const sf = stretchFrom && piece.anchors.includes(stretchFrom) ? stretchFrom : null, a0 = cur();
+  let st = null;
+  if (a0 && sf && sf !== a0 && a0.t > sf.t) {
+    st = h('button', { type: 'button', class: 'btn primary', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); stretchTo(a, nowMs()); } }, 'Stretch to now');
+    const upd = () => { if (!st.isConnected) return; const n = nowMs(); st.textContent = 'Stretch to now (' + fmt(n, true) + ')'; st.disabled = n <= sf.t + 100; requestAnimationFrame(upd); }; requestAnimationFrame(upd);
+  }
+  const sfBtn = a0 && sf !== a0 ? h('button', { type: 'button', class: 'btn', onclick: () => { stretchFrom = cur(); closeTimePop(); refreshGutter(); toast('Stretch starts here. Play, then tap a later time and choose “Stretch to now” when the music reaches it.', 5000); } }, sf ? 'Stretch from here instead' : 'Stretch from here')
+    : a0 && sf === a0 ? h('button', { type: 'button', class: 'btn', onclick: () => { stretchFrom = null; closeTimePop(); refreshGutter(); } }, 'Cancel stretch') : null;
+  pop.append(lbl, minus, plus, rm, sep, st, sfBtn, clr); show();
   pop.addEventListener('pointerdown', e => e.preventDefault());
   pop.dataset.seg = seg; document.body.append(pop); placePop(pop);
 }
@@ -2188,7 +2287,7 @@ function setMode(m, silent) {
   const kind = piece.score?.kind === 'lyrics' ? 'lyrics' : 'pages';
   $('#hint').textContent = piece.score ? HINTS[kind][m] : '';
   $('#syncRow').hidden = m !== 'sync' || videoOnly();
-  renderForRow();
+  renderForRow(); renderTrackRow();
   $('#loopBtn').hidden = m === 'sync';
   if (videoOnly()) $('#hint').textContent = piece.anchors.length ? '' : 'Add timestamps like “0:45” at the start of lyric lines (⋯ › Edit lyrics) to link lines to the video.';
   const stepper = kind === 'lyrics' || points().length > 0;
@@ -2622,70 +2721,6 @@ function playOrderBox() {
   draw();
   return box;
 }
-// Info › Timings: the playing track can have its own timings (a recording of another length or tempo):
-// start from a copy, copy from another track, retime as usual, or stretch between a new first and last time.
-function timingBox() {
-  const box = h('div', { class: 'seg-box' });
-  const after = () => { vCache = null; opCache = {}; curIdx = -2; compIdx = -2; savePiece(); renderDots(); tick(); highlight(true); refreshGutter(); navSoon(); if (tpOpen) renderTPanel(); renderTracks(); draw(); };
-  const setOwn = (t, v) => {
-    if (v) { hideProp(piece, '_shared', liveSets(piece)); t.times = {}; hideProp(piece, '_tOn', t.id); setLive(piece, cloneJ(piece._shared)); }
-    else { setLive(piece, piece._shared); hideProp(piece, '_tOn', null); delete t.times; }
-    syncPointTimes(); timingReset(); after();
-    toast(v ? `${trackLabel(t)} now has its own timing, copied from the shared one. Retime it or stretch it.` : `${trackLabel(t)} uses the shared timing again.`, 4000);
-  };
-  const timeIn = (v, label) => h('input', { type: 'text', class: 'seg-t', inputmode: 'decimal', autocomplete: 'off', value: fmtTs(v), 'aria-label': label });
-  const readT = x => { const v = x.value.trim(); return /^\d{1,2}(?::\d{1,2}){0,2}(?:\.\d{1,3})?$/.test(v) ? Math.round(tsToMs(v)) : NaN; };
-  const draw = () => {
-    box.replaceChildren();
-    const t = piece.tracks.find(x => x.id === activeTrack); if (!t) return;
-    const own = !!t.times, others = piece.tracks.filter(x => x !== t), sharers = others.filter(x => !x.times).map(trackLabel);
-    if (others.length) {
-      const seg = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': 'Timing of ' + trackLabel(t) });
-      const confirm = h('div', { class: 'tm-row', hidden: true },
-        h('span', { class: 'small' }, `Drop ${trackLabel(t)}’s own timings?`),
-        h('button', { class: 'btn danger', type: 'button', onclick: () => setOwn(t, false) }, 'Drop'),
-        h('button', { class: 'btn', type: 'button', onclick: () => { confirm.hidden = true; } }, 'Keep'));
-      const opt = (v, l) => h('button', { type: 'button', role: 'radio', 'aria-selected': own === v ? 'true' : 'false', onclick: () => { if (own === v) return; if (v) setOwn(t, true); else confirm.hidden = false; } }, l);
-      seg.append(opt(false, 'Shared'), opt(true, 'Its own'));
-      box.append(h('div', { class: 'field' }, h('span', { class: 'lbl2' }, trackLabel(t) + ' uses'), seg, confirm,
-        h('span', { class: 'muted small' }, own ? 'Timing changes made while this track plays stay with this track.'
-          : (sharers.length ? 'The same timings as ' + sharers.join(', ') + '. ' : '') + 'Pick “Its own” for a recording with a different length or tempo. It starts as a copy.')));
-      if (own) {
-        const srcs = [['', 'Shared timing' + (sharers.length ? ' (' + sharers.join(', ') + ')' : '')], ...others.filter(x => x.times).map(x => [x.id, trackLabel(x)])];
-        const sel = h('select', { class: 'tm-sel', 'aria-label': 'Copy timings from' }, srcs.map(([v, l]) => h('option', { value: v }, l)));
-        box.append(h('div', { class: 'tm-row' }, h('span', { class: 'small' }, 'Copy from'), sel,
-          h('button', { class: 'btn', type: 'button', onclick: () => {
-            const src = sel.value ? piece.tracks.find(x => x.id === sel.value)?.times : piece._shared; if (!src) return;
-            pushUndoAll(); setLive(piece, cloneJ(src)); syncPointTimes(); after();
-            toast(`Copied ${sel.value ? trackLabel(piece.tracks.find(x => x.id === sel.value)) + '’s timings' : 'the shared timing'}. Undo brings back the times before.`, 4000);
-          } }, 'Copy')));
-      }
-    }
-    // Stretch: the first and last times move to new places, the times between are spread evenly. Times at 0:00 stay.
-    const ls0 = liveSets(piece), ref = (ls0.lyrics?.length ? ls0.lyrics : piece.anchors).map(a => a.t).filter(x => x > 0);
-    if (ref.length >= 2) {
-      const f = Math.min(...ref), l = Math.max(...ref);
-      if (l - f >= 100) {
-        const fi = timeIn(f, 'New first time'), li = timeIn(l, 'New last time');
-        const now = (x, what) => h('button', { class: 'btn icon', type: 'button', title: 'Use the playing position', 'aria-label': 'Use the playing position as the ' + what, onclick: () => { x.value = fmtTs(nowMs()); } }, '⏱');
-        box.append(h('span', { class: 'lbl2' }, 'Stretch'),
-          h('div', { class: 'tm-row' }, h('span', { class: 'small' }, 'First'), fi, now(fi, 'first time'), h('span', { class: 'small' }, 'Last'), li, now(li, 'last time'),
-            h('button', { class: 'btn', type: 'button', onclick: () => {
-              const f2 = readT(fi), l2 = readT(li);
-              if (!isFinite(f2) || !isFinite(l2)) return toast('Type times like 0:12 or 3:40.5.');
-              if (l2 - f2 < 100) return toast('The last time has to come after the first.');
-              const m = x => x <= 0 ? x : Math.max(0, Math.round(f2 + (x - f) * (l2 - f2) / (l - f)));
-              pushUndoAll();
-              for (const host of [piece, piece.alt]) if (host?.anchors) host.anchors = host.anchors.map(a => ({ ...a, t: m(a.t) })).sort(byT);
-              after(); toast(`Stretched: ${fmtTs(f)}–${fmtTs(l)} is now ${fmtTs(f2)}–${fmtTs(l2)}. Undo brings back the times before.`, 4500);
-            } }, 'Stretch')),
-          h('span', { class: 'muted small' }, `Now ${fmtTs(f)} to ${fmtTs(l)}. Set where the first and last timed lines fall in this track (type, or play and tap ⏱); the times between move evenly. Fine-tune afterwards as usual.` + (!own && others.length ? ' This changes the shared timing of every track that uses it.' : '')));
-      }
-    }
-  };
-  draw();
-  return box;
-}
 function editToolsSheet() {
   commitLyricEdits();
   const sect = (name, ...kids) => h('section', { class: 'info-sect' }, h('h3', null, name), ...kids);
@@ -2700,7 +2735,7 @@ function editToolsSheet() {
     const one = h('input', { type: 'checkbox' }); one.checked = !!t.oneVerse;
     one.onchange = () => { if (one.checked) t.oneVerse = true; else delete t.oneVerse; vCache = null; opCache = {}; savePiece(); renderTracks(); curIdx = -2; compIdx = -2; tick(); highlight(true); if (one.checked && mode === 'sync') { pushUndo(); if (!dropLateVerseTimings()) undoStack.pop(); } refreshGutter(); };
     return h('div', { class: 'tr-row' + (t.id === activeTrack ? ' cur' : '') },
-      h('div', { class: 'tr-main' }, lab, h('span', { class: 'muted small tr-file' }, t.name + (t.durationMs ? ' · ' + fmt(t.durationMs) : '') + (t.times ? ' · own timing' : '') + (missing.includes(t.id) ? ' · file missing' : ''))),
+      h('div', { class: 'tr-main' }, lab, h('span', { class: 'muted small tr-file' }, t.name + (t.durationMs ? ' · ' + fmt(t.durationMs) : '') + (piece.tracks.length > 1 ? ' · ' + timingState(t, true) : '') + (missing.includes(t.id) ? ' · file missing' : ''))),
       h('label', { class: 'small tr-one' }, one, 'One verse only'),
       piece.tracks.length > 1 ? h('button', { class: 'btn icon danger', type: 'button', 'aria-label': 'Remove ' + t.name, onclick: () => removeTrack(t.id) }, '✕') : null);
   });
@@ -2739,7 +2774,6 @@ function editToolsSheet() {
     sect('Tracks', ...trackRows,
       piece.tracks.length ? h('span', { class: 'muted small' }, 'Tracks are full length unless marked “One verse only”. A one-verse track uses the first verse’s timings, and you pick which verse’s words to show from the title.') : null,
       h('button', { class: 'btn', type: 'button', onclick: () => pickFile('audio/*,.mp3,.m4a,.wav', addTrackFiles, true) }, '+ Add tracks')),
-    activeTrack && piece.tracks.length ? sect('Timings', timingBox()) : null,
     piece.tracks.length ? sect('Play order', playOrderBox()) : null,
     sect('Videos', h('div', { class: 'field' }, ytIn, h('span', { class: 'muted small' }, 'One per line, with the voice part before the link, like “Alto https://youtu.be/…”. They all share the same timings.' + (piece.tracks.length ? ' Used when the piece has no audio file.' : '')))),
     sect('Lyrics and score',
@@ -2872,6 +2906,7 @@ function followCtl(compact) {
     h('label', { for: 'pageStop', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, stop, 'Don’t scroll past the end of the page'));
 }
 async function removeTrack(id) {
+  const rt = piece.tracks.find(t => t.id === id); if (rt) releaseOwner(rt);
   piece.tracks = piece.tracks.filter(t => t.id !== id); if (piece.userTrack === id) delete piece.userTrack;
   if (piece.mapTrack === id) piece.mapTrack = piece.tracks[0]?.id || null;
   await savePiece(true); closeSheet(); await gcMedia([id]); await checkMissing(); renderTracks();
@@ -2986,7 +3021,7 @@ async function importFile(f, demo, quiet) {
     const existing = j.id ? await idb.get('pieces', j.id) : null;
     const p = {
       id: j.id || uid(), demo: demo || undefined, title: j.title || stripExt(f.name), part: j.part || '', created: existing?.created || Date.now(), updated: Date.now(),
-      tracks: (j.tracks || []).map(({ id, name, type, durationMs, label, oneVerse, times }) => ({ id, name, type, durationMs, label: typeof label === 'string' ? label.slice(0, 60) : undefined, oneVerse: oneVerse === true || undefined, times: times && typeof times === 'object' ? { lyrics: cleanAnchors(times.lyrics), sheet: cleanAnchors(times.sheet) } : undefined })), mapTrack: j.mapTrack,
+      tracks: (j.tracks || []).map(({ id, name, type, durationMs, label, oneVerse, times, timingOf }) => ({ id, name, type, durationMs, label: typeof label === 'string' ? label.slice(0, 60) : undefined, oneVerse: oneVerse === true || undefined, times: times && typeof times === 'object' ? { lyrics: cleanAnchors(times.lyrics), sheet: cleanAnchors(times.sheet) } : undefined, timingOf: typeof timingOf === 'string' ? timingOf : undefined })), mapTrack: j.mapTrack,
       verses: Array.isArray(j.verses) && j.verses.length ? [...new Set(j.verses.filter(v => Number.isInteger(v) && v >= 0 && v < 50))].sort((a, b) => a - b) : undefined, verseRow: j.verseRow === true || undefined,
       segments: cleanSegments(j.segments),
       linked: j.linked === false ? false : undefined, loose: Array.isArray(j.loose) ? j.loose.filter(a => typeof a.t === 'number').map(a => ({ t: a.t })) : undefined,
