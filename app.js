@@ -547,6 +547,24 @@ function partOf(name) {
 }
 function pickMine(list, nameOf) { const my = ls.get('myPart', ''); return my ? list.find(x => partOf(nameOf(x)) === my) : undefined; }
 const trackLabel = t => t.label || stripExt(t.name);
+// Split a file name like "Ave Verum - Bass.mp3" into its voice part (B) and the title without it ("Ave Verum").
+// Only a part word at the very start or end is taken off; plain spaces count as a separator only for S/A/T/B words,
+// so a title such as "O Come All" keeps its last word.
+function splitPartName(name) {
+  const base = stripExt(name || '').trim(), k = partOf(base);
+  if (!k) return { part: null, title: base };
+  const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const words = PART_WORDS[k].map(esc).join('|'), sp = k === 'F' ? '' : '\\s';
+  let t = base, prev;
+  do {
+    prev = t;
+    t = t.replace(new RegExp(`(?:[_.\\-–—${sp}]+|\\s*[\\[(])\\s*(?:${words})(?:\\s*(?:part|mix|track|only))?\\s*[\\])]?\\s*$`, 'i'), '')
+      .replace(new RegExp(`^\\s*[\\[(]?\\s*(?:${words})\\s*[\\])]?(?:[_.\\-–—:${sp}]+)`, 'i'), '').trim();
+  } while (t && t !== prev);
+  return { part: k, title: t.replace(/[\s_\-–—:]+$/, '').replace(/_/g, ' ').trim() || base };
+}
+// Short label for a new track: the voice part name when the file name gives one.
+const autoLabel = (f, all) => { const k = splitPartName(f.name).part; return k && all.filter(x => splitPartName(x.name).part === k).length === 1 ? PART_NAMES[k] : ''; };
 
 /* ---------- Text editor ("power editor") for a whole piece ---------- */
 const PW_EXAMPLE = `# Ave verum corpus
@@ -948,7 +966,27 @@ function scoreFields(allowNone) {
 function newPieceSheet() {
   const title = h('input', { type: 'text', id: 'npTitle', placeholder: 'e.g. Locus iste', autocomplete: 'off' });
   const part = h('input', { type: 'text', id: 'npPart', placeholder: 'e.g. Alto (optional)', autocomplete: 'off' });
-  const aud = h('input', { type: 'file', id: 'npAudio', accept: 'audio/*,.mp3,.m4a,.wav', multiple: true });
+  // Audio files add up: each pick (one file or several) is added to the list instead of replacing it.
+  const picked = [];
+  const aud = h('input', { type: 'file', id: 'npAudio', accept: 'audio/*,.mp3,.m4a,.wav', multiple: true, hidden: true });
+  const audList = h('div', { class: 'np-tracks', style: 'display:flex;flex-direction:column;gap:6px' });
+  const audBtn = h('button', { class: 'btn', type: 'button', onclick: () => aud.click() }, '+ Add audio files');
+  const renderAud = () => {
+    audList.textContent = '';
+    picked.forEach((f, i) => {
+      const k = splitPartName(f.name).part;
+      audList.append(h('div', { class: 'tr-row' },
+        h('div', { class: 'tr-main' }, h('b', { class: 'tr-file' }, stripExt(f.name)), h('span', { class: 'muted small' }, (k ? PART_NAMES[k] + ' · ' : '') + fmtSize(f.size))),
+        h('button', { class: 'btn icon danger', type: 'button', 'aria-label': 'Remove ' + f.name, onclick: () => { picked.splice(i, 1); renderAud(); } }, '✕')));
+    });
+    audBtn.textContent = picked.length ? '+ Add more audio files' : '+ Add audio files';
+  };
+  aud.onchange = () => {
+    for (const f of aud.files) if (!picked.some(x => x.name === f.name && x.size === f.size)) picked.push(f);
+    aud.value = '';
+    if (!title.value.trim() && picked.length) title.value = splitPartName(picked[0].name).title;
+    renderAud();
+  };
   const yt = h('textarea', { id: 'npYt', rows: 2, style: 'min-height:0;font-family:var(--f-ui)', placeholder: 'Soprano https://youtu.be/…\nAlto https://youtu.be/…' });
   const sf = scoreFields(true);
   const err = h('p', { class: 'small', style: 'color:var(--danger);margin:0' });
@@ -959,7 +997,7 @@ function newPieceSheet() {
     const vid = pv.videos.length > 0;
     go.disabled = true; go.textContent = 'Adding…';
     try {
-      const tracks = []; for (const f of aud.files) { const m = await addMedia(f); tracks.push({ id: m.id, name: m.name, type: m.type }); }
+      const tracks = []; for (const f of picked) { const m = await addMedia(f); if (tracks.some(t => t.id === m.id)) continue; const t = { id: m.id, name: m.name, type: m.type }, lab = autoLabel(f, picked); if (lab) t.label = lab; tracks.push(t); }
       const score = await sf.collect(); if (score?.error) { err.textContent = score.error; go.disabled = false; go.textContent = 'Create piece'; return; }
       const p = { id: uid(), title: title.value.trim(), part: part.value.trim(), created: Date.now(), updated: Date.now(), tracks, score, anchors: score?.found || [], mapTrack: tracks[0]?.id || null };
       if (vid) p.videos = pv.videos;
@@ -972,7 +1010,7 @@ function newPieceSheet() {
     h('button', { class: 'linkbtn', type: 'button', onclick: () => powerSheet(null) }, 'Paste everything as text instead (title, YouTube links, lyrics)'),
     h('div', { class: 'field' }, h('label', { for: 'npTitle' }, 'Title'), title),
     h('div', { class: 'field' }, h('label', { for: 'npPart' }, 'Subtitle'), part),
-    h('div', { class: 'field' }, h('label', { for: 'npAudio' }, 'Practice tracks'), aud, h('span', { class: 'muted small' }, 'MP3, M4A or WAV. Pick several to keep the full mix and part mixes together; they share one set of timings.')),
+    h('div', { class: 'field' }, h('label', { for: 'npAudio' }, 'Practice tracks'), aud, audList, audBtn, h('span', { class: 'muted small' }, 'MP3, M4A or WAV. Add the full mix and each part mix, one at a time or several at once; they share one set of timings. The voice part is read from the file name, like “Ave Verum - Bass.mp3”.')),
     h('div', { class: 'field' }, h('label', { for: 'npYt' }, 'Or YouTube links'), yt, h('span', { class: 'muted small' }, 'One per line. Put the voice part before each link to name it. All videos share the same timings. Paste timestamps like “0:45 Verse 1” into the lyrics and each line gets that time.')),
     sf.el, err, h('div', { class: 'actions' }, go));
   setTimeout(() => title.focus(), 50);
@@ -1087,11 +1125,22 @@ async function fillScore(ref, f) {
   ref.id = m.id; ref.name = m.name; ref.type = m.type; savePiece(true);
   await checkMissing(); await renderScore(); highlight(true);
 }
-async function addTrackFile(f) {
+async function addTrackFile(f, quiet) {
   const m = await addMedia(f);
-  if (piece.tracks.some(t => t.id === m.id)) return toast('That track is already here.');
-  piece.tracks.push({ id: m.id, name: m.name, type: m.type }); if (!piece.mapTrack) piece.mapTrack = m.id;
-  savePiece(true); await checkMissing(); renderTracks(); await loadTrack(m.id); toast(`Added “${stripExt(m.name)}”. It uses the same timings.`);
+  if (piece.tracks.some(t => t.id === m.id)) { if (!quiet) toast('That track is already here.'); return false; }
+  const t = { id: m.id, name: m.name, type: m.type }, k = splitPartName(f.name).part;
+  if (k && !piece.tracks.some(x => partOf(trackLabel(x)) === k)) t.label = PART_NAMES[k];
+  piece.tracks.push(t); if (!piece.mapTrack) piece.mapTrack = m.id;
+  savePiece(true); await checkMissing(); renderTracks();
+  if (!quiet) { await loadTrack(m.id); toast(`Added “${trackLabel(t)}”. It uses the same timings.`); }
+  return true;
+}
+// Add one or more audio files to the open piece, then show the Info sheet again so more can be added.
+async function addTrackFiles(fs) {
+  let n = 0; for (const f of fs) if (await addTrackFile(f, true)) n++;
+  if (n && !activeTrack) await loadTrack(piece.tracks[0].id);
+  toast(n ? `Added ${n} track${n > 1 ? 's' : ''}. They use the same timings.` : 'Those tracks are already here.');
+  editToolsSheet();
 }
 
 function applyVideoMode() {
@@ -2380,7 +2429,7 @@ function editToolsSheet() {
     (() => { const vc = verses(), vn = vc ? vc.vi.count : 1; return vn > 1 ? sect('Verses', versesCtl(vn, 'Verses the choir sings', 'Saved with the piece and shared with it. Singers can still change it for themselves.')) : null; })(),
     sect('Tracks', ...trackRows,
       piece.tracks.length ? h('span', { class: 'muted small' }, 'Tracks are full length unless marked “One verse only”. A one-verse track uses the first verse’s timings, and you pick which verse’s words to show from the title.') : null,
-      h('button', { class: 'btn', type: 'button', onclick: () => { closeSheet(); pickFile('audio/*,.mp3,.m4a,.wav', addTrackFile); } }, '+ Add track')),
+      h('button', { class: 'btn', type: 'button', onclick: () => pickFile('audio/*,.mp3,.m4a,.wav', addTrackFiles, true) }, '+ Add tracks')),
     sect('Videos', h('div', { class: 'field' }, ytIn, h('span', { class: 'muted small' }, 'One per line, with the voice part before the link, like “Alto https://youtu.be/…”. They all share the same timings.' + (piece.tracks.length ? ' Used when the piece has no audio file.' : '')))),
     sect('Lyrics and score',
       has.length ? null : h('span', { class: 'muted small' }, 'None yet'),
