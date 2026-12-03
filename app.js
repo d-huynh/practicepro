@@ -1348,7 +1348,8 @@ function timePop(seg, anchor) {
   const cur = () => anchor && piece.anchors.includes(anchor) ? anchor : null;
   const show = () => { const a = cur(); lbl.textContent = a ? fmt(a.t, true) + (a.parts ? ' · ' + partsLabel(a.parts) : '') + (badTimes().has(a) ? ' (out of order)' : '') : 'No timing'; minus.disabled = plus.disabled = rm.disabled = sep.disabled = !a; };
   const done = () => { deriveLinked(); savePiece(); curIdx = -2; tick(); highlight(true); refreshGutter(); };
-  const nudge = d => { const a = cur(); if (!a) return; pushUndo(); takeActive = false; a.t = Math.max(0, a.t + d); piece.anchors.sort((x, y) => x.t - y.t); done(); show(); lastUserScroll = 0; seekPlay(Math.max(0, a.t - 500)); };
+  // Nudging moves the time and cues the audio just before it, but never starts playback.
+  const nudge = d => { const a = cur(); if (!a) return; pushUndo(); takeActive = false; a.t = Math.max(0, a.t + d); piece.anchors.sort((x, y) => x.t - y.t); done(); show(); lastUserScroll = 0; seekTo(Math.max(0, a.t - 500)); };
   const minus = h('button', { type: 'button', class: 'btn', 'aria-label': 'Earlier by a tenth of a second', onclick: () => nudge(-100) }, '−0.1s');
   const plus = h('button', { type: 'button', class: 'btn', 'aria-label': 'Later by a tenth of a second', onclick: () => nudge(100) }, '+0.1s');
   const rm = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); pushUndo(); takeActive = false; piece.anchors = piece.anchors.filter(x => x !== a); done(); toast('Removed this time. Undo brings it back.'); } }, 'Remove');
