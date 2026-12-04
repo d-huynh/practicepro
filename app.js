@@ -1707,6 +1707,80 @@ function stretchTo(a, l2) {
   deriveLinked(); vCache = null; savePiece(); curIdx = -2; compIdx = -2; tick(); highlight(true); refreshGutter(); navSoon(); if (tpOpen) renderTPanel();
   toast(`Stretched: ${fmt(l, true)} is now ${fmt(l2, true)}, the lines between scaled and the ones after moved with it. The next stretch starts here. Undo brings back the times before.`, 6000);
 }
+/* ---------- Copy timings from one section to another ---------- */
+// Sections are the [Verse 1] / [Chorus] blocks (or blank-line blocks in older pieces). A section's timings can be copied
+// to any other section: same gaps between lines, a new start time. Lines are matched in order (line 1 to line 1 …).
+function copySections() {
+  if (!model?.lineSegs) return [];
+  const blocks = verseInfo(model, piece.anchors).blocks.filter(b => !b.virtual && b.lines.length);
+  return blocks.map((b, i) => {
+    const name = b.name || 'Section ' + (i + 1);
+    // Each line's segments with the time the edited part follows there. A section that repeats can hold two times on a
+    // line (one per pass): take them in order, so a later pass doesn't mix into the first one.
+    let prev = -Infinity; const src = [];
+    b.lines.forEach((li, j) => (model.lineSegs[li] || []).forEach((sg, k) => {
+      const c = lineTimings(sg.index).filter(a => forPart(a, editFor, model)).map(a => a.t).sort((x, y) => x - y);
+      if (!c.length) return; const t = c.find(x => x >= prev) ?? c[0]; prev = t; src.push({ j, k, t });
+    }));
+    return { ...b, name, src };
+  });
+}
+function copyTimingsSheet(tgt) {
+  const all = copySections(); tgt = all.find(b => b.lines[0] === tgt.lines[0]) || tgt;
+  const srcs = all.filter(b => b !== tgt && b.src.length); if (!srcs.length) return toast('No other section has timings to copy yet.');
+  const nm = b => { const same = all.filter(x => x.name === b.name); return same.length > 1 ? b.name + ' (' + (same.indexOf(b) + 1) + ')' : b.name; };
+  const snip = b => { const t = model.lines[b.lines[0]] || ''; return t.slice(model.prefixEnd[b.lines[0]] || 0).trim().slice(0, 40); };
+  // Prefer a section with the same name (Verse 1 → Verse 2, Chorus → Chorus), then one with as many lines, then the one just before.
+  const stem = b => (b.name || '').toLowerCase().replace(/[\d\s.:#-]+/g, '');
+  const ti = all.indexOf(tgt), before = srcs.filter(b => all.indexOf(b) < ti).reverse();
+  let src = [x => stem(x) === stem(tgt) && x.lines.length === tgt.lines.length, x => stem(x) === stem(tgt), x => x.lines.length === tgt.lines.length, () => true]
+    .reduce((r, ok) => r || before.find(ok) || null, null) || srcs[0];
+  const own = tgt.src.length ? tgt.src[0].t : null;
+  const startIn = h('input', { type: 'text', id: 'cpStart', inputmode: 'decimal', autocomplete: 'off', value: fmtTs(own ?? nowMs()), style: 'width:7em' });
+  const nowB = h('button', { type: 'button', class: 'btn' }, 'Now');
+  nowB.onclick = () => { startIn.value = fmtTs(nowMs()); };
+  const ownB = own != null ? h('button', { type: 'button', class: 'btn', onclick: () => { startIn.value = fmtTs(own); } }, 'Its own (' + fmt(own, true) + ')') : null;
+  const note = h('span', { class: 'muted small' });
+  const list = h('div', { class: 'col', style: 'display:flex;flex-direction:column;gap:6px' });
+  const fill = () => {
+    list.textContent = '';
+    for (const b of srcs) list.append(h('button', { type: 'button', class: 'opt' + (b === src ? ' sel' : ''), style: 'text-align:left;background:var(--surface);width:100%', onclick: () => { src = b; fill(); } },
+      h('span', { class: 'check' }), h('div', null, h('b', null, nm(b)), h('span', { class: 'muted small', style: 'display:block' }, fmt(b.src[0].t, true) + ' · ' + b.lines.length + ' line' + (b.lines.length > 1 ? 's' : '') + (snip(b) ? ' · ' + snip(b) : '')))));
+    const dl = src.lines.length - tgt.lines.length;
+    note.textContent = 'Keeps the gaps between the lines of ' + nm(src) + ' and moves them to start at this time. Line 1 goes to line 1, line 2 to line 2, and so on.'
+      + (dl > 0 ? ` ${nm(src)} has ${dl} more line${dl > 1 ? 's' : ''}; ${dl > 1 ? 'those are' : 'that one is'} left out.` : dl < 0 ? ` ${nm(tgt)} has ${-dl} more line${dl < -1 ? 's' : ''}; ${dl < -1 ? 'they stay' : 'it stays'} without a time.` : '')
+      + (tgt.src.length ? ` The times ${nm(tgt)} has now${editFor ? ' for ' + partsLabel(editFor) : ''} are replaced.` : '');
+  };
+  fill();
+  openSheet('Copy timings to ' + nm(tgt),
+    h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Copy from'), list),
+    h('div', { class: 'field' }, h('label', { for: 'cpStart' }, 'Start ' + nm(tgt) + ' at'), h('div', { class: 'row', style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, startIn, nowB, ownB), note),
+    h('button', { class: 'btn primary', onclick: () => {
+      const v = startIn.value.trim();
+      if (!/^\d{1,2}(?::\d{1,2}){0,2}(?:\.\d{1,3})?$/.test(v)) return toast('Type a start time like 1:23 or 1:23.4.');
+      if (copyTimings(src, tgt, Math.round(tsToMs(v)))) closeSheet();
+    } }, 'Copy timings'));
+}
+function copyTimings(src, tgt, start) {
+  commitLyricEdits();
+  const segsOf = b => b.lines.flatMap(li => model.lineSegs[li] || []);
+  if (segsOf(tgt).some(sg => sg.index >= onePassEnd())) { toast('This track has one verse. Later verses reuse its timings.'); return false; }
+  const off = start - src.src[0].t;
+  const add = [];
+  for (const { j, k, t } of src.src) {
+    const li = tgt.lines[j], sg = li != null && model.lineSegs[li]?.[k]; if (!sg) continue;
+    const lp = model.lineParts[li] || '';
+    add.push({ t: Math.max(0, Math.round(t + off)), line: sg.line, ch: sg.ch, parts: editFor && editFor !== lp ? editFor : undefined });
+  }
+  if (!add.length) { toast('No lines to copy to.'); return false; }
+  const tset = new Set(segsOf(tgt).map(sg => sg.index));
+  pushUndo(); takeActive = false; stretchFrom = null;
+  piece.anchors = [...piece.anchors.filter(a => !(a.line != null && tset.has(segOf(a)) && editsTiming(a))), ...add].sort(byT);
+  deriveLinked(); vCache = null; savePiece(); curIdx = -2; compIdx = -2; tick(); highlight(true); refreshGutter(); navSoon(); if (tpOpen) renderTPanel();
+  const bad = badTimes(), nb = add.filter(a => bad.has(piece.anchors.find(x => x.line === a.line && x.ch === a.ch && x.t === a.t))).length;
+  toast(`Copied ${add.length} timing${add.length > 1 ? 's' : ''} to ${tgt.name}, starting at ${fmt(add[0].t, true)}.` + (nb ? ` ${nb} ${nb > 1 ? 'are' : 'is'} out of order with the lines around ${nb > 1 ? 'them' : 'it'} (shown red).` : '') + ' Undo brings back the times before.', 5000);
+  return true;
+}
 function closeTimePop() { document.querySelector('.tpop')?.remove(); }
 function timePop(seg, anchor) {
   closeTimePop();
@@ -1733,7 +1807,9 @@ function timePop(seg, anchor) {
   }
   const sfBtn = a0 && sf !== a0 ? h('button', { type: 'button', class: 'btn', onclick: () => { stretchFrom = cur(); closeTimePop(); refreshGutter(); toast('Stretch starts here. Play, then tap a later time and choose “Stretch to now” when the music reaches it.', 5000); } }, sf ? 'Stretch from here instead' : 'Stretch from here')
     : a0 && sf === a0 ? h('button', { type: 'button', class: 'btn', onclick: () => { stretchFrom = null; closeTimePop(); refreshGutter(); } }, 'Cancel stretch') : null;
-  pop.append(lbl, minus, plus, rm, sep, st, sfBtn, clr); show();
+  const cps = copySections(), cpBlk = cps.find(b => b.lines.includes(model.segs[seg]?.line));
+  const cp = cpBlk && cps.some(b => b !== cpBlk && b.src.length) ? h('button', { type: 'button', class: 'btn', onclick: () => { closeTimePop(); copyTimingsSheet(cpBlk); } }, 'Copy timings…') : null;
+  pop.append(...[lbl, minus, plus, rm, sep, st, sfBtn, cp, clr].filter(Boolean)); show();
   pop.addEventListener('pointerdown', e => e.preventDefault());
   pop.dataset.seg = seg; document.body.append(pop); placePop(pop);
 }
