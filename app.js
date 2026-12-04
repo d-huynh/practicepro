@@ -66,14 +66,16 @@ async function addMedia(fileOrBlob, name, type) {
   const id = await sha256(buf);
   name = name || fileOrBlob.name || 'file'; type = type || fileOrBlob.type || guessType(name);
   const existing = await idb.get('media', id);
-  if (!existing) await idb.put('media', { id, name, type, size: buf.byteLength, blob: new Blob([buf], { type }) });
+  if (!existing) await idb.put('media', { id, name, type, size: buf.byteLength, added: Date.now(), blob: new Blob([buf], { type }) });
   askPersist();
   return { id, name, type, size: buf.byteLength };
 }
 function guessType(n) { n = (n || '').toLowerCase(); return n.endsWith('.mp3') ? 'audio/mpeg' : n.endsWith('.m4a') ? 'audio/mp4' : n.endsWith('.wav') ? 'audio/wav' : n.endsWith('.pdf') ? 'application/pdf' : n.endsWith('.png') ? 'image/png' : /\.jpe?g$/.test(n) ? 'image/jpeg' : n.endsWith('.txt') ? 'text/plain' : 'application/octet-stream'; }
+// Pieces deleted in this tab: a save still on its way must not write them back.
+const dead = new WeakSet();
 let persistAsked = false;
 function askPersist() { if (persistAsked) return; persistAsked = true; try { navigator.storage?.persist?.().catch(() => {}); } catch {} }
-const savePiece = (() => { let t; return (now) => { if (!piece) return; piece.updated = Date.now(); if (window.tpDirty) tpDirty(); clearTimeout(t); const p = piece; const go = () => idb.get('pieces', p.id).then(cur => { if (cur?.pub) p.pub = cur.pub; if (cur?.src && !p.src) p.src = cur.src; return idb.put('pieces', storedPiece(p)); }).catch(e => toast('Could not save: ' + e.message)); if (now) return go(); t = setTimeout(go, 250); }; })();
+const savePiece = (() => { let t; return (now) => { if (!piece || dead.has(piece)) return; piece.updated = Date.now(); if (window.tpDirty) tpDirty(); clearTimeout(t); const p = piece; const go = () => dead.has(p) ? Promise.resolve() : idb.get('pieces', p.id).then(cur => { if (dead.has(p)) return; if (cur?.pub) p.pub = cur.pub; if (cur?.src && !p.src) p.src = cur.src; return idb.put('pieces', storedPiece(p)); }).catch(e => toast('Could not save: ' + e.message)); if (now) return go(); t = setTimeout(go, 250); }; })();
 
 /* ---------- Saving files: Claude download prompt, Web Share, or a plain download ---------- */
 let dlCap;
@@ -3274,13 +3276,38 @@ function addScoreSheet(only) {
     } }, 'Save')));
 }
 async function deletePiece() {
-  const ids = [...piece.tracks.map(t => t.id), ...allScoreIds(piece)];
-  await idb.del('pieces', piece.id); closeSheet(); await gcMedia(ids); toast(`Deleted “${piece.title}”.`); goLibrary();
+  const p = piece; dead.add(p); stopAudio(); closeSheet();
+  try { await removePieces([p.id]); } catch (e) { toast('Could not delete: ' + e.message, 5000); }
+  toast(`Deleted “${p.title}”.`); goLibrary();
+}
+// Deletes pieces with everything only they use: their audio, score files and PDFs, and the
+// "which version is on this device" note of a song from a playlist.
+async function removePieces(ids) {
+  const gone = [];
+  for (const id of ids) { const p = await idb.get('pieces', id); if (piece?.id === id) dead.add(piece); if (!p) continue; gone.push(p); await idb.del('pieces', id); }
+  await gcMedia(gone.flatMap(pieceMediaIds));
+  const keys = gone.map(p => p.src?.key).filter(Boolean);
+  if (keys.length) { const v = ls.get('plSongs', {}); keys.forEach(k => delete v[k]); ls.set('plSongs', v); }
+  return gone;
+}
+const pieceMediaIds = p => [...(p.tracks || []).map(t => t.id), ...allScoreIds(p)];   // allScoreIds includes appended audio
+// Clears what earlier deletes and replaced files left behind: media no piece uses, notes about
+// playlists no longer in the library, and song versions of songs no longer on this device.
+// Media added in the last hour is kept, in case another tab is still making a piece with it.
+async function sweepOrphans() {
+  const pieces = await idb.all('pieces'), used = new Set(pieces.flatMap(pieceMediaIds)), keys = new Set(pieces.map(p => p.src?.key).filter(Boolean));
+  const recent = Date.now() - 3600e3; let n = 0;
+  for (const id of await idb.keys('media')) if (!used.has(id)) { const m = await idb.get('media', id); if (!(m?.added > recent)) { await idb.del('media', id); n++; } }
+  const v = ls.get('plSongs', null);
+  if (v) { const k0 = Object.keys(v).length; for (const k of Object.keys(v)) if (!keys.has(k)) delete v[k]; if (Object.keys(v).length !== k0) ls.set('plSongs', v); }
+  const codes = new Set(ls.get('playlists', []).map(x => x.code));
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('pp.plCache.') && !codes.has(k.slice(11))) localStorage.removeItem(k); } catch {}
+  return n;
 }
 async function gcMedia(ids) {
   if (!ids.length) return;
   const pieces = await idb.all('pieces'); const used = new Set();
-  for (const p of pieces) { p.tracks.forEach(t => used.add(t.id)); allScoreIds(p).forEach(i => used.add(i)); }   // allScoreIds includes appended audio
+  for (const p of pieces) pieceMediaIds(p).forEach(i => used.add(i));
   for (const id of ids) if (!used.has(id)) await idb.del('media', id);
 }
 
@@ -3346,7 +3373,7 @@ async function importFile(f, demo, quiet) {
     for (const sc of [j.score, j.alt?.score]) { if (sc?.kind === 'pdf') refs.set(sc.id, sc); if (sc?.kind === 'images') sc.items.forEach(i => refs.set(i.id, i)); }
     for (const [id, u8] of Object.entries(files)) {
       const r = refs.get(id) || {}; const type = r.type || guessType(r.name);
-      if (!(await idb.get('media', id))) await idb.put('media', { id, name: r.name || id, type, size: u8.byteLength, blob: new Blob([u8], { type }) });
+      if (!(await idb.get('media', id))) await idb.put('media', { id, name: r.name || id, type, size: u8.byteLength, added: Date.now(), blob: new Blob([u8], { type }) });
     }
     if (demo) j.id = 'example-jingle-bells';
     const existing = j.id ? await idb.get('pieces', j.id) : null;
@@ -3366,6 +3393,7 @@ async function importFile(f, demo, quiet) {
     if (demo) { p.updated = Date.now() - 1000; await idb.put('pieces', p); return; }
     if (existing?.pub) p.pub = existing.pub;
     await idb.put('pieces', p); askPersist();
+    if (existing) await gcMedia(pieceMediaIds(existing));
     if (quiet) return p.id;
     toast(existing ? `Updated “${p.title}” with the new copy.` : `Added “${p.title}”.`);
     await openPiece(p.id);
@@ -3391,7 +3419,7 @@ async function updateExample(keys) {
 }
 
 /* ---------- Navigation and wiring ---------- */
-function goLibrary() { commitLyricEdits(); stopAudio(); if (isEmptyPiece(piece)) idb.del('pieces', piece.id); else if (piece) { delete piece.fresh; savePiece(true); } piece = null; closeSheet(); $('#pieceView').hidden = true; $('#libView').hidden = false; renderLibrary(); }
+function goLibrary() { if (dead.has(piece)) piece = null; commitLyricEdits(); stopAudio(); if (isEmptyPiece(piece)) idb.del('pieces', piece.id); else if (piece) { delete piece.fresh; savePiece(true); } piece = null; closeSheet(); $('#pieceView').hidden = true; $('#libView').hidden = false; renderLibrary(); }
 $('#backBtn').onclick = goLibrary;
 $('#newBtn').onclick = newPieceSheet;
 $('#importBtn').onclick = () => pickFile('.zip,.ppro,.json,application/zip,application/json', importFile);
@@ -3623,8 +3651,9 @@ function voicePrompt() {
     await updateExample(keys);
   } catch (e) { console.warn(e); }
   renderLibrary();
+  sweepOrphans().catch(e => console.warn(e));
   window.PPX?.start?.();
 })();
 // Internals shared with cloud.js (playlists and publishing).
-window.PP = { mapJSON, partOf, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
+window.PP = { mapJSON, partOf, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
 })();

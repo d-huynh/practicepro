@@ -45,10 +45,28 @@ function remember(code, j) {
   list.unshift({ code, title: j.title || 'Playlist' });
   P.ls.set('playlists', list);
 }
-function forget(code) {
+// Songs this playlist downloaded and nothing else needs: not in another saved playlist, and not
+// a piece made on this device (the owner's own copy, which has pub).
+async function ownSongs(code, j) {
+  j = j || P.ls.get('plCache.' + code, null);
+  const others = new Set(saved().filter(x => x.code !== code).flatMap(x => (P.ls.get('plCache.' + x.code, null)?.songs || []).map(s => s.id)));
+  const out = [];
+  for (const s of j?.songs || []) { if (!s.id || others.has(s.id)) continue; const p = await P.idb.get('pieces', s.id); if (p && p.src && !p.pub && !p.demo) out.push(p); }
+  return out;
+}
+async function forget(code, j) {
+  const songs = await ownSongs(code, j);
+  await P.removePieces(songs.map(p => p.id));
   P.ls.set('playlists', saved().filter(x => x.code !== code));
   try { localStorage.removeItem('pp.plCache.' + code); } catch {}
   P.closeSheet(); P.renderLibrary();
+  P.toast(songs.length ? `Removed the playlist and its ${songs.length === 1 ? 'song' : songs.length + ' songs'} from this device.` : 'Removed the playlist from this device.');
+}
+async function forgetAsk(code, j, btn) {
+  const songs = await ownSongs(code, j);
+  btn.replaceWith(P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, 'Remove this playlist?'),
+    P.h('span', { class: 'muted' }, songs.length ? `${songs.length === 1 ? 'Its song' : 'Its ' + songs.length + ' songs'} (${songs.map(p => p.title).join(', ')}) ${songs.length === 1 ? 'is' : 'are'} also removed from this device, with audio and scores. You can open the playlist again with its code.` : 'You can open it again with its code.')),
+    P.h('button', { class: 'btn danger', onclick: () => forget(code, j) }, 'Remove')));
 }
 
 async function songState(s) {
@@ -74,7 +92,7 @@ async function fetchMedia(j, id) {
   const r = await fetch(`${base()}/${key}`);
   if (!r.ok) throw new Error(r.status === 404 ? 'a file is gone from the server' : 'download failed (' + r.status + ')');
   const ref = refOf(j, id), blob = await r.blob(), type = ref.type || blob.type || 'application/octet-stream';
-  await P.idb.put('media', { id, name: ref.name || id, type, size: blob.size, blob: new Blob([blob], { type }) });
+  await P.idb.put('media', { id, name: ref.name || id, type, size: blob.size, added: Date.now(), blob: new Blob([blob], { type }) });
 }
 async function download(s, onProgress) {
   let id;
@@ -267,7 +285,7 @@ async function playlistSheet(code, j) {
     songs.length ? list : P.h('p', { class: 'muted' }, 'This playlist is empty for now.'),
     all,
     P.h('p', { class: 'muted small', style: 'margin:0' }, what ? `Downloads save the score and the ${what} on this device. Other parts play from the internet.` : 'Downloads save scores and timings on this device. Audio plays from the internet.'),
-    P.h('button', { class: 'linkbtn', type: 'button', onclick: () => forget(code) }, 'Remove this playlist from my library'));
+    P.h('button', { class: 'linkbtn', type: 'button', onclick: e => forgetAsk(code, j, e.currentTarget) }, 'Remove this playlist from my library'));
 }
 
 function codeSheet() {
