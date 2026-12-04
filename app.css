@@ -173,20 +173,29 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .practicing .dot.soon::after { opacity: .8; transform: none; background: rgb(255,196,0); }
 
 /* Dock */
-.dock { background: var(--surface); border-top: 1px solid var(--line); padding-block: 6px; display: flex; flex-direction: column; gap: 6px; }
+.dock { background: var(--surface); border-top: 1px solid var(--line); padding-block: 4px; display: flex; flex-direction: column; gap: 4px; }
 .hint { font-size: .8rem; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hint:empty { display: none; }
-.prog { position: relative; display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; font-size: .8rem; }
-.prog input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); height: 28px; }
-.prog select { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 2px 4px; min-height: 36px; font-size: .8rem; }
-.prog .btn.icon { width: auto; min-width: 36px; min-height: 36px; padding: 0 6px; font-size: .78rem; }
+/* Player: the position bar has its own full-width line; every button sits in one row below it. */
+.prog { display: flex; flex-direction: column; gap: 0; font-variant-numeric: tabular-nums; font-size: .8rem; }
+.prog[hidden] { display: none; }
+.seekrow { position: relative; display: flex; }
+.seekrow:has(.navmarks:not([hidden])) { padding-top: 9px; }
+.seekrow .navmarks { top: 9px; bottom: 0; }
+.prog input[type=range] { flex: 1; width: 100%; min-width: 0; margin: 0; accent-color: var(--accent); height: 18px; }
+.ctlrow { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.ctlrow .times { white-space: nowrap; padding-left: 4px; color: var(--muted); }
+.ctlrow #tCur { color: var(--ink); }
+.ctlgap { flex: 1; min-width: 0; }
+.prog select { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 2px 4px; min-height: 32px; font-size: .8rem; }
+.prog .btn.icon { width: auto; min-width: 34px; min-height: 32px; padding: 0 6px; font-size: .78rem; }
 .row { display: flex; align-items: center; gap: 8px; }
 .row .btn { min-height: 52px; }
-.play { width: 42px; height: 42px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); display: inline-flex; align-items: center; justify-content: center; flex: none; }
-.play svg { width: 20px; height: 20px; }
-.jump { width: 34px; height: 42px; border: 0; background: transparent; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 10px; padding: 0; }
+.play { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.play svg { width: 18px; height: 18px; }
+.jump { width: 34px; height: 34px; border: 0; background: transparent; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 10px; padding: 0; }
 .jump:active { background: var(--raise); }
-@media (max-width: 420px) { #tDur { display: none; } }
+@media (max-width: 340px) { .ctlrow .tsep, #tDur { display: none; } }
 .editbtn { min-height: 40px; padding: 6px 10px; font-weight: 700; flex: none; }
 .editbtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .editbar { display: flex; align-items: center; gap: 8px; padding-block: 5px; background: var(--raise); border-bottom: 1px solid var(--line); }
