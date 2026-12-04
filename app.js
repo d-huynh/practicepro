@@ -2278,19 +2278,27 @@ function follow(el, horiz, pt, box = main) {
   if (Date.now() - (box === main ? lastUserScroll : compUserScroll) < 2500 || !el.isConnected || box.hidden) return;
   const mr = box.getBoundingClientRect(), r = el.getBoundingClientRect();
   const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let top;
+  let top = box.scrollTop, left = box.scrollLeft;
   if (pt) {
-    // A point on a score page: scroll up and down only (never sideways).
-    const y = r.top + pt[1] * r.height - mr.top, fm = ls.get('follow', 'needed');
-    if (fm === 'needed' && y > mr.height * 0.12 && y < mr.height * 0.82) return;
-    top = box.scrollTop + y - mr.height * (fm === 'center' ? 0.5 : 0.3);
-    if (ls.get('pageStop', true)) {
-      const pTop = box.scrollTop + r.top - mr.top, pBot = box.scrollTop + r.bottom - mr.top;
-      top = Math.max(Math.min(top, pBot - mr.height + 6), pTop - 6);
+    // A point on a score page: scroll up/down, and sideways too when the page is zoomed wider than the view.
+    const fm = ls.get('follow', 'needed'), stop = ls.get('pageStop', true);
+    const y = r.top + pt[1] * r.height - mr.top;
+    if (fm !== 'needed' || y < mr.height * 0.12 || y > mr.height * 0.82) {
+      top = box.scrollTop + y - mr.height * (fm === 'center' ? 0.5 : 0.3);
+      if (stop) { const pTop = box.scrollTop + r.top - mr.top, pBot = box.scrollTop + r.bottom - mr.top; top = Math.max(Math.min(top, pBot - mr.height + 6), pTop - 6); }
+    }
+    if (box.scrollWidth > box.clientWidth + 4) {
+      const x = r.left + pt[0] * r.width - mr.left;
+      // Music reads left to right: keep some room ahead of the point.
+      if (fm !== 'needed' || x < mr.width * 0.12 || x > mr.width * 0.8) {
+        left = box.scrollLeft + x - mr.width * (fm === 'center' ? 0.5 : 0.3);
+        if (stop) { const pL = box.scrollLeft + r.left - mr.left, pR = box.scrollLeft + r.right - mr.left; left = Math.max(Math.min(left, pR - mr.width + 6), pL - 6); }
+      }
     }
   } else top = box.scrollTop + (r.top - mr.top) - mr.height * 0.3;
   top = Math.max(0, Math.min(top, box.scrollHeight - box.clientHeight));
-  if (Math.abs(top - box.scrollTop) > 4) box.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' });
+  left = Math.max(0, Math.min(left, box.scrollWidth - box.clientWidth));
+  if (Math.abs(top - box.scrollTop) > 4 || Math.abs(left - box.scrollLeft) > 4) box.scrollTo({ top, left, behavior: smooth ? 'smooth' : 'auto' });
 }
 ['touchmove', 'wheel'].forEach(ev => main.addEventListener(ev, () => { lastUserScroll = Date.now(); }, { passive: true }));
 
