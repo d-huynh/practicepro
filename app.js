@@ -713,7 +713,8 @@ function navJump(k) {
   lastUserScroll = 0; compUserScroll = 0;
   const el = src.els[x.segs[0]];
   if (el?.isConnected) el.click(); else if (x.t != null) seekPlay(x.t + 5);
-  if (src.pane === main.parentNode && ls.get('follow', 'needed') !== 'off') el?.closest('.line')?.previousElementSibling?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  // Put the section's first line where the current line usually sits, not at the top of the pane.
+  if (el?.isConnected) requestAnimationFrame(() => { lastUserScroll = 0; compUserScroll = 0; follow(el, false, null, src.pane === main.parentNode ? main : compMain); });
 }
 // Loop from a section's start to the next section that starts later.
 function navLoop(k) {
@@ -2781,11 +2782,11 @@ function toggleBreak(line, ch) {
   savePiece(); renderLyrics(); curIdx = -2; tick();
 }
 function seekToSeg(i) {
-  const vc = verses();
+  const vc = verses(); let vChanged = false;
   if (vc && vc.vi.count > 1) {
     const b = vc.vi.blockOfLine.get(model.segs[i]?.line);
     const want = b?.base ? b.verse : b?.timed ? 0 : (piece.verse || 0);
-    if (want !== (piece.verse || 0)) { piece.verse = want; vCache = null; savePiece(); renderTracks(); navSoon(); }
+    if (want !== (piece.verse || 0)) { piece.verse = want; vCache = null; savePiece(); renderTracks(); navSoon(); vChanged = true; }
     const m2 = verses(); if (m2.v > 0) i = m2.map.inv.get(i) ?? i;
   }
   const occ = []; piece.anchors.forEach((a, k) => { if (segOf(a) === i) occ.push(k); });
@@ -2794,6 +2795,7 @@ function seekToSeg(i) {
   if (curIdx >= 0 && segOf(piece.anchors[curIdx]) === i) k = occ.find(x => x > curIdx) ?? occ[0];
   if (videoOnly()) { curIdx = k; highlight(true); setYtLink(piece.anchors[k].t, model.segs[i]?.text); return; }
   seekPlay(piece.anchors[k].t + 5); lastUserScroll = 0;
+  if (vChanged) highlight(true);   // same audio time in another verse: move the highlight to that verse's line
 }
 
 // Points mode: drag a numbered point to move it (keeps its number and timing).
