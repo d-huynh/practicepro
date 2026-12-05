@@ -249,10 +249,10 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .sizerow span { flex: 1; font-weight: 700; }#loopBtn { font-variant-numeric: tabular-nums; }
 #loopBtn.on { background: var(--hl); color: var(--hl-ink); border-color: transparent; font-weight: 700; }
 #undoBtn { min-width: 64px; min-height: 52px; }
-#nextBtn { flex: 1; min-width: 0; min-height: 52px; border-radius: 16px; border: 0; background: var(--hl); color: var(--hl-ink); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 10px; }
-#nextBtn b { font-size: 1.15rem; line-height: 1.1; }
-#nextBtn small { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .8rem; opacity: .8; }
-#nextBtn:active { filter: brightness(.92); transform: translateY(1px); }
+#nextBtn, #lineNext { flex: 1; min-width: 0; min-height: 52px; border-radius: 16px; border: 0; background: var(--hl); color: var(--hl-ink); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 10px; }
+#nextBtn b, #lineNext b { font-size: 1.15rem; line-height: 1.1; }
+#nextBtn small, #lineNext small { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .8rem; opacity: .8; }
+#nextBtn:active, #lineNext:active { filter: brightness(.92); transform: translateY(1px); }
 
 /* Sheets */
 .sheet { position: fixed; inset: 0; z-index: 20; background: rgba(8,10,20,.45); display: flex; align-items: flex-end; justify-content: center; }
@@ -501,3 +501,15 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .pl-mi { text-align: left; background: none; border: 0; border-radius: 8px; padding: 10px 12px; color: inherit; font: inherit; }
 .pl-mi:hover, .pl-mi:focus-visible { background: var(--raise); outline: none; }
 .pl-mi.danger { color: var(--danger); }
+
+/* Text without audio: step through lines and sections by hand. */
+.steprow { margin-bottom: 6px; }
+.steprow[hidden] { display: none; }
+.steprow .btn.icon { min-width: 48px; min-height: 52px; }
+.prog.noclock { display: none; }
+#pieceView.practicing .miss.notrack { display: none; }
+#pieceView.practicing #banner:has(> .miss.notrack:only-child) { display: none; }
+/* Sections for some tracks only: the chip in Edit picks the tracks; practice shows them small beside the name. */
+.stk { display: inline-block; margin-left: 10px; padding: 1px 9px; border: 1px solid var(--line); border-radius: 999px; font-family: var(--f-ui); font-size: .72rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted); background: var(--surface); cursor: pointer; user-select: none; -webkit-user-select: none; vertical-align: middle; }
+.sectfor { margin-left: 8px; font-weight: 400; text-transform: none; letter-spacing: 0; opacity: .75; }
+.sectfor::before { content: '♪ '; }

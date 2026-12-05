@@ -504,7 +504,13 @@ function lyricModel(sc) {
   const segs = [], byKey = new Map(), lineSegs = [], labels = [];
   const realCount = lines.length, order = [], virt = new Set(), srcOf = new Map();
   const partLbl = [], lineParts = [], prefixEnd = [], underLbl = [];
-  lines.forEach((line, li) => { const lb = line.match(LABEL_RE); if (!lb) return; const pp = partsOf(lb[1]); if (pp != null) partLbl[li] = pp; else labels[li] = lb[1].trim(); });
+  const secTracks = [];
+  lines.forEach((line, li) => { const lb = line.match(LABEL_RE); if (!lb) return; const pp = partsOf(lb[1]); if (pp != null) { partLbl[li] = pp; return; }
+    // "[Starting pitches | Bass, Tenor]": a section only for those tracks.
+    const raw = lb[1].trim(), bar = raw.indexOf('|');
+    if (bar < 0) { labels[li] = raw; return; }
+    labels[li] = raw.slice(0, bar).trim() || 'Section';
+    const tl = raw.slice(bar + 1).split(',').map(x => x.trim()).filter(Boolean); if (tl.length) secTracks[li] = tl; });
   { let blk = '', lblSet = false; lines.forEach((line, li) => {
     if (labels[li] || !/\S/.test(line)) { blk = ''; lblSet = false; return; }
     if (partLbl[li] != null) { blk = partLbl[li]; lblSet = true; return; }
@@ -549,7 +555,26 @@ function lyricModel(sc) {
   const alts = new Map();
   for (const [vl, sl] of srcOf) (lineSegs[vl] || []).forEach(sg => { const k = byKey.get(sl + ':' + sg.ch); if (k == null) return; const g = alts.get(k) || [k]; g.push(sg.index); alts.set(k, g); alts.set(sg.index, g); });
   for (const g of new Set(alts.values())) g.sort((a, b) => a - b);
-  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, alts, partLbl, lineParts, prefixEnd, inhPart };
+  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks };
+}
+// Sections for some tracks only: does this track belong to the list? Names match the track's label, or one of its
+// voice parts ("B", "Bass" and "Basses" all match a bass or Bass 1 track; "Tutti" the full mix). No track: show it.
+function trackInList(list, t) {
+  if (!list || !t) return true;
+  const lab = trackLabel(t).toLowerCase(), codes = trackParts(t);
+  return list.some(x => {
+    if (x.toLowerCase() === lab) return true;
+    const d = nameParts(x)[0]; if (!d) return false;
+    return d.length === 2 ? codes.includes(d) || codes.includes(d[0]) : codes.some(c => c[0] === d);   // "B1": Bass 1 or a plain bass track
+  });
+}
+// Practice view: the lines of sections that are not for the track playing now (labels included).
+function offTrackLines(md) {
+  const out = new Set(); if (!md?.secTracks?.some(Boolean) || mode !== 'practice' || !piece) return out;
+  const t = piece.tracks.find(x => x.id === activeTrack); if (!t) return out;
+  let hide = false;
+  for (const li of md.order) { if (md.labels[li]) hide = !trackInList(md.secTracks[li], t); if (hide) out.add(li); }
+  return out;
 }
 // Which line each timing shows at, walking forward through the song: a timing on a section that repeats goes to
 // the next copy after the line shown before it, so the view never jumps back up to the first chorus.
@@ -697,8 +722,9 @@ function navShort(n) {
 }
 function navBuild() {
   navSecs = []; const src = navSrc(); if (!src || mode !== 'practice' || videoOnly()) return;
-  const { md } = src; let cur = null;
+  const { md } = src; let cur = null; const off = offTrackLines(md);
   for (const li of md.order) {
+    if (off.has(li)) { if (md.labels[li]) cur = null; continue; }
     if (md.labels[li]) { cur = { name: md.labels[li], lines: [], segs: [] }; navSecs.push(cur); continue; }
     if (cur && md.lineSegs[li]?.length) { cur.lines.push(li); cur.segs.push(...md.lineSegs[li].map(x => x.index)); }
   }
@@ -774,7 +800,7 @@ function navSnap(ms) {
   return best;
 }
 function navTick(t) {
-  if (!navSecs.length) return;
+  if (!navSecs.length || manualOn()) return;
   let k = -1, bt = -1; navSecs.forEach((x, i) => { if (x.t != null && x.t <= t + 50 && x.t >= bt) { bt = x.t; k = i; } });
   if (k === navCur) return; navCur = k;
   document.querySelectorAll('.navtab, .navmap-b').forEach(b => b.classList.toggle('on', +b.dataset.k === k));
@@ -1159,6 +1185,7 @@ function powerSheet(existing, lyricsOnly) {
         h('li', null, '“## Tracks”: the audio files of the piece, with the voice part before each (“Alto: alto.mp3”). “Play order: 0:00–2:10 ×2, 0:00–1:05” under a track repeats parts of its audio one after another (above all the tracks: every track the same way); timings follow that joined order.'),
         h('li', null, '“## Videos”: one YouTube link per line, with the voice part before it. A link named like a track goes with that track.'),
         h('li', null, '“## Lyrics”: the words. Empty lines only add space. “[Verse 2]” or “[Chorus]” on its own line names a section.'),
+        h('li', null, '“[Starting pitches | Bass, Tenor]”: a section only for those tracks (track names or voice parts). Singers on other tracks don’t see it. In Edit, the ♪ chip next to a section picks the tracks.'),
         h('li', null, 'A time like 0:12 or [1:02:10] at the start of a line sets when it starts. Times are taken out of the text when you save and kept as the piece’s timings.'),
         h('li', null, '“|” splits a long line into two highlighted parts. A time after it times the second part.'),
         h('li', null, 'With a score: each lyric line takes the next score point in order. “@5” at the start of a line jumps to point 5; lines after it continue from there. “@-” marks a line with no point of its own: it keeps its own timing and the score stays on the point before.'),
@@ -1236,7 +1263,7 @@ async function renderLibrary() {
     const ids = [...p.tracks.map(t => t.id), ...allScoreIds(p)];
     const size = ids.reduce((s, id) => s + (media.get(id)?.size || 0), 0);
     const dur = joinedMs(p.tracks[0]?.segments || p.segments, p.tracks[0]?.durationMs);
-    const kn = sc => ({ lyrics: 'Lyrics', pdf: 'PDF', images: 'Images' })[sc.kind];
+    const kn = sc => ({ lyrics: 'Text', pdf: 'PDF', images: 'Images' })[sc.kind];
     const kind = (getVideos(p).length && !p.tracks.length ? 'YouTube · ' : '') + (p.score ? [p.score, p.alt?.score].filter(Boolean).map(kn).join(' + ') : 'No score');
     // Which voice parts the piece has (from its track or video names), instead of counts.
     const srcs = p.tracks.length ? p.tracks.map(trackLabel) : getVideos(p).map(v => v.name || '');
@@ -1249,7 +1276,7 @@ async function renderLibrary() {
   }
   try { const est = await navigator.storage?.estimate?.(); if (est?.quota) $('#storageInfo').textContent = `Using ${fmtSize(est.usage || 0)} of about ${fmtSize(est.quota)} available on this device.`; } catch {}
 }
-const viewName = sc => !sc ? '' : sc.kind === 'lyrics' ? 'Lyrics' : 'Score';
+const viewName = sc => !sc ? '' : sc.kind === 'lyrics' ? 'Text' : 'Score';
 const isSheet = sc => !!sc && sc.kind !== 'lyrics';
 // A score on paper can be made of several files, PDFs and photos mixed; their pages are numbered one after another.
 const scoreFiles = sc => !isSheet(sc) ? [] : sc.kind === 'pdf' ? [sc] : sc.items || [];
@@ -1309,9 +1336,9 @@ function scoreFields(allowNone) {
   const ta = h('textarea', { id: 'sfLyrics', placeholder: 'Paste the lyrics here. Line breaks are kept exactly as you paste them.\n\nTimestamps from YouTube comments work too:\n0:12 Kyrie eleison\n0:45 Christe eleison' });
   const fi = h('input', { type: 'file', id: 'sfFile' });
   const fWrap = h('div', { class: 'field', hidden: true }, h('label', { for: 'sfFile', id: 'sfFileLbl' }, 'PDF file'), fi);
-  const tWrap = h('div', { class: 'field' }, h('label', { for: 'sfLyrics' }, 'Lyrics'), ta);
+  const tWrap = h('div', { class: 'field' }, h('label', { for: 'sfLyrics' }, 'Text'), ta);
   const ctl = h('div', { class: 'segctl', role: 'tablist' });
-  const kinds = [['lyrics', 'Lyrics'], ['pdf', 'PDF'], ['images', 'Photos of pages']];
+  const kinds = [['lyrics', 'Text'], ['pdf', 'PDF'], ['images', 'Photos of pages']];
   for (const [k, l] of kinds) ctl.append(h('button', { type: 'button', role: 'tab', 'aria-selected': k === kind ? 'true' : 'false', onclick: () => set(k) }, l));
   function set(k) {
     kind = k; [...ctl.children].forEach((b, i) => b.setAttribute('aria-selected', kinds[i][0] === k ? 'true' : 'false'));
@@ -1357,8 +1384,10 @@ async function openPiece(id) {
   renderTracks();
   applySegs();
   const first = initialTrack();
-  if (first) await loadTrack(first.id); else { audio.removeAttribute('src'); audio.load(); }
+  manSeg = -1;
+  if (first) await loadTrack(first.id); else { activeTrack = null; audio.removeAttribute('src'); audio.load(); }
   await renderScore();
+  await ensureClock();
   applyVideoMode();
   updateLoopBtn(); updateTimes(); highlight(true);
   main.scrollTop = 0; main.scrollLeft = 0;
@@ -1370,7 +1399,7 @@ const LAYOUTS = [
   ['row', 'Side by side', '<rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4v16" stroke="currentColor" stroke-width="2"/>'],
   ['col', 'Top and bottom', '<rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h18" stroke="currentColor" stroke-width="2"/>'],
   ['score', 'Score only', '<rect x="5" y="3" width="14" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 8h8M8 11h8M8 14h8" stroke="currentColor" stroke-width="1.6"/>'],
-  ['lyrics', 'Lyrics only', '<path d="M5 6h14M5 10h10M5 14h14M5 18h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'],
+  ['lyrics', 'Text only', '<path d="M5 6h14M5 10h10M5 14h14M5 18h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'],
 ];
 async function applyLayout(k) {
   const lyricsMain = piece.score?.kind === 'lyrics';
@@ -1427,13 +1456,13 @@ async function checkMissing() {
   missing = missing.filter(id => !streamed.has(id));
   const b = $('#banner'); b.textContent = '';
   const rows = [];
-  if (!piece.tracks.length && !getVideos(piece).length) rows.push(['No practice track yet.', 'Add track', () => pickFile('audio/*,.mp3,.m4a,.wav', f => addTrackFile(f))]);
+  if (!piece.tracks.length && !getVideos(piece).length) rows.push(['No practice track yet. You can still step through the text, or time it with a clock in Edit.', 'Add track', () => pickFile('audio/*,.mp3,.m4a,.wav', f => addTrackFile(f)), 'notrack']);
   for (const t of piece.tracks) if (missing.includes(t.id)) rows.push([`Needs the audio file “${t.name}”.`, 'Add file', () => pickFile('audio/*,.mp3,.m4a,.wav', f => fillTrack(t, f))]);
   for (const sc of [piece.score, piece.alt?.score]) {
     if (sc?.kind === 'pdf' && missing.includes(sc.id)) rows.push([`Needs the score “${sc.name}”.`, 'Add file', () => pickFile('application/pdf,.pdf', f => fillScore(sc, f))]);
     if (sc?.kind === 'images') sc.items.forEach((it, i) => { if (missing.includes(it.id)) rows.push([isPdfFile(it) ? `Needs the score “${it.name}”.` : `Needs page image ${i + 1}, “${it.name}”.`, 'Add file', () => pickFile('image/*', f => fillScore(it, f))]); });
   }
-  for (const [text, label, fn] of rows) b.append(h('div', { class: 'miss' }, h('span', { text }), h('button', { class: 'btn', onclick: fn }, label)));
+  for (const [text, label, fn, cls] of rows) b.append(h('div', { class: 'miss' + (cls ? ' ' + cls : '') }, h('span', { text }), h('button', { class: 'btn', onclick: fn }, label)));
   b.hidden = !rows.length;
 }
 function pickFile(accept, cb, multiple) {
@@ -1501,7 +1530,7 @@ async function addTrackFile(f, quiet) {
 // Add one or more audio files to the open piece, then show the Info sheet again so more can be added.
 async function addTrackFiles(fs) {
   let n = 0; for (const f of fs) if (await addTrackFile(f, true)) n++;
-  if (n && !activeTrack) await loadTrack(piece.tracks[0].id);
+  if (n && (!activeTrack || activeTrack === SILENT)) await loadTrack(piece.tracks[0].id);
   toast(n ? `Added ${n} track${n > 1 ? 's' : ''}. They use the same timings.` : 'Those tracks are already here.');
   editToolsSheet();
 }
@@ -1516,6 +1545,73 @@ function applyVideoMode() {
   for (const b of $('#modeCtl').children) b.hidden = (b.dataset.mode !== 'points' && v) || (b.dataset.mode === 'breaks' && piece.score?.kind !== 'lyrics') || (b.dataset.mode === 'points' && !isPages());
   if (v && (mode === 'sync' || mode === 'breaks')) setMode(isPages() ? 'points' : 'practice', true);
 }
+
+/* ---------- Text without audio ---------- */
+// A piece with text and no audio: in practice the singer steps through lines and sections by hand. A silent
+// "clock" stands in for the audio, so Edit can still record timings (press play, then Next at each line) and
+// practice can then follow those timings on its own.
+const SILENT = 'silent';
+let manSeg = -1, clockURL = null, clockLen = 0;
+const noAudio = () => !!piece && !piece.tracks.length && !videoOnly();
+const manualOn = () => noAudio() && mode === 'practice' && manSeg >= 0 && audio.paused;
+function silentWav(sec) {
+  const rate = 8000, n = Math.round(sec * rate), b = new Uint8Array(44 + n), v = new DataView(b.buffer);
+  const str = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + n, true); str(8, 'WAVE'); str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); str(36, 'data'); v.setUint32(40, n, true);
+  b.fill(128, 44);
+  return new Blob([b], { type: 'audio/wav' });
+}
+// Long enough to record in Edit; in practice just past the last timing, so the bar shows the song's length.
+async function ensureClock() {
+  if (!piece) return;
+  if (!noAudio()) { if (activeTrack === SILENT) activeTrack = null; return; }
+  const last = piece.anchors.reduce((m, a) => Math.max(m, a.t), 0);
+  const sec = mode === 'practice' && last ? Math.ceil(last / 1000) + 10 : Math.max(600, Math.ceil(last / 1000) + 300);
+  if (activeTrack === SILENT && clockLen === sec && audio.src) return renderStepRow();
+  const pos = activeTrack === SILENT ? audio.currentTime || 0 : 0;
+  if (clockURL) URL.revokeObjectURL(clockURL);
+  clockURL = URL.createObjectURL(silentWav(sec)); clockLen = sec; activeTrack = SILENT;
+  audio.src = clockURL;
+  await new Promise(r => { const done = () => { audio.removeEventListener('loadedmetadata', done); audio.removeEventListener('error', done); r(); }; audio.addEventListener('loadedmetadata', done); audio.addEventListener('error', done); });
+  applySpeed();
+  if (pos) try { audio.currentTime = Math.min(pos, sec - 1); } catch {}
+  updateTimes(); renderStepRow(); navSoon();
+}
+function renderStepRow() {
+  const on = noAudio() && mode === 'practice' && piece.score?.kind === 'lyrics' && !!model?.segs.length;
+  $('#stepRow').hidden = !on;
+  // No timings yet: the position bar and play button have nothing to do.
+  $('#dock .prog').classList.toggle('noclock', on && !piece.anchors.length);
+  if (!on) return;
+  const cur = curSeg(), nx = model.segs[cur + 1];
+  $('#lineNextLbl').textContent = cur < 0 ? model.segs[0].text : nx ? nx.text : 'End of the text';
+  $('#lineNext b').textContent = cur < 0 ? 'Start' : 'Next line';
+}
+function curSeg() { return manSeg >= 0 ? manSeg : lastCs; }
+function setManual(i, t) {
+  if (!model) return;
+  i = Math.max(0, Math.min(i, model.segs.length - 1));
+  if (!audio.paused) audio.pause();
+  manSeg = i; lastUserScroll = 0;
+  if (t != null && activeTrack === SILENT) { try { audio.currentTime = t / 1000; } catch {} updateTimes(); }
+  highlight(true); renderStepRow();
+  const k = navSecs.findIndex(x => x.segs.includes(i)); navCur = k; document.querySelectorAll('.navtab, .navmap-b').forEach(b => b.classList.toggle('on', +b.dataset.k === k));
+}
+function segTime(i) { const k = piece.anchors.findIndex(a => segOf(a) === i); return k >= 0 ? piece.anchors[k].t + 5 : null; }
+function stepLine(d) { const c = curSeg(); const i = c < 0 ? 0 : c + d; if (i < 0 || i >= model.segs.length) return toast(d > 0 ? 'That was the last line.' : 'This is the first line.'); setManual(i, segTime(i)); }
+function stepSection(d) {
+  const c = Math.max(0, curSeg());
+  if (!navSecs.length) return d > 0 ? setManual(model.segs.length - 1, segTime(model.segs.length - 1)) : setManual(0, segTime(0));
+  const starts = navSecs.map(x => Math.min(...x.segs)).sort((a, b) => a - b);
+  const to = d > 0 ? starts.find(s => s > c) : [...starts].reverse().find(s => s < c);
+  if (to == null) return d > 0 ? toast('That was the last section.') : setManual(0, segTime(0));
+  setManual(to, segTime(to));
+}
+$('#lineNext').onclick = () => stepLine(1);
+$('#linePrev').onclick = () => stepLine(-1);
+$('#secNext').onclick = () => stepSection(1);
+$('#secPrev').onclick = () => stepSection(-1);
 
 /* ---------- Tracks and audio ---------- */
 function initialTrack() {
@@ -1629,6 +1725,7 @@ async function loadTrack(id) {
   renderTracks(); updateTimes(); applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); curIdx = -2; compIdx = -2; tick();
   if (swapped) { refreshGutter(); highlight(true); navSoon(); if (tpOpen) renderTPanel(); if (mode !== 'practice') toast(timingState(t)); }
   renderTrackRow();
+  if (mode === 'practice' && (model?.secTracks?.some(Boolean) || (splitOn() && compModel?.secTracks?.some(Boolean)))) { if (piece.score?.kind === 'lyrics') renderLyrics(); if (compModel) renderComp(); navSoon(); }
   try { navigator.mediaSession.metadata = new MediaMetadata({ title: piece.title, artist: [piece.part, stripExt(t?.name)].filter(Boolean).join(' · ') }); } catch {}
   return true;
 }
@@ -1636,10 +1733,11 @@ function applySpeed() { const r = speed / 100; audio.defaultPlaybackRate = r; au
 function stopAudio() { audio.pause(); takeActive = false; }
 function togglePlay() {
   if (!audio.src || !activeTrack) { toast(piece?.tracks.length ? 'Add the missing audio file first.' : 'Add a practice track first.'); return; }
+  if (activeTrack === SILENT && mode === 'practice' && !piece.anchors.length) { toast('No timings yet: use Next line, or time the text with the clock in Edit.'); return; }
   if (audio.paused) audio.play().catch(e => toast('Could not play: ' + e.message)); else audio.pause();
 }
 let wakeLock = null;
-audio.addEventListener('play', () => { setPlayIcons(); loopTick(); try { navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {}); } catch {} });
+audio.addEventListener('play', () => { if (manSeg >= 0) { manSeg = -1; highlight(true); } setPlayIcons(); loopTick(); try { navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {}); } catch {} });
 audio.addEventListener('pause', () => { setPlayIcons(); takeActive = false; cancelAnimationFrame(raf); tick(); try { wakeLock?.release(); } catch {} wakeLock = null; });
 audio.addEventListener('ended', () => {
   setPlayIcons();
@@ -1877,7 +1975,7 @@ function timePop(seg, anchor) {
     pushUndo(); takeActive = false;
     const a = { t, line: sg.line, ch: sg.ch, parts: editFor && editFor !== lp ? editFor : undefined };
     piece.anchors = [...piece.anchors.filter(x => x !== old), a].sort(byT);
-    if (!piece.mapTrack) piece.mapTrack = activeTrack;
+    if (!piece.mapTrack && activeTrack !== SILENT) piece.mapTrack = activeTrack;
     done(); renderDots(); timePop(seg, a);
     if (badTimes().has(a)) toast('This time is out of order with the lines around it (shown red).');
   };
@@ -2028,14 +2126,22 @@ function renderLyrics() {
   const ed = lyricEditable();
   scoreEl.className = 'gut lyrics' + (ed ? ' editing' : ''); scoreEl.textContent = ''; segEls = [];
   scoreEl.contentEditable = ed ? 'true' : 'false'; scoreEl.spellcheck = false; lyrDirty = false;
-  if (ed) scoreEl.setAttribute('aria-label', 'Lyrics editor'); else scoreEl.removeAttribute('aria-label');
+  if (ed) scoreEl.setAttribute('aria-label', 'Text editor'); else scoreEl.removeAttribute('aria-label');
   model = lyricModel(piece.score);
   scoreEl.classList.toggle('hasparts', model.lineParts.some(Boolean));
   let prevLp = null;   // practice view: a small part label above the first line of each run of tagged lines
   const mp = ed && isLinked(piece) ? linkMaps(viewsOf(piece).sv, piece.score, model) : null;
+  const off = ed ? new Set() : offTrackLines(model), many = piece.tracks.length > 1;
   model.order.forEach(li => {
+    if (off.has(li)) return;
     const line = model.lines[li], vl = model.virt.has(li);
-    if (model.labels[li]) { prevLp = null; scoreEl.append(h('div', { class: 'sect', text: ed ? '[' + model.labels[li] + ']' : model.labels[li] })); return; }
+    if (model.labels[li]) {
+      prevLp = null;
+      if (!ed) { scoreEl.append(h('div', { class: 'sect' }, model.labels[li], model.secTracks[li] ? h('span', { class: 'sectfor' }, model.secTracks[li].join(', ')) : null)); return; }
+      const d = h('div', { class: 'sect' + (vl ? ' virt' : '') }, line.trim());
+      if (!vl && (many || model.secTracks[li])) d.append(h('span', { class: 'stk', contenteditable: 'false', role: 'button', tabindex: '0', title: 'Which tracks have this section', 'data-li': li, 'data-raw': line.trim() }, model.secTracks[li] ? '♪ ' + model.secTracks[li].join(', ') : '♪ All tracks'));
+      scoreEl.append(d); return;
+    }
     if (model.partLbl[li] != null) { const pl = model.partLbl[li]; prevLp = pl; const d = h('div', { class: 'sect plabel' + (vl ? ' virt' : ''), 'data-p': pl || 'all' }); if (ed) d.textContent = line.trim(); else d.append(partChip(pl)); if (vl && ed) d.contentEditable = 'false'; scoreEl.append(d); return; }
     const segs = model.lineSegs[li];
     if (!segs.length) { prevLp = null; const g = h('div', { class: 'gap' + (vl ? ' virt' : '') }); if (ed && !vl) g.append(h('br')); if (vl) g.contentEditable = 'false'; scoreEl.append(g); return; }
@@ -2064,6 +2170,31 @@ function renderLyrics() {
   closeTimePop(); refreshGutter();
   highlight(true);
 }
+// Edit: the chip on a section label picks the tracks that have this section ("[Pitches | Bass, Tenor]").
+scoreEl.addEventListener('click', e => { const c = e.target.closest('.stk'); if (c && scoreEl.contains(c)) { e.preventDefault(); e.stopPropagation(); sectionTracksSheet(+c.dataset.li, c.dataset.raw); } }, true);
+scoreEl.addEventListener('keydown', e => { const c = e.target.closest?.('.stk'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); sectionTracksSheet(+c.dataset.li, c.dataset.raw); } });
+function sectionTracksSheet(li, raw) {
+  commitLyricEdits();
+  const lines = (piece.score.text || '').replace(/\r\n?/g, '\n').split('\n');
+  if ((lines[li] || '').trim() !== raw) { const k = lines.findIndex(l => l.trim() === raw); if (k < 0) return toast('Could not find that section. Try again.'); li = k; }
+  const md = lyricModel(piece.score), name = md.labels[li] || 'Section', cur = md.secTracks[li] || null;
+  const tracks = piece.tracks.map(t => ({ t, name: trackLabel(t).replace(/[,|\]\[]/g, ' ').trim() }));
+  const boxes = tracks.map(x => { const c = h('input', { type: 'checkbox' }); c.checked = !!cur && trackInList(cur, x.t); return { ...x, c }; });
+  const write = list => {
+    pushUndo();
+    lines[li] = lines[li].replace(/\[.*\]/, '[' + name + (list.length ? ' | ' + list.join(', ') : '') + ']');
+    piece.score = { ...piece.score, text: lines.join('\n') }; vCache = null;
+    savePiece(); closeSheet(); renderLyrics(); renderComp(); navSoon();
+    toast(list.length ? `“${name}” is now only for ${list.join(', ')}.` : `“${name}” is for all tracks.`);
+  };
+  openSheet('Tracks for “' + name + '”',
+    h('p', { class: 'muted', style: 'margin-top:0' }, 'Pick the tracks that have this section, for example starting pitches that only one track plays. Singers on other tracks won’t see it. None picked = all tracks.'),
+    h('div', { class: 'alist' }, ...boxes.map(b => h('label', { class: 'opt' }, h('div', null, h('b', { text: b.name })), b.c))),
+    cur && !tracks.length ? h('p', { class: 'muted small' }, 'Now: ' + cur.join(', ')) : null,
+    h('div', { class: 'row' },
+      h('button', { class: 'btn', style: 'flex:1', onclick: () => write([]) }, 'All tracks'),
+      h('button', { class: 'btn primary', style: 'flex:1', onclick: () => write(boxes.filter(b => b.c.checked).map(b => b.name)) }, 'Save')));
+}
 // Reads the edited lyrics pane back: text, soft breaks ("|"), @N / @- marks, and keeps each line's timings.
 let lyrDirty = false;
 scoreEl.addEventListener('input', e => { if (scoreEl.isContentEditable) { lyrDirty = true; bracketCheck(e); } });
@@ -2076,7 +2207,7 @@ function caretLine() {
   let before = '', after = '', seen = false;
   const walk = n => { for (const c of n.childNodes) {
     if (c.nodeType === 3) { if (c === node) { before += c.data.slice(0, off); after += c.data.slice(off); seen = true; } else if (seen) after += c.data; else before += c.data; }
-    else if (c.nodeType === 1 && !c.classList.contains('gtag')) walk(c);
+    else if (c.nodeType === 1 && !c.classList.contains('gtag') && !c.classList.contains('stk')) walk(c);
   } };
   walk(el);
   return { el, node, off, before: before.replace(/ /g, ' '), after: after.replace(/ /g, ' ') };
@@ -2154,6 +2285,7 @@ function readEditedLines() {
       if (ch.nodeType !== 1) continue;
       if (ch.tagName === 'BR') { if (!cur) nl(); cur = null; continue; }
       if (ch.classList.contains('gtag')) { if (!cur) nl(); cur.raw += ch.dataset.prefix || ''; continue; }
+      if (ch.classList.contains('stk')) continue;
       if (ch.classList.contains('seg') && ch.dataset.i != null) { if (!cur) nl(); cur.marks.push({ pos: cur.raw.length, old: +ch.dataset.i }); walk(ch); continue; }
       if (ch.classList.contains('virt')) { cur = null; continue; }
       if (/^(DIV|P|LI)$/.test(ch.tagName)) { nl(); walk(ch); cur = null; continue; }
@@ -2243,7 +2375,7 @@ function renderDots() {
 /* ---------- Second view (companion pane) and view toggles ---------- */
 const ICON_V = {
   Score: '<svg width="25" height="25" viewBox="1 0 22 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="M10.6 20.2C11 22.4 13.6 22 13.4 19.6L11.4 4.6C11.1 2.6 13.8 1.6 14.4 3.4C15.3 6.2 12.4 8.3 9.9 10.6C7.2 13.1 7.6 17.4 11.6 17.5C15.1 17.6 16.1 13.6 13.5 12.5C11.4 11.6 9.6 13.2 10.6 14.9"/><circle cx="10.2" cy="20.3" r="1.5" fill="currentColor"/></svg>',
-  Lyrics: '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M4 6h16M4 11h12M4 16h16M4 21h9"/></svg>',
+  Text: '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M4 6h16M4 11h12M4 16h16M4 21h9"/></svg>',
   Video: '<svg width="20" height="16" viewBox="0 0 22 16" aria-hidden="true"><rect x="1" y="1" width="20" height="14" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 5v6l5-3z" fill="currentColor"/></svg>'
 };
 const splitOn = () => !!(piece?.split && piece.alt?.score);
@@ -2256,7 +2388,7 @@ function renderViewCtl() {
   if (piece.alt?.score) items.push({ name: viewName(piece.alt.score), on: !none && splitOn(), alt: true });
   if (!videoOnly() && getVideos(piece).length) items.push({ name: 'Video', on: videoShown(), video: true });
   c.hidden = items.length < 2;
-  items.sort((a, b) => ['Score', 'Lyrics', 'Video'].indexOf(a.name) - ['Score', 'Lyrics', 'Video'].indexOf(b.name));
+  items.sort((a, b) => ['Score', 'Text', 'Video'].indexOf(a.name) - ['Score', 'Text', 'Video'].indexOf(b.name));
   for (const it of items) { c.append(h('button', { type: 'button', 'aria-pressed': it.on ? 'true' : 'false', 'aria-label': (it.on ? 'Hide ' : 'Show ') + it.name.toLowerCase(), title: it.name, onclick: () => toggleView(it) })); c.lastChild.innerHTML = ICON_V[it.name]; }
 }
 function toggleView(it) {
@@ -2284,9 +2416,11 @@ async function renderComp() {
   const sc = piece.alt.score;
   if (sc.kind === 'lyrics') {
     compEl.className = 'gut lyrics'; compModel = altModel();
+    const off = offTrackLines(compModel);
     compModel.order.forEach(li => {
+      if (off.has(li)) return;
       const line = compModel.lines[li];
-      if (compModel.labels[li]) { compEl.append(h('div', { class: 'sect', text: compModel.labels[li] })); return; }
+      if (compModel.labels[li]) { compEl.append(h('div', { class: 'sect' }, compModel.labels[li], compModel.secTracks[li] ? h('span', { class: 'sectfor' }, compModel.secTracks[li].join(', ')) : null)); return; }
       if (compModel.partLbl[li] != null) { compEl.append(h('div', { class: 'sect plabel', 'data-p': compModel.partLbl[li] || 'all' }, partChip(compModel.partLbl[li]))); return; }
       const segs = compModel.lineSegs[li];
       if (!segs.length) { compEl.append(h('div', { class: 'gap' })); return; }
@@ -2402,7 +2536,8 @@ function highlight(force) {
   if (piece.score.kind === 'lyrics') {
     if (!model) return;
     const vc = mode === 'practice' ? verses() : null;
-    const cs = cur ? routeSegs(a, model, vc && vc.v > 0 && vc.md === model ? vc.map.fwd : null)[curIdx] : -1;
+    let cs = cur ? routeSegs(a, model, vc && vc.v > 0 && vc.md === model ? vc.map.fwd : null)[curIdx] : -1;
+    if (manualOn()) cs = manSeg < model.segs.length ? manSeg : -1;
     const rr = mode === 'sync' && rerec;
     let ns = rr ? rerec.seg : mode === 'sync' ? nextSegFor(cs) : -1;
     if (ns >= model.segs.length) ns = -1;
@@ -2515,6 +2650,7 @@ function setMode(m, silent) {
   if (isPages()) renderDots();
   if (m !== 'practice') autoFirstTime();
   markEditPane();
+  renderStepRow(); ensureClock();
   if (!silent) highlight(true);
 }
 $('#modeCtl').addEventListener('click', e => { const b = e.target.closest('button[data-mode]'); if (b) setMode(b.dataset.mode); });
@@ -2640,7 +2776,7 @@ function renderTFoot() {
   const { lv, sv } = viewsOf(piece), hasPts = !!(sv && (sv.score.points || []).length);
   f.hidden = !lv && !hasPts;
   const mk = (kind, label) => { const b = h('button', { class: 'btn', type: 'button', onclick: () => { if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Tap again to reset'; setTimeout(() => { b.classList.remove('armed'); b.textContent = label; }, 3000); return; } tpReset(kind); } }, label); return b; };
-  f.append(...[h('span', { class: 'muted' }, 'Reset in order:'), hasPts ? mk('points', 'Points') : null, lv ? mk('lyrics', 'Lyrics') : null].filter(Boolean));
+  f.append(...[h('span', { class: 'muted' }, 'Reset in order:'), hasPts ? mk('points', 'Points') : null, lv ? mk('lyrics', 'Text') : null].filter(Boolean));
 }
 function tpAdd() {
   const t = Math.round(nowMs()); piece.loose = piece.loose || []; piece.loose.push({ t }); piece.loose.sort((a, b) => a.t - b.t);
@@ -2686,7 +2822,7 @@ function stamp(make) {
     if (start) cleared = was - piece.anchors.length; else late = was - piece.anchors.length;
   }
   piece.anchors.sort((x, y) => x.t - y.t);
-  if (!piece.mapTrack) piece.mapTrack = activeTrack;
+  if (!piece.mapTrack && activeTrack !== SILENT) piece.mapTrack = activeTrack;
   deriveLinked();
   refreshGutter();
   if (late) toast(`Cleared ${late} later line${late > 1 ? 's' : ''} timed before this one. Undo brings ${late > 1 ? 'them' : 'it'} back.`, 4200);
@@ -2792,7 +2928,7 @@ function rerecNext() {
   rerec.hist.push({ seg, last: rerec.last });
   const a = { t, line: sg.line, ch: sg.ch, parts: editFor && editFor !== lp ? editFor : undefined };
   piece.anchors = [...piece.anchors.filter(x => x !== old), a].sort(byT);
-  if (!piece.mapTrack) piece.mapTrack = activeTrack;
+  if (!piece.mapTrack && activeTrack !== SILENT) piece.mapTrack = activeTrack;
   rerec.last = a;
   const n = nextSegFor(seg);
   deriveLinked(); savePiece(); curIdx = -2; renderDots();
@@ -2826,6 +2962,7 @@ function seekToSeg(i) {
     const m2 = verses(); if (m2.v > 0) i = m2.map.inv.get(i) ?? i;
   }
   const occ = []; piece.anchors.forEach((a, k) => { if (segOf(a) === i) occ.push(k); });
+  if (noAudio() && mode === 'practice' && (!occ.length || audio.paused)) return setManual(i, occ.length ? piece.anchors[occ[0]].t + 5 : null);
   if (!occ.length) return toast('This line has no timing yet. Use Sync to add it.');
   let k = occ[0];
   if (curIdx >= 0 && segOf(piece.anchors[curIdx]) === i) k = occ.find(x => x > curIdx) ?? occ[0];
@@ -3073,7 +3210,7 @@ function editToolsSheet(isNew) {
     h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Replace ' + it.name, title: 'Replace', onclick: () => pickFile(isPdfFile(it) ? 'application/pdf,.pdf' : 'image/*', f => replaceScoreFile(i, f)) }, '⇄'),
     sfiles.length > 1 ? h('button', { class: 'btn icon danger', type: 'button', 'aria-label': 'Remove ' + it.name, onclick: () => editScoreFiles(l => { l.splice(i, 1); }) }, '✕') : twoTapBtn('Remove the score', () => removeView(false))));
   if (lv) { const md = lyricModel(lv.score); fileRows.push(h('div', { class: 'fl-row' }, h('span', { class: 'fl-kind txt' }, 'Text'),
-    h('button', { class: 'fl-name', type: 'button', title: 'Open the text', onclick: () => textSheet() }, h('span', null, lv.score.name || 'Lyrics'), h('span', { class: 'muted small' }, ` · ${md.segs.length} line${md.segs.length === 1 ? '' : 's'}`)),
+    h('button', { class: 'fl-name', type: 'button', title: 'Open the text', onclick: () => textSheet() }, h('span', null, lv.score.name || 'Text'), h('span', { class: 'muted small' }, ` · ${md.segs.length} line${md.segs.length === 1 ? '' : 's'}`)),
     h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Edit the text', title: 'Edit', onclick: () => textSheet() }, '✎'),
     twoTapBtn('Remove the text', () => removeView(true)))); }
   for (const e of pieceAudio()) fileRows.push(h('div', { class: 'fl-row' }, h('span', { class: 'fl-kind' }, 'Audio'),
@@ -3130,7 +3267,7 @@ function textSheet(preset, name) {
     if (dirty() && !back.classList.contains('armed')) { back.classList.add('armed'); back.textContent = 'Discard changes?'; setTimeout(() => { back.classList.remove('armed'); back.textContent = 'Close'; }, 3000); return; }
     editToolsSheet();
   } }, 'Close');
-  openSheet(lv ? (lv.score.name || 'Lyrics') : 'Add text',
+  openSheet(lv ? (lv.score.name || 'Text') : 'Add text',
     preset != null && lv ? h('span', { class: 'muted small' }, 'This is the text from the file. Save replaces the lyrics; timings stay on the lines that match.') : null,
     h('div', { class: 'field' }, ta),
     lv && setsCount(setsOf(timingOwner())) ? h('span', { class: 'muted small' }, 'Fixing words, adding or removing lines keeps the timings of the other lines.') : null,
@@ -3185,7 +3322,7 @@ async function addPieceFiles(fs) {
   let msg = [];
   if (aud.length) {
     let n = 0; for (const f of aud) if (await addTrackFile(f, true)) n++;
-    if (n && !activeTrack) await loadTrack(piece.tracks[0].id);
+    if (n && (!activeTrack || activeTrack === SILENT)) await loadTrack(piece.tracks[0].id);
     if (n) msg.push(`${n} track${n > 1 ? 's' : ''} added`);
     if (!piece.title && aud[0]) { piece.title = splitPartName(aud[0].name).title; $('#pTitle').textContent = piece.title; savePiece(); }
   }
@@ -3312,7 +3449,7 @@ async function removeView(lyrics) {
   piece.split = false; undoStack = []; vCache = null; altMd = null;
   await savePiece(true); closeSheet(); await gcMedia(ids);
   await checkMissing(); await renderScore(); renderTracks(); setMode(mode); curIdx = -2; tick(); highlight(true);
-  toast(lyrics ? 'Lyrics removed.' : 'Score removed.');
+  toast(lyrics ? 'Text removed.' : 'Score removed.');
 }
 async function addScoreFiles(fl) {
   const files = [...(fl?.length != null ? fl : [fl])].filter(Boolean); if (!files.length) return;
@@ -3369,8 +3506,8 @@ function settingsSheet() {
   openSheet('Settings',
     h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'My voice part'), ctl, divBox, h('span', { class: 'muted small' }, 'When a piece has a track or video named for your part (for example “Alto”, “Alt” or “A”), it opens with that one. You can still pick another from the title of the piece.')),
     lookCtl(), followCtl(), repeatCtl(),
-    ls.get('layoutDefault', '') ? h('div', { class: 'opt' }, h('div', null, h('b', null, 'Score and lyrics layout'), h('span', { class: 'muted' }, 'New pieces open as: ' + (LAYOUTS.find(l => l[0] === ls.get('layoutDefault', ''))?.[1] || '').toLowerCase() + '.')),
-      h('button', { class: 'btn', onclick: e => { localStorage.removeItem('pp.layoutDefault'); e.currentTarget.closest('.opt').remove(); toast('Pieces with a score and lyrics will ask again.'); } }, 'Ask again')) : null,
+    ls.get('layoutDefault', '') ? h('div', { class: 'opt' }, h('div', null, h('b', null, 'Score and text layout'), h('span', { class: 'muted' }, 'New pieces open as: ' + (LAYOUTS.find(l => l[0] === ls.get('layoutDefault', ''))?.[1] || '').toLowerCase() + '.')),
+      h('button', { class: 'btn', onclick: e => { localStorage.removeItem('pp.layoutDefault'); e.currentTarget.closest('.opt').remove(); toast('Pieces with a score and text will ask again.'); } }, 'Ask again')) : null,
     ...(window.PPX?.settingsItems?.() || []),
     h('div', { class: 'field' }, h('label', { for: 'offRange' }, 'Tap delay correction'), h('div', { class: 'range-row' }, off, offVal), h('span', { class: 'muted small' }, 'Each tap or Next is saved this much earlier, to make up for reaction time.')));
 }
@@ -3433,7 +3570,7 @@ async function removeTrack(id) {
 function editLyricsSheet() {
   const ta = h('textarea', { id: 'elText' }); ta.value = piece.score.text;
   openSheet('Edit lyrics',
-    h('div', { class: 'field' }, h('label', { for: 'elText' }, 'Lyrics'), ta),
+    h('div', { class: 'field' }, h('label', { for: 'elText' }, 'Text'), ta),
     h('p', { class: 'muted small', style: 'margin:0' }, 'Lines that start with a time like 0:45 or 1:02:10 get that time when you save.'),
     piece.anchors.length ? h('p', { class: 'note' }, 'Timings are tied to line and word positions. Fixing a typo is fine; adding or removing lines above synced lines will shift them.') : null,
     h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => { piece.score.text = ta.value.replace(/\r\n?/g, '\n').replace(/\s+$/, ''); savePiece(); closeSheet(); renderLyrics(); applyTextTimestamps(); renderLyrics(); dropLateVerseTimings(); curIdx = -2; tick(); setMode(mode); highlight(true); } }, 'Save lyrics')));
@@ -3544,7 +3681,7 @@ async function shareSheet() {
     row('Timings only (.json)', 'A small file with the timings' + (p.score?.kind === 'lyrics' ? ' and lyrics' : '') + '. The other person adds the same audio' + (p.score && p.score.kind !== 'lyrics' ? ' and score' : '') + ' themselves.', 'Save', async () => saveFile(base + '.timings.json', new Blob([JSON.stringify(await stampForExport(p), null, 1)], { type: 'application/json' }))),
   ];
   const sep = [];
-  const lvx = lyricsView(p); if (lvx) sep.push(['Lyrics', base + '.lyrics.txt', async () => new Blob([lvx.score.text], { type: 'text/plain' })]);
+  const lvx = lyricsView(p); if (lvx) sep.push(['Text', base + '.lyrics.txt', async () => new Blob([lvx.score.text], { type: 'text/plain' })]);
   const mediaRow = ref => [stripExt(ref.name), ref.name, async () => (await idb.get('media', ref.id))?.blob];
   for (const sc of [p.score, p.alt?.score]) { if (sc?.kind === 'pdf') sep.push(mediaRow(sc)); if (sc?.kind === 'images') sc.items.forEach(it => sep.push(mediaRow(it))); }
   p.tracks.forEach(t => sep.push(mediaRow(t)));
