@@ -101,9 +101,9 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .divider.drag { background: var(--accent); } .divider.drag span { background: var(--accent-ink); }
 .splitctl { position: absolute; top: 6px; right: max(8px, env(safe-area-inset-right, 0px)); z-index: 5; display: flex; gap: 6px; }
 .cpane[hidden] { display: none; }
-/* Edit with two views: a thin accent frame on the view you edit; the other is dimmed, and a tap on it switches. */
+/* Edit with two views: a thin accent frame on the view you edit; the other stays fully visible as a reference, and a tap on it switches. */
 .scorewrap.editsplit > .pane::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--accent); pointer-events: none; z-index: 4; }
-.scorewrap.editsplit #compMain { opacity: .5; cursor: pointer; }
+.scorewrap.editsplit #compMain { cursor: pointer; }
 .scorewrap.editsplit #compMain * { cursor: pointer !important; }
 .edother { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); z-index: 5; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 6px 14px; min-height: 34px; font-size: .85rem; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.15); white-space: nowrap; }
 .edother[hidden] { display: none; }

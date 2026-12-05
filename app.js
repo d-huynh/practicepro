@@ -2216,7 +2216,7 @@ async function renderComp() {
     return compTick(nowMs(), true);
   }
   compEl.classList.add('pages'); compZoom = piece.compZoom || 1; compEl.style.setProperty('--zoom', compZoom);
-  wakeCompZoom();
+  updateCompZoomLbl();
   const todo = await buildPages(compEl, sc, () => tok === compToken, compURLs, () => compTick(nowMs(), true), false);
   if (!todo) return;
   compPdf = todo.length ? todo : null;
@@ -3501,7 +3501,7 @@ sp.onchange = () => { speed = +sp.value; applySpeed(); };
 function applySize() { document.documentElement.style.setProperty('--lyric-size', lyricRem.toFixed(3) + 'rem'); }
 const isLyrics = () => piece?.score?.kind === 'lyrics';
 let sizeSaveT;
-function setLyricRem(r) { lyricRem = Math.max(0.9, Math.min(3.4, r)); applySize(); clearTimeout(sizeSaveT); sizeSaveT = setTimeout(() => ls.set('lyricRem', lyricRem), 300); }
+function setLyricRem(r) { lyricRem = Math.max(0.9, Math.min(3.4, r)); applySize(); if (isLyrics()) wakeZoom(); else if (piece?.alt?.score) wakeCompZoom(); clearTimeout(sizeSaveT); sizeSaveT = setTimeout(() => ls.set('lyricRem', lyricRem), 300); }
 const sizeUp = () => isLyrics() ? setLyricRem(lyricRem * 1.15) : setZoom(zoom * 1.25);
 const sizeDown = () => isLyrics() ? setLyricRem(lyricRem / 1.15) : setZoom(zoom / 1.25);
 let zoomT;
@@ -3512,7 +3512,7 @@ function setZoom(z, fx, fy) {
   const cx = main.scrollLeft + mx, cy = main.scrollTop + my, r = z / zoom;
   zoom = z; scoreEl.style.setProperty('--zoom', zoom);
   main.scrollLeft = cx * r - mx; main.scrollTop = cy * r - my;
-  lastUserScroll = Date.now(); updateZoomLbl();
+  lastUserScroll = Date.now(); updateZoomLbl(); wakeZoom();
   if (piece) { piece.zoom = zoom; saveVState(); }
   clearTimeout(zoomT); zoomT = setTimeout(() => { if (pdfDoc) drawPdfPages(++renderToken); }, 350);
 }
@@ -3524,11 +3524,14 @@ function updateZoomLbl() {
   $('#zoomIn').setAttribute('aria-label', isLyrics() ? 'Bigger text' : 'Zoom in');
 }
 $('#zoomIn').onclick = sizeUp; $('#zoomOut').onclick = sizeDown;
-// The zoom control fades away when not in use and comes back on any touch, scroll or mouse move over the score.
+// The zoom control stays out of the way. In practice mode it shows only while you zoom (pinch, ctrl+wheel, its own
+// buttons), so follow-mode scrolling or a tap on the music never brings it back. In edit mode a touch or click
+// over the score shows it too (not scrolling or hovering). It fades after 2.5 s without use.
 let zoomIdleT;
 function wakeZoom() { const z = $('#zoomPill'); z.classList.remove('idle'); clearTimeout(zoomIdleT); zoomIdleT = setTimeout(() => z.classList.add('idle'), 2500); }
-['pointerdown', 'pointermove', 'wheel', 'scroll', 'touchstart'].forEach(ev => { main.addEventListener(ev, wakeZoom, { passive: true }); $('#zoomPill').addEventListener(ev, wakeZoom, { passive: true }); });
-$('#zoomPill').addEventListener('click', wakeZoom); wakeZoom();
+const wakeOnTouch = fn => e => { if (mode !== 'practice' && !(e.type === 'pointerdown' && e.pointerType === 'touch')) fn(); };
+['pointerdown', 'touchstart'].forEach(ev => { main.addEventListener(ev, wakeOnTouch(wakeZoom), { passive: true }); $('#zoomPill').addEventListener(ev, wakeZoom, { passive: true }); });
+$('#zoomPill').addEventListener('click', wakeZoom); $('#zoomPill').classList.add('idle');
 $('#zoomLbl').onclick = () => { if (!isLyrics()) setZoom(1); };
 // The second pane (score beside the lyrics) zooms on its own: pinch, ctrl+wheel or its own − % + control.
 let compZoom = 1, compZoomT;
@@ -3540,7 +3543,7 @@ function setCompZoom(z, fx, fy) {
   const cx = compMain.scrollLeft + mx, cy = compMain.scrollTop + my, r = z / compZoom;
   compZoom = z; compEl.style.setProperty('--zoom', compZoom);
   compMain.scrollLeft = cx * r - mx; compMain.scrollTop = cy * r - my;
-  compUserScroll = Date.now(); updateCompZoomLbl();
+  compUserScroll = Date.now(); updateCompZoomLbl(); wakeCompZoom();
   if (piece) { piece.compZoom = compZoom; savePiece(); }
   clearTimeout(compZoomT); compZoomT = setTimeout(() => { if (compPdf) drawCompPdf(++compToken); }, 350);
 }
@@ -3550,7 +3553,8 @@ function updateCompZoomLbl() {
 }
 let cZoomIdleT;
 function wakeCompZoom() { const z = $('#compZoomPill'); if (!z) return; updateCompZoomLbl(); z.classList.remove('idle'); clearTimeout(cZoomIdleT); cZoomIdleT = setTimeout(() => z.classList.add('idle'), 2500); }
-['pointerdown', 'pointermove', 'wheel', 'scroll', 'touchstart'].forEach(ev => { compMain.addEventListener(ev, wakeCompZoom, { passive: true }); $('#compZoomPill').addEventListener(ev, wakeCompZoom, { passive: true }); });
+['pointerdown', 'touchstart'].forEach(ev => { compMain.addEventListener(ev, wakeOnTouch(wakeCompZoom), { passive: true }); $('#compZoomPill').addEventListener(ev, wakeCompZoom, { passive: true }); });
+$('#compZoomPill').addEventListener('click', wakeCompZoom); $('#compZoomPill').classList.add('idle');
 $('#cZoomIn').onclick = () => setCompZoom(compZoom * 1.25);
 $('#cZoomOut').onclick = () => setCompZoom(compZoom / 1.25);
 $('#cZoomLbl').onclick = () => setCompZoom(1);
