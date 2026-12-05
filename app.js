@@ -533,12 +533,17 @@ function lyricModel(sc) {
   lines.forEach((line, li) => { if (labels[li]) { cs = { name: labels[li], li, body: [] }; sects.push(cs); } else if (cs) cs.body.push(li); });
   const hasText = sc_ => sc_.body.some(l => /\S/.test(lines[l]));
   const stemOf = n => n.toLowerCase().replace(/[\d\s.:#-]+/g, '');
+  const srcFor = me => { const prev = sects.filter(x => x.li < me.li && hasText(x));
+    return prev.find(x => x.name.toLowerCase() === me.name.toLowerCase()) || prev.find(x => stemOf(x.name) === stemOf(me.name)); };
+  // A section with no words that repeats nothing ([Intro], [Interlude], [Outro]) gets one empty line, on its label line,
+  // so it can be timed like any other line. Shown as a dash under the label.
+  const emptySec = new Set();
+  for (const me of sects) if (!me.body.some(l => /\S/.test(lines[l]) && partLbl[l] == null) && !(!hasText(me) && srcFor(me))) emptySec.add(me.li);
   lines.forEach((line, li) => {
     order.push(li);
     if (!expand || !labels[li]) return;
     const me = sects.find(x => x.li === li); if (!me || hasText(me)) return;
-    const prev = sects.filter(x => x.li < li && hasText(x));
-    const src = prev.find(x => x.name.toLowerCase() === me.name.toLowerCase()) || prev.find(x => stemOf(x.name) === stemOf(me.name));
+    const src = srcFor(me);
     if (!src) return;
     let body = src.body.slice(); while (body.length && !/\S/.test(lines[body[body.length - 1]])) body.pop();
     for (const sl of body) { const vl = lines.length; lines.push(lines[sl]); if (br.has(sl)) br.set(vl, br.get(sl)); if (partLbl[sl] != null) partLbl[vl] = partLbl[sl]; lineParts[vl] = lineParts[sl]; if (prefixEnd[sl]) prefixEnd[vl] = prefixEnd[sl]; virt.add(vl); srcOf.set(vl, sl); order.push(vl); }
@@ -546,6 +551,7 @@ function lyricModel(sc) {
   order.forEach(li => {
     lineSegs[li] = [];
     const line = lines[li];
+    if (emptySec.has(li) && !virt.has(li)) { const seg = { index: segs.length, line: li, ch: 0, end: 0, brk: false, empty: true, text: labels[li] }; segs.push(seg); byKey.set(li + ':0', seg.index); lineSegs[li].push(seg); return; }
     if (labels[li] || partLbl[li] != null) return;
     const first = prefixEnd[li] || line.search(/\S/); if (first < 0) return;
     const starts = [first, ...[...(br.get(li) || [])].filter(c => c > first).sort((a, b) => a - b)];
@@ -555,7 +561,7 @@ function lyricModel(sc) {
   const alts = new Map();
   for (const [vl, sl] of srcOf) (lineSegs[vl] || []).forEach(sg => { const k = byKey.get(sl + ':' + sg.ch); if (k == null) return; const g = alts.get(k) || [k]; g.push(sg.index); alts.set(k, g); alts.set(sg.index, g); });
   for (const g of new Set(alts.values())) g.sort((a, b) => a - b);
-  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks };
+  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks, emptySec };
 }
 // Sections for some tracks only: does this track belong to the list? Names match the track's label, or one of its
 // voice parts ("B", "Bass" and "Basses" all match a bass or Bass 1 track; "Tutti" the full mix). No track: show it.
@@ -725,7 +731,7 @@ function navBuild() {
   const { md } = src; let cur = null; const off = offTrackLines(md);
   for (const li of md.order) {
     if (off.has(li)) { if (md.labels[li]) cur = null; continue; }
-    if (md.labels[li]) { cur = { name: md.labels[li], lines: [], segs: [] }; navSecs.push(cur); continue; }
+    if (md.labels[li]) { cur = { name: md.labels[li], lines: [], segs: [] }; navSecs.push(cur); }
     if (cur && md.lineSegs[li]?.length) { cur.lines.push(li); cur.segs.push(...md.lineSegs[li].map(x => x.index)); }
   }
   navSecs = navSecs.filter(x => x.segs.length);
@@ -844,7 +850,7 @@ function linkMaps(sv, lsc, md) {
   let p = 0;
   md.segs.forEach((sg, k) => {
     const j = jumps.get(k);
-    if (j === -1) { segPt[k] = -1; return; }
+    if (j === -1 || (j == null && sg.empty)) { segPt[k] = -1; return; }
     if (j != null) p = j;
     segPt[k] = p < n ? p : -1; if (p < n && ptSeg[p] < 0) ptSeg[p] = k; p++;
   });
@@ -967,6 +973,19 @@ function parseLyricLines(lyr) {
   const okTs = x => !x.split(':').slice(1).some(y => +y >= 60);
   const lines = lyr.map((line, li) => {
     if (LABEL_RE.test(line)) return line.trim();
+    // "0:05 [Intro]": the time (or @N) of a section with no words, which is timed on its label line.
+    { let rest = line, t = null, pn = [], m, guard = 0;
+      while (guard++ < 4) {
+        if ((m = rest.match(LEAD)) && okTs(m[1]) && m[0].length) { if (t == null) t = Math.round(tsToMs(m[1])); rest = rest.slice(m[0].length); continue; }
+        if ((m = rest.match(LINKS))) { pn.push(...m[1].match(/\d+|-/g).map(x => x === '-' ? 0 : +x)); rest = rest.slice(m[0].length); continue; }
+        break;
+      }
+      if (t == null && !pn.length && (m = rest.match(TS_END)) && okTs(m[1]) && LABEL_RE.test(rest.slice(0, m.index))) { t = Math.round(tsToMs(m[1])); rest = rest.slice(0, m.index); }
+      if ((t != null || pn.length) && LABEL_RE.test(rest) && partsOf(rest.match(LABEL_RE)[1]) == null) {
+        if (t != null) r.anchors.push({ t, line: li, ch: 0 });
+        for (const n of pn) r.links.push({ point: n, line: li, ch: 0 });
+        return rest.trim();
+      } }
     const parts = line.split('|'); let s = '';
     parts.forEach((part, k) => {
       let t = null, pn = [], m, guard = 0;
@@ -1062,7 +1081,12 @@ function pieceToPower(p) {
     const LEADX = new RegExp(String.raw`^\s*[\[(]?` + TS + String.raw`[\])]?\s*`);
     md.lines.forEach((line, li) => {
       if (li >= md.realCount) return;
-      if (md.labels[li]) { out.push(line.trim()); return; }
+      if (md.labels[li]) {
+        const es = md.lineSegs[li][0]; let pre = '';
+        if (es && linked && mp.jumps.has(es.index)) pre = (mp.jumps.get(es.index) < 0 ? '@-' : '@' + (mp.jumps.get(es.index) + 1)) + ' ';
+        else if (es && firstT.has(es.index)) pre = fmtTs(firstT.get(es.index)) + ' ';
+        out.push(pre + line.trim()); return;
+      }
       const segs = md.lineSegs[li];
       if (!segs.length) { out.push(''); return; }
       let s = line.slice(0, segs[0].ch);
@@ -1110,7 +1134,11 @@ function powerSheet(existing, lyricsOnly) {
       }
       const box = h('div', { class: 'pw-lines' }); let nTimed = 0;
       md.order.forEach(li => {
-        if (md.labels[li]) { box.append(h('div', { class: 'psect', text: md.labels[li] })); return; }
+        if (md.labels[li]) { box.append(h('div', { class: 'psect', text: md.labels[li] }));
+          const es = md.lineSegs[li][0]; if (!es) return;
+          const t = at.get(li + ':0'); if (t != null) nTimed++;
+          box.append(h('div', { class: 'pl' }, h('span', { class: 'ps' }, t != null ? h('span', { class: 'pt', text: fmtTs(t) }) : null, h('span', { class: 'eline', 'aria-label': tx('No words') }, '—'))));
+          return; }
         const segs = md.lineSegs[li];
         if (!segs.length) { box.append(h('div', { class: 'gapl' })); return; }
         box.append(h('div', { class: 'pl' + (md.virt.has(li) ? ' virt' : '') }, segs.map(sg => {
@@ -1123,7 +1151,7 @@ function powerSheet(existing, lyricsOnly) {
           return h('span', { class: 'ps' }, chip, sg.text);
         })));
       });
-      prev.append(h('span', { class: 'muted small', text: txn('{n} lyric lines and parts, {nTimed} with a time', md.segs.length, { nTimed }) + (viaPt ? ' ' + tx('(from the score points)') : '') }), box);
+      prev.append(h('span', { class: 'muted small', text: txn('{n} lyric lines and parts, {nTimed} with a time', md.segs.filter(x => !x.empty).length, { nTimed }) + (viaPt ? ' ' + tx('(from the score points)') : '') }), box);
     } else prev.append(h('span', { class: 'muted small' }, tx('No lyrics yet.')));
     return r;
   };
@@ -2102,14 +2130,23 @@ function loadPdfJs() {
 const lyricEditable = () => mode === 'sync' && piece?.score?.kind === 'lyrics' && !videoOnly();
 // Lyrics editing: a gutter left of each line with its voice-part tag (tap to change) and its time (tap to hear it).
 // The "[TB] " prefix lives in the gutter (data-prefix), so the words line up; it goes back into the text on save.
-function gutterFor(li, segs, lp, vl) {
+// A section with no words: a dash under its label, a line of its own that takes a time like any other.
+function emptyRow(md, li, ed, els) {
+  const sg = md.lineSegs[li]?.[0]; if (!sg?.empty) return null;
+  const sp = h('span', { class: 'seg eseg', 'data-i': sg.index, title: tx('{name}: no words. This line marks when it starts.', { name: md.labels[li] }) }, '—');
+  const div = h('div', { class: 'line erow', 'data-p': 'all', 'data-seg': sg.index });
+  if (ed) { div.contentEditable = 'false'; div.append(gutterFor(li, [sg], '', false, true)); }
+  div.append(sp); els[sg.index] = sp;
+  return div;
+}
+function gutterFor(li, segs, lp, vl, noTag) {
   const own = !!model.prefixEnd[li];
   const g = h('span', { class: 'gtag', contenteditable: 'false', 'data-prefix': own ? model.lines[li].slice(0, segs[0].ch) : '' });
   const chip = h('button', { type: 'button', class: 'pchip' + (own ? '' : lp ? ' inh' : ' none'), 'data-p': lp || 'all', 'aria-label': (lp ? tx('For {parts}. Change', { parts: partsLabel(lp) }) : tx('For everyone. Change')) }, lp ? partsLabel(lp) : own ? tx('All') : '');   // no part set: an empty, still tappable spot
   if (vl) chip.disabled = true; else chip.onclick = e => { e.preventDefault(); e.stopPropagation(); lineTagSheet(li, g, lp, own); };
   const seg = segs[0].index;
   const tm = h('span', { class: 'gtimes', 'data-seg': seg, 'data-vl': vl ? '1' : null }, vl ? h('button', { type: 'button', class: 'gtime', 'data-seg': seg, disabled: true }, '–') : null);
-  g.append(tm, chip);   // time first, so the times line up in one column
+  g.append(tm); if (!noTag) g.append(chip);   // time first, so the times line up in one column
   return g;
 }
 function lineTagSheet(li, g, lp, own) {
@@ -2139,10 +2176,10 @@ function renderLyrics() {
     const line = model.lines[li], vl = model.virt.has(li);
     if (model.labels[li]) {
       prevLp = null;
-      if (!ed) { scoreEl.append(h('div', { class: 'sect' }, model.labels[li], model.secTracks[li] ? h('span', { class: 'sectfor' }, model.secTracks[li].join(', ')) : null)); return; }
+      if (!ed) { scoreEl.append(h('div', { class: 'sect' }, model.labels[li], model.secTracks[li] ? h('span', { class: 'sectfor' }, model.secTracks[li].join(', ')) : null)); const er = emptyRow(model, li, false, segEls); if (er) scoreEl.append(er); return; }
       const d = h('div', { class: 'sect' + (vl ? ' virt' : '') }, line.trim());
       if (!vl && (many || model.secTracks[li])) d.append(h('span', { class: 'stk', contenteditable: 'false', role: 'button', tabindex: '0', title: tx('Which tracks have this section'), 'data-li': li, 'data-raw': line.trim() }, model.secTracks[li] ? '♪ ' + model.secTracks[li].join(', ') : tx('♪ All tracks')));
-      scoreEl.append(d); return;
+      scoreEl.append(d); const er = emptyRow(model, li, true, segEls); if (er) scoreEl.append(er); return;
     }
     if (model.partLbl[li] != null) { const pl = model.partLbl[li]; prevLp = pl; const d = h('div', { class: 'sect plabel' + (vl ? ' virt' : ''), 'data-p': pl || 'all' }); if (ed) d.textContent = line.trim(); else d.append(partChip(pl)); if (vl && ed) d.contentEditable = 'false'; scoreEl.append(d); return; }
     const segs = model.lineSegs[li];
@@ -2288,6 +2325,7 @@ function readEditedLines() {
       if (ch.tagName === 'BR') { if (!cur) nl(); cur = null; continue; }
       if (ch.classList.contains('gtag')) { if (!cur) nl(); cur.raw += ch.dataset.prefix || ''; continue; }
       if (ch.classList.contains('stk')) continue;
+      if (ch.classList.contains('erow')) { const L = lines[lines.length - 1]; if (L) L.emark = +ch.dataset.seg; cur = null; continue; }
       if (ch.classList.contains('seg') && ch.dataset.i != null) { if (!cur) nl(); cur.marks.push({ pos: cur.raw.length, old: +ch.dataset.i }); walk(ch); continue; }
       if (ch.classList.contains('virt')) { cur = null; continue; }
       if (/^(DIV|P|LI)$/.test(ch.tagName)) { nl(); walk(ch); cur = null; continue; }
@@ -2304,10 +2342,21 @@ function commitLyricEdits() {
   const lines = readEditedLines(), r = parseLyricLines(lines.map(l => l.raw));
   const oldModel = model, oldToNew = new Map();
   const newModel = lyricModel({ text: r.text, breaks: r.breaks });
+  // r.parts are the typed lines' segments in text order: no repeated copies, no lines of sections without words.
+  const typedSegs = newModel.segs.filter(x => !x.empty && x.line < newModel.realCount).sort((a, b) => a.line - b.line || a.ch - b.ch);
   r.parts.forEach(([li, k], n) => {
     const L = lines[li]; let off = 0; const pieces = L.raw.split('|'); for (let q = 0; q < k; q++) off += pieces[q].length + 1;
     let mk = null; for (const m of L.marks) if (m.pos <= off) mk = m; if (!mk && k === 0) mk = L.marks[0];
-    if (mk && !oldToNew.has(mk.old) && newModel.segs[n]) oldToNew.set(mk.old, n);
+    if (mk && !oldToNew.has(mk.old) && typedSegs[n]) oldToNew.set(mk.old, typedSegs[n].index);
+  });
+  // A section with no words keeps its time; once words are typed into it, the time goes to its first line.
+  const taken = new Set(oldToNew.values());
+  lines.forEach((L, i) => {
+    if (L.emark == null || oldToNew.has(L.emark)) return;
+    let k = i; while (k >= 0 && !newModel.labels[k]) k--; if (k < 0) return;
+    let sg = newModel.lineSegs[k]?.[0];
+    if (!sg) { const nx = newModel.segs.find(x => x.line > k && x.line < newModel.realCount); if (nx && !newModel.labels.slice(k + 1, nx.line).some(Boolean)) sg = nx; }
+    if (sg && !taken.has(sg.index)) { oldToNew.set(L.emark, sg.index); taken.add(sg.index); }
   });
   const mv = list => list.map(a => {
     if (a.line >= oldModel.realCount) return { t: a.t, line: a.line - oldModel.realCount + newModel.realCount, ch: a.ch, parts: a.parts };
@@ -2423,7 +2472,7 @@ async function renderComp() {
     compModel.order.forEach(li => {
       if (off.has(li)) return;
       const line = compModel.lines[li];
-      if (compModel.labels[li]) { compEl.append(h('div', { class: 'sect' }, compModel.labels[li], compModel.secTracks[li] ? h('span', { class: 'sectfor' }, compModel.secTracks[li].join(', ')) : null)); return; }
+      if (compModel.labels[li]) { compEl.append(h('div', { class: 'sect' }, compModel.labels[li], compModel.secTracks[li] ? h('span', { class: 'sectfor' }, compModel.secTracks[li].join(', ')) : null)); const er = emptyRow(compModel, li, false, compSegEls); if (er) compEl.append(er); return; }
       if (compModel.partLbl[li] != null) { compEl.append(h('div', { class: 'sect plabel', 'data-p': compModel.partLbl[li] || 'all' }, partChip(compModel.partLbl[li]))); return; }
       const segs = compModel.lineSegs[li];
       if (!segs.length) { compEl.append(h('div', { class: 'gap' })); return; }
@@ -2848,6 +2897,8 @@ function autoFirstTime() {
   if (!isLyrics() || !model?.segs.length || piece.noAutoStart) return false;
   const sg = model.segs[0];
   if (piece.anchors.some(a => a.line != null && segOf(a) === 0)) return false;
+  // An [Intro] with no words starts the song, unless a line below already starts at 0:00 (pieces timed before such sections could be timed).
+  if (sg.empty && piece.anchors.some(a => a.line != null && a.t === 0)) return false;
   piece.anchors = [{ t: 0, line: sg.line, ch: sg.ch }, ...piece.anchors].sort((a, b) => a.t - b.t);
   if (isLinked(piece)) deriveLinked('lyrics');
   savePiece(); curIdx = -2; tick(); refreshGutter();
@@ -3213,7 +3264,7 @@ function editToolsSheet(isNew) {
     h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Replace {name}', { name: it.name }), title: tx('Replace'), onclick: () => pickFile(isPdfFile(it) ? 'application/pdf,.pdf' : 'image/*', f => replaceScoreFile(i, f)) }, '⇄'),
     sfiles.length > 1 ? h('button', { class: 'btn icon danger', type: 'button', 'aria-label': tx('Remove {name}', { name: it.name }), onclick: () => editScoreFiles(l => { l.splice(i, 1); }) }, '✕') : twoTapBtn(tx('Remove the score'), () => removeView(false))));
   if (lv) { const md = lyricModel(lv.score); fileRows.push(h('div', { class: 'fl-row' }, h('span', { class: 'fl-kind txt' }, tx('Text')),
-    h('button', { class: 'fl-name', type: 'button', title: tx('Open the text'), onclick: () => textSheet() }, h('span', null, lv.score.name || tx('Text')), h('span', { class: 'muted small' }, ' · ' + txn('{n} lines', md.segs.length))),
+    h('button', { class: 'fl-name', type: 'button', title: tx('Open the text'), onclick: () => textSheet() }, h('span', null, lv.score.name || tx('Text')), h('span', { class: 'muted small' }, ' · ' + txn('{n} lines', md.segs.filter(x => !x.empty).length))),
     h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Edit the text'), title: tx('Edit'), onclick: () => textSheet() }, '✎'),
     twoTapBtn(tx('Remove the text'), () => removeView(true)))); }
   for (const e of pieceAudio()) fileRows.push(h('div', { class: 'fl-row' }, h('span', { class: 'fl-kind' }, tx('Audio')),

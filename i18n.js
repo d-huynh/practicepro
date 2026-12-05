@@ -37,6 +37,8 @@ const S = {
   'A save prompt is already open.': { de: 'Ein Speichern-Dialog ist schon offen.', uk: 'Вікно збереження вже відкрите.' },
   'Saving files is not available here.': { de: 'Dateien speichern ist hier nicht möglich.', uk: 'Збереження файлів тут недоступне.' },
   'Voice parts': { de: 'Stimmen', uk: 'Партії' },
+  '{name}: no words. This line marks when it starts.': { de: '{name}: ohne Text. Diese Zeile markiert, wann der Abschnitt beginnt.', uk: '{name}: без слів. Цей рядок позначає, коли розділ починається.' },
+  'No words': { de: 'Ohne Text', uk: 'Без слів' },
   'Quick picks': { de: 'Schnellauswahl', uk: 'Швидкий вибір' },
   'All': { de: 'Alle', uk: 'Усі' },
   'no timing yet': { de: 'noch kein Timing', uk: 'ще без таймінгу' },
