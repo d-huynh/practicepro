@@ -1801,6 +1801,23 @@ function timePop(seg, anchor) {
   const sep = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (a) { closeTimePop(); splitTimeSheet(seg, a); } } }, 'Time per part…');
   const rr = +seg < onePassEnd() ? h('button', { type: 'button', class: 'btn', onclick: () => { closeTimePop(); startRerec(+seg); } }, 'Re-record from here') : null;
   const clr = h('button', { type: 'button', class: 'btn danger', onclick: () => { closeTimePop(); clearFrom(seg); } }, 'Clear from here');
+  // Now: sets this line's time (for the part being edited) to the playing position. While playing, the tap delay
+  // correction applies as with Next; while paused, the exact position is used.
+  const setNow = () => {
+    if (!audio.src || !activeTrack) return toast('Add a practice track first.');
+    if (+seg >= onePassEnd()) return toast('This track has one verse. Later verses reuse its timings.');
+    const sg = model.segs[seg]; if (!sg) return;
+    const t = Math.max(0, Math.round(nowMs() - (audio.paused ? 0 : offsetMs * (speed / 100))));
+    const lp = linePartsOf(sg.line), old = lineTimings(seg).find(x => editsTiming(x));
+    pushUndo(); takeActive = false;
+    const a = { t, line: sg.line, ch: sg.ch, parts: editFor && editFor !== lp ? editFor : undefined };
+    piece.anchors = [...piece.anchors.filter(x => x !== old), a].sort(byT);
+    if (!piece.mapTrack) piece.mapTrack = activeTrack;
+    done(); renderDots(); timePop(seg, a);
+    if (badTimes().has(a)) toast('This time is out of order with the lines around it (shown red).');
+  };
+  const nowB = h('button', { type: 'button', class: 'btn' + (cur() ? '' : ' primary'), 'aria-label': 'Set this line’s time to the playing position', onclick: setNow }, 'Now');
+  const updNow = () => { if (!nowB.isConnected) return; nowB.textContent = 'Now (' + fmt(nowMs(), true) + ')'; requestAnimationFrame(updNow); }; requestAnimationFrame(updNow);
   // Stretch: this time is the fixed start; play on, tap a later time, and "Stretch to now" moves that one to the
   // playing position. The times between scale evenly; later times move by the same amount.
   const sf = stretchFrom && piece.anchors.includes(stretchFrom) ? stretchFrom : null, a0 = cur();
@@ -1813,7 +1830,7 @@ function timePop(seg, anchor) {
     : a0 && sf === a0 ? h('button', { type: 'button', class: 'btn', onclick: () => { stretchFrom = null; closeTimePop(); refreshGutter(); } }, 'Cancel stretch') : null;
   const cps = copySections(), cpBlk = cps.find(b => b.lines.includes(model.segs[seg]?.line));
   const cp = cpBlk && cps.some(b => b !== cpBlk && b.src.length) ? h('button', { type: 'button', class: 'btn', onclick: () => { closeTimePop(); copyTimingsSheet(cpBlk); } }, 'Copy timings…') : null;
-  pop.append(...[lbl, minus, plus, rm, sep, st, sfBtn, cp, rr, clr].filter(Boolean)); show();
+  pop.append(...[lbl, nowB, minus, plus, rm, sep, st, sfBtn, cp, rr, clr].filter(Boolean)); show();
   pop.addEventListener('pointerdown', e => e.preventDefault());
   pop.dataset.seg = seg; document.body.append(pop); placePop(pop);
 }
@@ -2662,13 +2679,16 @@ function onePassCalc() {
   }
   return end + 1;
 }
-function nextSegFor(cs) { let n = cs + 1; const p = editFor; while (p && n < model.segs.length && model.lineParts[model.segs[n].line] && !overlaps(model.lineParts[model.segs[n].line], p)) n++; return n >= onePassEnd() ? model.segs.length : n; }
+// Timing for some parts (e.g. T+B or S+A+T): Next goes only to lines tagged with exactly those parts. All: every line.
+const linePartsOf = line => { const x = model?.lineParts[line] || ''; return x === 'SATB' ? '' : x; };
+function nextSegFor(cs) { let n = cs + 1; const p = editFor; while (p && n < model.segs.length && linePartsOf(model.segs[n].line) !== p) n++; return n >= onePassEnd() ? model.segs.length : n; }
 function nextSeg() {
   commitLyricEdits();
   if (!model) return;
   if (rerec) return rerecNext();
   stamp(t => {
     const i = findIdx(t), cs = i >= 0 ? segOf(piece.anchors[i]) : -1, n = nextSegFor(cs);
+    if (n >= model.segs.length && editFor && !model.segs.some(sg => linePartsOf(sg.line) === editFor)) { toast(`No line is tagged ${partsLabel(editFor)}. Tag lines [${partsLabel(editFor)}], or pick other parts in “Timings for”.`, 4200); return null; }
     if (n >= model.segs.length) { toast(onePassEnd() < model.segs.length ? 'That was the last line of the verse. The other verses reuse these timings.' : 'That was the last line.'); return null; }
     const lp = model.lineParts[model.segs[n].line] || '';
     return { t, line: model.segs[n].line, ch: model.segs[n].ch, parts: editFor && editFor !== lp ? editFor : undefined };
