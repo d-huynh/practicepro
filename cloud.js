@@ -233,59 +233,104 @@ async function dlSheet(code, j, states) {
     }
     busy = false; P.renderLibrary(); P.checkMissing();
     if (!bad) P.toast(sel.length > 1 ? `${sel.length} songs are ready.` : `“${songs[sel[0]].title}” is ready.`);
-    if (!P.$('#sheet').hidden) playlistSheet(code, j);
+    if (!P.$('#sheet').hidden) P.closeSheet();
   };
   P.openSheet('Download songs',
     P.h('div', { class: 'field' }, P.h('label', null, 'Audio for your part'), seg),
     hasFull ? P.h('label', { class: 'opt', for: 'dlFull', style: 'cursor:pointer' }, P.h('div', null, P.h('b', null, 'Also the full mix'), P.h('span', { class: 'muted' }, 'All parts together, when the song has one.')), full) : null,
     list, allBtn, go,
-    P.h('p', { class: 'muted small', style: 'margin:0' }, 'Saved audio plays without a connection. Other parts still play from the internet. Change this later per piece in ⓘ › Available offline.'),
-    P.h('button', { class: 'linkbtn', type: 'button', onclick: () => playlistSheet(code, j) }, '‹ Back to the playlist'));
+    P.h('p', { class: 'muted small', style: 'margin:0' }, 'Saved audio plays without a connection. Other parts still play from the internet. Change this later per piece in ⓘ › Available offline.'));
   await refresh();
 }
 
-async function playlistSheet(code, j) {
-  if (!j) {
-    P.toast('Loading playlist…', 1500);
-    try { j = await fetchPlaylist(code); }
-    catch (e) { P.toast('Could not load the playlist: ' + e.message, 5000); return; }
-    if (j._code && j._code !== code) { P.ls.set('playlists', saved().filter(x => x.code !== code)); try { localStorage.removeItem('pp.plCache.' + code); } catch {} code = j._code; }
-  }
-  remember(code, j); P.renderLibrary();
+// Opens a playlist from a code or link: saves it in the library and unfolds it there.
+async function openPlaylist(code) {
+  P.toast('Loading playlist…', 1500);
+  let j;
+  try { j = await fetchPlaylist(code); }
+  catch (e) { P.toast('Could not load the playlist: ' + e.message, 5000); return; }
+  if (j._code && j._code !== code) { P.ls.set('playlists', saved().filter(x => x.code !== code)); try { localStorage.removeItem('pp.plCache.' + code); } catch {} code = j._code; }
+  remember(code, j); setOpen(code, true);
+  P.closeSheet();
+  if (P.isOpen()) P.goLibrary();
+  await P.renderLibrary();
+  P.$('#pl-' + code)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+// Which playlists are unfolded in the library (kept per device).
+const openSet = () => new Set(P.ls.get('plOpen', []));
+function setOpen(code, on) { const s = openSet(); on ? s.add(code) : s.delete(code); P.ls.set('plOpen', [...s]); }
+// Fresh lists are fetched once per visit; the cached copy shows meanwhile (and when offline).
+const fresh = new Set();
+
+// ⋯ menu of a playlist: a small list under the button.
+function plMenu(btn, code, title) {
+  closeMenu();
+  const j = () => P.ls.get('plCache.' + code, null);
+  const item = (label, fn, cls) => P.h('button', { class: 'pl-mi' + (cls ? ' ' + cls : ''), role: 'menuitem', onclick: () => { closeMenu(); fn(); } }, label);
+  const m = P.h('div', { class: 'pl-menu', role: 'menu', id: 'plMenu' },
+    item('Download songs…', async () => {
+      const jj = j() || await fetchPlaylist(code).catch(e => { P.toast('Could not load the playlist: ' + e.message, 5000); });
+      if (!jj) return; if (jj.offline) return P.toast('You are offline.');
+      dlSheet(code, jj, await Promise.all((jj.songs || []).map(songState)));
+    }),
+    item('Check for updates', async () => { fresh.delete(code); setOpen(code, true); await refreshList(code, true); }),
+    item('Copy code', async () => { try { await navigator.clipboard.writeText(code); P.toast('Copied “' + code + '”.'); } catch { P.toast('Code: ' + code, 6000); } }),
+    item('Remove from this device', () => {
+      const btn2 = P.h('button', { class: 'btn danger' }, 'Remove…');
+      P.openSheet(title, btn2); forgetAsk(code, j(), btn2);
+    }, 'danger'));
+  document.body.append(m);
+  const r = btn.getBoundingClientRect(), w = m.offsetWidth, hgt = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
+  m.style.top = (r.bottom + hgt + 8 > innerHeight ? Math.max(8, r.top - hgt - 4) : r.bottom + 4) + 'px';
+  btn.setAttribute('aria-expanded', 'true');
+  setTimeout(() => { document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', esc); window.addEventListener('scroll', closeMenu, { once: true, capture: true }); }, 0);
+  m.querySelector('button').focus({ preventScroll: true });
+}
+function outside(e) { if (!e.target.closest('#plMenu, .pl-more')) closeMenu(); }
+function esc(e) { if (e.key === 'Escape') closeMenu(); }
+function closeMenu() {
+  P.$('#plMenu')?.remove(); document.querySelectorAll('.pl-more[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', esc);
+}
+
+// Song titles of an unfolded playlist, under its title. Tap: open, or download (score + your part) when not on the device.
+async function fillSongs(code, ul) {
+  const j = P.ls.get('plCache.' + code, null);
+  ul.textContent = '';
+  if (!j) { ul.append(P.h('li', { class: 'pl-empty muted small' }, 'Loading…')); return; }
   const songs = j.songs || [];
-  const list = P.h('div', { class: 'alist' });
+  if (j.note) ul.append(P.h('li', { class: 'pl-note muted small', text: j.note }));
+  if (!songs.length) { ul.append(P.h('li', { class: 'pl-empty muted small' }, 'This playlist is empty for now.')); return; }
   const states = await Promise.all(songs.map(songState));
-  const all = P.h('button', { class: 'btn primary', onclick: () => dlSheet(code, j, states) });
-  const setAll = () => { const n = songs.filter((s, i) => states[i] !== 'ok').length; all.hidden = !songs.length || j.offline; all.className = 'btn' + (n ? ' primary' : ''); all.textContent = n ? (n === songs.length ? 'Download songs…' : `Download songs… (${n} new or updated)`) : 'Download audio…'; };
-  const rows = songs.map((s, i) => {
-    const btn = P.h('button', { class: 'btn' + (states[i] === 'ok' ? '' : ' primary') });
-    const meta = P.h('span', { class: 'muted' });
-    const paint = () => {
-      btn.textContent = states[i] === 'ok' ? 'Open' : states[i] === 'update' ? 'Update' : 'Download';
-      btn.className = 'btn' + (states[i] === 'ok' ? '' : ' primary');
-      meta.textContent = [s.part, dlSize(s), states[i] === 'update' ? 'Newer version available' : states[i] === 'ok' ? 'On this device' : null].filter(Boolean).join(' · ');
-    };
+  songs.forEach((s, i) => {
+    const st = P.h('span', { class: 'pl-st' });
+    const btn = P.h('button', { class: 'pl-song' }, P.h('span', { class: 'pl-st-t', text: s.title || 'Untitled' }), st);
+    const paint = () => { st.textContent = states[i] === 'ok' ? '' : states[i] === 'update' ? 'Update' : 'Download'; btn.classList.toggle('off', states[i] === 'new'); };
     btn.onclick = async () => {
-      if (states[i] === 'ok') { P.closeSheet(); return P.openPiece(s.id); }
-      if (j.offline) return P.toast('You are offline.');
-      btn.disabled = true; btn.textContent = 'Loading…';
-      try { await getSong(s, states[i], dlPrefs(), (k, n) => { btn.textContent = `${k + 1} of ${n}…`; }); states[i] = 'ok'; P.toast(`“${s.title}” is ready.`); }
+      if (states[i] === 'ok') return P.openPiece(s.id);
+      if (j.offline || !navigator.onLine) return P.toast('You are offline.');
+      btn.disabled = true; st.textContent = 'Loading…';
+      try { await getSong(s, states[i], dlPrefs(), (k, n) => { st.textContent = `${k + 1} of ${n}…`; }); states[i] = 'ok'; P.toast(`“${s.title}” is ready.`); }
       catch (e) { P.toast('Could not download: ' + e.message, 5000); }
-      btn.disabled = false; paint(); setAll(); P.renderLibrary();
+      btn.disabled = false; paint(); P.checkMissing();
     };
     paint();
-    return P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: s.title || 'Untitled' }), meta), btn);
+    ul.append(P.h('li', null, btn));
   });
-  list.append(...rows);
-  setAll();
-  const o = dlPrefs(), what = [o.part ? PARTS.find(x => x[0] === o.part)[1].toLowerCase() + ' part' : null, o.full ? 'full mix' : null].filter(Boolean).join(' and ');
-  P.openSheet(j.title || 'Playlist',
-    j.offline ? P.h('p', { class: 'note', style: 'margin:0' }, 'Offline. This is the list from your last visit.') : null,
-    j.note ? P.h('p', { class: 'muted', style: 'margin:0;white-space:pre-wrap', text: j.note }) : null,
-    songs.length ? list : P.h('p', { class: 'muted' }, 'This playlist is empty for now.'),
-    all,
-    P.h('p', { class: 'muted small', style: 'margin:0' }, what ? `Downloads save the score and the ${what} on this device. Other parts play from the internet.` : 'Downloads save scores and timings on this device. Audio plays from the internet.'),
-    P.h('button', { class: 'linkbtn', type: 'button', onclick: e => forgetAsk(code, j, e.currentTarget) }, 'Remove this playlist from my library'));
+}
+async function refreshList(code, loud) {
+  const ul = () => P.$('#pl-' + code + ' .pl-songs');
+  if (!fresh.has(code)) {
+    fresh.add(code);
+    if (!P.ls.get('plCache.' + code, null) && ul()) await fillSongs(code, ul());
+    try {
+      const j = await fetchPlaylist(code);
+      if (j.title) { const l = saved(), x = l.find(y => y.code === code); if (x && x.title !== j.title) { x.title = j.title; P.ls.set('playlists', l); const t = P.$('#pl-' + code + ' .pi-title'); if (t) t.textContent = j.title; } }
+      if (loud) P.toast(j.offline ? 'You are offline. This is the list from your last visit.' : 'The playlist is up to date.');
+    } catch (e) { fresh.delete(code); if (loud) P.toast('Could not load the playlist: ' + e.message, 5000); }
+  }
+  if (ul()) await fillSongs(code, ul());
 }
 
 function codeSheet() {
@@ -296,7 +341,7 @@ function codeSheet() {
     const src = (raw.match(/[#&]src=([^&#\s]+)/) || [])[1];
     if (src) P.ls.set('mediaBase', decodeURIComponent(src));
     if (!PL_RE.test(c)) { err.textContent = 'That code doesn’t look right. Check it with the person who gave it to you.'; return; }
-    await playlistSheet(c);
+    await openPlaylist(c);
   };
   inp.onkeydown = e => { if (e.key === 'Enter') go(); };
   P.openSheet('Open a playlist',
@@ -318,11 +363,21 @@ function renderPlaylists() {
   box.textContent = '';
   const list = saved();
   if (!list.length) return;
+  const open = openSet();
   box.append(P.h('h2', { class: 'lbl2', style: 'margin:4px 0 6px' }, 'Playlists'),
-    P.h('ul', { class: 'alist', style: 'margin-bottom:14px' }, list.map(x => P.h('li', null,
-      P.h('button', { class: 'piece-item', onclick: () => playlistSheet(x.code) },
-        P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: x.title })),
-        P.h('span', { class: 'kind' }, 'Playlist'))))),
+    P.h('ul', { class: 'alist', style: 'margin-bottom:14px' }, list.map(x => {
+      const on = open.has(x.code), n = P.ls.get('plCache.' + x.code, null)?.songs?.length;
+      const ul = P.h('ul', { class: 'pl-songs', hidden: !on });
+      const head = P.h('button', { class: 'piece-item pl-title', 'aria-expanded': String(on), onclick: () => {
+        const now = ul.hidden; ul.hidden = !now; head.setAttribute('aria-expanded', String(now)); setOpen(x.code, now);
+        if (now) refreshList(x.code);
+      } },
+        P.h('span', { class: 'pl-chev', 'aria-hidden': 'true' }, '›'),
+        P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: x.title }), n != null ? P.h('div', { class: 'pi-meta' }, n === 1 ? '1 song' : n + ' songs') : null));
+      const more = P.h('button', { class: 'btn icon pl-more', 'aria-label': 'Playlist menu', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { if (P.$('#plMenu')) return closeMenu(); plMenu(e.currentTarget, x.code, x.title); } }, '⋯');
+      if (on) refreshList(x.code);
+      return P.h('li', { class: 'pl-item', id: 'pl-' + x.code }, P.h('div', { class: 'pl-head' }, head, more), ul);
+    })),
     P.h('h2', { class: 'lbl2', style: 'margin:4px 0 6px' }, 'On this device'));
 }
 
@@ -331,7 +386,7 @@ function fromHash() {
   const m = location.hash.match(/[#&]pl=([a-z0-9-]+)/); const src = location.hash.match(/[#&]src=([^&]+)/);
   if (src) try { P.ls.set('mediaBase', decodeURIComponent(src[1])); } catch {}
   if (/[#&]admin\b/.test(location.hash)) { location.replace('admin.html'); return; }
-  if (m) { history.replaceState(null, '', location.pathname); playlistSheet(m[1]); }
+  if (m) { history.replaceState(null, '', location.pathname); openPlaylist(m[1]); }
 }
 
 window.PPX = {
