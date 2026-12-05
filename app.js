@@ -1503,7 +1503,7 @@ function switchView(noRender) {
 // The title sheet (track, verse, offline). With full = true it is the playback sheet of the player bar's
 // voice button, used when the header is hidden (phone in landscape): it also has the views and the way out.
 function sourceSheet(full) {
-  full = full === true;
+  const only = full === 'track'; full = full === true;
   const src = sources(), vc = verses(), vn = vc ? vc.vi.count : 1, onl = hasOnline();
   const my = ls.get('myPart', '');
   const offBtn = onl ? h('button', { class: 'btn', onclick: () => window.PPX.offlineSheet(piece.id) }, 'Available offline…') : null;
@@ -1526,6 +1526,7 @@ function sourceSheet(full) {
   const navC = mode === 'practice' ? navSettings() : null;
   const trackC = src.length < 2 ? [] : [h('span', { class: 'lbl2' }, videoOnly() ? 'Video' : 'Track'), list,
     h('p', { class: 'muted small', style: 'margin:0' }, my ? `Pieces open with your part (${PART_NAMES[my]}) when there is one. Change it in Settings.` : 'Set your voice part in Settings and pieces will open with it.')];
+  if (only) return openSheet(videoOnly() ? 'Video' : 'Track', list);
   openSheet(full ? piece.title : 'Playback', ...trackC, verseCtl, showC, followC, navC, offBtn, exitRow);
 }
 function fullExtras() {
@@ -1546,7 +1547,13 @@ function renderVoiceBtn() {
   const cur = sources().find(x => x.cur), vc = verses(), vn = vc ? vc.vi.count : 1;
   const pt = cur ? partOf(cur.label) : null;
   const name = cur ? (pt && pt !== 'F' ? pt : pt === 'F' ? 'All' : cur.label.slice(0, 4)) : '♪';
-  b.textContent = name + (vn > 1 ? ' · V' + ((piece.verse || 0) % vn + 1) : '');
+  const tb = $('#trackBtn'), many = !videoOnly() && sources().length > 1;
+  if (tb) {   // track button: one tap to the list of tracks
+    tb.hidden = !many; tb.textContent = '♪ ' + name;
+    tb.setAttribute('aria-label', 'Track: ' + (cur?.label || '') + '. Change');
+  }
+  // With the track button showing, the playback button shows the verse, or a settings icon.
+  b.textContent = many ? (vn > 1 ? 'V' + ((piece.verse || 0) % vn + 1) : '☰') : name + (vn > 1 ? ' · V' + ((piece.verse || 0) % vn + 1) : '');
   b.setAttribute('aria-label', 'Playback: ' + [cur?.label, vn > 1 ? 'verse ' + ((piece.verse || 0) % vn + 1) : ''].filter(Boolean).join(', '));
 }
 function renderTracks() {
@@ -3572,6 +3579,9 @@ $('#importBtn').onclick = () => pickFile('.zip,.ppro,.json,application/zip,appli
 $('#moreBtn').onclick = moreSheet;
 $('#ttlBtn').onclick = () => sourceSheet();
 $('#voiceBtn').onclick = () => sourceSheet(true);
+$('#trackBtn').onclick = () => sourceSheet('track');
+$('#rwBtn').onclick = () => skip(-5);
+$('#ffBtn').onclick = () => skip(5);
 $('#settingsBtn').onclick = settingsSheet;
 $('#playBtn').onclick = togglePlay;
 $('#loopBtn').onclick = loopClick;

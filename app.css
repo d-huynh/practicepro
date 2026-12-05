@@ -197,6 +197,11 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .jump { width: 34px; height: 34px; border: 0; background: transparent; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 10px; padding: 0; }
 .jump:active { background: var(--raise); }
 @media (max-width: 340px) { .ctlrow .tsep, #tDur { display: none; } }
+.trackbtn { font-weight: 700; white-space: nowrap; }
+.trackbtn[hidden] { display: none; }
+/* Narrow phones: slimmer transport buttons so the row still fits one line. */
+@media (max-width: 420px) { .ctlrow { gap: 2px; } .ctlrow .jump { width: 28px; } .ctlrow .times { padding-left: 2px; } .prog .btn.icon { min-width: 30px; padding: 0 4px; } .prog select { padding: 2px 1px; } }
+@media (max-width: 380px) { .ctlrow .tsep, #tDur { display: none; } }
 .editbtn { min-height: 40px; padding: 6px 10px; font-weight: 700; flex: none; }
 .editbtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .editbar { display: flex; align-items: center; gap: 8px; padding-block: 5px; background: var(--raise); border-bottom: 1px solid var(--line); }

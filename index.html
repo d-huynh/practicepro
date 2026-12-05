@@ -79,10 +79,13 @@
         </div>
         <div class="ctlrow">
           <button class="jump" id="prevBtn" aria-label="Previous point"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M19 5.5v13L9 12z" fill="currentColor"/></svg></button>
+          <button class="jump seek5" id="rwBtn" aria-label="Back 5 seconds"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 9.5A7.5 7.5 0 1 1 4.6 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 4.5l2.6 5.4 5.2-2.6z" fill="currentColor"/><text x="12.6" y="16.4" text-anchor="middle" font-size="8.5" font-weight="700" fill="currentColor">5</text></svg></button>
           <button class="play" id="playBtn" aria-label="Play"></button>
+          <button class="jump seek5" id="ffBtn" aria-label="Forward 5 seconds"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.5 9.5A7.5 7.5 0 1 0 19.4 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M21 4.5l-2.6 5.4-5.2-2.6z" fill="currentColor"/><text x="11.4" y="16.4" text-anchor="middle" font-size="8.5" font-weight="700" fill="currentColor">5</text></svg></button>
           <button class="jump" id="fwdBtn" aria-label="Next point"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M5 5.5v13L15 12z" fill="currentColor"/></svg></button>
           <span class="times"><span id="tCur">0:00</span><span class="tsep"> / </span><span id="tDur">0:00</span></span>
           <span class="ctlgap"></span>
+          <button class="btn icon trackbtn" id="trackBtn" type="button" aria-label="Track" hidden></button>
           <button class="btn icon voicebtn" id="voiceBtn" type="button" aria-label="Playback">♪</button>
           <select id="speedSel" aria-label="Speed"></select>
           <button class="btn icon" id="loopBtn" aria-label="Loop"></button>
