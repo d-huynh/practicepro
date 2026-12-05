@@ -148,99 +148,121 @@ function dlSize(s) {
 }
 const scoreBytes = s => { const a = (s.tracks || []).reduce((x, t) => x + (t.size || 0), 0); return Math.max(0, (s.size || 0) - a); };
 
-/* Audio saved with a download: the singer's part (default: the part set in Settings) and, if asked, the full mix. */
-const PARTS = [['S', 'Soprano'], ['A', 'Alto'], ['T', 'Tenor'], ['B', 'Bass'], ['', 'None']];
-function dlPrefs() {
-  const my = P.ls.get('myPart', '');
-  const d = P.ls.get('dlAudio', null);
-  if (d) return { part: d.part ?? '', full: !!d.full };
-  return my === 'F' ? { part: '', full: true } : { part: 'SATB'.includes(my) && my ? my : '', full: false };
+/* Audio saved with a download: the files of the parts the singer picks. Default: their part from Settings
+   (with divisi) plus Tutti, the full mix. Each song's files can also be picked one by one. */
+const isZip = s => /\.zip$/.test(s.key || '');
+function dlCodes() {
+  const d = P.ls.get('dlParts', null); if (Array.isArray(d)) return d;
+  const old = P.ls.get('dlAudio', null);   // older choice: one part and "also the full mix"
+  if (old) return [...(old.part ? [old.part] : []), ...(old.full ? ['F'] : [])];
+  return P.sortParts([...P.myParts(), 'F']);
 }
-// Tracks of one song that match the choice. labelOf: playlist rows carry a label, saved pieces need trackLabel().
-function audioPick(tracks, o, labelOf = t => t.label || '') {
-  return (tracks || []).filter(t => { const k = P.partOf(labelOf(t)); return (o.part && k === o.part) || (o.full && k === 'F'); });
+const wants = (codes, sel) => !!codes.length && (codes.some(c => sel.includes(c)) || P.partScore(codes, sel.filter(c => c !== 'F')) > 0);
+// Audio files of a piece (a saved piece or a piece map): one entry per track, with all its files.
+const trackFiles = (tracks, sizes) => (tracks || []).map(t => { const ids = [t.id, ...(t.more || []).map(m => m.id)]; return { id: t.id, label: P.trackLabel(t), codes: P.trackParts(t), ids, bytes: ids.reduce((a, id) => a + (sizes?.[id] || 0), 0) }; });
+// A song's manifest (its piece map): tracks with voice parts and file sizes. Falls back to the playlist row.
+async function songManifest(s) {
+  if (isZip(s)) return null;
+  try {
+    const j = await fetchMap(s.key, s.v);
+    return { tracks: trackFiles(j.tracks, j.sizes), score: scoreIds(j).reduce((a, id) => a + (j.sizes?.[id] || 0), 0) };
+  } catch {
+    const tracks = (s.tracks || []).map(t => ({ id: t.id, label: t.label || '', codes: Array.isArray(t.parts) ? P.sortParts(t.parts) : P.nameParts(t.label), ids: [t.id], bytes: t.size || 0 }));
+    return { tracks, score: scoreBytes(s) };
+  }
 }
-async function saveAudio(pid, o, onProgress) {
+// Fetches the chosen tracks (by track id) of a piece on this device.
+async function saveAudio(pid, trackIds, onProgress) {
   const p = await P.idb.get('pieces', pid); if (!p?.src?.files) return;
-  const ids = audioPick(p.tracks, o, t => P.trackLabel(t)).flatMap(t => [t.id, ...(t.more || []).map(m => m.id)]).filter(id => p.src.files[id]);
+  const ids = p.tracks.filter(t => trackIds.has(t.id)).flatMap(t => [t.id, ...(t.more || []).map(m => m.id)]).filter(id => p.src.files[id]);
   for (const [k, id] of ids.entries()) { onProgress?.(k, ids.length); await fetchMedia({ files: p.src.files, tracks: p.tracks }, id); }
 }
-// What a song still needs on this device for the choice: score/map and/or audio files, with their size.
-async function songNeeds(s, st, o) {
-  const zip = /\.zip$/.test(s.key || '');
-  const score = st !== 'ok';
-  const audio = [];
-  if (!zip) for (const t of audioPick(s.tracks, o)) if (score || !(await P.idb.get('media', t.id))) audio.push(t);
-  return { score, audio, bytes: (score ? (zip ? s.size || 0 : scoreBytes(s)) : 0) + audio.reduce((a, t) => a + (t.size || 0), 0) };
-}
-async function getSong(s, st, o, onProgress) {
+// Downloads a song (score and map when new or changed) and the chosen tracks. pick: Set of track ids, or a voice part list.
+async function getSong(s, st, pick, onProgress) {
   const id = st === 'ok' ? s.id : await download(s, onProgress);
-  if (!/\.zip$/.test(s.key || '')) await saveAudio(id, o, onProgress);
+  if (isZip(s)) return id;
+  let ids = pick;
+  if (Array.isArray(pick)) { const p = await P.idb.get('pieces', id); ids = new Set((p?.tracks || []).filter(t => wants(P.trackParts(t), pick)).map(t => t.id)); }
+  await saveAudio(id, ids, onProgress);
   return id;
 }
 
-// Choose songs and audio before downloading a playlist.
+// Choose songs, voice parts and single files before downloading a playlist.
 async function dlSheet(code, j, states) {
   const songs = j.songs || [];
-  const o = dlPrefs();
-  const seg = P.h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': 'Your voice part' });
-  const full = P.h('input', { type: 'checkbox', id: 'dlFull' }); full.checked = o.full;
-  const hasFull = songs.some(s => audioPick(s.tracks, { full: true }).length);
-  const list = P.h('div', { class: 'alist' });
-  const go = P.h('button', { class: 'btn primary' });
-  const picked = songs.map(() => null);   // null = follow the default (ticked when something is missing)
-  let needs = [], busy = false;
-  const rows = songs.map((s, i) => {
-    const cb = P.h('input', { type: 'checkbox', id: 'dl-' + i });
-    const meta = P.h('span', { class: 'muted' });
-    cb.onchange = () => { picked[i] = cb.checked; total(); };
-    list.append(P.h('label', { class: 'opt', for: 'dl-' + i, style: 'cursor:pointer' }, P.h('div', null, P.h('b', { text: s.title || 'Untitled' }), meta), cb));
-    return { cb, meta };
-  });
-  const total = () => {
-    const sel = songs.map((s, i) => i).filter(i => rows[i].cb.checked);
-    const bytes = sel.reduce((a, i) => a + (needs[i]?.bytes || 0), 0);
-    go.disabled = busy || !sel.length;
-    go.textContent = sel.length ? `Download ${sel.length} song${sel.length > 1 ? 's' : ''}${bytes > 20000 ? ' · ' + P.fmtSize(bytes) : ''}` : 'Pick songs to download';
+  let sel = dlCodes(), busy = false;
+  const chips = P.h('div', { class: 'segctl wrap parts', role: 'group', 'aria-label': 'Voice parts to download' });
+  const list = P.h('div', { class: 'alist' }, P.h('p', { class: 'muted' }, 'Reading the songs…'));
+  const go = P.h('button', { class: 'btn primary' }), all = P.h('button', { class: 'btn' });
+  P.openSheet('Download songs', P.h('div', { class: 'field' }, P.h('label', null, 'Voice parts'), chips), list, go, all,
+    P.h('p', { class: 'muted small', style: 'margin:0' }, 'Saved audio plays without a connection. Other parts still play from the internet. Change this later per piece in ⓘ › Available offline.'));
+  const man = await Promise.all(songs.map(songManifest));
+  const onDev = await Promise.all(man.map(async m => new Set(m ? (await Promise.all(m.tracks.map(async t => (await P.idb.get('media', t.id)) ? t.id : null))).filter(Boolean) : [])));
+  // Per song: null = follow the voice parts; per file: Map track id -> picked by hand.
+  const songPick = songs.map(() => null), filePick = songs.map(() => new Map());
+  const open = new Set();
+  const fileOn = (i, t) => onDev[i].has(t.id) || (filePick[i].has(t.id) ? filePick[i].get(t.id) : wants(t.codes, sel));
+  const needs = i => {
+    const s = songs[i], m = man[i], score = states[i] !== 'ok';
+    if (!m) return { score, files: [], bytes: score ? s.size || 0 : 0 };
+    const files = m.tracks.filter(t => fileOn(i, t) && !onDev[i].has(t.id));
+    return { score, files, bytes: (score ? m.score : 0) + files.reduce((a, t) => a + t.bytes, 0) };
   };
-  const refresh = async () => {
-    P.ls.set('dlAudio', o);
-    needs = await Promise.all(songs.map((s, i) => songNeeds(s, states[i], o)));
-    songs.forEach((s, i) => {
-      const n = needs[i], r = rows[i], zip = /\.zip$/.test(s.key || '');
-      const want = audioPick(s.tracks, o), mine = o.part && audioPick(s.tracks, { part: o.part }).length, fl = o.full && audioPick(s.tracks, { full: true }).length;
-      const what = zip ? 'Score and all audio' : [n.score ? 'Score' : null, mine ? PARTS.find(x => x[0] === o.part)[1] : null, fl ? 'Full mix' : null].filter(Boolean).join(' + ') || 'Score';
-      const left = n.score || n.audio.length;
-      r.meta.textContent = [left ? what : null, n.bytes > 20000 ? P.fmtSize(n.bytes) : null,
-        !left ? (want.length || zip || states[i] === 'ok' ? 'On this device' : null) : states[i] === 'update' ? 'Update' : null,
-        !zip && o.part && !mine ? 'No ' + (PARTS.find(x => x[0] === o.part)[1]).toLowerCase() + ' track' : null].filter(Boolean).join(' · ');
-      r.cb.checked = picked[i] ?? !!left;
-    });
-    total();
+  const songOn = i => songPick[i] ?? (() => { const n = needs(i); return n.score || n.files.length > 0; })();
+  const size = b => b > 20000 ? P.fmtSize(b) : null;
+  const paintChips = () => {
+    const have = P.sortParts(man.flatMap(m => m ? m.tracks.flatMap(t => t.codes) : []));
+    const codes = have.length ? have : ['S', 'A', 'T', 'B', 'F'];
+    chips.replaceChildren(...codes.map(c => { const on = sel.includes(c); return P.h('button', { type: 'button', 'aria-pressed': String(on), 'aria-selected': String(on), title: P.partName(c), onclick: () => {
+      if (busy) return; sel = on ? sel.filter(x => x !== c) : P.sortParts([...sel, c]); P.ls.set('dlParts', sel);
+      filePick.forEach(f => f.clear()); songPick.fill(null); paint();
+    } }, c === 'F' ? 'Tutti' : c); }));
   };
-  for (const [k, l] of PARTS) seg.append(P.h('button', { type: 'button', role: 'radio', 'aria-selected': String(k === o.part), 'aria-checked': String(k === o.part), onclick: e => {
-    if (busy) return; o.part = k; [...seg.children].forEach(b => { const on = b === e.currentTarget; b.setAttribute('aria-selected', on); b.setAttribute('aria-checked', on); }); refresh();
-  } }, l));
-  full.onchange = () => { o.full = full.checked; refresh(); };
-  const allBtn = P.h('button', { class: 'linkbtn', type: 'button', onclick: () => { if (busy) return; const on = !rows.every(r => r.cb.checked); rows.forEach((r, i) => { r.cb.checked = on; picked[i] = on; }); total(); } }, 'Select all / none');
-  go.onclick = async () => {
-    busy = true; seg.style.pointerEvents = 'none'; full.disabled = true; rows.forEach(r => { r.cb.disabled = true; });
-    const sel = songs.map((s, i) => i).filter(i => rows[i].cb.checked); let k = 0, bad = 0;
-    for (const i of sel) {
-      k++; go.textContent = `Downloading ${k} of ${sel.length}…`;
-      try { await getSong(songs[i], states[i], o, (a, b) => { go.textContent = `Downloading ${k} of ${sel.length} (file ${a + 1} of ${b})…`; }); states[i] = 'ok'; }
+  const paint = () => {
+    paintChips();
+    list.replaceChildren(...songs.map((s, i) => {
+      const m = man[i], n = needs(i), on = songOn(i);
+      const cb = P.h('input', { type: 'checkbox', id: 'dl-' + i, disabled: busy || undefined }); cb.checked = on;
+      cb.onchange = () => { songPick[i] = cb.checked; paint(); };
+      const what = !m ? 'Score and all audio' : [n.score ? 'Score' : null, ...n.files.map(t => t.label)].filter(Boolean).join(' + ');
+      const left = n.score || n.files.length;
+      const meta = [left ? what : 'On this device', size(n.bytes), left && states[i] === 'update' ? 'Update' : null].filter(Boolean).join(' · ');
+      const row = P.h('div', { class: 'opt dl-song' },
+        P.h('label', { for: 'dl-' + i, style: 'cursor:pointer;flex:1;min-width:0' }, P.h('b', { text: s.title || 'Untitled' }), P.h('span', { class: 'muted' }, meta)),
+        m?.tracks.length ? P.h('button', { class: 'linkbtn', type: 'button', 'aria-expanded': String(open.has(i)), onclick: () => { open.has(i) ? open.delete(i) : open.add(i); paint(); } }, open.has(i) ? 'Files ▴' : 'Files ▾') : null, cb);
+      if (!open.has(i) || !m) return row;
+      const files = P.h('div', { class: 'dl-files' },
+        P.h('div', { class: 'dl-file muted small' }, P.h('span', null, 'Score and timings' + (m.score > 20000 ? ' · ' + P.fmtSize(m.score) : '') + (states[i] === 'ok' ? ' · On this device' : ''))),
+        ...m.tracks.map(t => {
+          const dev = onDev[i].has(t.id), fc = P.h('input', { type: 'checkbox', id: `dl-${i}-${t.id}`, disabled: dev || busy || undefined }); fc.checked = fileOn(i, t);
+          fc.onchange = () => { filePick[i].set(t.id, fc.checked); if (fc.checked) songPick[i] = true; paint(); };
+          return P.h('label', { class: 'dl-file', for: `dl-${i}-${t.id}` }, P.h('span', null, P.h('span', { text: t.label }), P.h('span', { class: 'muted small' }, [t.codes.length ? P.partsName(t.codes) !== t.label ? P.partsName(t.codes) : null : null, size(t.bytes), dev ? 'On this device' : null].filter(Boolean).map(x => ' · ' + x).join(''))), fc);
+        }));
+      return P.h('div', null, row, files);
+    }));
+    const picked = songs.map((s, i) => i).filter(songOn);
+    const bytes = picked.reduce((a, i) => a + needs(i).bytes, 0);
+    go.disabled = busy || !picked.length;
+    go.textContent = picked.length ? `Download ${picked.length} song${picked.length > 1 ? 's' : ''}${size(bytes) ? ' · ' + size(bytes) : ''}` : 'Pick songs to download';
+    const allBytes = songs.reduce((a, s, i) => a + (states[i] !== 'ok' ? (man[i] ? man[i].score : s.size || 0) : 0) + (man[i] ? man[i].tracks.filter(t => !onDev[i].has(t.id)).reduce((x, t) => x + t.bytes, 0) : 0), 0);
+    all.disabled = busy || !allBytes;
+    all.textContent = allBytes ? 'Download all: every song and part' + (size(allBytes) ? ' · ' + size(allBytes) : '') : 'Everything is on this device';
+  };
+  const run = async (idx, pickOf) => {
+    busy = true; paint();
+    let k = 0, bad = 0;
+    for (const i of idx) {
+      k++; go.textContent = `Downloading ${k} of ${idx.length}…`;
+      try { await getSong(songs[i], states[i], pickOf(i), (a, b) => { go.textContent = `Downloading ${k} of ${idx.length} (file ${a + 1} of ${b})…`; }); states[i] = 'ok'; }
       catch (e) { bad++; P.toast(`“${songs[i].title}”: ${e.message}`, 5000); }
     }
     busy = false; P.renderLibrary(); P.checkMissing();
-    if (!bad) P.toast(sel.length > 1 ? `${sel.length} songs are ready.` : `“${songs[sel[0]].title}” is ready.`);
+    if (!bad) P.toast(idx.length > 1 ? `${idx.length} songs are ready.` : `“${songs[idx[0]].title}” is ready.`);
     if (!P.$('#sheet').hidden) P.closeSheet();
   };
-  P.openSheet('Download songs',
-    P.h('div', { class: 'field' }, P.h('label', null, 'Audio for your part'), seg),
-    hasFull ? P.h('label', { class: 'opt', for: 'dlFull', style: 'cursor:pointer' }, P.h('div', null, P.h('b', null, 'Also the full mix'), P.h('span', { class: 'muted' }, 'All parts together, when the song has one.')), full) : null,
-    list, allBtn, go,
-    P.h('p', { class: 'muted small', style: 'margin:0' }, 'Saved audio plays without a connection. Other parts still play from the internet. Change this later per piece in ⓘ › Available offline.'));
-  await refresh();
+  go.onclick = () => run(songs.map((s, i) => i).filter(songOn), i => new Set(man[i] ? man[i].tracks.filter(t => fileOn(i, t)).map(t => t.id) : []));
+  all.onclick = () => run(songs.map((s, i) => i), i => new Set(man[i] ? man[i].tracks.map(t => t.id) : []));
+  paint();
 }
 
 // Opens a playlist from a code or link: saves it in the library and unfolds it there.
@@ -255,6 +277,7 @@ async function openPlaylist(code) {
   if (P.isOpen()) P.goLibrary();
   await P.renderLibrary();
   P.$('#pl-' + code)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  return { code, j };
 }
 // Which playlists are unfolded in the library (kept per device).
 const openSet = () => new Set(P.ls.get('plOpen', []));
@@ -311,7 +334,7 @@ async function fillSongs(code, ul) {
       if (states[i] === 'ok') return P.openPiece(s.id);
       if (j.offline || !navigator.onLine) return P.toast('You are offline.');
       btn.disabled = true; st.textContent = 'Loading…';
-      try { await getSong(s, states[i], dlPrefs(), (k, n) => { st.textContent = `${k + 1} of ${n}…`; }); states[i] = 'ok'; P.toast(`“${s.title}” is ready.`); }
+      try { await getSong(s, states[i], dlCodes(), (k, n) => { st.textContent = `${k + 1} of ${n}…`; }); states[i] = 'ok'; P.toast(`“${s.title}” is ready.`); }
       catch (e) { P.toast('Could not download: ' + e.message, 5000); }
       btn.disabled = false; paint(); P.checkMissing();
     };
@@ -386,7 +409,8 @@ function fromHash() {
   const m = location.hash.match(/[#&]pl=([a-z0-9-]+)/); const src = location.hash.match(/[#&]src=([^&]+)/);
   if (src) try { P.ls.set('mediaBase', decodeURIComponent(src[1])); } catch {}
   if (/[#&]admin\b/.test(location.hash)) { location.replace('admin.html'); return; }
-  if (m) { history.replaceState(null, '', location.pathname); openPlaylist(m[1]); }
+  const dl = /[#&]dl=1\b/.test(location.hash);   // from the Publishing page: open the Download songs sheet too
+  if (m) { history.replaceState(null, '', location.pathname); openPlaylist(m[1]).then(async r => { if (dl && r?.j && !r.j.offline) dlSheet(r.code, r.j, await Promise.all((r.j.songs || []).map(songState))); }); }
 }
 
 window.PPX = {

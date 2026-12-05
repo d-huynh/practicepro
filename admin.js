@@ -216,7 +216,7 @@ async function publishPiece(id, onProgress) {
   const cur = P.current(); if (cur && cur.id === id) cur.pub = p.pub;
   const size = Object.values(j.sizes).reduce((a, b) => a + b, 0);
   return { key, id: p.id, title: p.title, part: p.part || '', size, v: rand(6),
-    tracks: p.tracks.map(t => ({ id: t.id, label: P.trackLabel(t), size: j.sizes[t.id] || 0 })), was: old.key && old.key !== key ? old.key : undefined };
+    tracks: p.tracks.map(t => ({ id: t.id, label: P.trackLabel(t), parts: Array.isArray(t.parts) ? t.parts : undefined, size: j.sizes[t.id] || 0 })), was: old.key && old.key !== key ? old.key : undefined };
 }
 
 // A piece was re-uploaded: tell every playlist that has it about the new version.
@@ -441,6 +441,12 @@ async function editPl(code) {
   }
   const add = P.h('button', { class: 'btn primary' }, 'Add pieces');
   add.onclick = () => addSheet(code);
+  // This playlist, or some of its songs, are not in the app on this device: open it there with the Download songs sheet.
+  const inApp = P.ls.get('playlists', []).some(x => x.code === code || (j.aliases || []).includes(x.code));
+  const missingHere = j.songs.filter(s => !local.has(s.id)).length;
+  const getHere = !inApp || missingHere ? P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, 'Download to this device'),
+      P.h('span', { class: 'muted' }, [!inApp ? 'The playlist is not in the app on this device.' : '', missingHere ? `${missingHere === 1 ? '1 piece is' : missingHere + ' pieces are'} not on this device.` : ''].filter(Boolean).join(' '))),
+    P.h('a', { class: 'btn', href: shareLink(code) + '&dl=1', style: 'text-decoration:none' }, 'Download')) : null;
   const ren = P.h('button', { class: 'linkbtn', type: 'button' }, 'Rename');
   ren.onclick = async () => { const t = (prompt('Playlist name', j.title) || '').trim(); if (!t || t === j.title) return; j.title = t; try { await savePl(code, j); editPl(code); } catch (e) { P.toast(e.message, 6000); } };
   const del = P.h('button', { class: 'linkbtn', type: 'button', style: 'color:var(--danger)' }, 'Delete playlist');
@@ -459,7 +465,7 @@ async function editPl(code) {
     P.h('div', { class: 'field' }, P.h('label', { for: 'plNote' }, 'Note'), note),
     P.h('span', { class: 'lbl2' }, `Pieces (${j.songs.length})`),
     j.songs.length ? songs : P.h('p', { class: 'muted', style: 'margin:0' }, 'No pieces yet.'),
-    add,
+    add, j.songs.length ? getHere : null,
     P.h('div', { class: 'row', style: 'justify-content:space-between' }, P.h('button', { class: 'linkbtn', type: 'button', onclick: adminSheet }, '‹ All playlists'), ren, del));
 }
 

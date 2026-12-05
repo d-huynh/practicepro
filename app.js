@@ -390,9 +390,12 @@ function ownTimeFor(a, p) {
 let editFor = '';   // Edit mode: which part new timings are for ('' = all)
 function practicePart() {
   if (!piece) return '';
-  const lab = videoOnly() ? curVideo()?.name : (() => { const t = piece.tracks.find(x => x.id === activeTrack); return t ? trackLabel(t) : ''; })();
-  const p = partOf(lab || ''); if (p && 'SATB'.includes(p)) return p;
-  const my = ls.get('myPart', ''); return my && 'SATB'.includes(my) ? my : '';
+  const codes = videoOnly() ? nameParts(curVideo()?.name) : trackParts(piece.tracks.find(x => x.id === activeTrack));
+  const bases = [...new Set(codes.map(c => c[0]).filter(c => 'SATB'.includes(c)))];
+  const my = ls.get('myPart', '');
+  if (bases.length === 1) return bases[0];
+  if (bases.length > 1) return bases.includes(my) ? my : '';   // a track for several parts: follow mine when it is one of them
+  return my && 'SATB'.includes(my) ? my : '';
 }
 const curPart = () => mode === 'practice' ? practicePart() : editFor;
 // Dim lyric lines meant for other parts.
@@ -855,7 +858,40 @@ function partOf(name) {
   const single = toks.length <= 2 && toks.find(t => /^[satb]$/.test(t));
   return single ? single.toUpperCase() : null;
 }
-function pickMine(list, nameOf) { const my = ls.get('myPart', ''); return my ? list.find(x => partOf(nameOf(x)) === my) : undefined; }
+// Part codes: S A T B, divisi S1 S2 A1 … B2, and F = Tutti (all parts together, the full mix).
+const PART_CODES = ['S', 'S1', 'S2', 'A', 'A1', 'A2', 'T', 'T1', 'T2', 'B', 'B1', 'B2', 'F'];
+for (const c of 'SATB') for (const n of '12') PART_NAMES[c + n] = PART_NAMES[c] + ' ' + n;
+const partName = c => c === 'F' ? 'Tutti' : PART_NAMES[c] || c;
+const sortParts = l => [...new Set(l || [])].filter(c => PART_CODES.includes(c)).sort((a, b) => PART_CODES.indexOf(a) - PART_CODES.indexOf(b));
+const partsName = l => { l = sortParts(l); return l.length === 1 ? partName(l[0]) : l.map(c => c === 'F' ? 'Tutti' : c).join(' + '); };
+// Divisi in a name: "Tenor 1", "T2", "Bass II", "Sopran1" give T1, T2, B2, S1.
+function divOf(name) {
+  const k = partOf(name); if (!k || k === 'F') return null;
+  const toks = (name || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i], m = t.match(/^([a-z]+)([12])$/);
+    if (m && (m[1] === k.toLowerCase() || PART_WORDS[k].includes(m[1]))) return k + m[2];
+    if (PART_WORDS[k].includes(t) || t === k.toLowerCase()) { const n = toks[i + 1]; const d = n === '1' || n === 'i' ? '1' : n === '2' || n === 'ii' ? '2' : null; if (d) return k + d; }
+  }
+  return null;
+}
+// Voice parts named by a track or video name; "T + B" or "S1 + Tutti" (as the app writes them) give several.
+function nameParts(name) {
+  const n = String(name || '').trim();
+  if (/^(?:tutti|[satb][12]?)(?:\s*\+\s*(?:tutti|[satb][12]?))+$/i.test(n)) return sortParts(n.split('+').map(x => { x = x.trim().toUpperCase(); return x === 'TUTTI' ? 'F' : x; }));
+  const k = partOf(n); return k ? [divOf(n) || k] : [];
+}
+// A track's voice parts: chosen in Info › Tracks (an empty list = none), else read from its name.
+const trackParts = t => Array.isArray(t?.parts) ? sortParts(t.parts) : nameParts(t ? t.label || stripExt(t.name) : '');
+// The singer's part from Settings, with divisi (e.g. T1) when set.
+function myParts() { const my = ls.get('myPart', ''); if (!my) return []; if (my === 'F') return ['F']; const d = ls.get('myDiv', ''); return [d ? my + d : my]; }
+// 2: exactly one of mine; 1: same section (Tenor for a Tenor 1 singer, or Tenor 1 for a Tenor); 0: not mine.
+function partScore(codes, mine = myParts()) {
+  let s = 0;
+  for (const c of codes || []) for (const m of mine) { if (c === m) return 2; if (c !== 'F' && m !== 'F' && c[0] === m[0] && (c.length === 1 || m.length === 1)) s = 1; }
+  return s;
+}
+function pickMine(list, codesOf) { const mine = myParts(); if (!mine.length) return undefined; let best, bs = 0; for (const x of list) { const s = partScore(codesOf(x), mine); if (s > bs) { bs = s; best = x; } } return best; }
 const trackLabel = t => t.label || stripExt(t.name);
 // Split a file name like "Ave Verum - Bass.mp3" into its voice part (B) and the title without it ("Ave Verum").
 // Only a part word at the very start or end is taken off; plain spaces count as a separator only for S/A/T/B words,
@@ -1159,7 +1195,7 @@ function youtubeId(url) {
 const ytUrl = (id, ms) => `https://www.youtube.com/watch?v=${id}` + (ms > 0 ? `&t=${Math.floor(ms / 1000)}s` : '');
 const getVideos = p => p ? (p.videos || (p.video ? [p.video] : [])) : [];
 const videoOnly = () => !!(piece && getVideos(piece).length && !piece.tracks.length);
-function curVideo() { const v = getVideos(piece), tv = !videoOnly() && v.find(x => x.track && x.track === activeTrack); if (tv) return tv; return v.find(x => x.id === piece.activeVideo) || pickMine(v, x => x.name) || v[0]; }
+function curVideo() { const v = getVideos(piece), tv = !videoOnly() && v.find(x => x.track && x.track === activeTrack); if (tv) return tv; return v.find(x => x.id === piece.activeVideo) || pickMine(v, x => nameParts(x.name)) || v[0]; }
 function videosToText(vs) { return vs.map(v => (v.name ? v.name + ' ' : '') + (v.url || ytUrl(v.id))).join('\n'); }
 function parseVideoLines(text) {
   const out = [], bad = [];
@@ -1204,8 +1240,8 @@ async function renderLibrary() {
     const kind = (getVideos(p).length && !p.tracks.length ? 'YouTube · ' : '') + (p.score ? [p.score, p.alt?.score].filter(Boolean).map(kn).join(' + ') : 'No score');
     // Which voice parts the piece has (from its track or video names), instead of counts.
     const srcs = p.tracks.length ? p.tracks.map(trackLabel) : getVideos(p).map(v => v.name || '');
-    const parts = [...new Set(srcs.map(l => { const k = partOf(l); return k ? PART_NAMES[k] : srcs.length > 1 ? l : ''; }).filter(Boolean))]
-      .sort((x, y) => { const r = n => { const i = Object.values(PART_NAMES).indexOf(n); return i < 0 ? 9 : i; }; return r(x) - r(y); });
+    const codes = sortParts(p.tracks.length ? p.tracks.flatMap(trackParts) : getVideos(p).flatMap(v => nameParts(v.name)));
+    const parts = codes.length ? codes.map(partName) : srcs.length > 1 ? srcs : [];
     const meta = [p.part, dur ? fmt(dur) : null, parts.length ? parts.join(', ') : null, size ? fmtSize(size) : null, p.anchors.length ? null : 'Not synced yet'].filter(Boolean).join(' · ');
     list.append(h('li', null, h('button', { class: 'piece-item', onclick: () => openPiece(p.id) },
       h('div', { class: 'pi-main' }, h('div', { class: 'pi-title' }, p.title, p.demo ? h('span', { class: 'tag-demo' }, 'Example') : null), h('div', { class: 'pi-meta' }, meta)),
@@ -1449,8 +1485,8 @@ function audioDur(blob) {
 async function addTrackFile(f, quiet) {
   const m = await addMedia(f);
   if (piece.tracks.some(t => t.id === m.id)) { if (!quiet) toast('That track is already here.'); return false; }
-  const t = { id: m.id, name: m.name, type: m.type }, k = splitPartName(f.name).part;
-  if (k && !piece.tracks.some(x => partOf(trackLabel(x)) === k)) t.label = PART_NAMES[k];
+  const t = { id: m.id, name: m.name, type: m.type }, pc = nameParts(stripExt(f.name));
+  if (pc.length && !piece.tracks.some(x => partsName(trackParts(x)) === partsName(pc))) { t.parts = pc; t.label = partsName(pc); }
   // Timing: a recording as long as one already here (within 1.5 s) shares its timing; any other starts with none.
   const d = await audioDur(f); if (d) t.durationMs = d;
   if (piece.tracks.length) {
@@ -1484,11 +1520,11 @@ function applyVideoMode() {
 /* ---------- Tracks and audio ---------- */
 function initialTrack() {
   const avail = piece.tracks.filter(t => !missing.includes(t.id));
-  return avail.find(t => t.id === piece.userTrack) || pickMine(avail, trackLabel) || avail[0];
+  return avail.find(t => t.id === piece.userTrack) || pickMine(avail, trackParts) || avail[0];
 }
 function sources() {
-  if (videoOnly()) return getVideos(piece).map(v => ({ id: v.id, label: v.name, cur: v.id === curVideo().id }));
-  return piece.tracks.filter(t => !missing.includes(t.id)).map(t => ({ id: t.id, label: trackLabel(t), cur: t.id === activeTrack, offline: !!piece.src && !streamed.has(t.id), own: ownerOf(t) !== null }));
+  if (videoOnly()) return getVideos(piece).map(v => ({ id: v.id, label: v.name, parts: nameParts(v.name), cur: v.id === curVideo().id }));
+  return piece.tracks.filter(t => !missing.includes(t.id)).map(t => ({ id: t.id, label: trackLabel(t), parts: trackParts(t), cur: t.id === activeTrack, offline: !!piece.src && !streamed.has(t.id), own: ownerOf(t) !== null }));
 }
 function switchView(noRender) {
   commitLyricEdits();
@@ -1510,12 +1546,12 @@ function sourceSheet(full) {
   const offBtn = onl ? h('button', { class: 'btn', onclick: () => window.PPX.offlineSheet(piece.id) }, 'Available offline…') : null;
   const list = h('div', { class: 'alist' });
   for (const s of src) {
-    const pt = partOf(s.label);
+    const mineHere = partScore(s.parts) > 0;
     list.append(h('button', { class: 'opt' + (s.cur ? ' sel' : ''), style: 'text-align:left;background:var(--surface);width:100%', onclick: async () => {
       closeSheet();
       if (videoOnly()) { piece.activeVideo = s.id; savePiece(); renderTracks(); setYtLink(ytMs, ytLabel); }
       else { piece.userTrack = s.id; savePiece(); await loadTrack(s.id); }
-    } }, h('span', { class: 'check', 'aria-hidden': 'true' }), h('div', null, h('b', { text: s.label }), (my && pt === my) || s.offline || (s.own && mode !== 'practice') ? h('span', { class: 'muted' }, [my && pt === my ? 'Your voice part' : '', s.offline ? 'Available offline' : '', s.own && mode !== 'practice' ? timingState(piece.tracks.find(x => x.id === s.id), true) : ''].filter(Boolean).join(' · ')) : null)));
+    } }, h('span', { class: 'check', 'aria-hidden': 'true' }), h('div', null, h('b', { text: s.label }), mineHere || s.offline || (s.own && mode !== 'practice') ? h('span', { class: 'muted' }, [mineHere ? 'Your voice part' : '', s.offline ? 'Available offline' : '', s.own && mode !== 'practice' ? timingState(piece.tracks.find(x => x.id === s.id), true) : ''].filter(Boolean).join(' · ')) : null)));
   }
   let verseCtl = null;
   if (vn > 1) {
@@ -1526,7 +1562,7 @@ function sourceSheet(full) {
   const followC = piece.score ? followCtl(true) : null;
   const navC = mode === 'practice' ? navSettings() : null;
   const trackC = src.length < 2 ? [] : [h('span', { class: 'lbl2' }, videoOnly() ? 'Video' : 'Track'), list,
-    h('p', { class: 'muted small', style: 'margin:0' }, my ? `Pieces open with your part (${PART_NAMES[my]}) when there is one. Change it in Settings.` : 'Set your voice part in Settings and pieces will open with it.')];
+    h('p', { class: 'muted small', style: 'margin:0' }, my ? `Pieces open with your part (${partsName(myParts())}) when there is one. Change it in Settings.` : 'Set your voice part in Settings and pieces will open with it.')];
   if (only) return openSheet(videoOnly() ? 'Video' : 'Track', list);
   openSheet(full ? piece.title : 'Playback', ...trackC, verseCtl, showC, followC, navC, offBtn, exitRow);
 }
@@ -1546,8 +1582,8 @@ function fullExtras() {
 function renderVoiceBtn() {
   const b = $('#voiceBtn'); if (!b || !piece) return;
   const cur = sources().find(x => x.cur), vc = verses(), vn = vc ? vc.vi.count : 1;
-  const pt = cur ? partOf(cur.label) : null;
-  const name = cur ? (pt && pt !== 'F' ? pt : pt === 'F' ? 'All' : cur.label.slice(0, 4)) : '♪';
+  const pc = cur?.parts || [];
+  const name = cur ? (pc.length ? pc.map(c => c === 'F' ? 'All' : c).join('+').slice(0, 5) : cur.label.slice(0, 4)) : '♪';
   const tb = $('#trackBtn'), many = !videoOnly() && sources().length > 1;
   if (tb) {   // track button: one tap to the list of tracks
     tb.hidden = !many; tb.textContent = '♪ ' + name;
@@ -2996,19 +3032,25 @@ function editToolsSheet(isNew) {
     const tags = [timingState(t, true).replace(/^./, c => c.toUpperCase()) + (n ? ` (${n})` : ''), files.length > 1 ? files.length + ' files' : '', realSegs(t.segments) ? 'repeats' : '', t.oneVerse ? 'one verse' : '', tv.length ? 'YouTube' : ''].filter(Boolean);
     const head = h('div', { class: 'tr-head' },
       h('button', { class: 'tr-tog', type: 'button', 'aria-expanded': open ? 'true' : 'false', onclick: () => toggle(t.id) }, sheetCaret(open),
-        h('span', { class: 'tr-main' }, h('b', null, trackLabel(t), len ? h('span', { class: 'muted small' }, ' · ' + fmt(len)) : null),
+        h('span', { class: 'tr-main' }, h('b', null, h('span', { class: 'tr-title' }, trackLabel(t)), len ? h('span', { class: 'muted small' }, ' · ' + fmt(len)) : null),
           h('span', { class: 'small tr-tm' + (n ? '' : ' none') }, tags.join(' · ')))),
       t.id === activeTrack ? h('span', { class: 'small tr-on' }, 'Selected') : h('button', { class: 'btn', type: 'button', onclick: async () => { piece.userTrack = t.id; savePiece(); await loadTrack(t.id); editToolsSheet(); } }, 'Select'));
     if (!open) return h('div', { class: 'tr-card' + (t.id === activeTrack ? ' cur' : '') }, head);
-    const lab = h('input', { type: 'text', value: trackLabel(t), 'aria-label': 'Voice part of ' + t.name, class: 'tr-lab' });
-    lab.onchange = () => { const v = lab.value.trim(); if (v && v !== stripExt(t.name)) t.label = v; else delete t.label; savePiece(); renderTracks(); renderTrackRow(); };
+    const lab = h('input', { type: 'text', value: trackLabel(t), 'aria-label': 'Name of ' + t.name, class: 'tr-lab' });
+    const relabel = () => { lab.value = trackLabel(t); const ti = lab.closest('.tr-card')?.querySelector('.tr-title'); if (ti) ti.textContent = trackLabel(t); savePiece(); renderTracks(); renderTrackRow(); };
+    lab.onchange = () => { const v = lab.value.trim(); if (v && v !== stripExt(t.name)) t.label = v; else if (t.parts?.length) t.label = partsName(t.parts); else delete t.label; relabel(); };
+    const picker = trackPartsPicker(t, (old, now) => {
+      // The name follows the parts while it is still the automatic one.
+      if (!t.label || t.label === partsName(old) || nameParts(t.label).join() === old.join()) { if (now.length) t.label = partsName(now); else delete t.label; }
+      relabel();
+    });
     const vn = verses()?.vi.count || 1;
     const vSeg = h('div', { class: 'segctl', role: 'group', 'aria-label': 'Verses in this audio' },
       ...[[false, vn > 1 ? 'All ' + vn : 'All'], [true, 'One']].map(([one, l]) => h('button', { type: 'button', 'aria-pressed': !!t.oneVerse === one ? 'true' : 'false', 'aria-selected': !!t.oneVerse === one ? 'true' : 'false', onclick: () => setOneVerse(t, one) }, l)));
     const sub = (name, ...kids) => h('div', { class: 'tr-sub' }, h('span', { class: 'lbl2' }, name), ...kids);
     return h('div', { class: 'tr-card open' + (t.id === activeTrack ? ' cur' : '') }, head,
       h('div', { class: 'tr-body' },
-        sub('Voice part', lab),
+        sub('Voice parts', picker, h('span', { class: 'lbl2', style: 'margin-top:4px' }, 'Name'), lab),
         sub('Audio', ...files.map((f, i) => h('div', { class: 'fl-row' }, h('span', { class: 'fl-kind' }, i ? '+ ' + (i + 1) : '1'),
           h('span', { class: 'fl-name' }, h('span', null, f.name), h('span', { class: 'muted small' }, (f.durationMs ? ' · ' + fmt(f.durationMs) : '') + (missing.includes(f.id) ? ' · missing' : ''))),
           i ? twoTapBtn('Remove ' + f.name + ' from this track', () => removeExtra(t, f.id)) : null)),
@@ -3278,20 +3320,54 @@ async function addScoreFiles(fl) {
   const add = []; for (const f of files) { const m = await addMedia(f); add.push({ id: m.id, name: m.name, type: m.type }); }
   await editScoreFiles(l => l.push(...add));
 }
+// Voice parts of a track: any mix of S A T B, divisi (S1 … B2) and Tutti (the full mix).
+function trackPartsPicker(t, onChange) {
+  let showDiv = trackParts(t).some(c => c.length === 2);
+  const box = h('div', { class: 'partpick' });
+  const btn = (c, label) => { const on = trackParts(t).includes(c); return h('button', { type: 'button', 'aria-pressed': String(on), 'aria-selected': String(on), 'aria-label': partName(c), title: partName(c), onclick: () => {
+    const old = trackParts(t); let l = old.slice();
+    if (on) l = l.filter(x => x !== c);
+    else if (c === 'F') l = ['F'];   // Tutti is the full mix: not together with single parts
+    else { l = l.filter(x => x !== 'F' && !(x[0] === c[0] && (x.length === 1) !== (c.length === 1))); l.push(c); }   // Tenor replaces Tenor 1/2 and back
+    t.parts = l = sortParts(l);
+    onChange(old, l); paint();
+  } }, label); };
+  const paint = () => {
+    box.replaceChildren(h('div', { class: 'segctl wrap parts', role: 'group', 'aria-label': 'Voice parts' }, ...'SATB'.split('').map(c => btn(c, c)), btn('F', 'Tutti')),
+      showDiv ? h('div', { class: 'segctl wrap parts', role: 'group', 'aria-label': 'Divisi' }, ...PART_CODES.filter(c => c.length === 2).map(c => btn(c, c))) :
+        h('button', { class: 'linkbtn', type: 'button', style: 'padding:0', onclick: () => { showDiv = true; paint(); } }, 'Divisi (S1, T2…)'));
+  };
+  paint(); return box;
+}
 function settingsSheet() {
   const my = ls.get('myPart', '');
   const ctl = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': 'My voice part' });
   for (const [k, l] of [['', 'Not set'], ['S', 'Soprano'], ['A', 'Alto'], ['T', 'Tenor'], ['B', 'Bass'], ['F', 'All parts']])
     ctl.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === my ? 'true' : 'false', 'aria-checked': k === my ? 'true' : 'false', onclick: async e => {
       ls.set('myPart', k); [...ctl.children].forEach(b => { const on = b === e.currentTarget; b.setAttribute('aria-selected', on); b.setAttribute('aria-checked', on); });
+      paintDiv();
       if (piece && !videoOnly() && !piece.userTrack) { const t = initialTrack(); if (t && t.id !== activeTrack) await loadTrack(t.id); }
       if (piece) { renderTracks(); if (videoOnly()) setYtLink(ytMs, ytLabel); }
     } }, l));
+  // Divisi: a singer in Tenor 1 gets Tenor 1 tracks first, then Tenor.
+  const divBox = h('div', { class: 'row', style: 'gap:8px;align-items:center' });
+  const paintDiv = () => {
+    const p = ls.get('myPart', ''), d = ls.get('myDiv', '');
+    if (!p || p === 'F') { divBox.replaceChildren(); return; }
+    const seg = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': 'Divisi' });
+    for (const [k, l] of [['', 'Whole section'], ['1', p + '1'], ['2', p + '2']]) seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': String(k === d), 'aria-checked': String(k === d), onclick: async () => {
+      ls.set('myDiv', k); paintDiv();
+      if (piece && !videoOnly() && !piece.userTrack) { const t = initialTrack(); if (t && t.id !== activeTrack) await loadTrack(t.id); }
+      if (piece) renderTracks();
+    } }, l));
+    divBox.replaceChildren(h('span', { class: 'muted small' }, 'Divisi'), seg);
+  };
+  paintDiv();
   const off = h('input', { type: 'range', id: 'offRange', min: 0, max: 400, step: 10, value: offsetMs });
   const offVal = h('span', { class: 'small', style: 'min-width:4.5em;text-align:right' }, offsetMs + ' ms');
   off.oninput = () => { offsetMs = +off.value; offVal.textContent = offsetMs + ' ms'; ls.set('offset', offsetMs); };
   openSheet('Settings',
-    h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'My voice part'), ctl, h('span', { class: 'muted small' }, 'When a piece has a track or video named for your part (for example “Alto”, “Alt” or “A”), it opens with that one. You can still pick another from the title of the piece.')),
+    h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'My voice part'), ctl, divBox, h('span', { class: 'muted small' }, 'When a piece has a track or video named for your part (for example “Alto”, “Alt” or “A”), it opens with that one. You can still pick another from the title of the piece.')),
     lookCtl(), followCtl(), repeatCtl(),
     ls.get('layoutDefault', '') ? h('div', { class: 'opt' }, h('div', null, h('b', null, 'Score and lyrics layout'), h('span', { class: 'muted' }, 'New pieces open as: ' + (LAYOUTS.find(l => l[0] === ls.get('layoutDefault', ''))?.[1] || '').toLowerCase() + '.')),
       h('button', { class: 'btn', onclick: e => { localStorage.removeItem('pp.layoutDefault'); e.currentTarget.closest('.opt').remove(); toast('Pieces with a score and lyrics will ask again.'); } }, 'Ask again')) : null,
@@ -3505,7 +3581,7 @@ async function importFile(f, demo, quiet) {
     let existing = j.id ? await idb.get('pieces', j.id) : null;
     const p = {
       id: j.id || uid(), demo: demo || undefined, title: j.title || stripExt(f.name), part: j.part || '', created: existing?.created || Date.now(), updated: Date.now(),
-      tracks: (j.tracks || []).map(({ id, name, type, durationMs, label, oneVerse, times, timingOf, more, segments }) => ({ id, name, type, durationMs, label: typeof label === 'string' ? label.slice(0, 60) : undefined, oneVerse: oneVerse === true || undefined, times: times && typeof times === 'object' ? { lyrics: cleanAnchors(times.lyrics), sheet: cleanAnchors(times.sheet) } : undefined, timingOf: typeof timingOf === 'string' ? timingOf : undefined, segments: cleanSegments(segments), more: Array.isArray(more) && more.length ? more.filter(m => m && typeof m.id === 'string').map(({ id, name, type, durationMs }) => ({ id, name, type, durationMs: +durationMs || undefined })) : undefined })), mapTrack: j.mapTrack,
+      tracks: (j.tracks || []).map(({ id, name, type, durationMs, label, parts, oneVerse, times, timingOf, more, segments }) => ({ id, name, type, durationMs, label: typeof label === 'string' ? label.slice(0, 60) : undefined, parts: Array.isArray(parts) ? sortParts(parts) : undefined, oneVerse: oneVerse === true || undefined, times: times && typeof times === 'object' ? { lyrics: cleanAnchors(times.lyrics), sheet: cleanAnchors(times.sheet) } : undefined, timingOf: typeof timingOf === 'string' ? timingOf : undefined, segments: cleanSegments(segments), more: Array.isArray(more) && more.length ? more.filter(m => m && typeof m.id === 'string').map(({ id, name, type, durationMs }) => ({ id, name, type, durationMs: +durationMs || undefined })) : undefined })), mapTrack: j.mapTrack,
       verses: Array.isArray(j.verses) && j.verses.length ? [...new Set(j.verses.filter(v => Number.isInteger(v) && v >= 0 && v < 50))].sort((a, b) => a - b) : undefined, verseRow: j.verseRow === true || undefined,
       segments: cleanSegments(j.segments),
       linked: j.linked === false ? false : undefined, loose: Array.isArray(j.loose) ? j.loose.filter(a => typeof a.t === 'number').map(a => ({ t: a.t })) : undefined,
@@ -3818,5 +3894,5 @@ function voicePrompt() {
   window.PPX?.start?.();
 })();
 // Internals shared with cloud.js (playlists and publishing).
-window.PP = { mapJSON, partOf, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
+window.PP = { mapJSON, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
 })();
