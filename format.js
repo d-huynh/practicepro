@@ -6,7 +6,7 @@ const segOut = l => l?.length ? l.map(({ from, to }) => (to != null ? { from, to
 function mapJSON(p, offsetMs) {
   const scoreRef = sc => !sc ? null : sc.kind === 'lyrics' ? { kind: 'lyrics', text: sc.text, breaks: sc.breaks || [], links: sc.links || undefined, name: sc.name || undefined } : sc.kind === 'pdf' ? { kind: 'pdf', id: sc.id, name: sc.name, type: sc.type, points: sc.points || [] } : { kind: 'images', items: sc.items.map(({ id, name, type, pages }) => ({ id, name, type, pages })), points: sc.points || [] };
   const anchorsOut = list => (list || []).map(a => ({ ...(a.page != null ? { t: a.t, page: a.page, pt: a.pt, pid: a.pid } : { t: a.t, line: a.line, ch: a.ch }), parts: a.parts || undefined }));
-  return {
+  const j = {
     format: 'practicepro-map', version: 1, id: p.id, title: p.title, part: p.part || '', updated: new Date(p.updated || Date.now()).toISOString(),
     tracks: p.tracks.map(({ id, name, type, durationMs, label, oneVerse, times, timingOf, more, segments }) => ({ id, name, type, durationMs, label, oneVerse, timingOf, segments: segOut(segments), more: more?.length ? more.map(({ id, name, type, durationMs }) => ({ id, name, type, durationMs })) : undefined, times: times ? { lyrics: times.lyrics?.length ? anchorsOut(times.lyrics) : undefined, sheet: times.sheet?.length ? anchorsOut(times.sheet) : undefined } : undefined })),
     linked: p.linked === false ? false : undefined, loose: p.loose?.length ? p.loose.map(a => ({ t: a.t })) : undefined,
@@ -21,6 +21,52 @@ function mapJSON(p, offsetMs) {
     tapOffsetMs: offsetMs,
     anchors: anchorsOut(p.anchors),
   };
+  // The version's name travels with it only while the content is still that version.
+  if (p.sync?.rev && fp(j) === p.sync.fp) j.rev = p.sync.rev;
+  return j;
 }
-window.PPF = { mapJSON };
+// Versions. A piece remembers the version it last shared with the cloud or a file:
+// p.sync = { rev: that version's name, fp: this piece's fingerprint right then, at: that version's last change }.
+// Its content differs from it when its fingerprint changed. Choices a singer makes while practising
+// (verses, tap offset) don't count, so they never cause a "two versions" question.
+const SKIP = new Set(['updated', 'durationMs', 'pages', 'tapOffsetMs', 'verses', 'verseRow', 'rev', 'files', 'sizes', 'format']);
+function fp(j) {
+  const s = JSON.stringify(j, (k, v) => SKIP.has(k) ? undefined : v);
+  let a = 5381, b = 52711;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31) ^ c; }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36) + '.' + s.length.toString(36);
+}
+// true: changed since it was last shared. false: unchanged. null: not known (pieces from before versions).
+const edited = (p, j) => !p?.sync?.fp ? null : fp(j || mapJSON(p)) !== p.sync.fp;
+const newRev = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+// A version is about to leave this device (export or upload): give it a name, unless it already has one.
+function stamp(p, j) {
+  j = j || mapJSON(p);
+  if (edited(p, j) !== false || !p.sync.rev) p.sync = { rev: newRev(), fp: fp(j), at: p.updated || Date.now() };
+  j.rev = p.sync.rev; return j;
+}
+const when = ms => { if (!ms) return 'unknown'; const d = new Date(ms); try { return d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return d.toLocaleString(); } };
+// "Two versions of this song": one sheet for downloads, imports and uploads.
+// o = { title, intro, mine: {label, at, note}, other: {label, at, note}, both: label or null, copyName }
+// Resolves to { pick: 'mine' | 'other' | 'both', name } or null when closed.
+function twoVersions(o) {
+  return new Promise(res => {
+    const el = (tag, attrs, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) if (v != null) e.setAttribute(k, v); for (const c of kids) if (c != null) e.append(c); return e; };
+    const wrap = el('div', { class: 'sheet', style: 'z-index:40' }), panel = el('div', { class: 'sheet-panel gut', role: 'dialog', 'aria-modal': 'true' });
+    const done = v => { wrap.remove(); res(v); };
+    const close = el('button', { class: 'btn icon', 'aria-label': 'Close' }, '✕'); close.onclick = () => done(null);
+    const card = (v, k) => { const b = el('button', { class: 'btn' + (k === o.primary ? ' primary' : '') }, v.label); b.onclick = () => done({ pick: k }); return el('div', { class: 'opt' }, el('div', null, el('b', null, v.title), el('span', { class: 'muted' }, ['Last changed ' + when(v.at), v.note].filter(Boolean).join(' · '))), b); };
+    panel.append(el('div', { class: 'sheet-head' }, el('h2', null, 'Two versions of “' + (o.title || 'this song') + '”'), close));
+    if (o.intro) panel.append(el('p', { class: 'muted', style: 'margin:0' }, o.intro));
+    panel.append(card(o.mine, 'mine'), card(o.other, 'other'));
+    if (o.both) {
+      const inp = el('input', { type: 'text', id: 'tvName', 'aria-label': 'Name of the copy', style: 'display:block;width:100%;margin-top:8px;box-sizing:border-box;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px' }); inp.value = o.copyName || '';
+      const b = el('button', { class: 'btn' }, o.both); b.onclick = () => done({ pick: 'both', name: inp.value.trim() || o.copyName });
+      panel.append(el('div', { class: 'opt' }, el('div', { style: 'flex:1;min-width:0' }, el('b', null, 'Keep both'), el('span', { class: 'muted' }, o.bothNote || 'One of them becomes a separate copy with this name:'), inp), b));
+    }
+    wrap.onclick = e => { if (e.target === wrap) done(null); };
+    wrap.append(panel); document.body.append(wrap);
+  });
+}
+window.PPF = { mapJSON, fp, edited, stamp, when, twoVersions };
 })();

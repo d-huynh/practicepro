@@ -178,13 +178,24 @@ const extOf = n => ((n || '').match(/\.[a-z0-9]{2,5}$/i)?.[0] || '').toLowerCase
 // and a re-upload keeps the same map name, so every playlist that has the piece gets the new version.
 async function publishPiece(id, onProgress) {
   const p = await P.idb.get('pieces', id); if (!p) throw new Error('piece not found');
-  const old = p.pub || {};
+  // A song downloaded from one of your playlists is yours too: update its upload instead of making a second one.
+  const old = p.pub || (/\.json$/.test(p.src?.key || '') ? { key: p.src.key, media: { ...(p.src.files || {}) }, sizes: { ...(p.src.sizes || {}) } } : {});
   // New names start with a short slug of the title (and the part, for audio) so the bucket is easy to tidy up;
   // the random part keeps them unguessable. Pieces uploaded earlier keep their names.
   const slug = codeName(p.title).slice(0, 30).replace(/-+$/, ''), pre = slug ? slug + '-' : '';
   const key = /\.json$/.test(old.key || '') ? old.key : `s/${pre}${rand(12)}.json`;
+  // Uploaded from another device since this copy last matched the upload: ask before replacing it.
+  if (/\.json$/.test(old.key || '')) {
+    let remote = null;
+    try { const r = await fetch(`${base()}/${old.key}?v=${Date.now()}`, { cache: 'no-store' }); if (r.ok) remote = await r.json(); } catch {}
+    if (remote?.rev && remote.rev !== p.sync?.rev) {
+      const r = await PPF.twoVersions({ title: p.title, intro: 'This song was uploaded from another device after this copy was last uploaded or downloaded here.',
+        mine: { title: 'Mine, on this device', label: 'Upload mine', at: p.updated }, other: { title: 'The uploaded one', label: 'Keep it', at: Date.parse(remote.updated) }, primary: 'other' });
+      if (r?.pick !== 'mine') throw new Error('Not uploaded. To get the other version, open the playlist in the app and download the song.');
+    }
+  }
   const media = { ...(old.media || {}) }, sizes = { ...(old.sizes || {}) };
-  const j = P.mapJSON(p); j.files = {}; j.sizes = {};
+  const j = PPF.stamp(p, P.mapJSON(p)); j.files = {}; j.sizes = {};
   const refs = [...p.tracks, ...p.tracks.flatMap(t => t.more || []), ...[p.score, p.alt?.score].flatMap(sc => !sc ? [] : sc.kind === 'pdf' ? [sc] : sc.kind === 'images' ? sc.items : [])];
   for (const [k, ref] of refs.entries()) {
     if (!media[ref.id]) {
@@ -407,7 +418,9 @@ async function editPl(code) {
   for (const [i, s] of j.songs.entries()) {
     const lp = local.get(s.id);
     const legacy = lp && lp.pub?.key === s.key && /\.zip$/.test(s.key);
-    const changed = lp && lp.pub?.key === s.key && ((lp.updated || 0) > (lp.pub.up || 0) || legacy);
+    const own = lp && (lp.pub?.key === s.key || (lp.src?.key === s.key && /\.json$/.test(s.key)));
+    const ed = own ? PPF.edited(lp, P.mapJSON(lp)) : null;
+    const changed = own && (legacy || ed === true || (ed === null && lp.pub?.key === s.key && (lp.updated || 0) > (lp.pub.up || 0)));
     const up = changed ? P.h('button', { class: 'btn primary' }, legacy ? 'Split into parts' : 'Upload changes') : null;
     if (up) up.onclick = async () => {
       const done = busy(up, 'Uploading…');
@@ -471,7 +484,9 @@ async function addSheet(code) {
         go.textContent = `Uploading ${++k} of ${picks.size}…`;
         const p = await P.idb.get('pieces', id);
         // Already uploaded and unchanged: reuse the file that is there.
-        const reuse = p.pub && /\.json$/.test(p.pub.key) && (p.updated || 0) <= (p.pub.up || 0) && plCache.flatMap(x => x.j.songs || []).find(s => s.key === p.pub.key);
+        const k = p.pub?.key || p.src?.key, ed = PPF.edited(p, P.mapJSON(p));
+        const same = ed === false || (ed === null && p.pub && (p.updated || 0) <= (p.pub.up || 0));
+        const reuse = k && /\.json$/.test(k) && same && plCache.flatMap(x => x.j.songs || []).find(s => s.key === k);
         if (reuse) { j.songs.push({ ...reuse }); continue; }
         const n = await publishPiece(id, (a, b) => { go.textContent = `Uploading ${k} of ${picks.size} (file ${a + 1} of ${b})…`; }); j.songs.push(await propagate(n, code));
       }

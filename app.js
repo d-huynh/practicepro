@@ -75,7 +75,7 @@ function guessType(n) { n = (n || '').toLowerCase(); return n.endsWith('.mp3') ?
 const dead = new WeakSet();
 let persistAsked = false;
 function askPersist() { if (persistAsked) return; persistAsked = true; try { navigator.storage?.persist?.().catch(() => {}); } catch {} }
-const savePiece = (() => { let t; return (now) => { if (!piece || dead.has(piece)) return; piece.updated = Date.now(); if (window.tpDirty) tpDirty(); clearTimeout(t); const p = piece; const go = () => dead.has(p) ? Promise.resolve() : idb.get('pieces', p.id).then(cur => { if (dead.has(p)) return; if (cur?.pub) p.pub = cur.pub; if (cur?.src && !p.src) p.src = cur.src; return idb.put('pieces', storedPiece(p)); }).catch(e => toast('Could not save: ' + e.message)); if (now) return go(); t = setTimeout(go, 250); }; })();
+const savePiece = (() => { let t; return (now) => { if (!piece || dead.has(piece)) return; piece.updated = Date.now(); if (window.tpDirty) tpDirty(); clearTimeout(t); const p = piece; const go = () => dead.has(p) ? Promise.resolve() : idb.get('pieces', p.id).then(cur => { if (dead.has(p)) return; if (cur?.pub) p.pub = cur.pub; if (cur?.src && !p.src) p.src = cur.src; if (cur?.sync) p.sync = cur.sync; return idb.put('pieces', storedPiece(p)); }).catch(e => toast('Could not save: ' + e.message)); if (now) return go(); t = setTimeout(go, 250); }; })();
 
 /* ---------- Saving files: Claude download prompt, Web Share, or a plain download ---------- */
 let dlCap;
@@ -2850,6 +2850,7 @@ function practiceMenu() {
   const [del] = pieceItems();
   openSheet('Piece',
     h('div', { class: 'opt' }, h('div', null, h('b', null, 'Share or back up'), h('span', { class: 'muted' }, 'Save the piece as a file to send or keep.')), h('button', { class: 'btn', onclick: shareSheet }, 'Share')),
+    h('button', { class: 'btn', onclick: async () => { const c = await duplicatePiece(piece.id); if (!c) return; closeSheet(); toast(`Made “${c.title}”.`); goLibrary(); await openPiece(c.id); } }, 'Duplicate this piece'),
     sources().length > 1 ? h('button', { class: 'btn', onclick: sourceSheet }, videoOnly() ? 'Choose a video (voice part)' : 'Choose a track (voice part)') : null,
     piece.src?.files && window.PPX?.offlineSheet ? h('button', { class: 'btn', onclick: () => window.PPX.offlineSheet(piece.id) }, 'Available offline (voice parts)') : null,
     h('button', { class: 'btn', onclick: () => { closeSheet(); $('#editBtn').click(); } }, 'Edit this piece (timings, text, files)'),
@@ -3370,9 +3371,26 @@ async function gcMedia(ids) {
 }
 
 /* ---------- Export and import ---------- */
+// A copy that is not tied to an upload: new id, same files (media are shared by id).
+async function duplicatePiece(id, title) {
+  const src = piece?.id === id ? storedPiece(piece) : await idb.get('pieces', id); if (!src) return null;
+  const c = cloneJ(src); c.id = uid(); c.title = title || (src.title || 'Untitled') + ' (copy)';
+  delete c.pub; delete c.sync; delete c.demo; delete c.fresh; c.created = c.updated = Date.now();
+  await idb.put('pieces', c); return c;
+}
+async function setSync(id, s) {
+  const cur = await idb.get('pieces', id); if (cur) { cur.sync = s; await idb.put('pieces', cur); }
+  if (piece?.id === id) piece.sync = s;
+}
+// Export: name this version, so importing it on another device can tell whether it is new there.
+async function stampForExport(p) {
+  const was = p.sync?.rev; const j = PPF.stamp(p, mapJSON(p));
+  if (p.sync.rev !== was) await setSync(p.id, p.sync);
+  return j;
+}
 function mapJSON(p) { return PPF.mapJSON(p === piece ? storedPiece(p) : p, offsetMs); }
 async function buildBundle(p) {
-  const j = mapJSON(p); j.format = 'practicepro-bundle'; j.files = {};
+  const j = await stampForExport(p); j.format = 'practicepro-bundle'; j.files = {};
   const files = {}; const used = new Set();
   const add = async (ref, dir) => {
     const m = await idb.get('media', ref.id); if (!m) return;
@@ -3397,7 +3415,7 @@ async function shareSheet() {
   const row = (title, desc, label, fn) => { const b = h('button', { class: 'btn primary' }, label); b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e) { toast('Could not create the file: ' + e.message); } b.disabled = false; }; return h('div', { class: 'opt' }, h('div', null, h('b', null, title), h('span', { class: 'muted' }, desc)), b); };
   const parts = [
     row('Whole piece (.zip)', `${p.tracks.length ? 'Audio, ' : getVideos(p).length ? 'YouTube links, ' : ''}${p.score?.kind === 'lyrics' ? 'lyrics' : 'score'} and timings in one file, about ${fmtSize(size + 4000)}. The other person opens it with “Open shared file”.`, 'Save', async () => saveFile(base + '.zip', await buildBundle(p))),
-    row('Timings only (.json)', 'A small file with the timings' + (p.score?.kind === 'lyrics' ? ' and lyrics' : '') + '. The other person adds the same audio' + (p.score && p.score.kind !== 'lyrics' ? ' and score' : '') + ' themselves.', 'Save', () => saveFile(base + '.timings.json', new Blob([JSON.stringify(mapJSON(p), null, 1)], { type: 'application/json' }))),
+    row('Timings only (.json)', 'A small file with the timings' + (p.score?.kind === 'lyrics' ? ' and lyrics' : '') + '. The other person adds the same audio' + (p.score && p.score.kind !== 'lyrics' ? ' and score' : '') + ' themselves.', 'Save', async () => saveFile(base + '.timings.json', new Blob([JSON.stringify(await stampForExport(p), null, 1)], { type: 'application/json' }))),
   ];
   const sep = [];
   const lvx = lyricsView(p); if (lvx) sep.push(['Lyrics', base + '.lyrics.txt', async () => new Blob([lvx.score.text], { type: 'text/plain' })]);
@@ -3434,7 +3452,7 @@ async function importFile(f, demo, quiet) {
       if (!(await idb.get('media', id))) await idb.put('media', { id, name: r.name || id, type, size: u8.byteLength, added: Date.now(), blob: new Blob([u8], { type }) });
     }
     if (demo) j.id = 'example-jingle-bells';
-    const existing = j.id ? await idb.get('pieces', j.id) : null;
+    let existing = j.id ? await idb.get('pieces', j.id) : null;
     const p = {
       id: j.id || uid(), demo: demo || undefined, title: j.title || stripExt(f.name), part: j.part || '', created: existing?.created || Date.now(), updated: Date.now(),
       tracks: (j.tracks || []).map(({ id, name, type, durationMs, label, oneVerse, times, timingOf, more, segments }) => ({ id, name, type, durationMs, label: typeof label === 'string' ? label.slice(0, 60) : undefined, oneVerse: oneVerse === true || undefined, times: times && typeof times === 'object' ? { lyrics: cleanAnchors(times.lyrics), sheet: cleanAnchors(times.sheet) } : undefined, timingOf: typeof timingOf === 'string' ? timingOf : undefined, segments: cleanSegments(segments), more: Array.isArray(more) && more.length ? more.filter(m => m && typeof m.id === 'string').map(({ id, name, type, durationMs }) => ({ id, name, type, durationMs: +durationMs || undefined })) : undefined })), mapTrack: j.mapTrack,
@@ -3449,7 +3467,36 @@ async function importFile(f, demo, quiet) {
     if (p.score?.kind === 'lyrics' && !Array.isArray(p.score.breaks)) p.score.breaks = [];
     if (p.tracks.some(t => t.segments)) delete p.segments; else migrateSegs(p);
     if (demo) { p.updated = Date.now() - 1000; await idb.put('pieces', p); return; }
-    if (existing?.pub) p.pub = existing.pub;
+    // Keep the version's own last-change time, so both sides of a "two versions" question show real times.
+    const at = Date.parse(j.updated) || Date.now(); p.updated = at;
+    if (existing && !existing.demo) {
+      const same = !!j.rev && existing.sync?.rev === j.rev, ed = PPF.edited(existing);
+      if (quiet && same) return existing.id;   // the playlist still has the version this copy started from
+      if (!quiet && same && ed === false) { toast('This version is already on this device.'); await openPiece(existing.id); return existing.id; }
+      // From a playlist, an unchanged copy just takes the new version. A file always asks (it may be older).
+      if (!quiet || ed === true || (ed === null && existing.pub)) {
+        const r = await PPF.twoVersions({ title: existing.title,
+          intro: quiet ? 'The playlist has a newer version of this song, and the copy on this device was changed too.' : 'This song is already on this device. Which version do you want?',
+          mine: { title: 'Mine, on this device', label: 'Keep mine', at: existing.updated, note: ed ? 'changed here' : null },
+          other: { title: quiet ? 'The playlist’s' : 'The file’s', label: quiet ? 'Use the playlist’s' : 'Use the file’s', at, note: quiet ? null : f.name },
+          both: 'Keep both', primary: quiet ? 'other' : 'mine',
+          copyName: quiet ? existing.title + ' (my copy)' : p.title + ' (copy)',
+          bothNote: quiet ? 'Mine stays as a separate copy with this name, and the playlist’s version takes its place:' : 'The file opens as a separate copy with this name:' });
+        if (!r) { if (quiet) throw new Error('kept the copy on this device for now'); return; }
+        if (r.pick === 'mine') {
+          // Seen and declined: mine now counts as changed from that version, so an upload of mine replaces it.
+          if (j.rev) await setSync(existing.id, { rev: j.rev, fp: 'x', at });
+          if (quiet) return existing.id;
+          await openPiece(existing.id); return existing.id;
+        }
+        if (r.pick === 'both') {
+          if (quiet) await duplicatePiece(existing.id, r.name);
+          else { p.id = uid(); p.title = r.name; p.created = Date.now(); existing = null; }
+        }
+      }
+    }
+    if (existing?.pub) p.pub = { ...existing.pub, up: at };
+    if (p.id === j.id) p.sync = { rev: j.rev || null, fp: PPF.fp(PPF.mapJSON(p)), at };
     await idb.put('pieces', p); askPersist();
     if (existing) await gcMedia(pieceMediaIds(existing));
     if (quiet) return p.id;
