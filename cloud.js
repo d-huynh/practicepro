@@ -28,7 +28,7 @@ async function fetchPlaylist(code, hops = 0) {
     if (r.status === 404 || r.status === 403) throw Object.assign(new Error('no playlist has that code'), { gone: true });
     if (!r.ok) throw new Error('the server answered ' + r.status);
     const j = await r.json();
-    if (j.format !== 'practicepro-playlist') throw new Error('that is not a PracticePro playlist');
+    if (j.format !== 'practicepro-playlist') throw new Error(tx('that is not a PracticePro playlist'));
     // The admin changed the code: the old file points to the new one.
     if (j.movedTo && hops < 3 && PL_RE.test(j.movedTo)) return fetchPlaylist(j.movedTo, hops + 1);
     j._code = code;
@@ -42,7 +42,7 @@ async function fetchPlaylist(code, hops = 0) {
 }
 function remember(code, j) {
   const list = saved().filter(x => x.code !== code);
-  list.unshift({ code, title: j.title || 'Playlist' });
+  list.unshift({ code, title: j.title || tx('Playlist') });
   P.ls.set('playlists', list);
 }
 // Songs this playlist downloaded and nothing else needs: not in another saved playlist, and not
@@ -60,13 +60,13 @@ async function forget(code, j) {
   P.ls.set('playlists', saved().filter(x => x.code !== code));
   try { localStorage.removeItem('pp.plCache.' + code); } catch {}
   P.closeSheet(); P.renderLibrary();
-  P.toast(songs.length ? `Removed the playlist and its ${songs.length === 1 ? 'song' : songs.length + ' songs'} from this device.` : 'Removed the playlist from this device.');
+  P.toast(songs.length ? txn('Removed the playlist and its {n} songs from this device.', songs.length) : tx('Removed the playlist from this device.'));
 }
 async function forgetAsk(code, j, btn) {
   const songs = await ownSongs(code, j);
-  btn.replaceWith(P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, 'Remove this playlist?'),
-    P.h('span', { class: 'muted' }, songs.length ? `${songs.length === 1 ? 'Its song' : 'Its ' + songs.length + ' songs'} (${songs.map(p => p.title).join(', ')}) ${songs.length === 1 ? 'is' : 'are'} also removed from this device, with audio and scores. You can open the playlist again with its code.` : 'You can open it again with its code.')),
-    P.h('button', { class: 'btn danger', onclick: () => forget(code, j) }, 'Remove')));
+  btn.replaceWith(P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Remove this playlist?')),
+    P.h('span', { class: 'muted' }, songs.length ? txn('Its {n} songs ({titles}) are also removed from this device, with audio and scores. You can open the playlist again with its code.', songs.length, { titles: songs.map(p => p.title).join(', ') }) : tx('You can open it again with its code.'))),
+    P.h('button', { class: 'btn danger', onclick: () => forget(code, j) }, tx('Remove'))));
 }
 
 async function songState(s) {
@@ -82,7 +82,7 @@ function refOf(j, id) {
 }
 async function fetchMap(key, v) {
   const r = await fetch(`${base()}/${key}?v=${encodeURIComponent(v || Date.now())}`, v ? {} : { cache: 'no-store' });
-  if (!r.ok) throw new Error(r.status === 404 ? 'the piece is gone from the server' : 'download failed (' + r.status + ')');
+  if (!r.ok) throw new Error(r.status === 404 ? tx('the piece is gone from the server') : tx('download failed ({status})', { status: r.status }));
   return r.json();
 }
 // Media files have random names and never change (a new version gets a new name), so the browser may cache them.
@@ -90,7 +90,7 @@ async function fetchMedia(j, id) {
   if (await P.idb.get('media', id)) return;
   const key = j.files?.[id]; if (!key) throw new Error('a file is missing on the server');
   const r = await fetch(`${base()}/${key}`);
-  if (!r.ok) throw new Error(r.status === 404 ? 'a file is gone from the server' : 'download failed (' + r.status + ')');
+  if (!r.ok) throw new Error(r.status === 404 ? tx('a file is gone from the server') : tx('download failed ({status})', { status: r.status }));
   const ref = refOf(j, id), blob = await r.blob(), type = ref.type || blob.type || 'application/octet-stream';
   await P.idb.put('media', { id, name: ref.name || id, type, size: blob.size, added: Date.now(), blob: new Blob([blob], { type }) });
 }
@@ -98,7 +98,7 @@ async function download(s, onProgress) {
   let id;
   if (/\.zip$/.test(s.key)) {   // older uploads: one bundle per piece
     const r = await fetch(`${base()}/${s.key}?v=${encodeURIComponent(s.v || '')}`);
-    if (!r.ok) throw new Error(r.status === 404 ? 'the file is gone from the server' : 'download failed (' + r.status + ')');
+    if (!r.ok) throw new Error(r.status === 404 ? tx('the file is gone from the server') : tx('download failed ({status})', { status: r.status }));
     id = await P.importFile(new File([await r.blob()], (s.title || 'piece') + '.zip', { type: 'application/zip' }), false, true);
   } else {
     const j = await fetchMap(s.key, s.v);
@@ -124,20 +124,20 @@ async function offlineSheet(pid) {
     const cb = P.h('input', { type: 'checkbox', id: 'off-' + t.id });
     cb.checked = !!(await P.idb.get('media', t.id));
     const meta = P.h('span', { class: 'muted' });
-    const paint = () => { meta.textContent = [p.src.sizes?.[t.id] ? P.fmtSize(p.src.sizes[t.id]) : null, cb.checked ? 'Saved on this device' : 'Plays from the internet'].filter(Boolean).join(' · '); };
+    const paint = () => { meta.textContent = [p.src.sizes?.[t.id] ? P.fmtSize(p.src.sizes[t.id]) : null, cb.checked ? tx('Saved on this device') : tx('Plays from the internet')].filter(Boolean).join(' · '); };
     cb.onchange = async () => {
       cb.disabled = true;
       try {
-        if (cb.checked) { meta.textContent = 'Saving…'; for (const mid of [t.id, ...(t.more || []).map(m => m.id)]) await fetchMedia({ files: p.src.files, tracks: p.tracks }, mid); }
+        if (cb.checked) { meta.textContent = tx('Saving…'); for (const mid of [t.id, ...(t.more || []).map(m => m.id)]) await fetchMedia({ files: p.src.files, tracks: p.tracks }, mid); }
         else for (const mid of [t.id, ...(t.more || []).map(m => m.id)]) if (!(await usedElsewhere(mid))) await P.idb.del('media', mid);
-      } catch (e) { cb.checked = !cb.checked; P.toast('Could not save: ' + e.message, 5000); }
+      } catch (e) { cb.checked = !cb.checked; P.toast(tx('Could not save: {message}', { message: e.message }), 5000); }
       cb.disabled = false; paint(); P.checkMissing();
     };
     paint();
     list.append(P.h('label', { class: 'opt', for: 'off-' + t.id, style: 'cursor:pointer' }, P.h('div', null, P.h('b', { text: P.trackLabel(t) }), meta), cb));
   }
-  P.openSheet('Available offline', list,
-    P.h('p', { class: 'muted small', style: 'margin:0' }, 'Parts play from the internet when you start them. Tick a part to keep it on this device, so it also plays without a connection.'));
+  P.openSheet(tx('Available offline'), list,
+    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Parts play from the internet when you start them. Tick a part to keep it on this device, so it also plays without a connection.')));
 }
 
 // Size of what a download fetches: the score (audio streams when played). Older zip uploads include everything.
@@ -191,11 +191,11 @@ async function getSong(s, st, pick, onProgress) {
 async function dlSheet(code, j, states) {
   const songs = j.songs || [];
   let sel = dlCodes(), busy = false;
-  const chips = P.h('div', { class: 'segctl wrap parts', role: 'group', 'aria-label': 'Voice parts to download' });
-  const list = P.h('div', { class: 'alist' }, P.h('p', { class: 'muted' }, 'Reading the songs…'));
+  const chips = P.h('div', { class: 'segctl wrap parts', role: 'group', 'aria-label': tx('Voice parts to download') });
+  const list = P.h('div', { class: 'alist' }, P.h('p', { class: 'muted' }, tx('Reading the songs…')));
   const go = P.h('button', { class: 'btn primary' }), all = P.h('button', { class: 'btn' });
-  P.openSheet('Download songs', P.h('div', { class: 'field' }, P.h('label', null, 'Voice parts'), chips), list, go, all,
-    P.h('p', { class: 'muted small', style: 'margin:0' }, 'Saved audio plays without a connection. Other parts still play from the internet. Change this later per piece in ⓘ › Available offline.'));
+  P.openSheet(tx('Download songs'), P.h('div', { class: 'field' }, P.h('label', null, tx('Voice parts')), chips), list, go, all,
+    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Saved audio plays without a connection. Other parts still play from the internet. Change this later per piece in ⓘ › Available offline.')));
   const man = await Promise.all(songs.map(songManifest));
   const onDev = await Promise.all(man.map(async m => new Set(m ? (await Promise.all(m.tracks.map(async t => (await P.idb.get('media', t.id)) ? t.id : null))).filter(Boolean) : [])));
   // Per song: null = follow the voice parts; per file: Map track id -> picked by hand.
@@ -216,7 +216,7 @@ async function dlSheet(code, j, states) {
     chips.replaceChildren(...codes.map(c => { const on = sel.includes(c); return P.h('button', { type: 'button', 'aria-pressed': String(on), 'aria-selected': String(on), title: P.partName(c), onclick: () => {
       if (busy) return; sel = on ? sel.filter(x => x !== c) : P.sortParts([...sel, c]); P.ls.set('dlParts', sel);
       filePick.forEach(f => f.clear()); songPick.fill(null); paint();
-    } }, c === 'F' ? 'Tutti' : c); }));
+    } }, c === 'F' ? tx('Tutti') : c); }));
   };
   const paint = () => {
     paintChips();
@@ -224,40 +224,40 @@ async function dlSheet(code, j, states) {
       const m = man[i], n = needs(i), on = songOn(i);
       const cb = P.h('input', { type: 'checkbox', id: 'dl-' + i, disabled: busy || undefined }); cb.checked = on;
       cb.onchange = () => { songPick[i] = cb.checked; paint(); };
-      const what = !m ? 'Score and all audio' : [n.score ? 'Score' : null, ...n.files.map(t => t.label)].filter(Boolean).join(' + ');
+      const what = !m ? tx('Score and all audio') : [n.score ? tx('Score') : null, ...n.files.map(t => t.label)].filter(Boolean).join(' + ');
       const left = n.score || n.files.length;
-      const meta = [left ? what : 'On this device', size(n.bytes), left && states[i] === 'update' ? 'Update' : null].filter(Boolean).join(' · ');
+      const meta = [left ? what : tx('On this device'), size(n.bytes), left && states[i] === 'update' ? tx('Update') : null].filter(Boolean).join(' · ');
       const row = P.h('div', { class: 'opt dl-song' },
-        P.h('label', { for: 'dl-' + i, style: 'cursor:pointer;flex:1;min-width:0' }, P.h('b', { text: s.title || 'Untitled' }), P.h('span', { class: 'muted' }, meta)),
-        m?.tracks.length ? P.h('button', { class: 'linkbtn', type: 'button', 'aria-expanded': String(open.has(i)), onclick: () => { open.has(i) ? open.delete(i) : open.add(i); paint(); } }, open.has(i) ? 'Files ▴' : 'Files ▾') : null, cb);
+        P.h('label', { for: 'dl-' + i, style: 'cursor:pointer;flex:1;min-width:0' }, P.h('b', { text: s.title || tx('Untitled') }), P.h('span', { class: 'muted' }, meta)),
+        m?.tracks.length ? P.h('button', { class: 'linkbtn', type: 'button', 'aria-expanded': String(open.has(i)), onclick: () => { open.has(i) ? open.delete(i) : open.add(i); paint(); } }, open.has(i) ? tx('Files ▴') : tx('Files ▾')) : null, cb);
       if (!open.has(i) || !m) return row;
       const files = P.h('div', { class: 'dl-files' },
-        P.h('div', { class: 'dl-file muted small' }, P.h('span', null, 'Score and timings' + (m.score > 20000 ? ' · ' + P.fmtSize(m.score) : '') + (states[i] === 'ok' ? ' · On this device' : ''))),
+        P.h('div', { class: 'dl-file muted small' }, P.h('span', null, tx('Score and timings') + (m.score > 20000 ? ' · ' + P.fmtSize(m.score) : '') + (states[i] === 'ok' ? ' · ' + tx('On this device') : ''))),
         ...m.tracks.map(t => {
           const dev = onDev[i].has(t.id), fc = P.h('input', { type: 'checkbox', id: `dl-${i}-${t.id}`, disabled: dev || busy || undefined }); fc.checked = fileOn(i, t);
           fc.onchange = () => { filePick[i].set(t.id, fc.checked); if (fc.checked) songPick[i] = true; paint(); };
-          return P.h('label', { class: 'dl-file', for: `dl-${i}-${t.id}` }, P.h('span', null, P.h('span', { text: t.label }), P.h('span', { class: 'muted small' }, [t.codes.length ? P.partsName(t.codes) !== t.label ? P.partsName(t.codes) : null : null, size(t.bytes), dev ? 'On this device' : null].filter(Boolean).map(x => ' · ' + x).join(''))), fc);
+          return P.h('label', { class: 'dl-file', for: `dl-${i}-${t.id}` }, P.h('span', null, P.h('span', { text: t.label }), P.h('span', { class: 'muted small' }, [t.codes.length ? P.partsName(t.codes) !== t.label ? P.partsName(t.codes) : null : null, size(t.bytes), dev ? tx('On this device') : null].filter(Boolean).map(x => ' · ' + x).join(''))), fc);
         }));
       return P.h('div', null, row, files);
     }));
     const picked = songs.map((s, i) => i).filter(songOn);
     const bytes = picked.reduce((a, i) => a + needs(i).bytes, 0);
     go.disabled = busy || !picked.length;
-    go.textContent = picked.length ? `Download ${picked.length} song${picked.length > 1 ? 's' : ''}${size(bytes) ? ' · ' + size(bytes) : ''}` : 'Pick songs to download';
+    go.textContent = picked.length ? txn('Download {n} songs', picked.length) + (size(bytes) ? ' · ' + size(bytes) : '') : tx('Pick songs to download');
     const allBytes = songs.reduce((a, s, i) => a + (states[i] !== 'ok' ? (man[i] ? man[i].score : s.size || 0) : 0) + (man[i] ? man[i].tracks.filter(t => !onDev[i].has(t.id)).reduce((x, t) => x + t.bytes, 0) : 0), 0);
     all.disabled = busy || !allBytes;
-    all.textContent = allBytes ? 'Download all: every song and part' + (size(allBytes) ? ' · ' + size(allBytes) : '') : 'Everything is on this device';
+    all.textContent = allBytes ? tx('Download all: every song and part') + (size(allBytes) ? ' · ' + size(allBytes) : '') : tx('Everything is on this device');
   };
   const run = async (idx, pickOf) => {
     busy = true; paint();
     let k = 0, bad = 0;
     for (const i of idx) {
-      k++; go.textContent = `Downloading ${k} of ${idx.length}…`;
-      try { await getSong(songs[i], states[i], pickOf(i), (a, b) => { go.textContent = `Downloading ${k} of ${idx.length} (file ${a + 1} of ${b})…`; }); states[i] = 'ok'; }
+      k++; go.textContent = tx('Downloading {k} of {n}…', { k, n: idx.length });
+      try { await getSong(songs[i], states[i], pickOf(i), (a, b) => { go.textContent = tx('Downloading {k} of {n} (file {a} of {b})…', { k, n: idx.length, a: a + 1, b }); }); states[i] = 'ok'; }
       catch (e) { bad++; P.toast(`“${songs[i].title}”: ${e.message}`, 5000); }
     }
     busy = false; P.renderLibrary(); P.checkMissing();
-    if (!bad) P.toast(idx.length > 1 ? `${idx.length} songs are ready.` : `“${songs[idx[0]].title}” is ready.`);
+    if (!bad) P.toast(idx.length > 1 ? txn('{n} songs are ready.', idx.length) : tx('“{title}” is ready.', { title: songs[idx[0]].title }));
     if (!P.$('#sheet').hidden) P.closeSheet();
   };
   go.onclick = () => run(songs.map((s, i) => i).filter(songOn), i => new Set(man[i] ? man[i].tracks.filter(t => fileOn(i, t)).map(t => t.id) : []));
@@ -267,10 +267,10 @@ async function dlSheet(code, j, states) {
 
 // Opens a playlist from a code or link: saves it in the library and unfolds it there.
 async function openPlaylist(code) {
-  P.toast('Loading playlist…', 1500);
+  P.toast(tx('Loading playlist…'), 1500);
   let j;
   try { j = await fetchPlaylist(code); }
-  catch (e) { P.toast('Could not load the playlist: ' + e.message, 5000); return; }
+  catch (e) { P.toast(tx('Could not load the playlist: {message}', { message: e.message }), 5000); return; }
   if (j._code && j._code !== code) { P.ls.set('playlists', saved().filter(x => x.code !== code)); try { localStorage.removeItem('pp.plCache.' + code); } catch {} code = j._code; }
   remember(code, j); setOpen(code, true);
   P.closeSheet();
@@ -291,15 +291,15 @@ function plMenu(btn, code, title) {
   const j = () => P.ls.get('plCache.' + code, null);
   const item = (label, fn, cls) => P.h('button', { class: 'pl-mi' + (cls ? ' ' + cls : ''), role: 'menuitem', onclick: () => { closeMenu(); fn(); } }, label);
   const m = P.h('div', { class: 'pl-menu', role: 'menu', id: 'plMenu' },
-    item('Download songs…', async () => {
-      const jj = j() || await fetchPlaylist(code).catch(e => { P.toast('Could not load the playlist: ' + e.message, 5000); });
-      if (!jj) return; if (jj.offline) return P.toast('You are offline.');
+    item(tx('Download songs…'), async () => {
+      const jj = j() || await fetchPlaylist(code).catch(e => { P.toast(tx('Could not load the playlist: {message}', { message: e.message }), 5000); });
+      if (!jj) return; if (jj.offline) return P.toast(tx('You are offline.'));
       dlSheet(code, jj, await Promise.all((jj.songs || []).map(songState)));
     }),
-    item('Check for updates', async () => { fresh.delete(code); setOpen(code, true); await refreshList(code, true); }),
-    item('Copy code', async () => { try { await navigator.clipboard.writeText(code); P.toast('Copied “' + code + '”.'); } catch { P.toast('Code: ' + code, 6000); } }),
-    item('Remove from this device', () => {
-      const btn2 = P.h('button', { class: 'btn danger' }, 'Remove…');
+    item(tx('Check for updates'), async () => { fresh.delete(code); setOpen(code, true); await refreshList(code, true); }),
+    item(tx('Copy code'), async () => { try { await navigator.clipboard.writeText(code); P.toast(tx('Copied “{code}”.', { code })); } catch { P.toast(tx('Code: {code}', { code }), 6000); } }),
+    item(tx('Remove from this device'), () => {
+      const btn2 = P.h('button', { class: 'btn danger' }, tx('Remove…'));
       P.openSheet(title, btn2); forgetAsk(code, j(), btn2);
     }, 'danger'));
   document.body.append(m);
@@ -321,21 +321,21 @@ function closeMenu() {
 async function fillSongs(code, ul) {
   const j = P.ls.get('plCache.' + code, null);
   ul.textContent = '';
-  if (!j) { ul.append(P.h('li', { class: 'pl-empty muted small' }, 'Loading…')); return; }
+  if (!j) { ul.append(P.h('li', { class: 'pl-empty muted small' }, tx('Loading…'))); return; }
   const songs = j.songs || [];
   if (j.note) ul.append(P.h('li', { class: 'pl-note muted small', text: j.note }));
-  if (!songs.length) { ul.append(P.h('li', { class: 'pl-empty muted small' }, 'This playlist is empty for now.')); return; }
+  if (!songs.length) { ul.append(P.h('li', { class: 'pl-empty muted small' }, tx('This playlist is empty for now.'))); return; }
   const states = await Promise.all(songs.map(songState));
   songs.forEach((s, i) => {
     const st = P.h('span', { class: 'pl-st' });
-    const btn = P.h('button', { class: 'pl-song' }, P.h('span', { class: 'pl-st-t', text: s.title || 'Untitled' }), st);
-    const paint = () => { st.textContent = states[i] === 'ok' ? '' : states[i] === 'update' ? 'Update' : 'Download'; btn.classList.toggle('off', states[i] === 'new'); };
+    const btn = P.h('button', { class: 'pl-song' }, P.h('span', { class: 'pl-st-t', text: s.title || tx('Untitled') }), st);
+    const paint = () => { st.textContent = states[i] === 'ok' ? '' : states[i] === 'update' ? tx('Update') : tx('Download'); btn.classList.toggle('off', states[i] === 'new'); };
     btn.onclick = async () => {
       if (states[i] === 'ok') return P.openPiece(s.id);
-      if (j.offline || !navigator.onLine) return P.toast('You are offline.');
-      btn.disabled = true; st.textContent = 'Loading…';
-      try { await getSong(s, states[i], dlCodes(), (k, n) => { st.textContent = `${k + 1} of ${n}…`; }); states[i] = 'ok'; P.toast(`“${s.title}” is ready.`); }
-      catch (e) { P.toast('Could not download: ' + e.message, 5000); }
+      if (j.offline || !navigator.onLine) return P.toast(tx('You are offline.'));
+      btn.disabled = true; st.textContent = tx('Loading…');
+      try { await getSong(s, states[i], dlCodes(), (k, n) => { st.textContent = tx('{k} of {n}…', { k: k + 1, n }); }); states[i] = 'ok'; P.toast(tx('“{title}” is ready.', { title: s.title })); }
+      catch (e) { P.toast(tx('Could not download: {message}', { message: e.message }), 5000); }
       btn.disabled = false; paint(); P.checkMissing();
     };
     paint();
@@ -350,27 +350,27 @@ async function refreshList(code, loud) {
     try {
       const j = await fetchPlaylist(code);
       if (j.title) { const l = saved(), x = l.find(y => y.code === code); if (x && x.title !== j.title) { x.title = j.title; P.ls.set('playlists', l); const t = P.$('#pl-' + code + ' .pi-title'); if (t) t.textContent = j.title; } }
-      if (loud) P.toast(j.offline ? 'You are offline. This is the list from your last visit.' : 'The playlist is up to date.');
-    } catch (e) { fresh.delete(code); if (loud) P.toast('Could not load the playlist: ' + e.message, 5000); }
+      if (loud) P.toast(j.offline ? tx('You are offline. This is the list from your last visit.') : tx('The playlist is up to date.'));
+    } catch (e) { fresh.delete(code); if (loud) P.toast(tx('Could not load the playlist: {message}', { message: e.message }), 5000); }
   }
   if (ul()) await fillSongs(code, ul());
 }
 
 function codeSheet() {
-  const inp = P.h('input', { type: 'text', id: 'plCode', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'e.g. advent-choir-k7f3qm, or a link', style: 'font-size:1.15rem;letter-spacing:.05em' });
+  const inp = P.h('input', { type: 'text', id: 'plCode', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: tx('e.g. advent-choir-k7f3qm, or a link'), style: 'font-size:1.15rem;letter-spacing:.05em' });
   const err = P.h('span', { class: 'small', style: 'color:var(--danger)' });
   const go = async () => {
     const raw = inp.value; const c = cleanCode(raw);
     const src = (raw.match(/[#&]src=([^&#\s]+)/) || [])[1];
     if (src) P.ls.set('mediaBase', decodeURIComponent(src));
-    if (!PL_RE.test(c)) { err.textContent = 'That code doesn’t look right. Check it with the person who gave it to you.'; return; }
+    if (!PL_RE.test(c)) { err.textContent = tx('That code doesn’t look right. Check it with the person who gave it to you.'); return; }
     await openPlaylist(c);
   };
   inp.onkeydown = e => { if (e.key === 'Enter') go(); };
-  P.openSheet('Open a playlist',
-    P.h('div', { class: 'field' }, P.h('label', { for: 'plCode' }, 'Playlist code or link'), inp, err),
-    P.h('button', { class: 'btn primary', onclick: go }, 'Open'),
-    P.h('p', { class: 'muted small', style: 'margin:0' }, 'Your director or section leader gives you the code. Playlists are private: only people with the code can open them.'));
+  P.openSheet(tx('Open a playlist'),
+    P.h('div', { class: 'field' }, P.h('label', { for: 'plCode' }, tx('Playlist code or link')), inp, err),
+    P.h('button', { class: 'btn primary', onclick: go }, tx('Open')),
+    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Your director or section leader gives you the code. Playlists are private: only people with the code can open them.')));
   setTimeout(() => inp.focus(), 50);
 }
 
@@ -380,14 +380,14 @@ function renderPlaylists() {
   if (!box) {
     box = P.h('div', { id: 'plBox' });
     P.$('#pieceList').before(box);
-    const btn = P.h('button', { class: 'btn', id: 'plBtn' }, 'Playlist code');
-    P.$('.lib-actions').append(btn); btn.onclick = codeSheet; P.$('#importBtn').textContent = 'Open file';
+    const btn = P.h('button', { class: 'btn', id: 'plBtn' }, tx('Playlist code'));
+    P.$('.lib-actions').append(btn); btn.onclick = codeSheet; P.$('#importBtn').textContent = tx('Open file');
   }
   box.textContent = '';
   const list = saved();
   if (!list.length) return;
   const open = openSet();
-  box.append(P.h('h2', { class: 'lbl2', style: 'margin:4px 0 6px' }, 'Playlists'),
+  box.append(P.h('h2', { class: 'lbl2', style: 'margin:4px 0 6px' }, tx('Playlists')),
     P.h('ul', { class: 'alist', style: 'margin-bottom:14px' }, list.map(x => {
       const on = open.has(x.code), n = P.ls.get('plCache.' + x.code, null)?.songs?.length;
       const ul = P.h('ul', { class: 'pl-songs', hidden: !on });
@@ -396,12 +396,12 @@ function renderPlaylists() {
         if (now) refreshList(x.code);
       } },
         P.h('span', { class: 'pl-chev', 'aria-hidden': 'true' }, '›'),
-        P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: x.title }), n != null ? P.h('div', { class: 'pi-meta' }, n === 1 ? '1 song' : n + ' songs') : null));
-      const more = P.h('button', { class: 'btn icon pl-more', 'aria-label': 'Playlist menu', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { if (P.$('#plMenu')) return closeMenu(); plMenu(e.currentTarget, x.code, x.title); } }, '⋯');
+        P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: x.title }), n != null ? P.h('div', { class: 'pi-meta' }, txn('{n} songs', n)) : null));
+      const more = P.h('button', { class: 'btn icon pl-more', 'aria-label': tx('Playlist menu'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { if (P.$('#plMenu')) return closeMenu(); plMenu(e.currentTarget, x.code, x.title); } }, '⋯');
       if (on) refreshList(x.code);
       return P.h('li', { class: 'pl-item', id: 'pl-' + x.code }, P.h('div', { class: 'pl-head' }, head, more), ul);
     })),
-    P.h('h2', { class: 'lbl2', style: 'margin:4px 0 6px' }, 'On this device'));
+    P.h('h2', { class: 'lbl2', style: 'margin:4px 0 6px' }, tx('On this device')));
 }
 
 /* ---------------- Wiring ---------------- */
@@ -416,7 +416,7 @@ function fromHash() {
 window.PPX = {
   offlineSheet,
   mediaUrl: k => base() + '/' + k,
-  settingsItems: () => isAdmin() ? [P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, 'Publishing'), P.h('span', { class: 'muted' }, 'Upload pieces to your R2 bucket and share playlists by code.')), P.h('a', { class: 'btn', href: 'admin.html', style: 'text-decoration:none' }, 'Open'))] : [],
+  settingsItems: () => isAdmin() ? [P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Publishing')), P.h('span', { class: 'muted' }, tx('Upload pieces to your R2 bucket and share playlists by code.'))), P.h('a', { class: 'btn', href: 'admin.html', style: 'text-decoration:none' }, tx('Open')))] : [],
   start() {
     P = window.PP;
     const orig = P.renderLibrary;

@@ -3,7 +3,7 @@
 importScripts('version.js');
 const CACHE = 'pp-' + (self.PP_VERSION || 'dev');
 // Everything the front page needs. Install fails (and the old version stays) if one of these can't be fetched.
-const SHELL = ['./', 'version.js', 'app.css', 'themes.css', 'theme.js', 'format.js', 'app.js', 'cloud.js', 'config.js',
+const SHELL = ['./', 'version.js', 'app.css', 'themes.css', 'theme.js', 'i18n.js', 'format.js', 'app.js', 'cloud.js', 'config.js',
   'vendor/fflate.js', 'vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
 // Nice to have offline; a failure here doesn't block install.

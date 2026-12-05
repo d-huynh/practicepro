@@ -23,7 +23,7 @@ function h(tag, props, ...kids) {
 const ls = { get(k, d) { try { const v = localStorage.getItem('pp.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('pp.' + k, JSON.stringify(v)); } catch {} } };
 let toastT;
 function toast(msg, ms = 3200) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
-const fmtSize = b => b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
+const fmtSize = b => b > 1e6 ? (b / 1e6).toLocaleString(PPI.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
 const stripExt = n => (n || '').replace(/\.[a-z0-9]{2,4}$/i, '');
 const trackLabel = t => t.label || stripExt(t.name);
 // The app's library (same IndexedDB database, same origin).
@@ -60,8 +60,8 @@ function shareLink(code) {
   return appUrl() + '#pl=' + code + (b && b !== own ? '&src=' + encodeURIComponent(b) : '');
 }
 async function copy(text, msg) {
-  try { await navigator.clipboard.writeText(text); P.toast(msg || 'Copied'); }
-  catch { prompt('Copy this:', text); }
+  try { await navigator.clipboard.writeText(text); P.toast(msg || tx('Copied')); }
+  catch { prompt(tx('Copy this:'), text); }
 }
 
 // R2 settings live in localStorage, but the access key ID and secret only as AES-GCM ciphertext,
@@ -88,7 +88,7 @@ async function unseal(enc, password) {
   try {
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(enc.iv) }, await aesKey(password, unb64(enc.salt), enc.iter), unb64(enc.ct));
     return JSON.parse(new TextDecoder().decode(pt));
-  } catch { throw new Error('Wrong password.'); }
+  } catch { throw new Error(tx('Wrong password.')); }
 }
 /* ---------------- Admin side: signed requests straight to R2 (S3 API, SigV4) ---------------- */
 const te = new TextEncoder();
@@ -116,7 +116,7 @@ async function sign({ method, host, path, query = {}, headers, payload = 'UNSIGN
 }
 
 async function s3(method, key, { body, type, query = {}, cache } = {}) {
-  const k = keys(); if (!k) throw new Error('add your R2 keys first');
+  const k = keys(); if (!k) throw new Error(tx('add your R2 keys first'));
   const host = `${k.account}.r2.cloudflarestorage.com`;
   const path = '/' + enc(k.bucket) + (key ? '/' + key.split('/').map(enc).join('/') : '');
   const amz = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
@@ -127,11 +127,11 @@ async function s3(method, key, { body, type, query = {}, cache } = {}) {
   hdr.authorization = auth;
   let r;
   try { r = await fetch(`https://${host}${path}${cq ? '?' + cq : ''}`, { method, headers: hdr, body, cache: 'no-store' }); }
-  catch { throw new Error('could not reach R2. Check the account ID and the bucket’s CORS rule.'); }
+  catch { throw new Error(tx('could not reach R2. Check the account ID and the bucket’s CORS rule.')); }
   if (!r.ok && !(method === 'DELETE' && r.status === 404)) {
     const t = await r.text().catch(() => '');
     const code = (t.match(/<Code>([^<]+)/) || [])[1], msg = (t.match(/<Message>([^<]+)/) || [])[1];
-    throw new Error(`R2 said ${r.status}${code ? ' ' + code : ''}${msg ? ': ' + msg : ''}`);
+    throw new Error(tx('R2 said') + ` ${r.status}${code ? ' ' + code : ''}${msg ? ': ' + msg : ''}`);
   }
   return r;
 }
@@ -151,7 +151,7 @@ const putJSON = (key, j) => s3('PUT', key, { body: JSON.stringify(j, null, 1), t
 let plCache = null; // admin's playlists: [{code, j}]
 async function loadAll() {
   const ks = (await listKeys('pl/')).filter(k => /^pl\/[a-z0-9-]+\.json$/.test(k));
-  const all = await Promise.all(ks.map(async k => ({ code: k.slice(3, -5), j: await getJSON(k).catch(() => ({ title: '(unreadable)', songs: [] })) })));
+  const all = await Promise.all(ks.map(async k => ({ code: k.slice(3, -5), j: await getJSON(k).catch(() => ({ title: tx('(unreadable)'), songs: [] })) })));
   plCache = all.filter(p => !p.j.movedTo);   // old codes that forward to a new one are not listed
   plCache.sort((a, b) => (a.j.title || '').localeCompare(b.j.title || ''));
   return plCache;
@@ -189,9 +189,9 @@ async function publishPiece(id, onProgress) {
     let remote = null;
     try { const r = await fetch(`${base()}/${old.key}?v=${Date.now()}`, { cache: 'no-store' }); if (r.ok) remote = await r.json(); } catch {}
     if (remote?.rev && remote.rev !== p.sync?.rev) {
-      const r = await PPF.twoVersions({ title: p.title, intro: 'This song was uploaded from another device after this copy was last uploaded or downloaded here.',
-        mine: { title: 'Mine, on this device', label: 'Upload mine', at: p.updated }, other: { title: 'The uploaded one', label: 'Keep it', at: Date.parse(remote.updated) }, primary: 'other' });
-      if (r?.pick !== 'mine') throw new Error('Not uploaded. To get the other version, open the playlist in the app and download the song.');
+      const r = await PPF.twoVersions({ title: p.title, intro: tx('This song was uploaded from another device after this copy was last uploaded or downloaded here.'),
+        mine: { title: tx('Mine, on this device'), label: tx('Upload mine'), at: p.updated }, other: { title: tx('The uploaded one'), label: tx('Keep it'), at: Date.parse(remote.updated) }, primary: 'other' });
+      if (r?.pick !== 'mine') throw new Error(tx('Not uploaded. To get the other version, open the playlist in the app and download the song.'));
     }
   }
   const media = { ...(old.media || {}) }, sizes = { ...(old.sizes || {}) };
@@ -239,25 +239,25 @@ function keysSheet() {
   const f = (id, label, val, type = 'text', ph = '') => P.h('div', { class: 'field' }, P.h('label', { for: id }, label),
     P.h('input', { type, id, value: val || '', placeholder: ph, autocomplete: type === 'password' ? 'new-password' : 'off', autocapitalize: 'off', spellcheck: 'false' }));
   const err = P.h('p', { class: 'small', style: 'color:var(--danger);margin:0' });
-  const save = P.h('button', { class: 'btn primary' }, 'Save and test');
+  const save = P.h('button', { class: 'btn primary' }, tx('Save and test'));
   save.onclick = async () => {
     const v = id => P.$('#' + id).value.trim();
     const n = { account: v('rAcc'), bucket: v('rBucket'), publicUrl: v('rPub').replace(/\/+$/, '') };
     const sec = { keyId: v('rKey'), secret: v('rSecret') };
     const pw = P.$('#rPw').value, pw2 = P.$('#rPw2').value;
-    if (!n.account || !n.bucket || !sec.keyId || !sec.secret) { err.textContent = 'Fill in the account ID, bucket and both keys.'; return; }
-    if (n.publicUrl && !/^https:\/\//.test(n.publicUrl)) { err.textContent = 'The public URL starts with https://'; return; }
-    if (pw.length < 8) { err.textContent = 'Choose a password of at least 8 characters.'; return; }
-    if (pw !== pw2) { err.textContent = 'The two passwords don’t match.'; return; }
+    if (!n.account || !n.bucket || !sec.keyId || !sec.secret) { err.textContent = tx('Fill in the account ID, bucket and both keys.'); return; }
+    if (n.publicUrl && !/^https:\/\//.test(n.publicUrl)) { err.textContent = tx('The public URL starts with https://'); return; }
+    if (pw.length < 8) { err.textContent = tx('Choose a password of at least 8 characters.'); return; }
+    if (pw !== pw2) { err.textContent = tx('The two passwords don’t match.'); return; }
     const prevS = stored(), prevU = unlocked();
-    const done = busy(save, 'Testing…');
+    const done = busy(save, tx('Testing…'));
     try {
       sessionStorage.setItem('pp.r2s', JSON.stringify(sec));
       P.ls.set('r2', { ...n, enc: { v: 0 } });   // temporary, so the test request can run
       await listKeys('pl/');
-      save.textContent = 'Encrypting…';
+      save.textContent = tx('Encrypting…');
       P.ls.set('r2', { ...n, enc: await seal(sec, pw) });
-      P.toast('Connected to R2. Keys saved, locked with your password.'); adminSheet();
+      P.toast(tx('Connected to R2. Keys saved, locked with your password.')); adminSheet();
     } catch (e) {
       err.textContent = e.message;
       if (prevS) P.ls.set('r2', prevS); else localStorage.removeItem('pp.r2');
@@ -265,21 +265,21 @@ function keysSheet() {
     }
     done();
   };
-  P.openSheet('R2 keys',
-    P.h('p', { class: 'muted small', style: 'margin:0' }, 'Use a key that can only read and write this one bucket. The keys are stored in this browser encrypted with your password. You unlock them once per visit.'),
-    f('rAcc', 'Account ID', k.account, 'text', '32 letters and numbers'),
-    f('rBucket', 'Bucket name', k.bucket, 'text', 'practicepro'),
-    f('rKey', 'Access key ID', k.keyId),
-    f('rSecret', 'Secret access key', k.secret, 'password'),
-    f('rPub', 'Public bucket URL', k.publicUrl, 'text', 'https://pub-….r2.dev'),
-    f('rPw', 'Password to lock the keys', '', 'password', 'At least 8 characters'),
-    f('rPw2', 'Password again', '', 'password'),
-    P.h('p', { class: 'muted small', style: 'margin:0' }, 'There is no way to recover this password. If you forget it, enter the keys again (you can make a new token in Cloudflare).'),
+  P.openSheet(tx('R2 keys'),
+    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Use a key that can only read and write this one bucket. The keys are stored in this browser encrypted with your password. You unlock them once per visit.')),
+    f('rAcc', tx('Account ID'), k.account, 'text', tx('32 letters and numbers')),
+    f('rBucket', tx('Bucket name'), k.bucket, 'text', 'practicepro'),
+    f('rKey', tx('Access key ID'), k.keyId),
+    f('rSecret', tx('Secret access key'), k.secret, 'password'),
+    f('rPub', tx('Public bucket URL'), k.publicUrl, 'text', 'https://pub-….r2.dev'),
+    f('rPw', tx('Password to lock the keys'), '', 'password', tx('At least 8 characters')),
+    f('rPw2', tx('Password again'), '', 'password'),
+    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('There is no way to recover this password. If you forget it, enter the keys again (you can make a new token in Cloudflare).')),
     err, save,
     P.h('div', { class: 'row', style: 'gap:16px;flex-wrap:wrap' },
-      stored()?.enc?.ct ? P.h('button', { class: 'linkbtn', type: 'button', onclick: exportSheet }, 'Export to another browser') : null,
-      P.h('button', { class: 'linkbtn', type: 'button', onclick: importSheet }, 'Import from another browser')),
-    stored() ? P.h('button', { class: 'linkbtn', type: 'button', onclick: () => { if (confirm('Remove the R2 keys from this browser?')) { localStorage.removeItem('pp.r2'); lock(); P.ls.set('admin', false); P.closeSheet(); P.toast('Keys removed.'); } } }, 'Remove keys from this browser') : null);
+      stored()?.enc?.ct ? P.h('button', { class: 'linkbtn', type: 'button', onclick: exportSheet }, tx('Export to another browser')) : null,
+      P.h('button', { class: 'linkbtn', type: 'button', onclick: importSheet }, tx('Import from another browser'))),
+    stored() ? P.h('button', { class: 'linkbtn', type: 'button', onclick: () => { if (confirm(tx('Remove the R2 keys from this browser?'))) { localStorage.removeItem('pp.r2'); lock(); P.ls.set('admin', false); P.closeSheet(); P.toast(tx('Keys removed.')); } } }, tx('Remove keys from this browser')) : null);
 }
 
 /* Moving the R2 settings to another browser: the file holds them exactly as stored here, keys still encrypted
@@ -288,50 +288,50 @@ const EXP_FMT = 'practicepro-r2-settings';
 function exportText() { const st = stored(); return JSON.stringify({ format: EXP_FMT, version: 1, exported: new Date().toISOString(), settings: { account: st.account, bucket: st.bucket, publicUrl: st.publicUrl, enc: st.enc } }, null, 1); }
 function exportSheet() {
   const st = stored(); if (!st?.enc?.ct) return keysSheet();
-  const dl = () => { const a = P.h('a', { href: URL.createObjectURL(new Blob([exportText()], { type: 'application/json' })), download: `practicepro-r2-${st.bucket || 'settings'}.json` }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); P.toast('Saved. Open the admin page in the other browser and choose Import.'); };
-  P.openSheet('Export R2 settings',
-    P.h('p', { class: 'muted', style: 'margin:0' }, 'This makes a small file with your R2 settings. The keys inside stay encrypted with your password, so the other browser asks for the same password.'),
-    P.h('p', { class: 'small', style: 'margin:0;color:var(--danger)' }, 'The file is only as safe as your password. Anyone with the file can try passwords on it, so share it privately and use a long password.'),
-    P.h('button', { class: 'btn primary', onclick: dl }, 'Download file'),
-    P.h('button', { class: 'btn', onclick: () => copy(exportText(), 'Copied. Paste it under Import in the other browser.') }, 'Copy as text'),
-    P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, '‹ R2 keys'));
+  const dl = () => { const a = P.h('a', { href: URL.createObjectURL(new Blob([exportText()], { type: 'application/json' })), download: `practicepro-r2-${st.bucket || 'settings'}.json` }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); P.toast(tx('Saved. Open the admin page in the other browser and choose Import.')); };
+  P.openSheet(tx('Export R2 settings'),
+    P.h('p', { class: 'muted', style: 'margin:0' }, tx('This makes a small file with your R2 settings. The keys inside stay encrypted with your password, so the other browser asks for the same password.')),
+    P.h('p', { class: 'small', style: 'margin:0;color:var(--danger)' }, tx('The file is only as safe as your password. Anyone with the file can try passwords on it, so share it privately and use a long password.')),
+    P.h('button', { class: 'btn primary', onclick: dl }, tx('Download file')),
+    P.h('button', { class: 'btn', onclick: () => copy(exportText(), tx('Copied. Paste it under Import in the other browser.')) }, tx('Copy as text')),
+    P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, tx('‹ R2 keys')));
 }
 function importSheet() {
-  const ta = P.h('textarea', { id: 'impTxt', rows: 4, placeholder: 'Paste the exported text here, or choose the file', style: 'font-family:ui-monospace,monospace;font-size:.75rem' });
+  const ta = P.h('textarea', { id: 'impTxt', rows: 4, placeholder: tx('Paste the exported text here, or choose the file'), style: 'font-family:ui-monospace,monospace;font-size:.75rem' });
   const file = P.h('input', { type: 'file', accept: '.json,application/json,text/plain', id: 'impFile' });
   const err = P.h('p', { class: 'small', style: 'color:var(--danger);margin:0' });
   file.onchange = async () => { const f = file.files[0]; if (f) ta.value = await f.text(); };
-  const go = P.h('button', { class: 'btn primary' }, 'Import');
+  const go = P.h('button', { class: 'btn primary' }, tx('Import'));
   go.onclick = () => {
-    let j; try { j = JSON.parse(ta.value.trim()); } catch { err.textContent = 'That isn’t an exported settings file.'; return; }
+    let j; try { j = JSON.parse(ta.value.trim()); } catch { err.textContent = tx('That isn’t an exported settings file.'); return; }
     const st = j?.settings, e = st?.enc;
-    if (j?.format !== EXP_FMT || !st?.account || !st?.bucket || !e?.ct || !e?.iv || !e?.salt) { err.textContent = 'That isn’t an exported settings file.'; return; }
-    if (st.publicUrl && !/^https:\/\//.test(st.publicUrl)) { err.textContent = 'The public URL in the file looks wrong.'; return; }
-    if (stored()?.enc?.ct && !confirm('Replace the R2 settings in this browser with the imported ones?')) return;
+    if (j?.format !== EXP_FMT || !st?.account || !st?.bucket || !e?.ct || !e?.iv || !e?.salt) { err.textContent = tx('That isn’t an exported settings file.'); return; }
+    if (st.publicUrl && !/^https:\/\//.test(st.publicUrl)) { err.textContent = tx('The public URL in the file looks wrong.'); return; }
+    if (stored()?.enc?.ct && !confirm(tx('Replace the R2 settings in this browser with the imported ones?'))) return;
     P.ls.set('r2', { account: st.account, bucket: st.bucket, publicUrl: st.publicUrl || '', enc: e }); lock(); P.ls.set('admin', true);
-    P.toast('Imported. Unlock with the password you set in the other browser.', 4000); unlockSheet();
+    P.toast(tx('Imported. Unlock with the password you set in the other browser.'), 4000); unlockSheet();
   };
-  P.openSheet('Import R2 settings',
-    P.h('p', { class: 'muted', style: 'margin:0' }, 'Use a file from “Export to another browser”. You’ll need the same password to unlock it.'),
-    P.h('div', { class: 'field' }, P.h('label', { for: 'impFile' }, 'File'), file),
-    P.h('div', { class: 'field' }, P.h('label', { for: 'impTxt' }, 'Or paste the text'), ta), err, go,
-    P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, '‹ R2 keys'));
+  P.openSheet(tx('Import R2 settings'),
+    P.h('p', { class: 'muted', style: 'margin:0' }, tx('Use a file from “Export to another browser”. You’ll need the same password to unlock it.')),
+    P.h('div', { class: 'field' }, P.h('label', { for: 'impFile' }, tx('File')), file),
+    P.h('div', { class: 'field' }, P.h('label', { for: 'impTxt' }, tx('Or paste the text')), ta), err, go,
+    P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, tx('‹ R2 keys')));
 }
 function unlockSheet() {
   const pw = P.h('input', { type: 'password', id: 'uPw', autocomplete: 'current-password' });
   const err = P.h('p', { class: 'small', style: 'color:var(--danger);margin:0' });
-  const go = P.h('button', { class: 'btn primary' }, 'Unlock');
+  const go = P.h('button', { class: 'btn primary' }, tx('Unlock'));
   const run = async () => {
     if (!pw.value) return;
-    const done = busy(go, 'Unlocking…');
+    const done = busy(go, tx('Unlocking…'));
     try { sessionStorage.setItem('pp.r2s', JSON.stringify(await unseal(stored().enc, pw.value))); adminSheet(); }
     catch (e) { err.textContent = e.message; pw.select(); done(); }
   };
   go.onclick = run; pw.onkeydown = e => { if (e.key === 'Enter') run(); };
-  P.openSheet('Unlock publishing',
-    P.h('div', { class: 'field' }, P.h('label', { for: 'uPw' }, 'Password'), pw), err, go,
-    P.h('p', { class: 'muted small', style: 'margin:0' }, 'Your keys stay unlocked until you close this tab or tap Lock.'),
-    P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, 'Forgot the password? Enter the keys again'));
+  P.openSheet(tx('Unlock publishing'),
+    P.h('div', { class: 'field' }, P.h('label', { for: 'uPw' }, tx('Password')), pw), err, go,
+    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Your keys stay unlocked until you close this tab or tap Lock.')),
+    P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, tx('Forgot the password? Enter the keys again')));
   setTimeout(() => pw.focus(), 50);
 }
 
@@ -339,26 +339,26 @@ async function adminSheet() {
   const st = stored();
   if (!st || !st.enc || !st.enc.ct) return keysSheet();
   if (!keys()) return unlockSheet();
-  const list = P.h('div', { class: 'alist' }, P.h('p', { class: 'muted' }, 'Loading…'));
-  const newBtn = P.h('button', { class: 'btn primary' }, 'New playlist');
+  const list = P.h('div', { class: 'alist' }, P.h('p', { class: 'muted' }, tx('Loading…')));
+  const newBtn = P.h('button', { class: 'btn primary' }, tx('New playlist'));
   newBtn.onclick = () => newPlSheet();
-  P.openSheet('Publishing', newBtn, list,
-    P.h('p', { class: 'muted small', style: 'margin:0' }, 'Playlists and pieces are stored in your R2 bucket. Pieces have random names, and each playlist code ends in random characters. There is no public list: people need the code.'),
+  P.openSheet(tx('Publishing'), newBtn, list,
+    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Playlists and pieces are stored in your R2 bucket. Pieces have random names, and each playlist code ends in random characters. There is no public list: people need the code.')),
     P.h('div', { class: 'row', style: 'justify-content:space-between' },
-      P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, 'R2 keys'),
-      P.h('button', { class: 'linkbtn', type: 'button', onclick: () => { lock(); P.closeSheet(); P.toast('Publishing locked.'); } }, 'Lock')));
+      P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, tx('R2 keys')),
+      P.h('button', { class: 'linkbtn', type: 'button', onclick: () => { lock(); P.closeSheet(); P.toast(tx('Publishing locked.')); } }, tx('Lock'))));
   try {
     await loadAll(); list.textContent = '';
-    if (!plCache.length) list.append(P.h('p', { class: 'muted' }, 'No playlists yet.'));
+    if (!plCache.length) list.append(P.h('p', { class: 'muted' }, tx('No playlists yet.')));
     for (const { code, j } of plCache) list.append(P.h('button', { class: 'piece-item', onclick: () => editPl(code) },
-      P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: j.title || 'Untitled' }), P.h('div', { class: 'pi-meta' }, `${(j.songs || []).length} pieces · code ${pretty(code)}`))));
+      P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: j.title || tx('Untitled') }), P.h('div', { class: 'pi-meta' }, txn('{n} pieces · code {code}', (j.songs || []).length, { code: pretty(code) })))));
   } catch (e) { list.textContent = ''; list.append(P.h('p', { class: 'small', style: 'color:var(--danger)', text: e.message })); }
 }
 
 // Name and code for a new playlist (or a new code for an existing one).
 function codeFields(title, name) {
   const tail = rand(TAIL);
-  const ti = title != null ? P.h('input', { type: 'text', id: 'plTitle', value: title, placeholder: 'Christmas concert' }) : null;
+  const ti = title != null ? P.h('input', { type: 'text', id: 'plTitle', value: title, placeholder: tx('Christmas concert') }) : null;
   const ni = P.h('input', { type: 'text', id: 'plName', value: name, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'advent-choir' });
   const pv = P.h('b', { style: 'font-variant-numeric:tabular-nums' });
   let touched = !!name;
@@ -368,21 +368,21 @@ function codeFields(title, name) {
   ni.oninput = () => { touched = true; upd(); };
   upd();
   const els = [
-    ti && P.h('div', { class: 'field' }, P.h('label', { for: 'plTitle' }, 'Playlist name'), ti),
-    P.h('div', { class: 'field' }, P.h('label', { for: 'plName' }, 'Code name (readable part)'), ni,
-      P.h('span', { class: 'muted small' }, 'Code: ', pv, '. The last ' + TAIL + ' characters are random, so nobody can guess the code from the name.'))].filter(Boolean);
+    ti && P.h('div', { class: 'field' }, P.h('label', { for: 'plTitle' }, tx('Playlist name')), ti),
+    P.h('div', { class: 'field' }, P.h('label', { for: 'plName' }, tx('Code name (readable part)')), ni,
+      P.h('span', { class: 'muted small' }, tx('Code:') + ' ', pv, '. ' + tx('The last {n} characters are random, so nobody can guess the code from the name.', { n: TAIL })))].filter(Boolean);
   return { els, code, title: () => ti?.value.trim(), focus: () => (ti || ni).focus() };
 }
 function newPlSheet() {
   const f = codeFields('', '');
-  const go = P.h('button', { class: 'btn primary' }, 'Create');
+  const go = P.h('button', { class: 'btn primary' }, tx('Create'));
   go.onclick = async () => {
-    const title = f.title(); if (!title) { P.toast('Give the playlist a name.'); return; }
-    const done = busy(go, 'Creating…');
+    const title = f.title(); if (!title) { P.toast(tx('Give the playlist a name.')); return; }
+    const done = busy(go, tx('Creating…'));
     try { const code = f.code(); const j = { title, songs: [] }; await savePl(code, j); plCache.push({ code, j }); editPl(code); }
     catch (e) { P.toast(e.message, 6000); done(); }
   };
-  P.openSheet('New playlist', ...f.els, go, P.h('button', { class: 'linkbtn', type: 'button', onclick: adminSheet }, '‹ All playlists'));
+  P.openSheet(tx('New playlist'), ...f.els, go, P.h('button', { class: 'linkbtn', type: 'button', onclick: adminSheet }, tx('‹ All playlists')));
   setTimeout(f.focus, 50);
 }
 // A new code: the playlist moves to it. The old code either forwards to the new one or stops working.
@@ -391,10 +391,10 @@ function changeCodeSheet(code) {
   const j = ent.j;
   const f = codeFields(null, (code.includes('-') ? codeName(code.slice(0, code.lastIndexOf('-'))) : '') || codeName(j.title));
   const keep = P.h('input', { type: 'checkbox', id: 'keepOld', checked: true });
-  const go = P.h('button', { class: 'btn primary' }, 'Change code');
+  const go = P.h('button', { class: 'btn primary' }, tx('Change code'));
   go.onclick = async () => {
     const nc = f.code(); if (nc === code) return editPl(code);
-    const done = busy(go, 'Saving…');
+    const done = busy(go, tx('Saving…'));
     try {
       j.aliases = [...new Set([...(j.aliases || []), ...(keep.checked ? [code] : [])])];
       await savePl(nc, j);
@@ -402,12 +402,12 @@ function changeCodeSheet(code) {
       else await s3('DELETE', `pl/${code}.json`);
       // Older forwards point straight at the new code.
       for (const a of j.aliases) if (a !== code) await putJSON(`pl/${a}.json`, { format: 'practicepro-playlist', version: 1, movedTo: nc });
-      ent.code = nc; P.toast(keep.checked ? 'New code saved. Old links still open the playlist.' : 'New code saved. The old code no longer works.', 5000); editPl(nc);
+      ent.code = nc; P.toast(keep.checked ? tx('New code saved. Old links still open the playlist.') : tx('New code saved. The old code no longer works.'), 5000); editPl(nc);
     } catch (e) { P.toast(e.message, 6000); done(); }
   };
-  P.openSheet('Change code', P.h('p', { class: 'muted', style: 'margin:0' }, 'Now: ', P.h('b', null, pretty(code))), ...f.els,
-    P.h('label', { class: 'opt', for: 'keepOld' }, P.h('div', null, P.h('b', null, 'Old code keeps working'), P.h('span', { class: 'muted' }, 'It forwards to the new code. Turn off if the old code was shared with people who shouldn’t have it.')), keep),
-    go, P.h('button', { class: 'linkbtn', type: 'button', onclick: () => editPl(code) }, '‹ Back'));
+  P.openSheet(tx('Change code'), P.h('p', { class: 'muted', style: 'margin:0' }, tx('Now: '), P.h('b', null, pretty(code))), ...f.els,
+    P.h('label', { class: 'opt', for: 'keepOld' }, P.h('div', null, P.h('b', null, tx('Old code keeps working')), P.h('span', { class: 'muted' }, tx('It forwards to the new code. Turn off if the old code was shared with people who shouldn’t have it.'))), keep),
+    go, P.h('button', { class: 'linkbtn', type: 'button', onclick: () => editPl(code) }, tx('‹ Back')));
 }
 async function editPl(code) {
   const ent = plCache.find(p => p.code === code); if (!ent) return adminSheet();
@@ -421,52 +421,52 @@ async function editPl(code) {
     const own = lp && (lp.pub?.key === s.key || (lp.src?.key === s.key && /\.json$/.test(s.key)));
     const ed = own ? PPF.edited(lp, P.mapJSON(lp)) : null;
     const changed = own && (legacy || ed === true || (ed === null && lp.pub?.key === s.key && (lp.updated || 0) > (lp.pub.up || 0)));
-    const up = changed ? P.h('button', { class: 'btn primary' }, legacy ? 'Split into parts' : 'Upload changes') : null;
+    const up = changed ? P.h('button', { class: 'btn primary' }, legacy ? tx('Split into parts') : tx('Upload changes')) : null;
     if (up) up.onclick = async () => {
-      const done = busy(up, 'Uploading…');
+      const done = busy(up, tx('Uploading…'));
       try {
-        await propagate(await publishPiece(s.id, (a, b) => { up.textContent = `File ${a + 1} of ${b}…`; }));
-        P.toast('Uploaded. Singers see “Update” next time they open the playlist.'); editPl(code);
+        await propagate(await publishPiece(s.id, (a, b) => { up.textContent = tx('File {a} of {b}…', { a: a + 1, b }); }));
+        P.toast(tx('Uploaded. Singers see “Update” next time they open the playlist.')); editPl(code);
       } catch (e) { P.toast(e.message, 6000); done(); }
     };
-    const rm = P.h('button', { class: 'btn icon', 'aria-label': 'Remove ' + s.title }, '✕');
+    const rm = P.h('button', { class: 'btn icon', 'aria-label': tx('Remove {title}', { title: s.title }) }, '✕');
     rm.onclick = async () => {
-      if (!confirm(`Remove “${s.title}” from this playlist?`)) return;
+      if (!confirm(tx('Remove “{title}” from this playlist?', { title: s.title }))) return;
       rm.disabled = true;
       try { j.songs.splice(i, 1); await savePl(code, j); await sweep([s.key]); editPl(code); }
       catch (e) { P.toast(e.message, 6000); rm.disabled = false; }
     };
     songs.append(P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: s.title }),
-      P.h('span', { class: 'muted' }, [s.part, s.size ? P.fmtSize(s.size) : null, changed ? 'Changed on this device' : !lp ? 'Not on this device' : null].filter(Boolean).join(' · '))), up, rm));
+      P.h('span', { class: 'muted' }, [s.part, s.size ? P.fmtSize(s.size) : null, changed ? tx('Changed on this device') : !lp ? tx('Not on this device') : null].filter(Boolean).join(' · '))), up, rm));
   }
-  const add = P.h('button', { class: 'btn primary' }, 'Add pieces');
+  const add = P.h('button', { class: 'btn primary' }, tx('Add pieces'));
   add.onclick = () => addSheet(code);
   // This playlist, or some of its songs, are not in the app on this device: open it there with the Download songs sheet.
   const inApp = P.ls.get('playlists', []).some(x => x.code === code || (j.aliases || []).includes(x.code));
   const missingHere = j.songs.filter(s => !local.has(s.id)).length;
-  const getHere = !inApp || missingHere ? P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, 'Download to this device'),
-      P.h('span', { class: 'muted' }, [!inApp ? 'The playlist is not in the app on this device.' : '', missingHere ? `${missingHere === 1 ? '1 piece is' : missingHere + ' pieces are'} not on this device.` : ''].filter(Boolean).join(' '))),
-    P.h('a', { class: 'btn', href: shareLink(code) + '&dl=1', style: 'text-decoration:none' }, 'Download')) : null;
-  const ren = P.h('button', { class: 'linkbtn', type: 'button' }, 'Rename');
-  ren.onclick = async () => { const t = (prompt('Playlist name', j.title) || '').trim(); if (!t || t === j.title) return; j.title = t; try { await savePl(code, j); editPl(code); } catch (e) { P.toast(e.message, 6000); } };
-  const del = P.h('button', { class: 'linkbtn', type: 'button', style: 'color:var(--danger)' }, 'Delete playlist');
+  const getHere = !inApp || missingHere ? P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Download to this device')),
+      P.h('span', { class: 'muted' }, [!inApp ? tx('The playlist is not in the app on this device.') : '', missingHere ? txn('{n} pieces are not on this device.', missingHere) : ''].filter(Boolean).join(' '))),
+    P.h('a', { class: 'btn', href: shareLink(code) + '&dl=1', style: 'text-decoration:none' }, tx('Download'))) : null;
+  const ren = P.h('button', { class: 'linkbtn', type: 'button' }, tx('Rename'));
+  ren.onclick = async () => { const t = (prompt(tx('Playlist name'), j.title) || '').trim(); if (!t || t === j.title) return; j.title = t; try { await savePl(code, j); editPl(code); } catch (e) { P.toast(e.message, 6000); } };
+  const del = P.h('button', { class: 'linkbtn', type: 'button', style: 'color:var(--danger)' }, tx('Delete playlist'));
   del.onclick = async () => {
-    if (!confirm(`Delete “${j.title}”? People with the code won’t be able to open it any more. Pieces not used in another playlist are deleted from R2 too.`)) return;
-    try { await s3('DELETE', `pl/${code}.json`); for (const a of j.aliases || []) await s3('DELETE', `pl/${a}.json`).catch(() => {}); plCache = plCache.filter(p => p.code !== code); await sweep(j.songs.map(s => s.key)); P.toast('Playlist deleted.'); adminSheet(); }
+    if (!confirm(tx('Delete “{title}”? People with the code won’t be able to open it any more. Pieces not used in another playlist are deleted from R2 too.', { title: j.title }))) return;
+    try { await s3('DELETE', `pl/${code}.json`); for (const a of j.aliases || []) await s3('DELETE', `pl/${a}.json`).catch(() => {}); plCache = plCache.filter(p => p.code !== code); await sweep(j.songs.map(s => s.key)); P.toast(tx('Playlist deleted.')); adminSheet(); }
     catch (e) { P.toast(e.message, 6000); }
   };
-  const note = P.h('textarea', { id: 'plNote', rows: 2, style: 'min-height:0;font-family:var(--f-ui)', placeholder: 'Optional note for singers' });
+  const note = P.h('textarea', { id: 'plNote', rows: 2, style: 'min-height:0;font-family:var(--f-ui)', placeholder: tx('Optional note for singers') });
   note.value = j.note || '';
-  note.onchange = async () => { j.note = note.value.trim() || undefined; try { await savePl(code, j); P.toast('Note saved.'); } catch (e) { P.toast(e.message, 6000); } };
-  P.openSheet(j.title || 'Playlist',
-    P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, 'Code ' + pretty(code)), P.h('span', { class: 'muted', text: link }),
-        P.h('button', { class: 'linkbtn', type: 'button', style: 'padding:0;align-self:flex-start', onclick: () => changeCodeSheet(code) }, 'Change code')),
-      P.h('button', { class: 'btn primary', onclick: () => copy(link, 'Link copied. Send it to your singers.') }, 'Copy link')),
-    P.h('div', { class: 'field' }, P.h('label', { for: 'plNote' }, 'Note'), note),
-    P.h('span', { class: 'lbl2' }, `Pieces (${j.songs.length})`),
-    j.songs.length ? songs : P.h('p', { class: 'muted', style: 'margin:0' }, 'No pieces yet.'),
+  note.onchange = async () => { j.note = note.value.trim() || undefined; try { await savePl(code, j); P.toast(tx('Note saved.')); } catch (e) { P.toast(e.message, 6000); } };
+  P.openSheet(j.title || tx('Playlist'),
+    P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Code {pretty}', { pretty: pretty(code) })), P.h('span', { class: 'muted', text: link }),
+        P.h('button', { class: 'linkbtn', type: 'button', style: 'padding:0;align-self:flex-start', onclick: () => changeCodeSheet(code) }, tx('Change code'))),
+      P.h('button', { class: 'btn primary', onclick: () => copy(link, tx('Link copied. Send it to your singers.')) }, tx('Copy link'))),
+    P.h('div', { class: 'field' }, P.h('label', { for: 'plNote' }, tx('Note')), note),
+    P.h('span', { class: 'lbl2' }, tx('Pieces ({n})', { n: j.songs.length })),
+    j.songs.length ? songs : P.h('p', { class: 'muted', style: 'margin:0' }, tx('No pieces yet.')),
     add, j.songs.length ? getHere : null,
-    P.h('div', { class: 'row', style: 'justify-content:space-between' }, P.h('button', { class: 'linkbtn', type: 'button', onclick: adminSheet }, '‹ All playlists'), ren, del));
+    P.h('div', { class: 'row', style: 'justify-content:space-between' }, P.h('button', { class: 'linkbtn', type: 'button', onclick: adminSheet }, tx('‹ All playlists')), ren, del));
 }
 
 async function addSheet(code) {
@@ -477,34 +477,34 @@ async function addSheet(code) {
   const picks = new Set();
   for (const p of pieces) {
     const o = P.h('button', { class: 'opt', type: 'button', style: 'text-align:left;background:var(--surface);width:100%' },
-      P.h('span', { class: 'check', 'aria-hidden': 'true' }), P.h('div', null, P.h('b', { text: p.title }), P.h('span', { class: 'muted' }, [p.part, p.pub ? 'Already uploaded' : null].filter(Boolean).join(' · '))));
-    o.onclick = () => { picks.has(p.id) ? picks.delete(p.id) : picks.add(p.id); o.classList.toggle('sel', picks.has(p.id)); go.disabled = !picks.size; go.textContent = picks.size ? `Upload ${picks.size}` : 'Upload'; };
+      P.h('span', { class: 'check', 'aria-hidden': 'true' }), P.h('div', null, P.h('b', { text: p.title }), P.h('span', { class: 'muted' }, [p.part, p.pub ? tx('Already uploaded') : null].filter(Boolean).join(' · '))));
+    o.onclick = () => { picks.has(p.id) ? picks.delete(p.id) : picks.add(p.id); o.classList.toggle('sel', picks.has(p.id)); go.disabled = !picks.size; go.textContent = picks.size ? tx('Upload {n}', { n: picks.size }) : tx('Upload'); };
     box.append(o);
   }
-  const go = P.h('button', { class: 'btn primary', disabled: true }, 'Upload');
+  const go = P.h('button', { class: 'btn primary', disabled: true }, tx('Upload'));
   go.onclick = async () => {
     let k = 0;
     go.disabled = true;
     try {
       for (const id of picks) {
-        go.textContent = `Uploading ${++k} of ${picks.size}…`;
+        go.textContent = tx('Uploading {k} of {n}…', { k: ++k, n: picks.size });
         const p = await P.idb.get('pieces', id);
         // Already uploaded and unchanged: reuse the file that is there.
         const k = p.pub?.key || p.src?.key, ed = PPF.edited(p, P.mapJSON(p));
         const same = ed === false || (ed === null && p.pub && (p.updated || 0) <= (p.pub.up || 0));
         const reuse = k && /\.json$/.test(k) && same && plCache.flatMap(x => x.j.songs || []).find(s => s.key === k);
         if (reuse) { j.songs.push({ ...reuse }); continue; }
-        const n = await publishPiece(id, (a, b) => { go.textContent = `Uploading ${k} of ${picks.size} (file ${a + 1} of ${b})…`; }); j.songs.push(await propagate(n, code));
+        const n = await publishPiece(id, (a, b) => { go.textContent = tx('Uploading {k} of {n} (file {a} of {b})…', { k, n: picks.size, a: a + 1, b }); }); j.songs.push(await propagate(n, code));
       }
       await savePl(code, j);
-      P.toast('Added. Singers see the new pieces next time they open the playlist.'); editPl(code);
-    } catch (e) { P.toast(e.message, 6000); go.disabled = false; go.textContent = 'Try again'; await savePl(code, j).catch(() => {}); }
+      P.toast(tx('Added. Singers see the new pieces next time they open the playlist.')); editPl(code);
+    } catch (e) { P.toast(e.message, 6000); go.disabled = false; go.textContent = tx('Try again'); await savePl(code, j).catch(() => {}); }
   };
-  P.openSheet('Add pieces',
-    pieces.length ? box : P.h('p', { class: 'muted' }, 'Every piece in your library is already in this playlist. (The example piece can’t be added.)'),
+  P.openSheet(tx('Add pieces'),
+    pieces.length ? box : P.h('p', { class: 'muted' }, tx('Every piece in your library is already in this playlist. (The example piece can’t be added.)')),
     go,
-    P.h('p', { class: 'muted small', style: 'margin:0' }, 'Each audio part, score and the timings are uploaded as separate files with random names, so singers can download only their part.'),
-    P.h('button', { class: 'linkbtn', type: 'button', onclick: () => editPl(code) }, '‹ Back'));
+    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Each audio part, score and the timings are uploaded as separate files with random names, so singers can download only their part.')),
+    P.h('button', { class: 'linkbtn', type: 'button', onclick: () => editPl(code) }, tx('‹ Back')));
 }
 
 /* ---------------- Start ---------------- */

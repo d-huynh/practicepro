@@ -45,7 +45,7 @@ function stamp(p, j) {
   if (edited(p, j) !== false || !p.sync.rev) p.sync = { rev: newRev(), fp: fp(j), at: p.updated || Date.now() };
   j.rev = p.sync.rev; return j;
 }
-const when = ms => { if (!ms) return 'unknown'; const d = new Date(ms); try { return d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return d.toLocaleString(); } };
+const when = ms => ms ? PPI.date(ms) : tx('unknown');
 // "Two versions of this song": one sheet for downloads, imports and uploads.
 // o = { title, intro, mine: {label, at, note}, other: {label, at, note}, both: label or null, copyName }
 // Resolves to { pick: 'mine' | 'other' | 'both', name } or null when closed.
@@ -54,15 +54,15 @@ function twoVersions(o) {
     const el = (tag, attrs, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) if (v != null) e.setAttribute(k, v); for (const c of kids) if (c != null) e.append(c); return e; };
     const wrap = el('div', { class: 'sheet', style: 'z-index:40' }), panel = el('div', { class: 'sheet-panel gut', role: 'dialog', 'aria-modal': 'true' });
     const done = v => { wrap.remove(); res(v); };
-    const close = el('button', { class: 'btn icon', 'aria-label': 'Close' }, '✕'); close.onclick = () => done(null);
-    const card = (v, k) => { const b = el('button', { class: 'btn' + (k === o.primary ? ' primary' : '') }, v.label); b.onclick = () => done({ pick: k }); return el('div', { class: 'opt' }, el('div', null, el('b', null, v.title), el('span', { class: 'muted' }, ['Last changed ' + when(v.at), v.note].filter(Boolean).join(' · '))), b); };
-    panel.append(el('div', { class: 'sheet-head' }, el('h2', null, 'Two versions of “' + (o.title || 'this song') + '”'), close));
+    const close = el('button', { class: 'btn icon', 'aria-label': tx('Close') }, '✕'); close.onclick = () => done(null);
+    const card = (v, k) => { const b = el('button', { class: 'btn' + (k === o.primary ? ' primary' : '') }, v.label); b.onclick = () => done({ pick: k }); return el('div', { class: 'opt' }, el('div', null, el('b', null, v.title), el('span', { class: 'muted' }, [tx('Last changed {when}', { when: when(v.at) }), v.note].filter(Boolean).join(' · '))), b); };
+    panel.append(el('div', { class: 'sheet-head' }, el('h2', null, o.title ? tx('Two versions of “{title}”', { title: o.title }) : tx('Two versions of this song')), close));
     if (o.intro) panel.append(el('p', { class: 'muted', style: 'margin:0' }, o.intro));
     panel.append(card(o.mine, 'mine'), card(o.other, 'other'));
     if (o.both) {
-      const inp = el('input', { type: 'text', id: 'tvName', 'aria-label': 'Name of the copy', style: 'display:block;width:100%;margin-top:8px;box-sizing:border-box;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px' }); inp.value = o.copyName || '';
+      const inp = el('input', { type: 'text', id: 'tvName', 'aria-label': tx('Name of the copy'), style: 'display:block;width:100%;margin-top:8px;box-sizing:border-box;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px' }); inp.value = o.copyName || '';
       const b = el('button', { class: 'btn' }, o.both); b.onclick = () => done({ pick: 'both', name: inp.value.trim() || o.copyName });
-      panel.append(el('div', { class: 'opt' }, el('div', { style: 'flex:1;min-width:0' }, el('b', null, 'Keep both'), el('span', { class: 'muted' }, o.bothNote || 'One of them becomes a separate copy with this name:'), inp), b));
+      panel.append(el('div', { class: 'opt' }, el('div', { style: 'flex:1;min-width:0' }, el('b', null, tx('Keep both')), el('span', { class: 'muted' }, o.bothNote || tx('One of them becomes a separate copy with this name:')), inp), b));
     }
     wrap.onclick = e => { if (e.target === wrap) done(null); };
     wrap.append(panel); document.body.append(wrap);

@@ -21,7 +21,7 @@ function h(tag, props, ...kids) {
   return el;
 }
 const fmt = (ms, dec) => { ms = Math.max(0, ms || 0); const s = ms / 1000, m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (dec ? r.toFixed(1).padStart(4, '0') : String(Math.floor(r)).padStart(2, '0')); };
-const fmtSize = b => b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
+const fmtSize = b => b > 1e6 ? (b / 1e6).toLocaleString(PPI.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
 const uid = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const stripExt = n => (n || '').replace(/\.[a-z0-9]{2,4}$/i, '');
 const slug = s => (s || 'piece').normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'piece';
@@ -40,7 +40,7 @@ const idb = (() => {
         r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('pieces', { keyPath: 'id' }); d.createObjectStore('media', { keyPath: 'id' }); };
         r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
       } catch (e) { rej(e); }
-    }).catch(() => { mem = { pieces: new Map(), media: new Map() }; $('#storeNote').textContent = 'This browser is blocking storage, so pieces will be lost when you close the page. Use Share to keep a copy.'; return null; });
+    }).catch(() => { mem = { pieces: new Map(), media: new Map() }; $('#storeNote').textContent = tx('This browser is blocking storage, so pieces will be lost when you close the page. Use Share to keep a copy.'); return null; });
     return dbp;
   }
   async function run(store, mode, fn) {
@@ -95,7 +95,7 @@ function guessType(n) { n = (n || '').toLowerCase(); return n.endsWith('.mp3') ?
 const dead = new WeakSet();
 let persistAsked = false;
 function askPersist() { if (persistAsked) return; persistAsked = true; try { navigator.storage?.persist?.().catch(() => {}); } catch {} }
-const savePiece = (() => { let t; return (now) => { if (!piece || dead.has(piece)) return; piece.updated = Date.now(); if (window.tpDirty) tpDirty(); clearTimeout(t); const p = piece; const go = () => dead.has(p) ? Promise.resolve() : idb.get('pieces', p.id).then(cur => { if (dead.has(p)) return; if (cur?.pub) p.pub = cur.pub; if (cur?.src && !p.src) p.src = cur.src; if (cur?.sync) p.sync = cur.sync; return idb.put('pieces', storedPiece(p)); }).catch(e => toast('Could not save: ' + e.message)); if (now) return go(); t = setTimeout(go, 250); }; })();
+const savePiece = (() => { let t; return (now) => { if (!piece || dead.has(piece)) return; piece.updated = Date.now(); if (window.tpDirty) tpDirty(); clearTimeout(t); const p = piece; const go = () => dead.has(p) ? Promise.resolve() : idb.get('pieces', p.id).then(cur => { if (dead.has(p)) return; if (cur?.pub) p.pub = cur.pub; if (cur?.src && !p.src) p.src = cur.src; if (cur?.sync) p.sync = cur.sync; return idb.put('pieces', storedPiece(p)); }).catch(e => toast(tx('Could not save: {message}', { message: e.message }))); if (now) return go(); t = setTimeout(go, 250); }; })();
 
 /* ---------- Saving files: Claude download prompt, Web Share, or a plain download ---------- */
 let dlCap;
@@ -103,11 +103,11 @@ function downloadsCap() { if (dlCap === undefined) { try { dlCap = window.claude
 async function saveFile(filename, blob) {
   const dl = await downloadsCap();
   if (dl) {
-    try { await dl.save({ filename, data: blob }); toast('Saved ' + filename); return true; }
+    try { await dl.save({ filename, data: blob }); toast(tx('Saved {filename}', { filename })); return true; }
     catch (e) {
       if (e?.code === 'declined') return false;
-      if (e?.code === 'rejected_extension') { toast('This preview can only save audio inside the whole-piece .zip.'); return false; }
-      if (e?.code === 'rate_limited') { toast('A save prompt is already open.'); return false; }
+      if (e?.code === 'rejected_extension') { toast(tx('This preview can only save audio inside the whole-piece .zip.')); return false; }
+      if (e?.code === 'rate_limited') { toast(tx('A save prompt is already open.')); return false; }
     }
   }
   const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
@@ -116,7 +116,7 @@ async function saveFile(filename, blob) {
     catch (e) { if (e?.name === 'AbortError') return false; }
   }
   try { const a = h('a', { href: URL.createObjectURL(blob), download: filename }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); return true; }
-  catch { toast('Saving files is not available here.'); return false; }
+  catch { toast(tx('Saving files is not available here.')); return false; }
 }
 
 /* ---------- Joined audio: a track can play as a list of segments ---------- */
@@ -406,13 +406,13 @@ function applyPartDim(root = scoreEl) {
 // All / S / A / T / B toggles; any combination, none = All.
 // With presets: quick picks S+A and T+B.
 function partsToggles(cur, onChange, label, presets) {
-  const box = h('div', { class: 'segctl parts', role: 'group', 'aria-label': label || 'Voice parts' });
-  const quick = presets ? h('div', { class: 'segctl parts quick', role: 'group', 'aria-label': 'Quick picks' }) : null;
+  const box = h('div', { class: 'segctl parts', role: 'group', 'aria-label': label || tx('Voice parts') });
+  const quick = presets ? h('div', { class: 'segctl parts quick', role: 'group', 'aria-label': tx('Quick picks') }) : null;
   const paint = () => {
     box.textContent = '';
     if (quick) { quick.textContent = ''; for (const [nm, v] of [['S+A', 'SA'], ['T+B', 'TB']]) quick.append(h('button', { type: 'button', 'aria-pressed': cur === v ? 'true' : 'false', 'aria-selected': cur === v ? 'true' : 'false', onclick: () => { cur = v; onChange(cur); paint(); } }, nm)); }
-    box.append(h('button', { type: 'button', 'aria-pressed': !cur ? 'true' : 'false', 'aria-selected': !cur ? 'true' : 'false', onclick: () => { cur = ''; onChange(cur); paint(); } }, 'All'));
-    for (const c of 'SATB') { const on = cur.includes(c); box.append(h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', 'aria-selected': on ? 'true' : 'false', 'aria-label': PART_NAMES[c], onclick: () => { cur = normParts(on ? cur.replace(c, '') : cur + c); if (cur === 'SATB') cur = ''; onChange(cur); paint(); } }, c)); }
+    box.append(h('button', { type: 'button', 'aria-pressed': !cur ? 'true' : 'false', 'aria-selected': !cur ? 'true' : 'false', onclick: () => { cur = ''; onChange(cur); paint(); } }, tx('All')));
+    for (const c of 'SATB') { const on = cur.includes(c); box.append(h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', 'aria-selected': on ? 'true' : 'false', 'aria-label': partNameT(c), onclick: () => { cur = normParts(on ? cur.replace(c, '') : cur + c); if (cur === 'SATB') cur = ''; onChange(cur); paint(); } }, c)); }
   };
   paint(); return quick ? h('div', { class: 'partpick' }, box, quick) : box;
 }
@@ -421,8 +421,8 @@ function setEditFor(p) { editFor = p; applyPartDim(); if (splitOn()) applyPartDi
 // "Bass: own timing, 24 times" / "shared with Alto, Tenor" / "no timing yet".
 function timingState(t, short) {
   const o = ownerOf(t), n = setsCount(setsOf(o)), mates = groupTracks(o).filter(x => x !== t).map(trackLabel);
-  const what = !n ? 'no timing yet' : mates.length ? 'timing shared with ' + mates.join(', ') : 'own timing';
-  return short ? what : `${trackLabel(t)}: ${what}` + (n ? ` (${n} time${n > 1 ? 's' : ''})` : '') + '.';
+  const what = !n ? tx('no timing yet') : mates.length ? tx('timing shared with {join}', { join: mates.join(', ') }) : tx('own timing');
+  return short ? what : `${trackLabel(t)}: ${what}` + (n ? ' (' + txn('{n} times', n) + ')' : '') + '.';
 }
 function renderTrackRow() {
   const r = $('#trackRow'); if (!r) return;
@@ -431,9 +431,9 @@ function renderTrackRow() {
   if (r.hidden) return;
   const n = setsCount(setsOf(ownerOf(t))), others = piece.tracks.some(x => x !== t && ownerOf(x) !== ownerOf(t) && setsCount(setsOf(ownerOf(x))));
   r.replaceChildren(...[
-    h('button', { class: 'btn trk', type: 'button', onclick: trackTimingSheet, 'aria-label': 'Track to time: ' + trackLabel(t) + '. Change' }, '♪ ' + trackLabel(t) + ' ▾'),
+    h('button', { class: 'btn trk', type: 'button', onclick: trackTimingSheet, 'aria-label': tx('Track to time: {trackLabel}. Change', { trackLabel: trackLabel(t) }) }, '♪ ' + trackLabel(t) + ' ▾'),
     h('span', { class: 'small muted trk-st' }, timingState(t, true)),
-    !n && others ? h('button', { class: 'btn', type: 'button', onclick: trackTimingSheet }, 'Use or copy…') : null].filter(Boolean));
+    !n && others ? h('button', { class: 'btn', type: 'button', onclick: trackTimingSheet }, tx('Use or copy…')) : null].filter(Boolean));
 }
 // Pick the track to time, and give it a timing: another track's (linked), a copy, or its own from scratch.
 function trackTimingSheet() {
@@ -447,25 +447,25 @@ function trackTimingSheet() {
   for (const x of piece.tracks) { const o = ownerOf(x); if (x === t || !setsCount(setsOf(o)) || srcs.some(s => s.o === o)) continue; srcs.push({ o, x, label: groupTracks(o).map(trackLabel).join(', ') }); }
   const useSrcs = srcs.filter(s => s.o !== me);
   const pick = (cb, verb, l) => {
-    const sel = h('select', { class: 'tm-sel', 'aria-label': verb + ' the timing of' }, l.map((s, i) => h('option', { value: i }, s.label)));
+    const sel = h('select', { class: 'tm-sel', 'aria-label': tx('{verb} the timing of', { verb }) }, l.map((s, i) => h('option', { value: i }, s.label)));
     return h('div', { class: 'tm-row' }, sel, h('button', { class: 'btn', type: 'button', onclick: () => cb(l[+sel.value]) }, verb));
   };
   const use = s => {
     if (s.o === me) return after();
     parkLive(); releaseOwner(t);
     if (s.o) t.timingOf = s.o; else delete t.timingOf;
-    useTiming(t.id); timingReset(); after(`${trackLabel(t)} now uses the timing of ${s.label}. Edits change it for all of them.`);
+    useTiming(t.id); timingReset(); after(tx('{trackLabel} now uses the timing of {label}. Edits change it for all of them.', { trackLabel: trackLabel(t), label: s.label }));
   };
   const copy = s => {
     const src = cloneJ(setsOf(s.o));
-    makeOwn(t); pushUndoAll(); setLive(piece, src); syncPointTimes(); after(`Copied the timing of ${s.label}. Retime it here; the others stay as they are. Undo brings back the times before.`);
+    makeOwn(t); pushUndoAll(); setLive(piece, src); syncPointTimes(); after(tx('Copied the timing of {label}. Retime it here; the others stay as they are. Undo brings back the times before.', { label: s.label }));
   };
-  const fresh = () => { makeOwn(t); pushUndoAll(); setLive(piece, {}); after(`${trackLabel(t)} has its own timing now, empty. Press play and Next to sync it.`); };
+  const fresh = () => { makeOwn(t); pushUndoAll(); setLive(piece, {}); after(tx('{trackLabel} has its own timing now, empty. Press play and Next to sync it.', { trackLabel: trackLabel(t) })); };
   const mates = groupTracks(me).filter(x => x !== t);
-  openSheet('Track timing', list,
-    useSrcs.length ? h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Use the timing of'), pick(use, 'Use', useSrcs), h('span', { class: 'muted small' }, `${trackLabel(t)} follows that timing; edits change it for all of them.` + (me === t.id && !mates.length && setsCount(setsOf(me)) ? ' Its own times are dropped.' : ''))) : null,
-    srcs.length ? h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Copy the timing of'), pick(copy, 'Copy', srcs), h('span', { class: 'muted small' }, `${trackLabel(t)} gets its own copy to retime, for a recording with another length or tempo. Tap a time › Stretch from here to fit it quickly.`)) : null,
-    mates.length || setsCount(setsOf(me)) ? h('button', { class: 'btn', type: 'button', onclick: fresh }, mates.length ? `Start ${trackLabel(t)}’s own timing from scratch` : 'Clear and start from scratch') : null);
+  openSheet(tx('Track timing'), list,
+    useSrcs.length ? h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Use the timing of')), pick(use, tx('Use'), useSrcs), h('span', { class: 'muted small' }, tx('{trackLabel} follows that timing; edits change it for all of them.', { trackLabel: trackLabel(t) }) + (me === t.id && !mates.length && setsCount(setsOf(me)) ? ' ' + tx('Its own times are dropped.') : ''))) : null,
+    srcs.length ? h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Copy the timing of')), pick(copy, tx('Copy'), srcs), h('span', { class: 'muted small' }, tx('{trackLabel} gets its own copy to retime, for a recording with another length or tempo. Tap a time › Stretch from here to fit it quickly.', { trackLabel: trackLabel(t) }))) : null,
+    mates.length || setsCount(setsOf(me)) ? h('button', { class: 'btn', type: 'button', onclick: fresh }, mates.length ? tx('Start {trackLabel}’s own timing from scratch', { trackLabel: trackLabel(t) }) : tx('Clear and start from scratch')) : null);
 }
 // Stores the loaded timing back in its group and loads the shared one.
 function parkLive() {
@@ -482,20 +482,20 @@ function makeOwn(t) {
 function renderForRow() {
   const r = $('#forRow'); if (!r) return;
   r.hidden = mode !== 'sync' || videoOnly();
-  const c = $('#forCtl'); c.replaceWith(Object.assign(partsToggles(editFor, setEditFor, 'Timings for', true), { id: 'forCtl' }));
+  const c = $('#forCtl'); c.replaceWith(Object.assign(partsToggles(editFor, setEditFor, tx('Timings for'), true), { id: 'forCtl' }));
 }
 // Change which parts one timing is for (from the timings list).
 function tagSheet(r) {
   const lmd = isLyrics() ? model : r.la ? lyricModel(viewsOf(piece).lv.score) : null;
   const a = r.la || r.pa; let cur = anchorParts(a, lmd); if (cur === 'SATB') cur = '';
-  openSheet('Who follows this timing?', partsToggles(cur, v => { cur = v; }, null, true),
-    h('p', { class: 'muted small', style: 'margin:0' }, 'All: everyone. Pick one or more parts when only they sing here, for example T+B when the tenors and basses come in later.'),
+  openSheet(tx('Who follows this timing?'), partsToggles(cur, v => { cur = v; }, null, true),
+    h('p', { class: 'muted small', style: 'margin:0' }, tx('All: everyone. Pick one or more parts when only they sing here, for example T+B when the tenors and basses come in later.')),
     h('button', { class: 'btn primary', onclick: () => {
       for (const x of [r.la, r.pa]) if (x) { const inh = x.line != null && lmd ? lmd.lineParts[x.line] || '' : ''; if (cur && cur !== inh) x.parts = cur; else if (!cur && inh) x.parts = 'SATB'; else delete x.parts; }
       closeSheet(); savePiece(); renderDots(); renderTPanel(); curIdx = -2; tick(); highlight(true);
-    } }, 'Done'));
+    } }, tx('Done')));
 }
-function partChip(p) { return h('span', { class: 'pchip', 'data-p': p || 'all', contenteditable: 'false' }, partsLabel(p)); }
+function partChip(p) { return h('span', { class: 'pchip', 'data-p': p || 'all', contenteditable: 'false' }, tx(partsLabel(p))); }
 
 function lyricModel(sc) {
   const lines = (sc.text || '').replace(/\r\n?/g, '\n').split('\n');
@@ -509,7 +509,7 @@ function lyricModel(sc) {
     // "[Starting pitches | Bass, Tenor]": a section only for those tracks.
     const raw = lb[1].trim(), bar = raw.indexOf('|');
     if (bar < 0) { labels[li] = raw; return; }
-    labels[li] = raw.slice(0, bar).trim() || 'Section';
+    labels[li] = raw.slice(0, bar).trim() || tx('Section');
     const tl = raw.slice(bar + 1).split(',').map(x => x.trim()).filter(Boolean); if (tl.length) secTracks[li] = tl; });
   { let blk = '', lblSet = false; lines.forEach((line, li) => {
     if (labels[li] || !/\S/.test(line)) { blk = ''; lblSet = false; return; }
@@ -680,7 +680,7 @@ function versesCtl(vn, label, note) {
     const sel = chosenVerses(vn), all = sel.length === vn; box.textContent = '';
     for (let k = 0; k < vn; k++) {
       const on = sel.includes(k), cur = k === (piece.verse || 0) % vn;
-      box.append(h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', 'aria-selected': on ? 'true' : 'false', class: cur ? 'curverse' : '', title: cur ? 'Showing this verse' : '', onclick: () => {
+      box.append(h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', 'aria-selected': on ? 'true' : 'false', class: cur ? 'curverse' : '', title: cur ? tx('Showing this verse') : '', onclick: () => {
         let next = on ? sel.filter(x => x !== k) : [...sel, k];
         if (!next.length) return;
         piece.verses = next.length === vn ? undefined : next.sort((a, b) => a - b);
@@ -688,13 +688,13 @@ function versesCtl(vn, label, note) {
         paint();
       } }, String(k + 1)));
     }
-    box.append(h('button', { type: 'button', 'aria-pressed': all ? 'true' : 'false', 'aria-selected': all ? 'true' : 'false', onclick: () => { piece.verses = undefined; savePiece(); renderTracks(); paint(); } }, 'All'));
+    box.append(h('button', { type: 'button', 'aria-pressed': all ? 'true' : 'false', 'aria-selected': all ? 'true' : 'false', onclick: () => { piece.verses = undefined; savePiece(); renderTracks(); paint(); } }, tx('All')));
   };
   paint();
   const row = h('input', { type: 'checkbox' }); row.checked = !!piece.verseRow;
   row.onchange = () => { piece.verseRow = row.checked; savePiece(); renderTracks(); };
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, label), box,
-    h('label', { class: 'small', style: 'display:flex;gap:8px;align-items:center' }, row, 'Play the chosen verses in a row (the track repeats for each one)'),
+    h('label', { class: 'small', style: 'display:flex;gap:8px;align-items:center' }, row, tx('Play the chosen verses in a row (the track repeats for each one)')),
     note ? h('span', { class: 'muted small' }, note) : null);
 }
 function setVerse(v) { navSoon(); piece.verse = v; vCache = null; savePiece(); renderTracks(); curIdx = -2; compIdx = -2; tick(); highlight(true); }
@@ -715,9 +715,9 @@ function navShort(n) {
   if (/^pre-?\s?chorus/.test(l)) return 'PC' + num;
   if (/^chorus|^refrain/.test(l)) return 'C' + num;
   if (/^bridge/.test(l)) return 'B' + num;
-  if (/^intro/.test(l)) return 'In';
-  if (/^outro|^ending|^coda/.test(l)) return 'End';
-  if (/^tag/.test(l)) return 'Tag';
+  if (/^intro/.test(l)) return tx('In');
+  if (/^outro|^ending|^coda/.test(l)) return tx('End');
+  if (/^tag/.test(l)) return tx('Tag');
   return x.length <= 4 ? x : x.slice(0, 3) + '…';
 }
 function navBuild() {
@@ -748,16 +748,16 @@ function navJump(k) {
 // Loop from a section's start to the next section that starts later.
 function navLoop(k) {
   const x = navSecs[k]; if (!x) return;
-  if (x.t == null) return toast('This section has no timing in what is playing now.');
+  if (x.t == null) return toast(tx('This section has no timing in what is playing now.'));
   const later = navSecs.map(y => y.t).filter(t => t != null && t > x.t + 500).sort((a, b) => a - b);
   loopA = x.t; loopB = later[0] ?? Math.round((audio.duration || 0) * 1000);
   if (!loopB || loopB <= loopA) { loopA = loopB = null; return; }
-  updateLoopBtn(); seekPlay(loopA); toast(`Looping ${x.name}. Tap the loop button to stop.`, 3500);
+  updateLoopBtn(); seekPlay(loopA); toast(tx('Looping {name}. Tap the loop button to stop.', { name: x.name }), 3500);
 }
 // Tap jumps; holding (when turned on) loops the section.
 function navBtn(k, cls, label) {
   const x = navSecs[k];
-  const b = h('button', { type: 'button', class: cls, 'data-k': k, 'aria-label': x.name + (navOn('hold') ? '. Hold to loop it' : ''), title: x.name }, label);
+  const b = h('button', { type: 'button', class: cls, 'data-k': k, 'aria-label': (navOn('hold') ? tx('{name}. Hold to loop it', { name: x.name }) : x.name), title: x.name }, label);
   let tm = 0;
   b.addEventListener('pointerdown', () => { if (!navOn('hold')) return; clearTimeout(tm); tm = setTimeout(() => { navHeld = Date.now(); if (navigator.vibrate) try { navigator.vibrate(15); } catch {} navLoop(k); }, 550); });
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearTimeout(tm));
@@ -773,7 +773,7 @@ function navRender() {
   document.querySelectorAll('.navmap').forEach(e => e.remove()); document.querySelectorAll('.pane.hasmap, .cpane.hasmap').forEach(e => e.classList.remove('hasmap'));
   const src = navSrc();
   if (show && navOn('map') && src) {
-    const m = h('nav', { class: 'navmap', 'aria-label': 'Sections' });
+    const m = h('nav', { class: 'navmap', 'aria-label': tx('Sections') });
     navSecs.forEach((x, k) => { const b = navBtn(k, 'navmap-b', x.short); b.style.flexGrow = String(x.lines.length); m.append(b); });
     src.pane.append(m); src.pane.classList.add('hasmap');
   }
@@ -809,7 +809,7 @@ function navTick(t) {
 function navSkip(dir) {
   const t = nowMs(), ts = navSecs.map(x => x.t).filter(x => x != null).sort((a, b) => a - b);
   const to = dir > 0 ? ts.find(x => x > t + 300) : [...ts].reverse().find(x => x < t - 1500);
-  if (to == null) { if (dir < 0) return seekTo(0); return toast('That was the last section.'); }
+  if (to == null) { if (dir < 0) return seekTo(0); return toast(tx('That was the last section.')); }
   lastUserScroll = 0; compUserScroll = 0; seekTo(to + 5);
 }
 let navT = 0; function navSoon() { clearTimeout(navT); navT = setTimeout(() => { if (piece) navRender(); }, 60); }
@@ -817,12 +817,12 @@ function navSettings() {
   if (!navSecs.length) return null;
   const opt = (k, title, sub) => { const c = h('input', { type: 'checkbox', id: 'nav-' + k }); c.checked = navOn(k); c.onchange = () => { ls.set('nav.' + k, c.checked); navRender(); };
     return h('label', { class: 'opt', for: 'nav-' + k }, h('div', null, h('b', null, title), sub ? h('span', { class: 'muted' }, sub) : null), c); };
-  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Navigation (trying out)'),
-    opt('tabs', 'Section buttons', 'A row of buttons above the player: V1, C, V2 …'),
-    opt('map', 'Section map', 'A strip on the right of the lyrics, sized by section'),
-    opt('marks', 'Marks on the position bar', 'Letting go of the slider near a mark lands on that section'),
-    opt('skip', '⏮ ⏭ jump by section', 'Instead of line by line'),
-    opt('hold', 'Hold a section to loop it', 'Hold a section button until it buzzes'));
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Navigation (trying out)')),
+    opt('tabs', tx('Section buttons'), tx('A row of buttons above the player: V1, C, V2 …')),
+    opt('map', tx('Section map'), tx('A strip on the right of the lyrics, sized by section')),
+    opt('marks', tx('Marks on the position bar'), tx('Letting go of the slider near a mark lands on that section')),
+    opt('skip', tx('⏮ ⏭ jump by section'), tx('Instead of line by line')),
+    opt('hold', tx('Hold a section to loop it'), tx('Hold a section button until it buzzes')));
 }
 
 
@@ -888,6 +888,8 @@ function partOf(name) {
 const PART_CODES = ['S', 'S1', 'S2', 'A', 'A1', 'A2', 'T', 'T1', 'T2', 'B', 'B1', 'B2', 'F'];
 for (const c of 'SATB') for (const n of '12') PART_NAMES[c + n] = PART_NAMES[c] + ' ' + n;
 const partName = c => c === 'F' ? 'Tutti' : PART_NAMES[c] || c;
+// The same name in the chosen language, for display only (track labels keep the English names above).
+const partNameT = c => { const m = /^([SATB])([12])$/.exec(c); return m ? tx(PART_NAMES[m[1]]) + ' ' + m[2] : tx(partName(c)); };
 const sortParts = l => [...new Set(l || [])].filter(c => PART_CODES.includes(c)).sort((a, b) => PART_CODES.indexOf(a) - PART_CODES.indexOf(b));
 const partsName = l => { l = sortParts(l); return l.length === 1 ? partName(l[0]) : l.map(c => c === 'F' ? 'Tutti' : c).join(' + '); };
 // Divisi in a name: "Tenor 1", "T2", "Bass II", "Sopran1" give T1, T2, B2, S1.
@@ -1088,15 +1090,15 @@ function powerSheet(existing, lyricsOnly) {
   const err = h('p', { class: 'small', style: 'color:var(--danger);margin:0' });
   const draw = () => {
     const r = parsePower(src()); prev.textContent = '';
-    if (!ta.value.trim()) { prev.append(h('span', { class: 'muted small' }, 'A preview of the piece appears here as you type.')); return r; }
-    prev.append(h('h3', { text: r.title || 'No title yet' }));
-    if (!r.title) prev.append(h('span', { class: 'warn' }, 'Start with a title line, like “# Ave verum corpus”.'));
-    if (r.part) prev.append(h('span', { class: 'muted small', text: 'Subtitle: ' + r.part }));
+    if (!ta.value.trim()) { prev.append(h('span', { class: 'muted small' }, tx('A preview of the piece appears here as you type.'))); return r; }
+    prev.append(h('h3', { text: r.title || tx('No title yet') }));
+    if (!r.title) prev.append(h('span', { class: 'warn' }, tx('Start with a title line, like “# Ave verum corpus”.')));
+    if (r.part) prev.append(h('span', { class: 'muted small', text: tx('Subtitle: {part}', { part: r.part }) }));
     if (r.videos.length) prev.append(h('div', { class: 'pw-vids' }, r.videos.map(v => h('span', { class: 'pw-vid', text: '▶ ' + v.name }))));
-    for (const b of r.bad) prev.append(h('span', { class: 'warn', text: 'Not a YouTube video link: ' + b }));
-    if (r.tracks.length) prev.append(h('div', { class: 'pw-vids' }, r.tracks.map(t => { const ok = !existing || existing.tracks.some(x => x.name === t.file || stripExt(x.name) === stripExt(t.file)); return h('span', { class: ok ? 'pw-vid' : 'pw-vid warn', text: (ok ? '♪ ' : '⚠ ') + (t.label || t.file) + (ok ? '' : ' · file not in this piece') }); })));
+    for (const b of r.bad) prev.append(h('span', { class: 'warn', text: tx('Not a YouTube video link: {b}', { b }) }));
+    if (r.tracks.length) prev.append(h('div', { class: 'pw-vids' }, r.tracks.map(t => { const ok = !existing || existing.tracks.some(x => x.name === t.file || stripExt(x.name) === stripExt(t.file)); return h('span', { class: ok ? 'pw-vid' : 'pw-vid warn', text: (ok ? '♪ ' : '⚠ ') + (t.label || t.file) + (ok ? '' : ' · ' + tx('file not in this piece')) }); })));
     const exSv = existing && viewsOf(existing).sv, nPts = (exSv?.score.points || []).length;
-    if (r.links.some(l => l.point > 0) && !nPts) prev.append(h('span', { class: 'warn', text: 'Lines marked @N link to score points, but this piece has no numbered points yet.' }));
+    if (r.links.some(l => l.point > 0) && !nPts) prev.append(h('span', { class: 'warn', text: tx('Lines marked @N link to score points, but this piece has no numbered points yet.') }));
     if (r.text.trim()) {
       const md = lyricModel({ text: r.text, breaks: r.breaks }), at = new Map(r.anchors.map(a => [a.line + ':' + a.ch, a.t]));
       // times that lines get from the score (in order, @N jumps)
@@ -1116,27 +1118,27 @@ function powerSheet(existing, lyricsOnly) {
           let chip = null;
           if (v?.start) { chip = h('span', { class: 'pt' + (v.jump ? '' : ' auto'), text: `@${v.n}` + (v.t != null ? ' · ' + fmtTs(v.t) : '') }); if (v.t != null) nTimed++; }
           else if (t != null) { chip = h('span', { class: 'pt', text: fmtTs(t) }); nTimed++; }
-          else if (v) chip = h('span', { class: 'pt auto', text: `on @${v.n}` });
+          else if (v) chip = h('span', { class: 'pt auto', text: tx('on @{n}', { n: v.n }) });
           else if (viaPt) chip = h('span', { class: 'pt auto', text: '@-' });
           return h('span', { class: 'ps' }, chip, sg.text);
         })));
       });
-      prev.append(h('span', { class: 'muted small', text: `${md.segs.length} lyric line${md.segs.length === 1 ? '' : 's'} and parts, ${nTimed} with a time` + (viaPt ? ' (from the score points)' : '') }), box);
-    } else prev.append(h('span', { class: 'muted small' }, 'No lyrics yet.'));
+      prev.append(h('span', { class: 'muted small', text: txn('{n} lyric lines and parts, {nTimed} with a time', md.segs.length, { nTimed }) + (viaPt ? ' ' + tx('(from the score points)') : '') }), box);
+    } else prev.append(h('span', { class: 'muted small' }, tx('No lyrics yet.')));
     return r;
   };
   let tmr; ta.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(draw, 150); });
   draw();
   const save = h('button', { class: 'btn primary', onclick: async () => {
     const r = parsePower(src());
-    if (!r.title) { err.textContent = 'Add a title line at the top, like “# Ave verum corpus”.'; return; }
-    if (r.bad.length) { err.textContent = 'Fix or remove the lines marked as not a YouTube link.'; return; }
+    if (!r.title) { err.textContent = tx('Add a title line at the top, like “# Ave verum corpus”.'); return; }
+    if (r.bad.length) { err.textContent = tx('Fix or remove the lines marked as not a YouTube link.'); return; }
     const score = r.text.trim() ? { kind: 'lyrics', text: r.text, breaks: r.breaks, links: r.links } : null;
     if (!existing) {
       const p = { id: uid(), title: r.title, part: r.part, created: Date.now(), updated: Date.now(), tracks: [], score, anchors: r.anchors, mapTrack: null };
       if (r.videos.length) p.videos = r.videos;
       await idb.put('pieces', p); closeSheet(); await openPiece(p.id);
-      toast(`Created “${p.title}”` + (r.anchors.length ? ` with ${r.anchors.length} timings.` : '.'));
+      toast(r.anchors.length ? txn('Created “{title}” with {n} timings.', r.anchors.length, { title: p.title }) : tx('Created “{title}”.', { title: p.title }));
       return;
     }
     pushUndo();
@@ -1175,25 +1177,25 @@ function powerSheet(existing, lyricsOnly) {
     await savePiece(true); closeSheet();
     $('#pTitle').textContent = piece.title;
     await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode); renderTracks(); curIdx = -2; tick(); highlight(true);
-    toast('Saved. Undo in Sync undoes timing changes.'); dropLateVerseTimings();
-  } }, existing ? 'Save changes' : 'Create piece');
-  openSheet(lyricsOnly ? 'Edit lyrics' : existing ? 'Edit as text' : 'New piece from text',
-    h('details', { class: 'pw-help' }, h('summary', null, 'How the format works'),
+    toast(tx('Saved. Undo in Sync undoes timing changes.')); dropLateVerseTimings();
+  } }, existing ? tx('Save changes') : tx('Create piece'));
+  openSheet(lyricsOnly ? tx('Edit lyrics') : existing ? tx('Edit as text') : tx('New piece from text'),
+    h('details', { class: 'pw-help' }, h('summary', null, tx('How the format works')),
       h('pre', { text: PW_EXAMPLE }),
       h('ul', { class: 'small', style: 'margin:0;padding-left:1.2em' },
-        h('li', null, '“# ” is the title. “subtitle:” adds a line under it (optional).'),
-        h('li', null, '“## Tracks”: the audio files of the piece, with the voice part before each (“Alto: alto.mp3”). “Play order: 0:00–2:10 ×2, 0:00–1:05” under a track repeats parts of its audio one after another (above all the tracks: every track the same way); timings follow that joined order.'),
-        h('li', null, '“## Videos”: one YouTube link per line, with the voice part before it. A link named like a track goes with that track.'),
-        h('li', null, '“## Lyrics”: the words. Empty lines only add space. “[Verse 2]” or “[Chorus]” on its own line names a section.'),
-        h('li', null, '“[Starting pitches | Bass, Tenor]”: a section only for those tracks (track names or voice parts). Singers on other tracks don’t see it. In Edit, the ♪ chip next to a section picks the tracks.'),
-        h('li', null, 'A time like 0:12 or [1:02:10] at the start of a line sets when it starts. Times are taken out of the text when you save and kept as the piece’s timings.'),
-        h('li', null, '“|” splits a long line into two highlighted parts. A time after it times the second part.'),
-        h('li', null, 'With a score: each lyric line takes the next score point in order. “@5” at the start of a line jumps to point 5; lines after it continue from there. “@-” marks a line with no point of its own: it keeps its own timing and the score stays on the point before.'),
-        h('li', null, 'Voice parts: “[T+B] And the waters rise” marks one line for tenors and basses. “[S+A]” (or [T], [Alto]…) on its own line marks the lines below it, until “[All]”, an empty line or a new section. Only those singers follow the timings of those lines.'),
-        h('li', null, 'A labelled verse with no timings left reuses the timings of the verse before it, so one recorded verse can be practised with every verse’s words.'))),
-    h('div', { class: 'field' }, h('label', { for: 'pwText' }, 'Piece as text'), ta),
-    h('span', { class: 'lbl2' }, 'Preview'), prev,
-    existing?.tracks.length ? h('p', { class: 'muted small', style: 'margin:0' }, 'Audio files stay as they are. Add or remove them from the ⋯ menu.') : null,
+        h('li', null, tx('“# ” is the title. “subtitle:” adds a line under it (optional).')),
+        h('li', null, tx('“## Tracks”: the audio files of the piece, with the voice part before each (“Alto: alto.mp3”). “Play order: 0:00–2:10 ×2, 0:00–1:05” under a track repeats parts of its audio one after another (above all the tracks: every track the same way); timings follow that joined order.')),
+        h('li', null, tx('“## Videos”: one YouTube link per line, with the voice part before it. A link named like a track goes with that track.')),
+        h('li', null, tx('“## Lyrics”: the words. Empty lines only add space. “[Verse 2]” or “[Chorus]” on its own line names a section.')),
+        h('li', null, tx('“[Starting pitches | Bass, Tenor]”: a section only for those tracks (track names or voice parts). Singers on other tracks don’t see it. In Edit, the ♪ chip next to a section picks the tracks.')),
+        h('li', null, tx('A time like 0:12 or [1:02:10] at the start of a line sets when it starts. Times are taken out of the text when you save and kept as the piece’s timings.')),
+        h('li', null, tx('“|” splits a long line into two highlighted parts. A time after it times the second part.')),
+        h('li', null, tx('With a score: each lyric line takes the next score point in order. “@5” at the start of a line jumps to point 5; lines after it continue from there. “@-” marks a line with no point of its own: it keeps its own timing and the score stays on the point before.')),
+        h('li', null, tx('Voice parts: “[T+B] And the waters rise” marks one line for tenors and basses. “[S+A]” (or [T], [Alto]…) on its own line marks the lines below it, until “[All]”, an empty line or a new section. Only those singers follow the timings of those lines.')),
+        h('li', null, tx('A labelled verse with no timings left reuses the timings of the verse before it, so one recorded verse can be practised with every verse’s words.')))),
+    h('div', { class: 'field' }, h('label', { for: 'pwText' }, tx('Piece as text')), ta),
+    h('span', { class: 'lbl2' }, tx('Preview')), prev,
+    existing?.tracks.length ? h('p', { class: 'muted small', style: 'margin:0' }, tx('Audio files stay as they are. Add or remove them from the ⋯ menu.')) : null,
     err, h('div', { class: 'actions' }, save));
 }
 
@@ -1241,7 +1243,7 @@ function applyTextTimestamps(quiet) {
   const found = parseTimestamps(piece.score.text);
   if (!found.length) return 0;
   pushUndo(); piece.anchors = found; deriveLinked(); savePiece(); curIdx = -2;
-  if (!quiet) toast(`Found ${found.length} timestamp${found.length > 1 ? 's' : ''} in the text. Timings set from them.`, 4000);
+  if (!quiet) toast(txn('Found {n} timestamps in the text. Timings set from them.', found.length), 4000);
   return found.length;
 }
 let ytMs = 0, ytLabel = '';
@@ -1249,8 +1251,8 @@ function setYtLink(ms, label) {
   ytMs = ms; ytLabel = label;
   $('#ytName').textContent = getVideos(piece).length > 1 ? curVideo().name : 'YouTube';
   const a = $('#ytLink'); a.href = ytUrl(curVideo().id, ms);
-  a.textContent = ms > 0 ? `Open in YouTube at ${fmt(ms)}` : 'Open in YouTube';
-  $('#ytMsg').textContent = label || 'Tap a line to choose where to start.';
+  a.textContent = ms > 0 ? tx('Open in YouTube at {time}', { time: fmt(ms) }) : tx('Open in YouTube');
+  $('#ytMsg').textContent = label || tx('Tap a line to choose where to start.');
 }
 
 /* ---------- Library ---------- */
@@ -1258,25 +1260,25 @@ async function renderLibrary() {
   const list = $('#pieceList'); list.textContent = '';
   const pieces = (await idb.all('pieces')).sort((a, b) => (b.updated || 0) - (a.updated || 0));
   const media = new Map((await idb.all('media')).map(m => [m.id, m]));
-  if (!pieces.length) list.append(h('li', { class: 'empty' }, 'No pieces yet. Tap New piece to add a practice track and its lyrics or score.'));
+  if (!pieces.length) list.append(h('li', { class: 'empty' }, tx('No pieces yet. Tap New piece to add a practice track and its lyrics or score.')));
   for (const p of pieces) {
     const ids = [...p.tracks.map(t => t.id), ...allScoreIds(p)];
     const size = ids.reduce((s, id) => s + (media.get(id)?.size || 0), 0);
     const dur = joinedMs(p.tracks[0]?.segments || p.segments, p.tracks[0]?.durationMs);
-    const kn = sc => ({ lyrics: 'Text', pdf: 'PDF', images: 'Images' })[sc.kind];
-    const kind = (getVideos(p).length && !p.tracks.length ? 'YouTube · ' : '') + (p.score ? [p.score, p.alt?.score].filter(Boolean).map(kn).join(' + ') : 'No score');
+    const kn = sc => ({ lyrics: tx('Text'), pdf: 'PDF', images: tx('Images') })[sc.kind];
+    const kind = (getVideos(p).length && !p.tracks.length ? tx('YouTube · ') : '') + (p.score ? [p.score, p.alt?.score].filter(Boolean).map(kn).join(' + ') : tx('No score'));
     // Which voice parts the piece has (from its track or video names), instead of counts.
     const srcs = p.tracks.length ? p.tracks.map(trackLabel) : getVideos(p).map(v => v.name || '');
     const codes = sortParts(p.tracks.length ? p.tracks.flatMap(trackParts) : getVideos(p).flatMap(v => nameParts(v.name)));
     const parts = codes.length ? codes.map(partName) : srcs.length > 1 ? srcs : [];
-    const meta = [p.part, dur ? fmt(dur) : null, parts.length ? parts.join(', ') : null, size ? fmtSize(size) : null, p.anchors.length ? null : 'Not synced yet'].filter(Boolean).join(' · ');
+    const meta = [p.part, dur ? fmt(dur) : null, parts.length ? parts.join(', ') : null, size ? fmtSize(size) : null, p.anchors.length ? null : tx('Not synced yet')].filter(Boolean).join(' · ');
     list.append(h('li', null, h('button', { class: 'piece-item', onclick: () => openPiece(p.id) },
-      h('div', { class: 'pi-main' }, h('div', { class: 'pi-title' }, p.title, p.demo ? h('span', { class: 'tag-demo' }, 'Example') : null), h('div', { class: 'pi-meta' }, meta)),
+      h('div', { class: 'pi-main' }, h('div', { class: 'pi-title' }, p.title, p.demo ? h('span', { class: 'tag-demo' }, tx('Example')) : null), h('div', { class: 'pi-meta' }, meta)),
       h('span', { class: 'kind' }, kind))));
   }
-  try { const est = await navigator.storage?.estimate?.(); if (est?.quota) $('#storageInfo').textContent = `Using ${fmtSize(est.usage || 0)} of about ${fmtSize(est.quota)} available on this device.`; } catch {}
+  try { const est = await navigator.storage?.estimate?.(); if (est?.quota) $('#storageInfo').textContent = tx('Using {fmtSize} of about {fmtSize2} available on this device.', { fmtSize: fmtSize(est.usage || 0), fmtSize2: fmtSize(est.quota) }); } catch {}
 }
-const viewName = sc => !sc ? '' : sc.kind === 'lyrics' ? 'Text' : 'Score';
+const viewName = sc => !sc ? '' : sc.kind === 'lyrics' ? tx('Text') : tx('Score');
 const isSheet = sc => !!sc && sc.kind !== 'lyrics';
 // A score on paper can be made of several files, PDFs and photos mixed; their pages are numbered one after another.
 const scoreFiles = sc => !isSheet(sc) ? [] : sc.kind === 'pdf' ? [sc] : sc.items || [];
@@ -1288,17 +1290,17 @@ async function buildPages(root, sc, alive, urls, onImg, labels) {
     const m = await idb.get('media', it.id); if (!alive()) return null;
     if (!isPdfFile(it) && m && (sc.kind === 'pdf' || isPdfFile(m) || await sniffFile(m.blob) === 'application/pdf')) { it.type = 'application/pdf'; if (m.type !== it.type) { m.type = it.type; idb.put('media', m); } }
     if (isPdfFile(it)) {
-      if (!m) { const pg = h('div', { class: 'page', 'data-p': p++ }, h('div', { class: 'empty' }, `The PDF “${it.name}” is missing.`)); root.append(pg); p += Math.max(0, (it.pages || 1) - 1); continue; }
+      if (!m) { const pg = h('div', { class: 'page', 'data-p': p++ }, h('div', { class: 'empty' }, tx('The PDF “{name}” is missing.', { name: it.name }))); root.append(pg); p += Math.max(0, (it.pages || 1) - 1); continue; }
       let doc;
       try { await loadPdfJs(); doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await m.blob.arrayBuffer()) }).promise; }
-      catch (e) { root.append(h('div', { class: 'empty' }, `Could not open “${it.name}”: ` + (e.message || e))); continue; }
+      catch (e) { root.append(h('div', { class: 'empty' }, tx('Could not open “{name}”: {error}', { name: it.name, error: e.message || e }))); continue; }
       if (!alive()) return null;
       if (it.pages !== doc.numPages) it.pages = doc.numPages;
       for (let i = 0; i < doc.numPages; i++) { const pg = h('div', { class: 'page', 'data-p': p }, h('canvas')); if (labels) pg.append(h('span', { class: 'lbl' }, 'p. ' + (p + 1))); root.append(pg); todo.push({ pg, doc, n: i + 1 }); p++; }
     } else {
       const pg = h('div', { class: 'page', 'data-p': p });
-      if (m) { const u = URL.createObjectURL(m.blob); urls.push(u); const img = h('img', { src: u, alt: 'Page ' + (p + 1), draggable: 'false' }); img.onload = onImg; pg.append(img); }
-      else pg.append(h('div', { class: 'empty' }, 'Page image missing'));
+      if (m) { const u = URL.createObjectURL(m.blob); urls.push(u); const img = h('img', { src: u, alt: tx('Page {page}', { page: p + 1 }), draggable: 'false' }); img.onload = onImg; pg.append(img); }
+      else pg.append(h('div', { class: 'empty' }, tx('Page image missing')));
       if (labels) pg.append(h('span', { class: 'lbl' }, 'p. ' + (p + 1)));
       root.append(pg); p++;
     }
@@ -1325,7 +1327,7 @@ function scoreMediaIds(sc) { if (!sc) return []; if (sc.kind === 'pdf') return [
 /* ---------- Sheets ---------- */
 function openSheet(title, ...content) {
   const panel = $('#sheetPanel'); panel.textContent = '';
-  panel.append(h('div', { class: 'sheet-head' }, h('h2', { text: title }), h('button', { class: 'btn icon', 'aria-label': 'Close', onclick: closeSheet }, '✕')), ...content.filter(c => c != null && c !== false));
+  panel.append(h('div', { class: 'sheet-head' }, h('h2', { text: title }), h('button', { class: 'btn icon', 'aria-label': tx('Close'), onclick: closeSheet }, '✕')), ...content.filter(c => c != null && c !== false));
   $('#sheet').hidden = false; panel.scrollTop = 0;
 }
 function closeSheet() { $('#sheet').hidden = true; if (piece?.fresh) { delete piece.fresh; savePiece(); } }
@@ -1333,28 +1335,28 @@ $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeS
 
 function scoreFields(allowNone) {
   let kind = 'lyrics';
-  const ta = h('textarea', { id: 'sfLyrics', placeholder: 'Paste the lyrics here. Line breaks are kept exactly as you paste them.\n\nTimestamps from YouTube comments work too:\n0:12 Kyrie eleison\n0:45 Christe eleison' });
+  const ta = h('textarea', { id: 'sfLyrics', placeholder: tx('Paste the lyrics here. Line breaks are kept exactly as you paste them.\n\nTimestamps from YouTube comments work too:\n0:12 Kyrie eleison\n0:45 Christe eleison') });
   const fi = h('input', { type: 'file', id: 'sfFile' });
-  const fWrap = h('div', { class: 'field', hidden: true }, h('label', { for: 'sfFile', id: 'sfFileLbl' }, 'PDF file'), fi);
-  const tWrap = h('div', { class: 'field' }, h('label', { for: 'sfLyrics' }, 'Text'), ta);
+  const fWrap = h('div', { class: 'field', hidden: true }, h('label', { for: 'sfFile', id: 'sfFileLbl' }, tx('PDF file')), fi);
+  const tWrap = h('div', { class: 'field' }, h('label', { for: 'sfLyrics' }, tx('Text')), ta);
   const ctl = h('div', { class: 'segctl', role: 'tablist' });
-  const kinds = [['lyrics', 'Text'], ['pdf', 'PDF'], ['images', 'Photos of pages']];
+  const kinds = [['lyrics', tx('Text')], ['pdf', 'PDF'], ['images', tx('Photos of pages')]];
   for (const [k, l] of kinds) ctl.append(h('button', { type: 'button', role: 'tab', 'aria-selected': k === kind ? 'true' : 'false', onclick: () => set(k) }, l));
   function set(k) {
     kind = k; [...ctl.children].forEach((b, i) => b.setAttribute('aria-selected', kinds[i][0] === k ? 'true' : 'false'));
     tWrap.hidden = k !== 'lyrics'; fWrap.hidden = k === 'lyrics';
     fi.value = ''; fi.multiple = k === 'images'; fi.accept = k === 'pdf' ? 'application/pdf,.pdf' : 'image/*';
-    $('#sfFileLbl', fWrap).textContent = k === 'pdf' ? 'PDF file' : 'Page images, in order';
+    $('#sfFileLbl', fWrap).textContent = k === 'pdf' ? tx('PDF file') : tx('Page images, in order');
   }
   return {
-    el: h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Score'), ctl, tWrap, fWrap),
+    el: h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Score')), ctl, tWrap, fWrap),
     async collect() {
       if (kind === 'lyrics') {
-        const text = ta.value.replace(/\r\n?/g, '\n').replace(/\s+$/, ''); if (!text.trim()) return allowNone ? null : { error: 'Paste some lyrics, or pick a PDF or images.' };
+        const text = ta.value.replace(/\r\n?/g, '\n').replace(/\s+$/, ''); if (!text.trim()) return allowNone ? null : { error: tx('Paste some lyrics, or pick a PDF or images.') };
         const pl = parseLyricLines(text.split('\n')), sc = { kind: 'lyrics', text: pl.text, breaks: pl.breaks, links: pl.links };
         Object.defineProperty(sc, 'found', { value: pl.anchors, enumerable: false }); return sc;
       }
-      const files = [...fi.files]; if (!files.length) return allowNone ? null : { error: kind === 'pdf' ? 'Pick a PDF file.' : 'Pick at least one image.' };
+      const files = [...fi.files]; if (!files.length) return allowNone ? null : { error: kind === 'pdf' ? tx('Pick a PDF file.') : tx('Pick at least one image.') };
       if (kind === 'pdf') { const m = await addMedia(files[0]); return { kind: 'pdf', id: m.id, name: m.name, type: m.type }; }
       files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
       const items = []; for (const f of files) { const m = await addMedia(f); items.push({ id: m.id, name: m.name, type: m.type }); }
@@ -1372,13 +1374,13 @@ const isEmptyPiece = p => p && !p.title && !p.tracks.length && !p.score && !getV
 
 /* ---------- Opening a piece ---------- */
 async function openPiece(id) {
-  const p = await idb.get('pieces', id); if (!p) return toast('That piece is gone.');
+  const p = await idb.get('pieces', id); if (!p) return toast(tx('That piece is gone.'));
   stopAudio(); piece = p; piece.anchors = (piece.anchors || []).sort((a, b) => a.t - b.t);
   if (piece.video) { piece.videos = getVideos(piece); delete piece.video; }
   if (migrateSegs(piece)) idb.put('pieces', piece);
   rerec = null; editFor = ''; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; zoom = piece.vstate?.[orient()]?.z || piece.zoom || 1; selPoint = null; pointsUndo = [];
   $('#libView').hidden = true; $('#pieceView').hidden = false;
-  $('#pTitle').textContent = piece.title || 'Untitled';
+  $('#pTitle').textContent = piece.title || tx('Untitled');
   setMode('practice', true);
   await checkMissing();
   renderTracks();
@@ -1396,10 +1398,10 @@ async function openPiece(id) {
   if (piece.alt?.score && !piece.layoutChosen) { const d = ls.get('layoutDefault', ''); if (d) applyLayout(d); else layoutSheet(); }
 }
 const LAYOUTS = [
-  ['row', 'Side by side', '<rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4v16" stroke="currentColor" stroke-width="2"/>'],
-  ['col', 'Top and bottom', '<rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h18" stroke="currentColor" stroke-width="2"/>'],
-  ['score', 'Score only', '<rect x="5" y="3" width="14" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 8h8M8 11h8M8 14h8" stroke="currentColor" stroke-width="1.6"/>'],
-  ['lyrics', 'Text only', '<path d="M5 6h14M5 10h10M5 14h14M5 18h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'],
+  ['row', tx('Side by side'), '<rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4v16" stroke="currentColor" stroke-width="2"/>'],
+  ['col', tx('Top and bottom'), '<rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h18" stroke="currentColor" stroke-width="2"/>'],
+  ['score', tx('Score only'), '<rect x="5" y="3" width="14" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 8h8M8 11h8M8 14h8" stroke="currentColor" stroke-width="1.6"/>'],
+  ['lyrics', tx('Text only'), '<path d="M5 6h14M5 10h10M5 14h14M5 18h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'],
 ];
 async function applyLayout(k) {
   const lyricsMain = piece.score?.kind === 'lyrics';
@@ -1415,9 +1417,9 @@ function layoutSheet() {
     const b = h('button', { type: 'button', class: 'laybtn', onclick: () => { if (keep.checked) ls.set('layoutDefault', k); closeSheet(); applyLayout(k); } });
     b.innerHTML = `<svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>`; b.append(h('span', null, label)); return b;
   }));
-  openSheet('How do you want to see it?', grid,
-    h('label', { for: 'layKeep', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, keep, 'Use this for every piece'),
-    h('p', { class: 'muted small', style: 'margin:0' }, 'This piece has a score and lyrics. You can change the view any time with the buttons at the top, or in the Playback sheet.'));
+  openSheet(tx('How do you want to see it?'), grid,
+    h('label', { for: 'layKeep', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, keep, tx('Use this for every piece')),
+    h('p', { class: 'muted small', style: 'margin:0' }, tx('This piece has a score and lyrics. You can change the view any time with the buttons at the top, or in the Playback sheet.')));
 }
 // Zoom and scroll position of the score, remembered per song, separately for portrait and landscape.
 const orient = () => innerWidth > innerHeight ? 'land' : 'port';
@@ -1456,11 +1458,11 @@ async function checkMissing() {
   missing = missing.filter(id => !streamed.has(id));
   const b = $('#banner'); b.textContent = '';
   const rows = [];
-  if (!piece.tracks.length && !getVideos(piece).length) rows.push(['No practice track yet. You can still step through the text, or time it with a clock in Edit.', 'Add track', () => pickFile('audio/*,.mp3,.m4a,.wav', f => addTrackFile(f)), 'notrack']);
-  for (const t of piece.tracks) if (missing.includes(t.id)) rows.push([`Needs the audio file “${t.name}”.`, 'Add file', () => pickFile('audio/*,.mp3,.m4a,.wav', f => fillTrack(t, f))]);
+  if (!piece.tracks.length && !getVideos(piece).length) rows.push([tx('No practice track yet. You can still step through the text, or time it with a clock in Edit.'), tx('Add track'), () => pickFile('audio/*,.mp3,.m4a,.wav', f => addTrackFile(f)), 'notrack']);
+  for (const t of piece.tracks) if (missing.includes(t.id)) rows.push([tx('Needs the audio file “{name}”.', { name: t.name }), tx('Add file'), () => pickFile('audio/*,.mp3,.m4a,.wav', f => fillTrack(t, f))]);
   for (const sc of [piece.score, piece.alt?.score]) {
-    if (sc?.kind === 'pdf' && missing.includes(sc.id)) rows.push([`Needs the score “${sc.name}”.`, 'Add file', () => pickFile('application/pdf,.pdf', f => fillScore(sc, f))]);
-    if (sc?.kind === 'images') sc.items.forEach((it, i) => { if (missing.includes(it.id)) rows.push([isPdfFile(it) ? `Needs the score “${it.name}”.` : `Needs page image ${i + 1}, “${it.name}”.`, 'Add file', () => pickFile('image/*', f => fillScore(it, f))]); });
+    if (sc?.kind === 'pdf' && missing.includes(sc.id)) rows.push([tx('Needs the score “{name}”.', { name: sc.name }), tx('Add file'), () => pickFile('application/pdf,.pdf', f => fillScore(sc, f))]);
+    if (sc?.kind === 'images') sc.items.forEach((it, i) => { if (missing.includes(it.id)) rows.push([isPdfFile(it) ? tx('Needs the score “{name}”.', { name: it.name }) : tx('Needs page image {page}, “{name}”.', { page: i + 1, name: it.name }), tx('Add file'), () => pickFile('image/*', f => fillScore(it, f))]); });
   }
   for (const [text, label, fn, cls] of rows) b.append(h('div', { class: 'miss' + (cls ? ' ' + cls : '') }, h('span', { text }), h('button', { class: 'btn', onclick: fn }, label)));
   b.hidden = !rows.length;
@@ -1472,31 +1474,31 @@ function pickFile(accept, cb, multiple) {
 }
 async function fillTrack(t, f) {
   const m = await addMedia(f);
-  if (m.id !== t.id) { toast('This file is not exactly the one the timings were made with. Check that they still line up.', 5000); if (piece.mapTrack === t.id) piece.mapTrack = m.id; t.id = m.id; }
-  else toast('Audio matched.');
+  if (m.id !== t.id) { toast(tx('This file is not exactly the one the timings were made with. Check that they still line up.'), 5000); if (piece.mapTrack === t.id) piece.mapTrack = m.id; t.id = m.id; }
+  else toast(tx('Audio matched.'));
   t.name = m.name; t.type = m.type; savePiece(true);
   await checkMissing(); renderTracks(); await loadTrack(t.id);
 }
 async function fillScore(ref, f) {
   const m = await addMedia(f);
-  if (m.id !== ref.id) toast('This file is different from the one the timings were made with. Points may be in the wrong place.', 5000); else toast('Score matched.');
+  if (m.id !== ref.id) toast(tx('This file is different from the one the timings were made with. Points may be in the wrong place.'), 5000); else toast(tx('Score matched.'));
   ref.id = m.id; ref.name = m.name; ref.type = m.type; savePiece(true);
   await checkMissing(); await renderScore(); highlight(true);
 }
 // A track can be several files played one after another (one timeline, one timing).
 async function appendAudio(t, f) {
   const m = await addMedia(f);
-  const d = await audioDur(f); if (!d) return toast('Could not read the length of that audio file.');
+  const d = await audioDur(f); if (!d) return toast(tx('Could not read the length of that audio file.'));
   await appendRef(t, { id: m.id, name: m.name, type: m.type, durationMs: d });
 }
 async function appendRef(t, ref) {
-  if (ref.id === t.id || (t.more || []).some(x => x.id === ref.id)) return toast('That file is already in this track.');
+  if (ref.id === t.id || (t.more || []).some(x => x.id === ref.id)) return toast(tx('That file is already in this track.'));
   let d = ref.durationMs;
   if (!d) { const md = await idb.get('media', ref.id); d = md ? await audioDur(md.blob) : 0; }
   (t.more = t.more || []).push({ id: ref.id, name: ref.name, type: ref.type, durationMs: d || undefined });
   await savePiece(true); await checkMissing();
   if (t.id === activeTrack) { await prepExtras(t); applySegs(); updateTimes(); navSoon(); }
-  openTr.add(t.id); editToolsSheet(); toast(`“${stripExt(ref.name)}” now plays after ${trackLabel(t)}’s audio.`);
+  openTr.add(t.id); editToolsSheet(); toast(tx('“{stripExt}” now plays after {trackLabel}’s audio.', { stripExt: stripExt(ref.name), trackLabel: trackLabel(t) }));
 }
 async function removeExtra(t, id, quiet) {
   t.more = (t.more || []).filter(x => x.id !== id); if (!t.more.length) delete t.more;
@@ -1513,7 +1515,7 @@ function audioDur(blob) {
 }
 async function addTrackFile(f, quiet) {
   const m = await addMedia(f);
-  if (piece.tracks.some(t => t.id === m.id)) { if (!quiet) toast('That track is already here.'); return false; }
+  if (piece.tracks.some(t => t.id === m.id)) { if (!quiet) toast(tx('That track is already here.')); return false; }
   const t = { id: m.id, name: m.name, type: m.type }, pc = nameParts(stripExt(f.name));
   if (pc.length && !piece.tracks.some(x => partsName(trackParts(x)) === partsName(pc))) { t.parts = pc; t.label = partsName(pc); }
   // Timing: a recording as long as one already here (within 1.5 s) shares its timing; any other starts with none.
@@ -1524,14 +1526,14 @@ async function addTrackFile(f, quiet) {
   }
   piece.tracks.push(t); if (!piece.mapTrack) piece.mapTrack = m.id;
   savePiece(true); await checkMissing(); renderTracks();
-  if (!quiet) { await loadTrack(m.id); toast(`Added “${trackLabel(t)}”. ${timingState(t)}`); }
+  if (!quiet) { await loadTrack(m.id); toast(tx('Added “{trackLabel}”. {timingState}', { trackLabel: trackLabel(t), timingState: timingState(t) })); }
   return true;
 }
 // Add one or more audio files to the open piece, then show the Info sheet again so more can be added.
 async function addTrackFiles(fs) {
   let n = 0; for (const f of fs) if (await addTrackFile(f, true)) n++;
   if (n && (!activeTrack || activeTrack === SILENT)) await loadTrack(piece.tracks[0].id);
-  toast(n ? `Added ${n} track${n > 1 ? 's' : ''}. They use the same timings.` : 'Those tracks are already here.');
+  toast(n ? txn('Added {n} tracks. They use the same timings.', n) : tx('Those tracks are already here.'));
   editToolsSheet();
 }
 
@@ -1585,8 +1587,8 @@ function renderStepRow() {
   $('#dock .prog').classList.toggle('noclock', on && !piece.anchors.length);
   if (!on) return;
   const cur = curSeg(), nx = model.segs[cur + 1];
-  $('#lineNextLbl').textContent = cur < 0 ? model.segs[0].text : nx ? nx.text : 'End of the text';
-  $('#lineNext b').textContent = cur < 0 ? 'Start' : 'Next line';
+  $('#lineNextLbl').textContent = cur < 0 ? model.segs[0].text : nx ? nx.text : tx('End of the text');
+  $('#lineNext b').textContent = cur < 0 ? tx('Start') : tx('Next line');
 }
 function curSeg() { return manSeg >= 0 ? manSeg : lastCs; }
 function setManual(i, t) {
@@ -1599,13 +1601,13 @@ function setManual(i, t) {
   const k = navSecs.findIndex(x => x.segs.includes(i)); navCur = k; document.querySelectorAll('.navtab, .navmap-b').forEach(b => b.classList.toggle('on', +b.dataset.k === k));
 }
 function segTime(i) { const k = piece.anchors.findIndex(a => segOf(a) === i); return k >= 0 ? piece.anchors[k].t + 5 : null; }
-function stepLine(d) { const c = curSeg(); const i = c < 0 ? 0 : c + d; if (i < 0 || i >= model.segs.length) return toast(d > 0 ? 'That was the last line.' : 'This is the first line.'); setManual(i, segTime(i)); }
+function stepLine(d) { const c = curSeg(); const i = c < 0 ? 0 : c + d; if (i < 0 || i >= model.segs.length) return toast(d > 0 ? tx('That was the last line.') : tx('This is the first line.')); setManual(i, segTime(i)); }
 function stepSection(d) {
   const c = Math.max(0, curSeg());
   if (!navSecs.length) return d > 0 ? setManual(model.segs.length - 1, segTime(model.segs.length - 1)) : setManual(0, segTime(0));
   const starts = navSecs.map(x => Math.min(...x.segs)).sort((a, b) => a - b);
   const to = d > 0 ? starts.find(s => s > c) : [...starts].reverse().find(s => s < c);
-  if (to == null) return d > 0 ? toast('That was the last section.') : setManual(0, segTime(0));
+  if (to == null) return d > 0 ? toast(tx('That was the last section.')) : setManual(0, segTime(0));
   setManual(to, segTime(to));
 }
 $('#lineNext').onclick = () => stepLine(1);
@@ -1639,7 +1641,7 @@ function sourceSheet(full) {
   const only = full === 'track'; full = full === true;
   const src = sources(), vc = verses(), vn = vc ? vc.vi.count : 1, onl = hasOnline();
   const my = ls.get('myPart', '');
-  const offBtn = onl ? h('button', { class: 'btn', onclick: () => window.PPX.offlineSheet(piece.id) }, 'Available offline…') : null;
+  const offBtn = onl ? h('button', { class: 'btn', onclick: () => window.PPX.offlineSheet(piece.id) }, tx('Available offline…')) : null;
   const list = h('div', { class: 'alist' });
   for (const s of src) {
     const mineHere = partScore(s.parts) > 0;
@@ -1647,55 +1649,55 @@ function sourceSheet(full) {
       closeSheet();
       if (videoOnly()) { piece.activeVideo = s.id; savePiece(); renderTracks(); setYtLink(ytMs, ytLabel); }
       else { piece.userTrack = s.id; savePiece(); await loadTrack(s.id); }
-    } }, h('span', { class: 'check', 'aria-hidden': 'true' }), h('div', null, h('b', { text: s.label }), mineHere || s.offline || (s.own && mode !== 'practice') ? h('span', { class: 'muted' }, [mineHere ? 'Your voice part' : '', s.offline ? 'Available offline' : '', s.own && mode !== 'practice' ? timingState(piece.tracks.find(x => x.id === s.id), true) : ''].filter(Boolean).join(' · ')) : null)));
+    } }, h('span', { class: 'check', 'aria-hidden': 'true' }), h('div', null, h('b', { text: s.label }), mineHere || s.offline || (s.own && mode !== 'practice') ? h('span', { class: 'muted' }, [mineHere ? tx('Your voice part') : '', s.offline ? tx('Available offline') : '', s.own && mode !== 'practice' ? timingState(piece.tracks.find(x => x.id === s.id), true) : ''].filter(Boolean).join(' · ')) : null)));
   }
   let verseCtl = null;
   if (vn > 1) {
-    verseCtl = versesCtl(vn, 'Verses');
+    verseCtl = versesCtl(vn, tx('Verses'));
   }
   // Order: track, verses, then the view (Show + follow the music), then the rest.
   const [showC, exitRow] = full ? fullExtras() : [null, null];
   const followC = piece.score ? followCtl(true) : null;
   const navC = mode === 'practice' ? navSettings() : null;
-  const trackC = src.length < 2 ? [] : [h('span', { class: 'lbl2' }, videoOnly() ? 'Video' : 'Track'), list,
-    h('p', { class: 'muted small', style: 'margin:0' }, my ? `Pieces open with your part (${partsName(myParts())}) when there is one. Change it in Settings.` : 'Set your voice part in Settings and pieces will open with it.')];
-  if (only) return openSheet(videoOnly() ? 'Video' : 'Track', list);
-  openSheet(full ? piece.title : 'Playback', ...trackC, verseCtl, showC, followC, navC, offBtn, exitRow);
+  const trackC = src.length < 2 ? [] : [h('span', { class: 'lbl2' }, videoOnly() ? tx('Video') : tx('Track')), list,
+    h('p', { class: 'muted small', style: 'margin:0' }, my ? tx('Pieces open with your part ({partsName}) when there is one. Change it in Settings.', { partsName: partsName(myParts()) }) : tx('Set your voice part in Settings and pieces will open with it.'))];
+  if (only) return openSheet(videoOnly() ? tx('Video') : tx('Track'), list);
+  openSheet(full ? piece.title : tx('Playback'), ...trackC, verseCtl, showC, followC, navC, offBtn, exitRow);
 }
 function fullExtras() {
   let show = null;
   const vc = $('#viewCtl');
   if (!vc.hidden && vc.children.length) {
-    const copy = h('div', { class: 'segctl views', role: 'group', 'aria-label': 'Show' });
+    const copy = h('div', { class: 'segctl views', role: 'group', 'aria-label': tx('Show') });
     const fill = () => { copy.textContent = ''; [...vc.children].forEach((b, i) => { const c = b.cloneNode(true); c.onclick = () => { vc.children[i]?.click(); fill(); }; copy.append(c); }); };
-    fill(); show = h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Show'), copy);
+    fill(); show = h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Show')), copy);
   }
   return [show, h('div', { class: 'row' },
-    h('button', { class: 'btn', style: 'flex:1', onclick: () => { closeSheet(); goLibrary(); } }, '‹ Library'),
-    h('button', { class: 'btn', style: 'flex:1', onclick: () => { closeSheet(); $('#editBtn').click(); } }, 'Edit'))];
+    h('button', { class: 'btn', style: 'flex:1', onclick: () => { closeSheet(); goLibrary(); } }, tx('‹ Library')),
+    h('button', { class: 'btn', style: 'flex:1', onclick: () => { closeSheet(); $('#editBtn').click(); } }, tx('Edit')))];
 }
 // Short label for the player bar's voice button: the part letter (S, A, T, B) or the start of the track name, plus the verse.
 function renderVoiceBtn() {
   const b = $('#voiceBtn'); if (!b || !piece) return;
   const cur = sources().find(x => x.cur), vc = verses(), vn = vc ? vc.vi.count : 1;
   const pc = cur?.parts || [];
-  const name = cur ? (pc.length ? pc.map(c => c === 'F' ? 'All' : c).join('+').slice(0, 5) : cur.label.slice(0, 4)) : '♪';
+  const name = cur ? (pc.length ? pc.map(c => c === 'F' ? tx('All') : c).join('+').slice(0, 5) : cur.label.slice(0, 4)) : '♪';
   const tb = $('#trackBtn'), many = !videoOnly() && sources().length > 1;
   if (tb) {   // track button: one tap to the list of tracks
     tb.hidden = !many; tb.textContent = '♪ ' + name;
-    tb.setAttribute('aria-label', 'Track: ' + (cur?.label || '') + '. Change');
+    tb.setAttribute('aria-label', tx('Track: {track}. Change', { track: cur?.label || '' }));
   }
   // With the track button showing, the playback button shows the verse, or a settings icon.
   b.textContent = many ? (vn > 1 ? 'V' + ((piece.verse || 0) % vn + 1) : '☰') : name + (vn > 1 ? ' · V' + ((piece.verse || 0) % vn + 1) : '');
-  b.setAttribute('aria-label', 'Playback: ' + [cur?.label, vn > 1 ? 'verse ' + ((piece.verse || 0) % vn + 1) : ''].filter(Boolean).join(', '));
+  b.setAttribute('aria-label', tx('Playback: {what}', { what: [cur?.label, vn > 1 ? tx('verse {verse}', { verse: (piece.verse || 0) % vn + 1 }) : ''].filter(Boolean).join(', ') }));
 }
 function renderTracks() {
   renderVoiceBtn();
   const src = sources(), cur = src.find(s => s.cur), btn = $('#ttlBtn'), sub = $('#pPart');
   const many = src.length > 1, vc = verses(), vn = vc ? vc.vi.count : 1, views = vn > 1;
   btn.classList.toggle('pick', many || views); btn.disabled = false;
-  btn.setAttribute('aria-label', many || views ? `${piece.title}. Choose ${views && many ? 'the verse and track' : views ? 'the verse' : 'the track'}` : piece.title);
-  sub.textContent = many || views ? [vn > 1 ? 'Verse ' + ((piece.verse || 0) % vn + 1) + (piece.verseRow ? '+' : '') : '', many ? '♪ ' + (cur?.label || '') : ''].filter(Boolean).join(' · ') + ' ▾' : (piece.part || '');
+  btn.setAttribute('aria-label', many || views ? (views && many ? tx('{title}. Choose the verse and track', { title: piece.title }) : views ? tx('{title}. Choose the verse', { title: piece.title }) : tx('{title}. Choose the track', { title: piece.title })) : piece.title);
+  sub.textContent = many || views ? [vn > 1 ? tx('Verse {verse}', { verse: (piece.verse || 0) % vn + 1 }) + (piece.verseRow ? '+' : '') : '', many ? '♪ ' + (cur?.label || '') : ''].filter(Boolean).join(' · ') + ' ▾' : (piece.part || '');
   sub.hidden = !sub.textContent;
 }
 async function loadTrack(id) {
@@ -1710,7 +1712,7 @@ async function loadTrack(id) {
   if (swapped) { const to = fromA && piece.anchors.find(a => timingKey(a) === timingKey(fromA)); posMs = to ? Math.max(0, to.t + posMs - fromA.t) : posMs; }
   audio.src = audioURL || url;
   await new Promise(r => { const done = () => { audio.removeEventListener('loadedmetadata', done); audio.removeEventListener('error', done); r(); }; audio.addEventListener('loadedmetadata', done); audio.addEventListener('error', done); });
-  if (!m && audio.error) toast(navigator.onLine === false ? 'You’re offline and this part isn’t saved on this device. Turn on “Available offline” for it next time.' : 'Could not load this part from the server.', 5000);
+  if (!m && audio.error) toast(navigator.onLine === false ? tx('You’re offline and this part isn’t saved on this device. Turn on “Available offline” for it next time.') : tx('Could not load this part from the server.'), 5000);
   applySpeed();
   const t = piece.tracks.find(x => x.id === id);
   if (t && isFinite(audio.fileDuration) && Math.round(audio.fileDuration * 1000) !== t.durationMs) { t.durationMs = Math.round(audio.fileDuration * 1000); savePiece(); }
@@ -1719,7 +1721,7 @@ async function loadTrack(id) {
   if (t && isFinite(audio.fileDuration)) {
     const d = Math.round(audio.fileDuration * 1000);
     const ref = piece.tracks.find(x => x.id === piece.mapTrack);
-    if (ref && ref.id !== id && ownerOf(t) === null && ownerOf(ref) === null && ref.durationMs && Math.abs(ref.durationMs - d) > 1000 && piece.anchors.length) toast(`This track is ${fmt(Math.abs(ref.durationMs - d))} ${d > ref.durationMs ? 'longer' : 'shorter'} than the one the timings were made with, so they may drift.`, 5000);
+    if (ref && ref.id !== id && ownerOf(t) === null && ownerOf(ref) === null && ref.durationMs && Math.abs(ref.durationMs - d) > 1000 && piece.anchors.length) toast((d > ref.durationMs ? tx('This track is {time} longer than the one the timings were made with, so they may drift.', { time: fmt(Math.abs(ref.durationMs - d)) }) : tx('This track is {time} shorter than the one the timings were made with, so they may drift.', { time: fmt(Math.abs(ref.durationMs - d)) })), 5000);
   }
   if (wasPlaying) audio.play().catch(() => {});
   renderTracks(); updateTimes(); applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); curIdx = -2; compIdx = -2; tick();
@@ -1732,9 +1734,9 @@ async function loadTrack(id) {
 function applySpeed() { const r = speed / 100; audio.defaultPlaybackRate = r; audio.playbackRate = r; try { audio.preservesPitch = true; audio.webkitPreservesPitch = true; } catch {} }
 function stopAudio() { audio.pause(); takeActive = false; }
 function togglePlay() {
-  if (!audio.src || !activeTrack) { toast(piece?.tracks.length ? 'Add the missing audio file first.' : 'Add a practice track first.'); return; }
-  if (activeTrack === SILENT && mode === 'practice' && !piece.anchors.length) { toast('No timings yet: use Next line, or time the text with the clock in Edit.'); return; }
-  if (audio.paused) audio.play().catch(e => toast('Could not play: ' + e.message)); else audio.pause();
+  if (!audio.src || !activeTrack) { toast(piece?.tracks.length ? tx('Add the missing audio file first.') : tx('Add a practice track first.')); return; }
+  if (activeTrack === SILENT && mode === 'practice' && !piece.anchors.length) { toast(tx('No timings yet: use Next line, or time the text with the clock in Edit.')); return; }
+  if (audio.paused) audio.play().catch(e => toast(tx('Could not play: {message}', { message: e.message }))); else audio.pause();
 }
 let wakeLock = null;
 audio.addEventListener('play', () => { if (manSeg >= 0) { manSeg = -1; highlight(true); } setPlayIcons(); loopTick(); try { navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {}); } catch {} });
@@ -1742,13 +1744,13 @@ audio.addEventListener('pause', () => { setPlayIcons(); takeActive = false; canc
 audio.addEventListener('ended', () => {
   setPlayIcons();
   const vc = piece && mode === 'practice' && piece.verseRow ? verses() : null;
-  if (vc && vc.vi.count > 1) { const sel = chosenVerses(vc.vi.count), nx = sel.find(v => v > (piece.verse || 0)); setVerse(nx ?? sel[0]); audio.currentTime = 0; if (nx != null) { audio.play().catch(() => {}); toast('Verse ' + (nx + 1)); } else toast('All verses done.'); }
+  if (vc && vc.vi.count > 1) { const sel = chosenVerses(vc.vi.count), nx = sel.find(v => v > (piece.verse || 0)); setVerse(nx ?? sel[0]); audio.currentTime = 0; if (nx != null) { audio.play().catch(() => {}); toast(tx('Verse {verse}', { verse: nx + 1 })); } else toast(tx('All verses done.')); }
 });
 audio.addEventListener('seeking', () => { takeActive = false; });
 audio.addEventListener('seeked', () => tick());
 audio.addEventListener('timeupdate', () => { if (audio.paused) tick(); });
 audio.addEventListener('durationchange', () => { updateTimes(); navSoon(); });
-function setPlayIcons() { const p = !audio.paused; for (const b of [$('#playBtn')]) { b.innerHTML = p ? ICON_PAUSE : ICON_PLAY; b.setAttribute('aria-label', p ? 'Pause' : 'Play'); } }
+function setPlayIcons() { const p = !audio.paused; for (const b of [$('#playBtn')]) { b.innerHTML = p ? ICON_PAUSE : ICON_PLAY; b.setAttribute('aria-label', p ? tx('Pause') : tx('Play')); } }
 function loopTick() { cancelAnimationFrame(raf); const f = () => { tick(); if (!audio.paused) raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); }
 try {
   navigator.mediaSession.setActionHandler('play', () => audio.play());
@@ -1832,7 +1834,7 @@ function autoTiming(seg) {
 }
 // ▶ left of a time in the gutter: play from that moment (the time itself opens its menu).
 function playBtn(t) {
-  const b = h('button', { type: 'button', class: 'gplay', 'aria-label': 'Play from ' + fmt(t), onclick: e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); lastUserScroll = 0; seekPlay(Math.max(0, t - 300)); } });
+  const b = h('button', { type: 'button', class: 'gplay', 'aria-label': tx('Play from {time}', { time: fmt(t) }), onclick: e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); lastUserScroll = 0; seekPlay(Math.max(0, t - 300)); } });
   b.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7.5-4.5z" fill="currentColor"/></svg>'; return b;
 }
 function refreshGutter() {
@@ -1846,17 +1848,17 @@ function refreshGutter() {
     box.textContent = ''; box.classList.toggle('multi', multi);
     const late = seg >= lim;
     if (!list.length) {
-      const b = h('button', { type: 'button', class: 'gtime' + (au ? ' auto' : ' none'), 'data-seg': seg, title: au ? 'Automatic: same as the matching line in the first verse' : '',
-        'aria-label': au ? 'Automatic ' + fmt(au.t) + ', from the first verse. Hear it' : late ? 'No timing: this track has one verse' : 'No timing yet. Options' }, au ? fmt(au.t) : '–');
+      const b = h('button', { type: 'button', class: 'gtime' + (au ? ' auto' : ' none'), 'data-seg': seg, title: au ? tx('Automatic: same as the matching line in the first verse') : '',
+        'aria-label': au ? tx('Automatic {time}, from the first verse. Hear it', { time: fmt(au.t) }) : late ? tx('No timing: this track has one verse') : tx('No timing yet. Options') }, au ? fmt(au.t) : '–');
       b.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits();
-        if (au) return toast('This verse uses the first verse’s timings. Change them there.');
-        if (late) return toast('This track has one verse. Later verses reuse its timings.');
+        if (au) return toast(tx('This verse uses the first verse’s timings. Change them there.'));
+        if (late) return toast(tx('This track has one verse. Later verses reuse its timings.'));
         timePop(seg, null); };
       box.append(h('span', { class: 'grow' }, au ? playBtn(au.t) : h('span', { class: 'gplay none', 'aria-hidden': 'true' }), b));
     } else for (const a of list) {
-      const pl = a.parts ? partsLabel(a.parts) : multi ? 'All' : '';
+      const pl = a.parts ? partsLabel(a.parts) : multi ? tx('All') : '';
       const b = h('button', { type: 'button', class: 'gtime' + (a === stretchFrom ? ' sfrom' : '') + (isJust(a) ? ' just' : '') + (bad.has(a) ? ' bad' : '') + (multi && editFor && !forPart(a, editFor, model) ? ' dim' : ''), 'data-seg': seg,
-        'aria-label': (bad.has(a) ? 'Out of order: ' : '') + fmt(a.t) + (pl ? ' for ' + pl : '') + '. Hear it and fix it' }, fmt(a.t), multi ? h('small', null, pl) : null);
+        'aria-label': (bad.has(a) ? tx('Out of order:') + ' ' : '') + (pl ? tx('{time} for {parts}. Hear it and fix it', { time: fmt(a.t), parts: pl }) : tx('{time}. Hear it and fix it', { time: fmt(a.t) })) }, fmt(a.t), multi ? h('small', null, pl) : null);
       b.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); timePop(seg, a); };
       box.append(h('span', { class: 'grow' }, playBtn(a.t), b));
     }
@@ -1865,13 +1867,13 @@ function refreshGutter() {
 }
 function stretchTo(a, l2) {
   const f = stretchFrom?.t, l = a.t;
-  if (f == null || !(l > f) || !(l2 > f + 100)) return toast('Play past the start of the stretch first.');
+  if (f == null || !(l > f) || !(l2 > f + 100)) return toast(tx('Play past the start of the stretch first.'));
   const m = x => x <= f ? x : x <= l ? Math.round(f + (x - f) * (l2 - f) / (l - f)) : Math.round(x + l2 - l);
   pushUndoAll(); takeActive = false;
   for (const host of [piece, piece.alt]) if (host?.anchors) { for (const x of host.anchors) x.t = m(x.t); host.anchors.sort(byT); }
   stretchFrom = a;   // the next stretch can go on from here
   deriveLinked(); vCache = null; savePiece(); curIdx = -2; compIdx = -2; tick(); highlight(true); refreshGutter(); navSoon(); if (tpOpen) renderTPanel();
-  toast(`Stretched: ${fmt(l, true)} is now ${fmt(l2, true)}, the lines between scaled and the ones after moved with it. The next stretch starts here. Undo brings back the times before.`, 6000);
+  toast(tx('Stretched: {time} is now {time2}, the lines between scaled and the ones after moved with it. The next stretch starts here. Undo brings back the times before.', { time: fmt(l, true), time2: fmt(l2, true) }), 6000);
 }
 /* ---------- Copy timings from one section to another ---------- */
 // Sections are the [Verse 1] / [Chorus] blocks (or blank-line blocks in older pieces). A section's timings can be copied
@@ -1880,7 +1882,7 @@ function copySections() {
   if (!model?.lineSegs) return [];
   const blocks = verseInfo(model, piece.anchors).blocks.filter(b => !b.virtual && b.lines.length);
   return blocks.map((b, i) => {
-    const name = b.name || 'Section ' + (i + 1);
+    const name = b.name || tx('Section {n}', { n: i + 1 });
     // Each line's segments with the time the edited part follows there. A section that repeats can hold two times on a
     // line (one per pass): take them in order, so a later pass doesn't mix into the first one.
     let prev = -Infinity; const src = [];
@@ -1893,7 +1895,7 @@ function copySections() {
 }
 function copyTimingsSheet(tgt) {
   const all = copySections(); tgt = all.find(b => b.lines[0] === tgt.lines[0]) || tgt;
-  const srcs = all.filter(b => b !== tgt && b.src.length); if (!srcs.length) return toast('No other section has timings to copy yet.');
+  const srcs = all.filter(b => b !== tgt && b.src.length); if (!srcs.length) return toast(tx('No other section has timings to copy yet.'));
   const nm = b => { const same = all.filter(x => x.name === b.name); return same.length > 1 ? b.name + ' (' + (same.indexOf(b) + 1) + ')' : b.name; };
   const snip = b => { const t = model.lines[b.lines[0]] || ''; return t.slice(model.prefixEnd[b.lines[0]] || 0).trim().slice(0, 40); };
   // Prefer a section with the same name (Verse 1 → Verse 2, Chorus → Chorus), then one with as many lines, then the one just before.
@@ -1903,34 +1905,34 @@ function copyTimingsSheet(tgt) {
     .reduce((r, ok) => r || before.find(ok) || null, null) || srcs[0];
   const own = tgt.src.length ? tgt.src[0].t : null;
   const startIn = h('input', { type: 'text', id: 'cpStart', inputmode: 'decimal', autocomplete: 'off', value: fmtTs(own ?? nowMs()), style: 'width:7em' });
-  const nowB = h('button', { type: 'button', class: 'btn' }, 'Now');
+  const nowB = h('button', { type: 'button', class: 'btn' }, tx('Now'));
   nowB.onclick = () => { startIn.value = fmtTs(nowMs()); };
-  const ownB = own != null ? h('button', { type: 'button', class: 'btn', onclick: () => { startIn.value = fmtTs(own); } }, 'Its own (' + fmt(own, true) + ')') : null;
+  const ownB = own != null ? h('button', { type: 'button', class: 'btn', onclick: () => { startIn.value = fmtTs(own); } }, tx('Its own ({time})', { time: fmt(own, true) })) : null;
   const note = h('span', { class: 'muted small' });
   const list = h('div', { class: 'col', style: 'display:flex;flex-direction:column;gap:6px' });
   const fill = () => {
     list.textContent = '';
     for (const b of srcs) list.append(h('button', { type: 'button', class: 'opt' + (b === src ? ' sel' : ''), style: 'text-align:left;background:var(--surface);width:100%', onclick: () => { src = b; fill(); } },
-      h('span', { class: 'check' }), h('div', null, h('b', null, nm(b)), h('span', { class: 'muted small', style: 'display:block' }, fmt(b.src[0].t, true) + ' · ' + b.lines.length + ' line' + (b.lines.length > 1 ? 's' : '') + (snip(b) ? ' · ' + snip(b) : '')))));
+      h('span', { class: 'check' }), h('div', null, h('b', null, nm(b)), h('span', { class: 'muted small', style: 'display:block' }, fmt(b.src[0].t, true) + ' · ' + txn('{n} lines', b.lines.length) + (snip(b) ? ' · ' + snip(b) : '')))));
     const dl = src.lines.length - tgt.lines.length;
-    note.textContent = 'Keeps the gaps between the lines of ' + nm(src) + ' and moves them to start at this time. Line 1 goes to line 1, line 2 to line 2, and so on.'
-      + (dl > 0 ? ` ${nm(src)} has ${dl} more line${dl > 1 ? 's' : ''}; ${dl > 1 ? 'those are' : 'that one is'} left out.` : dl < 0 ? ` ${nm(tgt)} has ${-dl} more line${dl < -1 ? 's' : ''}; ${dl < -1 ? 'they stay' : 'it stays'} without a time.` : '')
-      + (tgt.src.length ? ` The times ${nm(tgt)} has now${editFor ? ' for ' + partsLabel(editFor) : ''} are replaced.` : '');
+    note.textContent = tx('Keeps the gaps between the lines of {name} and moves them to start at this time. Line 1 goes to line 1, line 2 to line 2, and so on.', { name: nm(src) })
+      + (dl > 0 ? ' ' + txn('{name} has {n} more lines; those are left out.', dl, { name: nm(src) }) : dl < 0 ? ' ' + txn('{name} has {n} more lines; they stay without a time.', -dl, { name: nm(tgt) }) : '')
+      + (tgt.src.length ? ' ' + (editFor ? tx('The times {name} has now for {parts} are replaced.', { name: nm(tgt), parts: partsLabel(editFor) }) : tx('The times {name} has now are replaced.', { name: nm(tgt) })) : '');
   };
   fill();
-  openSheet('Copy timings to ' + nm(tgt),
-    h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Copy from'), list),
-    h('div', { class: 'field' }, h('label', { for: 'cpStart' }, 'Start ' + nm(tgt) + ' at'), h('div', { class: 'row', style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, startIn, nowB, ownB), note),
+  openSheet(tx('Copy timings to {nm}', { nm: nm(tgt) }),
+    h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Copy from')), list),
+    h('div', { class: 'field' }, h('label', { for: 'cpStart' }, tx('Start {nm} at', { nm: nm(tgt) })), h('div', { class: 'row', style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, startIn, nowB, ownB), note),
     h('button', { class: 'btn primary', onclick: () => {
       const v = startIn.value.trim();
-      if (!/^\d{1,2}(?::\d{1,2}){0,2}(?:\.\d{1,3})?$/.test(v)) return toast('Type a start time like 1:23 or 1:23.4.');
+      if (!/^\d{1,2}(?::\d{1,2}){0,2}(?:\.\d{1,3})?$/.test(v)) return toast(tx('Type a start time like 1:23 or 1:23.4.'));
       if (copyTimings(src, tgt, Math.round(tsToMs(v)))) closeSheet();
-    } }, 'Copy timings'));
+    } }, tx('Copy timings')));
 }
 function copyTimings(src, tgt, start) {
   commitLyricEdits();
   const segsOf = b => b.lines.flatMap(li => model.lineSegs[li] || []);
-  if (segsOf(tgt).some(sg => sg.index >= onePassEnd())) { toast('This track has one verse. Later verses reuse its timings.'); return false; }
+  if (segsOf(tgt).some(sg => sg.index >= onePassEnd())) { toast(tx('This track has one verse. Later verses reuse its timings.')); return false; }
   const off = start - src.src[0].t;
   const add = [];
   for (const { j, k, t } of src.src) {
@@ -1938,37 +1940,37 @@ function copyTimings(src, tgt, start) {
     const lp = model.lineParts[li] || '';
     add.push({ t: Math.max(0, Math.round(t + off)), line: sg.line, ch: sg.ch, parts: editFor && editFor !== lp ? editFor : undefined });
   }
-  if (!add.length) { toast('No lines to copy to.'); return false; }
+  if (!add.length) { toast(tx('No lines to copy to.')); return false; }
   const tset = new Set(segsOf(tgt).map(sg => sg.index));
   pushUndo(); takeActive = false; stretchFrom = null;
   piece.anchors = [...piece.anchors.filter(a => !(a.line != null && tset.has(segOf(a)) && editsTiming(a))), ...add].sort(byT);
   deriveLinked(); vCache = null; savePiece(); curIdx = -2; compIdx = -2; tick(); highlight(true); refreshGutter(); navSoon(); if (tpOpen) renderTPanel();
   const bad = badTimes(), nb = add.filter(a => bad.has(piece.anchors.find(x => x.line === a.line && x.ch === a.ch && x.t === a.t))).length;
-  toast(`Copied ${add.length} timing${add.length > 1 ? 's' : ''} to ${tgt.name}, starting at ${fmt(add[0].t, true)}.` + (nb ? ` ${nb} ${nb > 1 ? 'are' : 'is'} out of order with the lines around ${nb > 1 ? 'them' : 'it'} (shown red).` : '') + ' Undo brings back the times before.', 5000);
+  toast(txn('Copied {n} timings to {name}, starting at {time}.', add.length, { name: tgt.name, time: fmt(add[0].t, true) }) + (nb ? ' ' + txn('{n} are out of order with the lines around them (shown red).', nb) : '') + ' ' + tx('Undo brings back the times before.'), 5000);
   return true;
 }
 function closeTimePop() { document.querySelector('.tpop')?.remove(); }
 function timePop(seg, anchor) {
   closeTimePop();
-  const pop = h('div', { class: 'tpop', role: 'dialog', 'aria-label': 'Timing' });
+  const pop = h('div', { class: 'tpop', role: 'dialog', 'aria-label': tx('Timing') });
   const lbl = h('span', { class: 'tpop-t' });
   // Edits go to this exact time. Undo swaps the list, so check it is still there.
   const cur = () => anchor && piece.anchors.includes(anchor) ? anchor : null;
-  const show = () => { const a = cur(); lbl.textContent = a ? fmt(a.t, true) + (a.parts ? ' · ' + partsLabel(a.parts) : '') + (badTimes().has(a) ? ' (out of order)' : '') : 'No timing'; minus.disabled = plus.disabled = rm.disabled = sep.disabled = !a; };
+  const show = () => { const a = cur(); lbl.textContent = a ? fmt(a.t, true) + (a.parts ? ' · ' + partsLabel(a.parts) : '') + (badTimes().has(a) ? ' ' + tx('(out of order)') : '') : tx('No timing'); minus.disabled = plus.disabled = rm.disabled = sep.disabled = !a; };
   const done = () => { deriveLinked(); savePiece(); curIdx = -2; tick(); highlight(true); refreshGutter(); };
   // Nudging moves the time and cues the audio just before it, but never starts playback.
   const nudge = d => { const a = cur(); if (!a) return; pushUndo(); takeActive = false; a.t = Math.max(0, a.t + d); piece.anchors.sort((x, y) => x.t - y.t); done(); show(); lastUserScroll = 0; seekTo(Math.max(0, a.t - 500)); };
-  const minus = h('button', { type: 'button', class: 'btn', 'aria-label': 'Earlier by a tenth of a second', onclick: () => nudge(-100) }, '−0.1s');
-  const plus = h('button', { type: 'button', class: 'btn', 'aria-label': 'Later by a tenth of a second', onclick: () => nudge(100) }, '+0.1s');
-  const rm = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); pushUndo(); takeActive = false; piece.anchors = piece.anchors.filter(x => x !== a); if (+seg === 0 && !lineTimings(0).length) piece.noAutoStart = true; done(); toast('Removed this time. Undo brings it back.'); } }, 'Remove');
-  const sep = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (a) { closeTimePop(); splitTimeSheet(seg, a); } } }, 'Time per part…');
-  const rr = +seg < onePassEnd() ? h('button', { type: 'button', class: 'btn', onclick: () => { closeTimePop(); startRerec(+seg); } }, 'Re-record from here') : null;
-  const clr = h('button', { type: 'button', class: 'btn danger', onclick: () => { closeTimePop(); clearFrom(seg); } }, 'Clear from here');
+  const minus = h('button', { type: 'button', class: 'btn', 'aria-label': tx('Earlier by a tenth of a second'), onclick: () => nudge(-100) }, '−0.1s');
+  const plus = h('button', { type: 'button', class: 'btn', 'aria-label': tx('Later by a tenth of a second'), onclick: () => nudge(100) }, '+0.1s');
+  const rm = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); pushUndo(); takeActive = false; piece.anchors = piece.anchors.filter(x => x !== a); if (+seg === 0 && !lineTimings(0).length) piece.noAutoStart = true; done(); toast(tx('Removed this time. Undo brings it back.')); } }, tx('Remove'));
+  const sep = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (a) { closeTimePop(); splitTimeSheet(seg, a); } } }, tx('Time per part…'));
+  const rr = +seg < onePassEnd() ? h('button', { type: 'button', class: 'btn', onclick: () => { closeTimePop(); startRerec(+seg); } }, tx('Re-record from here')) : null;
+  const clr = h('button', { type: 'button', class: 'btn danger', onclick: () => { closeTimePop(); clearFrom(seg); } }, tx('Clear from here'));
   // Now: sets this line's time (for the part being edited) to the playing position. While playing, the tap delay
   // correction applies as with Next; while paused, the exact position is used.
   const setNow = () => {
-    if (!audio.src || !activeTrack) return toast('Add a practice track first.');
-    if (+seg >= onePassEnd()) return toast('This track has one verse. Later verses reuse its timings.');
+    if (!audio.src || !activeTrack) return toast(tx('Add a practice track first.'));
+    if (+seg >= onePassEnd()) return toast(tx('This track has one verse. Later verses reuse its timings.'));
     const sg = model.segs[seg]; if (!sg) return;
     const t = Math.max(0, Math.round(nowMs() - (audio.paused ? 0 : offsetMs * (speed / 100))));
     const lp = linePartsOf(sg.line), old = lineTimings(seg).find(x => editsTiming(x));
@@ -1977,22 +1979,22 @@ function timePop(seg, anchor) {
     piece.anchors = [...piece.anchors.filter(x => x !== old), a].sort(byT);
     if (!piece.mapTrack && activeTrack !== SILENT) piece.mapTrack = activeTrack;
     done(); renderDots(); timePop(seg, a);
-    if (badTimes().has(a)) toast('This time is out of order with the lines around it (shown red).');
+    if (badTimes().has(a)) toast(tx('This time is out of order with the lines around it (shown red).'));
   };
-  const nowB = h('button', { type: 'button', class: 'btn' + (cur() ? '' : ' primary'), 'aria-label': 'Set this line’s time to the playing position', onclick: setNow }, 'Now');
-  const updNow = () => { if (!nowB.isConnected) return; nowB.textContent = 'Now (' + fmt(nowMs(), true) + ')'; requestAnimationFrame(updNow); }; requestAnimationFrame(updNow);
+  const nowB = h('button', { type: 'button', class: 'btn' + (cur() ? '' : ' primary'), 'aria-label': tx('Set this line’s time to the playing position'), onclick: setNow }, tx('Now'));
+  const updNow = () => { if (!nowB.isConnected) return; nowB.textContent = tx('Now ({time})', { time: fmt(nowMs(), true) }); requestAnimationFrame(updNow); }; requestAnimationFrame(updNow);
   // Stretch: this time is the fixed start; play on, tap a later time, and "Stretch to now" moves that one to the
   // playing position. The times between scale evenly; later times move by the same amount.
   const sf = stretchFrom && piece.anchors.includes(stretchFrom) ? stretchFrom : null, a0 = cur();
   let st = null;
   if (a0 && sf && sf !== a0 && a0.t > sf.t) {
-    st = h('button', { type: 'button', class: 'btn primary', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); stretchTo(a, nowMs()); } }, 'Stretch to now');
-    const upd = () => { if (!st.isConnected) return; const n = nowMs(); st.textContent = 'Stretch to now (' + fmt(n, true) + ')'; st.disabled = n <= sf.t + 100; requestAnimationFrame(upd); }; requestAnimationFrame(upd);
+    st = h('button', { type: 'button', class: 'btn primary', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); stretchTo(a, nowMs()); } }, tx('Stretch to now'));
+    const upd = () => { if (!st.isConnected) return; const n = nowMs(); st.textContent = tx('Stretch to now ({time})', { time: fmt(n, true) }); st.disabled = n <= sf.t + 100; requestAnimationFrame(upd); }; requestAnimationFrame(upd);
   }
-  const sfBtn = a0 && sf !== a0 ? h('button', { type: 'button', class: 'btn', onclick: () => { stretchFrom = cur(); closeTimePop(); refreshGutter(); toast('Stretch starts here. Play, then tap a later time and choose “Stretch to now” when the music reaches it.', 5000); } }, sf ? 'Stretch from here instead' : 'Stretch from here')
-    : a0 && sf === a0 ? h('button', { type: 'button', class: 'btn', onclick: () => { stretchFrom = null; closeTimePop(); refreshGutter(); } }, 'Cancel stretch') : null;
+  const sfBtn = a0 && sf !== a0 ? h('button', { type: 'button', class: 'btn', onclick: () => { stretchFrom = cur(); closeTimePop(); refreshGutter(); toast(tx('Stretch starts here. Play, then tap a later time and choose “Stretch to now” when the music reaches it.'), 5000); } }, sf ? tx('Stretch from here instead') : tx('Stretch from here'))
+    : a0 && sf === a0 ? h('button', { type: 'button', class: 'btn', onclick: () => { stretchFrom = null; closeTimePop(); refreshGutter(); } }, tx('Cancel stretch')) : null;
   const cps = copySections(), cpBlk = cps.find(b => b.lines.includes(model.segs[seg]?.line));
-  const cp = cpBlk && cps.some(b => b !== cpBlk && b.src.length) ? h('button', { type: 'button', class: 'btn', onclick: () => { closeTimePop(); copyTimingsSheet(cpBlk); } }, 'Copy timings…') : null;
+  const cp = cpBlk && cps.some(b => b !== cpBlk && b.src.length) ? h('button', { type: 'button', class: 'btn', onclick: () => { closeTimePop(); copyTimingsSheet(cpBlk); } }, tx('Copy timings…')) : null;
   pop.append(...[lbl, nowB, minus, plus, rm, sep, st, sfBtn, cp, rr, clr].filter(Boolean)); show();
   pop.addEventListener('pointerdown', e => e.preventDefault());
   pop.dataset.seg = seg; document.body.append(pop); placePop(pop);
@@ -2012,18 +2014,18 @@ function placePop(pop) {
 // Give one or more parts their own time on this line (a copy of this time to start with; nudge it after).
 function splitTimeSheet(seg, a) {
   let cur = editFor;
-  openSheet('Separate time for a part', partsToggles(cur, v => { cur = v; }, null, true),
-    h('p', { class: 'muted small', style: 'margin:0' }, 'Pick the part that comes in at a slightly different moment on this line. It gets its own copy of this time, which you can then nudge. The others keep the shared time.'),
+  openSheet(tx('Separate time for a part'), partsToggles(cur, v => { cur = v; }, null, true),
+    h('p', { class: 'muted small', style: 'margin:0' }, tx('Pick the part that comes in at a slightly different moment on this line. It gets its own copy of this time, which you can then nudge. The others keep the shared time.')),
     h('button', { class: 'btn primary', onclick: () => {
-      if (!cur) return toast('Pick a part, for example T+B.');
-      if (lineTimings(seg).some(x => x.parts === cur)) { closeSheet(); return toast(partsLabel(cur) + ' already has its own time on this line.'); }
+      if (!cur) return toast(tx('Pick a part, for example T+B.'));
+      if (lineTimings(seg).some(x => x.parts === cur)) { closeSheet(); return toast(tx('{partsLabel} already has its own time on this line.', { partsLabel: partsLabel(cur) })); }
       closeSheet(); pushUndo(); takeActive = false;
       const n = { t: a.t, line: a.line, ch: a.ch, parts: cur };
       piece.anchors = [...piece.anchors, n].sort((x, y) => x.t - y.t);
       deriveLinked(); savePiece(); curIdx = -2; tick(); highlight(true); refreshGutter();
       timePop(seg, n);
-      toast(partsLabel(cur) + ' has its own time on this line now. Nudge it to fit.');
-    } }, 'Add'));
+      toast(tx('{partsLabel} has its own time on this line now. Nudge it to fit.', { partsLabel: partsLabel(cur) }));
+    } }, tx('Add')));
 }
 function clearFrom(seg) {
   commitLyricEdits();
@@ -2031,10 +2033,10 @@ function clearFrom(seg) {
   const pos = timingPos();
   const keep = piece.anchors.filter(a => !(a.line != null && (pos.get(a) ?? -1) >= r0 && editsTiming(a)));
   const n = piece.anchors.length - keep.length;
-  if (!n) return toast(editFor && piece.anchors.some(a => a.line != null && (pos.get(a) ?? -1) >= r0 && forPart(a, editFor, model)) ? `The timings from here are shared with other parts. Set “Timings for” to All to clear them.` : 'No timings to clear from here.');
+  if (!n) return toast(editFor && piece.anchors.some(a => a.line != null && (pos.get(a) ?? -1) >= r0 && forPart(a, editFor, model)) ? tx('The timings from here are shared with other parts. Set “Timings for” to All to clear them.') : tx('No timings to clear from here.'));
   pushUndo(); takeActive = false; piece.anchors = keep;
   deriveLinked(); savePiece(); curIdx = -2; tick(); highlight(true); refreshGutter();
-  toast(`Cleared ${n} timing${n > 1 ? 's' : ''}${editFor ? ' for ' + partsLabel(editFor) : ''}. Undo brings ${n > 1 ? 'them' : 'it'} back.`, 4200);
+  toast((editFor ? txn('Cleared {n} timings for {parts}. Undo brings them back.', n, { parts: partsLabel(editFor) }) : txn('Cleared {n} timings. Undo brings them back.', n)), 4200);
 }
 // Next timing after index i that the current part follows.
 function nextFor(a, i, md) { const p = curPart(); let k = i + 1; while (k < a.length && !forPart(a[k], p, md)) k++; return k; }
@@ -2071,14 +2073,14 @@ async function renderScore() {
   updateZoomLbl();
   $('#pointsTab').hidden = !isPages() || videoOnly();
   if (!sc) {
-    scoreEl.append(h('div', { class: 'empty' }, h('p', null, 'This piece has no lyrics or score yet.'), h('button', { class: 'btn primary', onclick: addScoreSheet }, 'Add lyrics or score')));
+    scoreEl.append(h('div', { class: 'empty' }, h('p', null, tx('This piece has no lyrics or score yet.')), h('button', { class: 'btn primary', onclick: addScoreSheet }, tx('Add lyrics or score'))));
     return;
   }
   if (sc.kind === 'lyrics') return renderLyrics();
   scoreEl.classList.add('pages'); scoreEl.style.setProperty('--zoom', zoom);
   const todo = await buildPages(scoreEl, sc, () => tok === renderToken, imgURLs, () => highlight(true), true);
   if (!todo) return;
-  if (!scoreEl.children.length) scoreEl.append(h('div', { class: 'empty' }, 'This score has no pages yet. Add a PDF or photos in Info.'));
+  if (!scoreEl.children.length) scoreEl.append(h('div', { class: 'empty' }, tx('This score has no pages yet. Add a PDF or photos in Info.')));
   pdfDoc = todo.length ? todo : null;
   if (pdfDoc) drawPdfPages(tok);
   renderDots(); highlight(true);
@@ -2088,7 +2090,7 @@ async function drawPdfPages(tok) {
   await drawPages(pdfDoc, Math.max(300, scoreEl.clientWidth || main.clientWidth), () => tok === renderToken, () => highlight(true));
 }
 let pdfjsPromise;
-function loadScript(src) { return new Promise((res, rej) => { const s = h('script', { src }); s.onload = res; s.onerror = () => rej(new Error('could not load the PDF viewer. Check your connection.')); document.head.append(s); }); }
+function loadScript(src) { return new Promise((res, rej) => { const s = h('script', { src }); s.onload = res; s.onerror = () => rej(new Error(tx('could not load the PDF viewer. Check your connection.'))); document.head.append(s); }); }
 function loadPdfJs() {
   if (!pdfjsPromise) pdfjsPromise = (async () => {
     await loadScript(PDFJS + 'pdf.min.js');
@@ -2103,7 +2105,7 @@ const lyricEditable = () => mode === 'sync' && piece?.score?.kind === 'lyrics' &
 function gutterFor(li, segs, lp, vl) {
   const own = !!model.prefixEnd[li];
   const g = h('span', { class: 'gtag', contenteditable: 'false', 'data-prefix': own ? model.lines[li].slice(0, segs[0].ch) : '' });
-  const chip = h('button', { type: 'button', class: 'pchip' + (own ? '' : lp ? ' inh' : ' none'), 'data-p': lp || 'all', 'aria-label': (lp ? 'For ' + partsLabel(lp) : 'For everyone') + '. Change' }, lp ? partsLabel(lp) : own ? 'All' : '');   // no part set: an empty, still tappable spot
+  const chip = h('button', { type: 'button', class: 'pchip' + (own ? '' : lp ? ' inh' : ' none'), 'data-p': lp || 'all', 'aria-label': (lp ? tx('For {parts}. Change', { parts: partsLabel(lp) }) : tx('For everyone. Change')) }, lp ? partsLabel(lp) : own ? tx('All') : '');   // no part set: an empty, still tappable spot
   if (vl) chip.disabled = true; else chip.onclick = e => { e.preventDefault(); e.stopPropagation(); lineTagSheet(li, g, lp, own); };
   const seg = segs[0].index;
   const tm = h('span', { class: 'gtimes', 'data-seg': seg, 'data-vl': vl ? '1' : null }, vl ? h('button', { type: 'button', class: 'gtime', 'data-seg': seg, disabled: true }, '–') : null);
@@ -2112,21 +2114,21 @@ function gutterFor(li, segs, lp, vl) {
 }
 function lineTagSheet(li, g, lp, own) {
   let cur = lp; const inh = own ? null : lp;
-  openSheet('Who sings this line?', partsToggles(cur, v => { cur = v; }, null, true),
-    h('p', { class: 'muted small', style: 'margin:0' }, 'Pick the parts that sing this line, or All. It is saved in the text as “[TB] ” at the start of the line.'),
+  openSheet(tx('Who sings this line?'), partsToggles(cur, v => { cur = v; }, null, true),
+    h('p', { class: 'muted small', style: 'margin:0' }, tx('Pick the parts that sing this line, or All. It is saved in the text as “[TB] ” at the start of the line.')),
     h('button', { class: 'btn primary', onclick: () => {
       closeSheet();
       // Inside a [T+B] … block an untagged line already belongs to the block; "[All] " overrides it.
       const blk = own ? (() => { for (let k = li - 1; k >= 0; k--) { if (model.partLbl[k] != null) return model.partLbl[k]; if (model.labels[k] || !/\S/.test(model.lines[k])) return ''; } return ''; })() : (inh || '');
       g.dataset.prefix = cur === blk ? '' : '[' + partsLabel(cur) + '] ';
       lyrDirty = true; commitLyricEdits();
-    } }, 'Done'));
+    } }, tx('Done')));
 }
 function renderLyrics() {
   const ed = lyricEditable();
   scoreEl.className = 'gut lyrics' + (ed ? ' editing' : ''); scoreEl.textContent = ''; segEls = [];
   scoreEl.contentEditable = ed ? 'true' : 'false'; scoreEl.spellcheck = false; lyrDirty = false;
-  if (ed) scoreEl.setAttribute('aria-label', 'Text editor'); else scoreEl.removeAttribute('aria-label');
+  if (ed) scoreEl.setAttribute('aria-label', tx('Text editor')); else scoreEl.removeAttribute('aria-label');
   model = lyricModel(piece.score);
   scoreEl.classList.toggle('hasparts', model.lineParts.some(Boolean));
   let prevLp = null;   // practice view: a small part label above the first line of each run of tagged lines
@@ -2139,7 +2141,7 @@ function renderLyrics() {
       prevLp = null;
       if (!ed) { scoreEl.append(h('div', { class: 'sect' }, model.labels[li], model.secTracks[li] ? h('span', { class: 'sectfor' }, model.secTracks[li].join(', ')) : null)); return; }
       const d = h('div', { class: 'sect' + (vl ? ' virt' : '') }, line.trim());
-      if (!vl && (many || model.secTracks[li])) d.append(h('span', { class: 'stk', contenteditable: 'false', role: 'button', tabindex: '0', title: 'Which tracks have this section', 'data-li': li, 'data-raw': line.trim() }, model.secTracks[li] ? '♪ ' + model.secTracks[li].join(', ') : '♪ All tracks'));
+      if (!vl && (many || model.secTracks[li])) d.append(h('span', { class: 'stk', contenteditable: 'false', role: 'button', tabindex: '0', title: tx('Which tracks have this section'), 'data-li': li, 'data-raw': line.trim() }, model.secTracks[li] ? '♪ ' + model.secTracks[li].join(', ') : tx('♪ All tracks')));
       scoreEl.append(d); return;
     }
     if (model.partLbl[li] != null) { const pl = model.partLbl[li]; prevLp = pl; const d = h('div', { class: 'sect plabel' + (vl ? ' virt' : ''), 'data-p': pl || 'all' }); if (ed) d.textContent = line.trim(); else d.append(partChip(pl)); if (vl && ed) d.contentEditable = 'false'; scoreEl.append(d); return; }
@@ -2176,8 +2178,8 @@ scoreEl.addEventListener('keydown', e => { const c = e.target.closest?.('.stk');
 function sectionTracksSheet(li, raw) {
   commitLyricEdits();
   const lines = (piece.score.text || '').replace(/\r\n?/g, '\n').split('\n');
-  if ((lines[li] || '').trim() !== raw) { const k = lines.findIndex(l => l.trim() === raw); if (k < 0) return toast('Could not find that section. Try again.'); li = k; }
-  const md = lyricModel(piece.score), name = md.labels[li] || 'Section', cur = md.secTracks[li] || null;
+  if ((lines[li] || '').trim() !== raw) { const k = lines.findIndex(l => l.trim() === raw); if (k < 0) return toast(tx('Could not find that section. Try again.')); li = k; }
+  const md = lyricModel(piece.score), name = md.labels[li] || tx('Section'), cur = md.secTracks[li] || null;
   const tracks = piece.tracks.map(t => ({ t, name: trackLabel(t).replace(/[,|\]\[]/g, ' ').trim() }));
   const boxes = tracks.map(x => { const c = h('input', { type: 'checkbox' }); c.checked = !!cur && trackInList(cur, x.t); return { ...x, c }; });
   const write = list => {
@@ -2185,15 +2187,15 @@ function sectionTracksSheet(li, raw) {
     lines[li] = lines[li].replace(/\[.*\]/, '[' + name + (list.length ? ' | ' + list.join(', ') : '') + ']');
     piece.score = { ...piece.score, text: lines.join('\n') }; vCache = null;
     savePiece(); closeSheet(); renderLyrics(); renderComp(); navSoon();
-    toast(list.length ? `“${name}” is now only for ${list.join(', ')}.` : `“${name}” is for all tracks.`);
+    toast(list.length ? tx('“{name}” is now only for {join}.', { name, join: list.join(', ') }) : tx('“{name}” is for all tracks.', { name }));
   };
-  openSheet('Tracks for “' + name + '”',
-    h('p', { class: 'muted', style: 'margin-top:0' }, 'Pick the tracks that have this section, for example starting pitches that only one track plays. Singers on other tracks won’t see it. None picked = all tracks.'),
+  openSheet(tx('Tracks for “{name}”', { name }),
+    h('p', { class: 'muted', style: 'margin-top:0' }, tx('Pick the tracks that have this section, for example starting pitches that only one track plays. Singers on other tracks won’t see it. None picked = all tracks.')),
     h('div', { class: 'alist' }, ...boxes.map(b => h('label', { class: 'opt' }, h('div', null, h('b', { text: b.name })), b.c))),
-    cur && !tracks.length ? h('p', { class: 'muted small' }, 'Now: ' + cur.join(', ')) : null,
+    cur && !tracks.length ? h('p', { class: 'muted small' }, tx('Now: {join}', { join: cur.join(', ') })) : null,
     h('div', { class: 'row' },
-      h('button', { class: 'btn', style: 'flex:1', onclick: () => write([]) }, 'All tracks'),
-      h('button', { class: 'btn primary', style: 'flex:1', onclick: () => write(boxes.filter(b => b.c.checked).map(b => b.name)) }, 'Save')));
+      h('button', { class: 'btn', style: 'flex:1', onclick: () => write([]) }, tx('All tracks')),
+      h('button', { class: 'btn primary', style: 'flex:1', onclick: () => write(boxes.filter(b => b.c.checked).map(b => b.name)) }, tx('Save'))));
 }
 // Reads the edited lyrics pane back: text, soft breaks ("|"), @N / @- marks, and keeps each line's timings.
 let lyrDirty = false;
@@ -2234,12 +2236,12 @@ function showBracketPop(c, q) {
   const sg = bracketSugs(q.trim(), hasText);
   if (!sg.sect.length && !sg.parts.length) return closeBracketPop();
   let pop = document.querySelector('.bpop');
-  if (!pop) { pop = h('div', { class: 'bpop', role: 'listbox', 'aria-label': 'Tag suggestions' }); pop.addEventListener('pointerdown', e => e.preventDefault()); document.body.append(pop); }
+  if (!pop) { pop = h('div', { class: 'bpop', role: 'listbox', 'aria-label': tx('Tag suggestions') }); pop.addEventListener('pointerdown', e => e.preventDefault()); document.body.append(pop); }
   pop.textContent = '';
   const row = (title, list, kind) => { if (!list.length) return; pop.append(h('div', { class: 'bpop-h' }, title));
     const r = h('div', { class: 'bpop-r' }); for (const x of list) r.append(h('button', { type: 'button', class: 'bpop-b' + (kind === 'part' ? ' part' : ''), 'data-p': kind === 'part' ? (partsOf(x) || 'all') : '', role: 'option', onclick: () => { const cc = caretLine(); if (cc) finishBracket(cc, x, false); } }, x)); pop.append(r); };
-  row('Section', sg.sect, 'sect');
-  row(hasText ? 'Who sings this line' : 'Voice part (lines below)', sg.parts, 'part');
+  row(tx('Section'), sg.sect, 'sect');
+  row(hasText ? tx('Who sings this line') : tx('Voice part (lines below)'), sg.parts, 'part');
   const sel = getSelection(), rr = sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
   const er = c.el.getBoundingClientRect(), y = rr && rr.height ? rr : er;
   const vh = window.visualViewport ? window.visualViewport.height + window.visualViewport.offsetTop : window.innerHeight;
@@ -2328,9 +2330,9 @@ let selPoint = null, pointsUndo = [];
 function updatePointsHint() {
   const n = points().length;
   if (mode === 'points') $('#hint').textContent = selPoint != null && selPoint < n - 1
-    ? `Tap the page to insert a point after ${selPoint + 1}.`
-    : `Tap the page to add point ${n + 1}. Tap a number to select it, drag it to move it.`;
-  $('#ptDelBtn').textContent = selPoint != null && n ? `Remove point ${selPoint + 1}` : 'Remove point';
+    ? tx('Tap the page to insert a point after {n}.', { n: selPoint + 1 })
+    : tx('Tap the page to add point {n}. Tap a number to select it, drag it to move it.', { n: n + 1 });
+  $('#ptDelBtn').textContent = selPoint != null && n ? tx('Remove point {n}', { n: selPoint + 1 }) : tx('Remove point');
   $('#ptDelBtn').disabled = selPoint == null || !n;
   $('#ptUndoBtn').disabled = !pointsUndo.length;
 }
@@ -2347,7 +2349,7 @@ function nextPointIndex(t) {
 function nextPoint() {
   stamp(t => {
     const pts = points(), n = nextPointIndex(t);
-    if (n >= pts.length) { toast('That was the last point.'); return null; }
+    if (n >= pts.length) { toast(tx('That was the last point.')); return null; }
     return { t, page: pts[n].page, pt: pts[n].pt.slice(), pid: pts[n].id, parts: editFor || undefined };
   });
 }
@@ -2359,7 +2361,7 @@ function renderDots() {
     const timed = new Set(piece.anchors.map(a => a.pid).filter(Boolean));
     pts.forEach((q, i) => {
       const pg = scoreEl.querySelector(`.page[data-p="${q.page}"]`); if (!pg) return;
-      pg.append(h('button', { class: 'pnum' + ((mode === 'points' || mode === 'sync') && i === selPoint ? ' sel' : '') + (timed.has(q.id) ? ' timed' : ''), 'data-q': i, 'aria-label': 'Point ' + (i + 1), style: `left:${q.pt[0] * 100}%;top:${q.pt[1] * 100}%` }, String(i + 1)));
+      pg.append(h('button', { class: 'pnum' + ((mode === 'points' || mode === 'sync') && i === selPoint ? ' sel' : '') + (timed.has(q.id) ? ' timed' : ''), 'data-q': i, 'aria-label': tx('Point {n}', { n: i + 1 }), style: `left:${q.pt[0] * 100}%;top:${q.pt[1] * 100}%` }, String(i + 1)));
     });
     if (mode === 'points') return;
   }
@@ -2367,7 +2369,7 @@ function renderDots() {
     if (a.page == null) return;
     const pg = scoreEl.querySelector(`.page[data-p="${a.page}"]`); if (!pg) return;
     const mine = forPart(a, curPart(), null); if (!mine && mode === 'practice') return;
-    pg.append(h('button', { class: 'dot' + (mine ? '' : ' other') + (a.parts ? ' tagged' : ''), 'data-a': i, 'data-parts': a.parts || '', 'aria-label': 'Jump to ' + fmt(a.t) + (a.parts ? ' (' + partsLabel(a.parts) + ')' : ''), style: `left:${a.pt[0] * 100}%;top:${a.pt[1] * 100}%` }));
+    pg.append(h('button', { class: 'dot' + (mine ? '' : ' other') + (a.parts ? ' tagged' : ''), 'data-a': i, 'data-parts': a.parts || '', 'aria-label': tx('Jump to {time}', { time: fmt(a.t) }) + (a.parts ? ' (' + partsLabel(a.parts) + ')' : ''), style: `left:${a.pt[0] * 100}%;top:${a.pt[1] * 100}%` }));
   });
 }
 
@@ -2384,12 +2386,13 @@ function renderViewCtl() {
   const c = $('#viewCtl'); c.textContent = '';
   const items = [];
   const none = !!piece.noViews; $('#scoreWrap').classList.toggle('none', none);
-  if (piece.score) items.push({ name: viewName(piece.score), on: !none, primary: true });
-  if (piece.alt?.score) items.push({ name: viewName(piece.alt.score), on: !none && splitOn(), alt: true });
+  const key = sc => sc.kind === 'lyrics' ? 'Text' : 'Score';   // English key: picks the icon; label is translated
+  if (piece.score) items.push({ name: key(piece.score), on: !none, primary: true });
+  if (piece.alt?.score) items.push({ name: key(piece.alt.score), on: !none && splitOn(), alt: true });
   if (!videoOnly() && getVideos(piece).length) items.push({ name: 'Video', on: videoShown(), video: true });
   c.hidden = items.length < 2;
   items.sort((a, b) => ['Score', 'Text', 'Video'].indexOf(a.name) - ['Score', 'Text', 'Video'].indexOf(b.name));
-  for (const it of items) { c.append(h('button', { type: 'button', 'aria-pressed': it.on ? 'true' : 'false', 'aria-label': (it.on ? 'Hide ' : 'Show ') + it.name.toLowerCase(), title: it.name, onclick: () => toggleView(it) })); c.lastChild.innerHTML = ICON_V[it.name]; }
+  for (const it of items) { c.append(h('button', { type: 'button', 'aria-pressed': it.on ? 'true' : 'false', 'aria-label': it.on ? tx('Hide {view}', { view: tx(it.name) }) : tx('Show {view}', { view: tx(it.name) }), title: tx(it.name), onclick: () => toggleView(it) })); c.lastChild.innerHTML = ICON_V[it.name]; }
 }
 function toggleView(it) {
   if (it.video) { piece.showVideo = !piece.showVideo; savePiece(); applyVideoMode(); renderViewCtl(); return; }
@@ -2443,7 +2446,7 @@ async function renderComp() {
   (piece.alt.anchors || []).forEach((a, i) => {
     if (a.page == null) return; const pg = compEl.querySelector(`.page[data-p="${a.page}"]`); if (!pg) return;
     const mine = forPart(a, curPart(), null); if (!mine && mode === 'practice') return;
-    pg.append(h('button', { class: 'dot' + (mine ? '' : ' other') + (a.parts ? ' tagged' : ''), 'data-a': i, 'data-parts': a.parts || '', 'aria-label': 'Jump to ' + fmt(a.t) + (a.parts ? ' (' + partsLabel(a.parts) + ')' : ''), style: `left:${a.pt[0] * 100}%;top:${a.pt[1] * 100}%` }));
+    pg.append(h('button', { class: 'dot' + (mine ? '' : ' other') + (a.parts ? ' tagged' : ''), 'data-a': i, 'data-parts': a.parts || '', 'aria-label': tx('Jump to {time}', { time: fmt(a.t) }) + (a.parts ? ' (' + partsLabel(a.parts) + ')' : ''), style: `left:${a.pt[0] * 100}%;top:${a.pt[1] * 100}%` }));
   });
   compTick(nowMs(), true);
 }
@@ -2453,7 +2456,7 @@ async function drawCompPdf(tok) {
 }
 function compAnchors() { const a = piece.alt.anchors || []; for (let i = 1; i < a.length; i++) if (a[i].t < a[i - 1].t) { a.sort((x, y) => x.t - y.t); break; } return a; }
 function compTick(t, force) {
-  if (piece && videoShown() && Math.floor(t / 1000) !== Math.floor(ytMs / 1000)) setYtLink(t, 'Same spot as the track. Embedded playback needs the hosted app.');
+  if (piece && videoShown() && Math.floor(t / 1000) !== Math.floor(ytMs / 1000)) setYtLink(t, tx('Same spot as the track. Embedded playback needs the hosted app.'));
   if (!splitOn() || compMain.hidden) return;
   const a = compAnchors(); let lo = 0, hi = a.length - 1, i = -1;
   while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { i = m; lo = m + 1; } else hi = m - 1; }
@@ -2481,7 +2484,7 @@ const editSplit = () => !!(piece && mode !== 'practice' && splitOn() && !compMai
 function markEditPane() {
   const on = editSplit(); $('#scoreWrap').classList.toggle('editsplit', on);
   const t = $('#editOther'); t.hidden = !on;
-  if (on) t.textContent = 'Tap to edit ' + viewName(piece.alt.score).toLowerCase();
+  if (on) t.textContent = tx('Tap to edit: {view}', { view: viewName(piece.alt.score) });
 }
 function editOtherView() {
   if (!editSplit()) return;
@@ -2520,7 +2523,7 @@ compEl.addEventListener('click', e => {
     const m2 = verses(); if (m2.v > 0) i = m2.map.inv.get(i) ?? i;
   }
   const k = a.findIndex(x => segOf(x, compModel) === i);
-  if (k < 0) return toast(isLinked(piece) ? 'This line has no timing yet.' : 'These lyrics have no timings yet. Add them in Edit with Times.', 4000);
+  if (k < 0) return toast(isLinked(piece) ? tx('This line has no timing yet.') : tx('These lyrics have no timings yet. Add them in Edit with Times.'), 4000);
   seekPlay(a[k].t + 5); compUserScroll = 0;
 });
 
@@ -2552,14 +2555,14 @@ function highlight(force) {
       if (target && (rr ? ns !== lastNs || force : cs !== lastCs || force) && mode !== 'breaks') follow(target);
       lastCs = hc; lastNs = ns; markOther();
     }
-    $('#nextLbl').textContent = rr && ns >= 0 ? 'Re-record: ' + model.segs[ns].text : ns >= 0 ? model.segs[ns].text : (model.segs.length ? (mode === 'sync' && onePassEnd() < model.segs.length ? 'End of the verse' : 'End of lyrics') : '');
+    $('#nextLbl').textContent = rr && ns >= 0 ? tx('Re-record: {text}', { text: model.segs[ns].text }) : ns >= 0 ? model.segs[ns].text : (model.segs.length ? (mode === 'sync' && onePassEnd() < model.segs.length ? tx('End of the verse') : tx('End of lyrics')) : '');
   } else {
     if (!markerEl) markerEl = h('div', { class: 'marker' });
     if (mode === 'sync' && points().length) {
       const n = nextPointIndex(nowMs()), pts = points();
       scoreEl.querySelectorAll('.pnum.next').forEach(e => e.classList.remove('next'));
       scoreEl.querySelector(`.pnum[data-q="${n}"]`)?.classList.add('next');
-      $('#nextLbl').textContent = n < pts.length ? `Point ${n + 1} · page ${pts[n].page + 1}` : 'End of points';
+      $('#nextLbl').textContent = n < pts.length ? tx('Point {n} · page {page}', { n: n + 1, page: pts[n].page + 1 }) : tx('End of points');
       if (!cur && pts[n]) { const pgEl = scoreEl.querySelector(`.page[data-p="${pts[n].page}"]`); if (pgEl) requestAnimationFrame(() => follow(pgEl, true, pts[n].pt)); }
     }
     if (mode === 'points') { markerEl.remove(); return; }
@@ -2604,8 +2607,8 @@ function follow(el, horiz, pt, box = main) {
 
 /* ---------- Modes ---------- */
 const HINTS = {
-  lyrics: { practice: '', sync: 'Type [ at the start of a line for parts and sections. Enter = new line, | = soft break, @- = no score point. Press Next as each underlined line starts.', breaks: 'Tap a word to start a new segment there. Tap again to remove.' },
-  pages: { practice: '', sync: 'Tap the page where you are looking as it plays, or add Points first.', breaks: '', points: '' },
+  lyrics: { practice: '', sync: tx('Type [ at the start of a line for parts and sections. Enter = new line, | = soft break, @- = no score point. Press Next as each underlined line starts.'), breaks: tx('Tap a word to start a new segment there. Tap again to remove.') },
+  pages: { practice: '', sync: tx('Tap the page where you are looking as it plays, or add Points first.'), breaks: '', points: '' },
 };
 // Older "[Men]" / "[Women]" tags become "[T+B]" / "[S+A]" when the lyrics are edited (same meaning).
 function renameOldPartTags() {
@@ -2630,21 +2633,21 @@ function setMode(m, silent) {
   mode = m; takeActive = false; navSoon(); $('#pieceView').classList.toggle('practicing', m === 'practice');
   [...$('#modeCtl').children].forEach(b => b.setAttribute('aria-selected', b.dataset.mode === m ? 'true' : 'false'));
   const ed = m !== 'practice'; $('#editBar').hidden = true; $('#timesBtn').hidden = !ed; $('#moreBtn').hidden = !ed; $('#modeCtl').hidden = true; $('#tpanel').hidden = !ed || !tpOpen; if (ed && tpOpen) requestAnimationFrame(renderTPanel);
-  const eb = $('#editBtn'); eb.setAttribute('aria-pressed', ed ? 'true' : 'false'); eb.textContent = ed ? 'Done' : 'Edit'; eb.setAttribute('aria-label', ed ? 'Done editing' : 'Edit timings, points and text');
+  const eb = $('#editBtn'); eb.setAttribute('aria-pressed', ed ? 'true' : 'false'); eb.textContent = ed ? tx('Done') : tx('Edit'); eb.setAttribute('aria-label', ed ? tx('Done editing') : tx('Edit timings, points and text'));
   main.className = 'mode-' + m;
   const kind = piece.score?.kind === 'lyrics' ? 'lyrics' : 'pages';
   $('#hint').textContent = piece.score ? HINTS[kind][m] : '';
   $('#syncRow').hidden = m !== 'sync' || videoOnly(); updateRerecUi();
   renderForRow(); renderTrackRow();
   $('#loopBtn').hidden = m === 'sync';
-  if (videoOnly()) $('#hint').textContent = piece.anchors.length ? '' : 'Add timestamps like “0:45” at the start of lyric lines (⋯ › Edit lyrics) to link lines to the video.';
+  if (videoOnly()) $('#hint').textContent = piece.anchors.length ? '' : tx('Add timestamps like “0:45” at the start of lyric lines (⋯ › Edit lyrics) to link lines to the video.');
   const stepper = kind === 'lyrics' || points().length > 0;
   $('#nextBtn').hidden = !stepper;
-  $('#undoBtn').innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>Undo';
+  $('#undoBtn').innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>' + tx('Undo');
   $('#undoBtn').style.flex = stepper ? '' : '1';
   $('#undoBtn').style.minHeight = stepper ? '' : '40px';
   $('#pointsRow').hidden = !(m === 'points' || (m === 'sync' && isPages()));
-  if (kind === 'pages' && m === 'sync') $('#hint').textContent = points().length ? 'Tap the page to add a point after the selected one. Press Next as the music reaches each point.' : 'Tap the page to add numbered points, then press play and Next at each one.';
+  if (kind === 'pages' && m === 'sync') $('#hint').textContent = points().length ? tx('Tap the page to add a point after the selected one. Press Next as the music reaches each point.') : tx('Tap the page to add numbered points, then press play and Next at each one.');
   if (m === 'points' || (m === 'sync' && isPages())) { if (selPoint == null || selPoint >= points().length) selPoint = points().length - 1; updatePointsHint(); }
   if (piece.score?.kind === 'lyrics' && scoreEl.isContentEditable !== lyricEditable()) renderLyrics();
   if (isPages()) renderDots();
@@ -2663,7 +2666,7 @@ $('#editBtn').addEventListener('click', () => {
 // Timings panel (Edit mode): every timing with nudges; tap the time to hear it.
 let tpOpen = false, tpT = 0;
 function tpLabel(a) {
-  if (a.page != null) { const pts = points(), k = a.pid ? pts.findIndex(q => q.id === a.pid) : -1; return k >= 0 ? `Point ${k + 1} · page ${a.page + 1}` : `Page ${a.page + 1} spot`; }
+  if (a.page != null) { const pts = points(), k = a.pid ? pts.findIndex(q => q.id === a.pid) : -1; return k >= 0 ? tx('Point {n} · page {page}', { n: k + 1, page: a.page + 1 }) : tx('Page {page} spot', { page: a.page + 1 }); }
   return anchorLabel(a);
 }
 function setTPanel(on) { tpOpen = on; $('#tpanel').hidden = !on || mode === 'practice'; $('#timesBtn').setAttribute('aria-pressed', on ? 'true' : 'false'); if (on) renderTPanel(); }
@@ -2682,29 +2685,29 @@ function renderTPanel() {
   const list = $('#tpList'); if (!piece || $('#tpanel').hidden) return;
   const keep = list.scrollTop; list.textContent = '';
   const { rows, lv, sv, lmd } = tpRows(), pts = sv?.score.points || [];
-  $('#tpCount').textContent = rows.length ? `${rows.length} · tap a time to hear it` : '';
-  if (!rows.length) list.append(h('li', { class: 'muted small', style: 'padding:10px' }, 'No timings yet. Press play and Next, or + Add.'));
-  const segName = a => { const k = segOf(a, lmd); return k >= 0 ? lmd.segs[k].text : 'Line ' + (a.line + 1); };
-  const ptName = a => { const k = a.pid ? pts.findIndex(q => q.id === a.pid) : -1; return k >= 0 ? `Point ${k + 1}` : `Page ${a.page + 1} spot`; };
+  $('#tpCount').textContent = rows.length ? tx('{n} · tap a time to hear it', { n: rows.length }) : '';
+  if (!rows.length) list.append(h('li', { class: 'muted small', style: 'padding:10px' }, tx('No timings yet. Press play and Next, or + Add.')));
+  const segName = a => { const k = segOf(a, lmd); return k >= 0 ? lmd.segs[k].text : tx('Line {n}', { n: a.line + 1 }); };
+  const ptName = a => { const k = a.pid ? pts.findIndex(q => q.id === a.pid) : -1; return k >= 0 ? tx('Point {n}', { n: k + 1 }) : tx('Page {page} spot', { page: a.page + 1 }); };
   rows.forEach((r, i) => {
-    const nudge = d => h('button', { type: 'button', 'aria-label': `${d > 0 ? 'Later' : 'Earlier'} by ${Math.abs(d) / 1000} seconds`, onclick: () => tpEdit(r, 'nudge', d) }, (d > 0 ? '+' : '−') + (Math.abs(d) / 1000).toFixed(1));
+    const nudge = d => h('button', { type: 'button', 'aria-label': (d > 0 ? tx('Later by {s} seconds', { s: Math.abs(d) / 1000 }) : tx('Earlier by {s} seconds', { s: Math.abs(d) / 1000 })), onclick: () => tpEdit(r, 'nudge', d) }, (d > 0 ? '+' : '−') + (Math.abs(d) / 1000).toFixed(1));
     const lab = h('span', { class: 'lab' },
       r.la ? h('span', { class: 'tl', text: '♪ ' + segName(r.la) }) : null,
       r.pa ? h('span', { class: 'tp', text: '● ' + ptName(r.pa) }) : null,
-      !r.la && !r.pa ? h('span', { class: 'muted', text: 'Not linked yet' }) : null);
+      !r.la && !r.pa ? h('span', { class: 'muted', text: tx('Not linked yet') }) : null);
     const links = h('div', { class: 'lnk', hidden: !r.lo });
-    if (lv) { const sel = h('select', { 'aria-label': 'Lyric line', onchange: e => tpEdit(r, 'line', e.target.value) }, h('option', { value: '' }, '♪ no line'), lmd.segs.map((sg, k) => h('option', { value: k }, sg.text.slice(0, 34)))); sel.value = r.la ? String(segOf(r.la, lmd)) : ''; links.append(sel); }
-    if (sv && pts.length) { const sel = h('select', { 'aria-label': 'Score point', onchange: e => tpEdit(r, 'point', e.target.value) }, h('option', { value: '' }, '● no point'), pts.map((q, k) => h('option', { value: k }, `Point ${k + 1} · p.${q.page + 1}`))); sel.value = r.pa?.pid ? String(pts.findIndex(q => q.id === r.pa.pid)) : ''; links.append(sel); }
+    if (lv) { const sel = h('select', { 'aria-label': tx('Lyric line'), onchange: e => tpEdit(r, 'line', e.target.value) }, h('option', { value: '' }, tx('♪ no line')), lmd.segs.map((sg, k) => h('option', { value: k }, sg.text.slice(0, 34)))); sel.value = r.la ? String(segOf(r.la, lmd)) : ''; links.append(sel); }
+    if (sv && pts.length) { const sel = h('select', { 'aria-label': tx('Score point'), onchange: e => tpEdit(r, 'point', e.target.value) }, h('option', { value: '' }, tx('● no point')), pts.map((q, k) => h('option', { value: k }, tx('Point {n} · p.{page}', { n: k + 1, page: q.page + 1 })))); sel.value = r.pa?.pid ? String(pts.findIndex(q => q.id === r.pa.pid)) : ''; links.append(sel); }
     const ap = anchorParts(r.la || r.pa || {}, lmd);
-    if (r.la || r.pa) lab.prepend(h('button', { type: 'button', class: 'pchip', 'data-p': ap || 'all', 'aria-label': 'For ' + partsLabel(ap) + '. Change', onclick: e => { e.stopPropagation(); tagSheet(r); } }, partsLabel(ap)));
-    lab.setAttribute('role', 'button'); lab.tabIndex = 0; lab.title = 'Show on the score / in the lyrics';
+    if (r.la || r.pa) lab.prepend(h('button', { type: 'button', class: 'pchip', 'data-p': ap || 'all', 'aria-label': tx('For {partsLabel}. Change', { partsLabel: partsLabel(ap) }), onclick: e => { e.stopPropagation(); tagSheet(r); } }, partsLabel(ap)));
+    lab.setAttribute('role', 'button'); lab.tabIndex = 0; lab.title = tx('Show on the score / in the lyrics');
     lab.onclick = () => tpShow(r, i);
     list.append(h('li', { class: 'tp-row' + (i === tpSel ? ' picked' : ''), 'data-t': r.t },
-      h('button', { class: 'tt', type: 'button', 'aria-label': 'Hear from ' + fmt(r.t, 1), onclick: () => { lastUserScroll = 0; seekTo(Math.max(0, r.t - 1000)); audio.play().catch(() => {}); } }, fmt(r.t, 1)),
+      h('button', { class: 'tt', type: 'button', 'aria-label': tx('Hear from {time}', { time: fmt(r.t, 1) }), onclick: () => { lastUserScroll = 0; seekTo(Math.max(0, r.t - 1000)); audio.play().catch(() => {}); } }, fmt(r.t, 1)),
       lab,
       h('div', { class: 'nd' }, nudge(-500), nudge(-100), nudge(100), nudge(500),
-        links.childNodes.length ? h('button', { type: 'button', class: 'lkb', 'aria-label': 'Link to a line or point', onclick: () => { links.hidden = !links.hidden; } }, '🔗') : null,
-        h('button', { type: 'button', class: 'del', 'aria-label': 'Delete this timing', onclick: () => tpEdit(r, 'delete') }, '✕')),
+        links.childNodes.length ? h('button', { type: 'button', class: 'lkb', 'aria-label': tx('Link to a line or point'), onclick: () => { links.hidden = !links.hidden; } }, '🔗') : null,
+        h('button', { type: 'button', class: 'del', 'aria-label': tx('Delete this timing'), onclick: () => tpEdit(r, 'delete') }, '✕')),
       links));
   });
   list.scrollTop = keep; tpFollow(true); renderTFoot();
@@ -2739,7 +2742,7 @@ function tpShow(r, i) {
     const k = md ? segOf(r.la, md) : -1, el = k >= 0 ? root.querySelector(`.seg[data-i="${k}"]`) : null;
     if (el) { el.classList.add('pick'); tpBring(box, el); }
   }
-  if (!r.pa && !r.la) toast('This timestamp is not linked yet. Use 🔗 to link it.');
+  if (!r.pa && !r.la) toast(tx('This timestamp is not linked yet. Use 🔗 to link it.'));
 }
 function tpEdit(r, op, v) {
   const { lv, sv, lmd } = tpRows(), pts = sv?.score.points || [];
@@ -2769,20 +2772,20 @@ function tpReset(kind) {
   piece.loose = times.filter(t => !used.has(Math.round(t))).map(t => ({ t }));
   vCache = null; savePiece(); curIdx = -2; compIdx = -2; renderDots(); tick(); highlight(true); renderTPanel();
   const left = times.length - n;
-  toast(`${n} timestamp${n === 1 ? '' : 's'} given to the ${kind === 'points' ? 'points' : 'lyric lines'} in order` + (left > 0 ? `; ${left} left unlinked.` : '.'), 4500);
+  toast((kind === 'points' ? txn('{n} timestamps given to the points in order.', n) : txn('{n} timestamps given to the lyric lines in order.', n)) + (left > 0 ? ' ' + txn('{n} left unlinked.', left) : ''), 4500);
 }
 function renderTFoot() {
   const f = $('#tpFoot'); f.textContent = '';
   const { lv, sv } = viewsOf(piece), hasPts = !!(sv && (sv.score.points || []).length);
   f.hidden = !lv && !hasPts;
-  const mk = (kind, label) => { const b = h('button', { class: 'btn', type: 'button', onclick: () => { if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Tap again to reset'; setTimeout(() => { b.classList.remove('armed'); b.textContent = label; }, 3000); return; } tpReset(kind); } }, label); return b; };
-  f.append(...[h('span', { class: 'muted' }, 'Reset in order:'), hasPts ? mk('points', 'Points') : null, lv ? mk('lyrics', 'Text') : null].filter(Boolean));
+  const mk = (kind, label) => { const b = h('button', { class: 'btn', type: 'button', onclick: () => { if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = tx('Tap again to reset'); setTimeout(() => { b.classList.remove('armed'); b.textContent = label; }, 3000); return; } tpReset(kind); } }, label); return b; };
+  f.append(...[h('span', { class: 'muted' }, tx('Reset in order:')), hasPts ? mk('points', tx('Points')) : null, lv ? mk('lyrics', tx('Text')) : null].filter(Boolean));
 }
 function tpAdd() {
   const t = Math.round(nowMs()); piece.loose = piece.loose || []; piece.loose.push({ t }); piece.loose.sort((a, b) => a.t - b.t);
   savePiece(); renderTPanel();
   const row = [...$('#tpList').children].find(x => +x.dataset.t === t); row?.scrollIntoView({ block: 'nearest' }); row?.querySelector('.lnk')?.removeAttribute('hidden');
-  toast(`Added a timestamp at ${fmt(t, 1)}. Link it to a line or point with 🔗.`);
+  toast(tx('Added a timestamp at {time}. Link it to a line or point with 🔗.', { time: fmt(t, 1) }));
 }
 function tpFollow(force) {
   if (!tpOpen || $('#tpanel').hidden) return;
@@ -2803,7 +2806,7 @@ $('#tpAdd').addEventListener('click', tpAdd);
 function pushUndoAll() { undoStack.push(JSON.stringify({ m: piece.anchors, a: piece.alt?.anchors || [] })); }
 function pushUndo() { undoStack.push(JSON.stringify(piece.anchors)); if (undoStack.length > 200) { undoStack.shift(); takeDepth = Math.max(0, takeDepth - 1); } }
 function stamp(make) {
-  if (!audio.src || !activeTrack) { toast('Add a practice track first.'); return; }
+  if (!audio.src || !activeTrack) { toast(tx('Add a practice track first.')); return; }
   const t = Math.max(0, Math.round(nowMs() - offsetMs * (speed / 100)));
   const before = piece.anchors;
   pushUndo();
@@ -2812,7 +2815,7 @@ function stamp(make) {
   // Score points: a new take replaces the timings after this moment. Lyrics: it replaces this line and the lines below (text order).
   if (start) { takeDepth = undoStack.length - 1; if (!lyr) { const keep = before.filter(a => a.t < t || (a.parts || '') !== editFor); cleared = before.length - keep.length; piece.anchors = keep; } takeActive = true; }
   const a = make(t);
-  if (a && lyr && a.line != null && segOf(a) >= onePassEnd()) { toast('This track has one verse. Later verses reuse its timings.'); piece.anchors = before; undoStack.pop(); if (start) takeActive = false; return; }
+  if (a && lyr && a.line != null && segOf(a) >= onePassEnd()) { toast(tx('This track has one verse. Later verses reuse its timings.')); piece.anchors = before; undoStack.pop(); if (start) takeActive = false; return; }
   if (!a) { piece.anchors = before; undoStack.pop(); if (start) takeActive = false; return; }
   piece.anchors = [...piece.anchors, a];
   if (lyr && a.line != null) {
@@ -2825,14 +2828,14 @@ function stamp(make) {
   if (!piece.mapTrack && activeTrack !== SILENT) piece.mapTrack = activeTrack;
   deriveLinked();
   refreshGutter();
-  if (late) toast(`Cleared ${late} later line${late > 1 ? 's' : ''} timed before this one. Undo brings ${late > 1 ? 'them' : 'it'} back.`, 4200);
-  else if (cleared) toast(lyr ? `Recording from this line. ${cleared} timing${cleared > 1 ? 's' : ''} from here down ${cleared > 1 ? 'were' : 'was'} replaced. Undo brings ${cleared > 1 ? 'them' : 'it'} back.` : `Recording from ${fmt(t)}. ${cleared} later timing${cleared > 1 ? 's were' : ' was'} replaced. Undo brings ${cleared > 1 ? 'them' : 'it'} back.`, 4200);
+  if (late) toast(txn('Cleared {n} later lines timed before this one. Undo brings them back.', late), 4200);
+  else if (cleared) toast(lyr ? txn('Recording from this line. {n} timings from here down were replaced. Undo brings them back.', cleared) : txn('Recording from {time}. {n} later timings were replaced. Undo brings them back.', cleared, { time: fmt(t) }), 4200);
   savePiece(); curIdx = -2; renderDots(); tick();
   if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
 }
 function undo() {
   commitLyricEdits();
-  if (!undoStack.length) return toast('Nothing to undo.');
+  if (!undoStack.length) return toast(tx('Nothing to undo.'));
   const u = JSON.parse(undoStack.pop());
   if (Array.isArray(u)) piece.anchors = u; else { piece.anchors = u.m; if (piece.alt) piece.alt.anchors = u.a || []; vCache = null; compIdx = -2; }
   if (undoStack.length <= takeDepth) takeActive = false;
@@ -2858,7 +2861,7 @@ function dropLateVerseTimings() {
   const keep = piece.anchors.filter(a => a.line == null || segOf(a) < lim), n = piece.anchors.length - keep.length;
   if (!n) return 0;
   piece.anchors = keep; deriveLinked(); savePiece(); curIdx = -2; tick(); highlight(true); refreshGutter();
-  toast(`This track has one verse, so ${n} timing${n > 1 ? 's' : ''} on later verses ${n > 1 ? 'were' : 'was'} left out. Later verses reuse the first verse’s times.`, 5000);
+  toast(txn('This track has one verse, so {n} timings on later verses were left out. Later verses reuse the first verse’s times.', n), 5000);
   return n;
 }
 function onePassEnd() {
@@ -2889,8 +2892,8 @@ function nextSeg() {
   if (rerec) return rerecNext();
   stamp(t => {
     const i = findIdx(t), cs = i >= 0 ? segOf(piece.anchors[i]) : -1, n = nextSegFor(cs);
-    if (n >= model.segs.length && editFor && !model.segs.some(sg => linePartsOf(sg.line) === editFor)) { toast(`No line is tagged ${partsLabel(editFor)}. Tag lines [${partsLabel(editFor)}], or pick other parts in “Timings for”.`, 4200); return null; }
-    if (n >= model.segs.length) { toast(onePassEnd() < model.segs.length ? 'That was the last line of the verse. The other verses reuse these timings.' : 'That was the last line.'); return null; }
+    if (n >= model.segs.length && editFor && !model.segs.some(sg => linePartsOf(sg.line) === editFor)) { toast(tx('No line is tagged {partsLabel}. Tag lines [{partsLabel2}], or pick other parts in “Timings for”.', { partsLabel: partsLabel(editFor), partsLabel2: partsLabel(editFor) }), 4200); return null; }
+    if (n >= model.segs.length) { toast(onePassEnd() < model.segs.length ? tx('That was the last line of the verse. The other verses reuse these timings.') : tx('That was the last line.')); return null; }
     const lp = model.lineParts[model.segs[n].line] || '';
     return { t, line: model.segs[n].line, ch: model.segs[n].ch, parts: editFor && editFor !== lp ? editFor : undefined };
   });
@@ -2900,7 +2903,7 @@ function nextSeg() {
 // line after it. Every other time stays as it is; the time just recorded gets its own mark, the focus stays on the next line.
 function startRerec(seg) {
   commitLyricEdits();
-  if (!audio.src || !activeTrack) return toast('Add a practice track first.');
+  if (!audio.src || !activeTrack) return toast(tx('Add a practice track first.'));
   if (!model?.segs[seg]) return;
   stretchFrom = null; takeActive = false;
   rerec = { seg, last: null, hist: [], depth: undoStack.length };
@@ -2910,7 +2913,7 @@ function startRerec(seg) {
   lastUserScroll = 0;
   seekPlay(Math.max(0, (from ?? 0) - 2000));
   updateRerecUi(); refreshGutter(); highlight(true);
-  toast('Re-recording. Press Next as each marked line starts. The other times stay as they are.', 4200);
+  toast(tx('Re-recording. Press Next as each marked line starts. The other times stay as they are.'), 4200);
 }
 function stopRerec(msg) {
   if (!rerec) return;
@@ -2918,9 +2921,9 @@ function stopRerec(msg) {
   if (msg) toast(msg);
 }
 function rerecNext() {
-  if (!audio.src || !activeTrack) return toast('Add a practice track first.');
+  if (!audio.src || !activeTrack) return toast(tx('Add a practice track first.'));
   const seg = rerec.seg, sg = model.segs[seg];
-  if (!sg || seg >= onePassEnd()) return stopRerec('That was the last line. Re-recording ended.');
+  if (!sg || seg >= onePassEnd()) return stopRerec(tx('That was the last line. Re-recording ended.'));
   const t = Math.max(0, Math.round(nowMs() - offsetMs * (speed / 100)));
   const lp = model.lineParts[sg.line] || '';
   const old = lineTimings(seg).find(x => editsTiming(x));
@@ -2933,10 +2936,10 @@ function rerecNext() {
   const n = nextSegFor(seg);
   deriveLinked(); savePiece(); curIdx = -2; renderDots();
   if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
-  if (n >= model.segs.length) { rerec.seg = n; refreshGutter(); stopRerec('That was the last line. Re-recording ended. Undo brings back the old time.'); return; }
+  if (n >= model.segs.length) { rerec.seg = n; refreshGutter(); stopRerec(tx('That was the last line. Re-recording ended. Undo brings back the old time.')); return; }
   rerec.seg = n;
   refreshGutter(); tick(); highlight(true);
-  if (badTimes().has(a)) toast('This time is out of order with the lines around it (shown red).');
+  if (badTimes().has(a)) toast(tx('This time is out of order with the lines around it (shown red).'));
 }
 // The time just recorded (matched by value, since Undo restores copies of the timings).
 function isJust(a) { const l = rerec?.last; return !!l && a.t === l.t && a.line === l.line && a.ch === l.ch && (a.parts || '') === (l.parts || ''); }
@@ -2947,7 +2950,7 @@ function updateRerecUi() {
 }
 function toggleBreak(line, ch) {
   const segs = model.lineSegs[line]; if (!segs?.length) return;
-  if (ch <= segs[0].ch) return toast('A segment already starts here, at the start of the line.');
+  if (ch <= segs[0].ch) return toast(tx('A segment already starts here, at the start of the line.'));
   const br = piece.score.breaks || (piece.score.breaks = []);
   const k = br.findIndex(([l, c]) => l === line && c === ch);
   if (k >= 0) br.splice(k, 1); else br.push([line, ch]);
@@ -2963,7 +2966,7 @@ function seekToSeg(i) {
   }
   const occ = []; piece.anchors.forEach((a, k) => { if (segOf(a) === i) occ.push(k); });
   if (noAudio() && mode === 'practice' && (!occ.length || audio.paused)) return setManual(i, occ.length ? piece.anchors[occ[0]].t + 5 : null);
-  if (!occ.length) return toast('This line has no timing yet. Use Sync to add it.');
+  if (!occ.length) return toast(tx('This line has no timing yet. Use Sync to add it.'));
   let k = occ[0];
   if (curIdx >= 0 && segOf(piece.anchors[curIdx]) === i) k = occ.find(x => x > curIdx) ?? occ[0];
   if (videoOnly()) { curIdx = k; highlight(true); setYtLink(piece.anchors[k].t, model.segs[i]?.text); return; }
@@ -3000,7 +3003,7 @@ const ptDrop = e => {
   let n = 0; for (const a of piece.anchors) if (a.pid === q.id) { a.page = d.page; a.pt = d.pt.slice(); n++; }
   const alt = piece.alt?.anchors; if (alt) for (const a of alt) if (a.pid === q.id) { a.page = d.page; a.pt = d.pt.slice(); }
   if (n) savePiece();
-  toast(`Moved point ${d.i + 1}.`);
+  toast(tx('Moved point {n}.', { n: d.i + 1 }));
 };
 scoreEl.addEventListener('pointerup', ptDrop); scoreEl.addEventListener('pointercancel', ptDrop);
 scoreEl.addEventListener('click', e => {
@@ -3025,7 +3028,7 @@ scoreEl.addEventListener('click', e => {
   }
   if (mode === 'sync' && points().length) {
     if (pn) { const q = points()[+pn.dataset.q]; lastUserScroll = 0; stamp(t => ({ t, page: q.page, pt: q.pt.slice(), pid: q.id })); }
-    else if (pg) toast('Press Next, or tap a numbered point to jump to it.');
+    else if (pg) toast(tx('Press Next, or tap a numbered point to jump to it.'));
     return;
   }
   if (mode === 'sync' && pg) {
@@ -3036,27 +3039,27 @@ scoreEl.addEventListener('click', e => {
     return;
   }
   const dot = e.target.closest('.dot');
-  if (dot) { const k = +dot.dataset.a; if (videoOnly()) { curIdx = k; highlight(true); setYtLink(piece.anchors[k].t, 'Page ' + (piece.anchors[k].page + 1)); return; } seekPlay(piece.anchors[k].t + 5); lastUserScroll = 0; }
+  if (dot) { const k = +dot.dataset.a; if (videoOnly()) { curIdx = k; highlight(true); setYtLink(piece.anchors[k].t, tx('Page {page}', { page: piece.anchors[k].page + 1 })); return; } seekPlay(piece.anchors[k].t + 5); lastUserScroll = 0; }
 });
 
 /* ---------- Loop ---------- */
 function loopClick() {
   if (!audio.src) return;
   const t = nowMs(), i = findIdx(t), a = piece.anchors;
-  if (loopA == null) { loopA = i >= 0 ? a[i].t : t; toast('Loop start set at ' + fmt(loopA, 1) + '. Tap Loop again at the end of the passage.'); }
+  if (loopA == null) { loopA = i >= 0 ? a[i].t : t; toast(tx('Loop start set at {time}. Tap Loop again at the end of the passage.', { time: fmt(loopA, 1) })); }
   else if (loopB == null) {
     let b = a[i + 1] && a[i + 1].t > loopA + 500 ? a[i + 1].t : t;
-    if (b <= loopA + 500) { toast('The end must come after the start.'); return; }
+    if (b <= loopA + 500) { toast(tx('The end must come after the start.')); return; }
     loopB = b; seekTo(loopA); if (audio.paused) audio.play().catch(() => {});
-  } else { loopA = loopB = null; toast('Loop off.'); }
+  } else { loopA = loopB = null; toast(tx('Loop off.')); }
   updateLoopBtn();
 }
-function updateLoopBtn() { const b = $('#loopBtn'); b.classList.toggle('on', loopA != null); if (loopA == null) { b.innerHTML = ICON_LOOP; b.setAttribute('aria-label', 'Loop a passage'); } else { b.textContent = loopB == null ? 'A…' : `${fmt(loopA)}–${fmt(loopB)}`; b.setAttribute('aria-label', loopB == null ? 'Set loop end' : 'Stop looping'); } }
+function updateLoopBtn() { const b = $('#loopBtn'); b.classList.toggle('on', loopA != null); if (loopA == null) { b.innerHTML = ICON_LOOP; b.setAttribute('aria-label', tx('Loop a passage')); } else { b.textContent = loopB == null ? 'A…' : `${fmt(loopA)}–${fmt(loopB)}`; b.setAttribute('aria-label', loopB == null ? tx('Set loop end') : tx('Stop looping')); } }
 
 /* ---------- Timings list (fine-tune) ---------- */
 function anchorLabel(a) {
-  if (a.page != null) return `Page ${a.page + 1}, ${Math.round(a.pt[0] * 100)}% across, ${Math.round(a.pt[1] * 100)}% down`;
-  const s = model?.segs[segOf(a)]; return s ? s.text : 'Line ' + (a.line + 1);
+  if (a.page != null) return tx('Page {page}, {x}% across, {y}% down', { page: a.page + 1, x: Math.round(a.pt[0] * 100), y: Math.round(a.pt[1] * 100) });
+  const s = model?.segs[segOf(a)]; return s ? s.text : tx('Line {n}', { n: a.line + 1 });
 }
 
 /* ---------- More menu ---------- */
@@ -3064,20 +3067,20 @@ function anchorLabel(a) {
 function moreSheet() { if (mode !== 'practice') editToolsSheet(); else practiceMenu(); }
 function pieceItems() {
   const del = h('button', { class: 'btn danger', onclick: () => {
-    del.replaceWith(h('div', { class: 'opt' }, h('div', null, h('b', null, 'Delete this piece?'), h('span', { class: 'muted' }, 'Its audio, score and timings are removed from this device.')),
-      h('button', { class: 'btn danger', onclick: deletePiece }, 'Delete')));
-  } }, 'Delete piece');
-  return [del, h('div', { class: 'opt' }, h('div', null, h('b', null, 'Share or back up'), h('span', { class: 'muted' }, 'Save the piece as a file to send or keep.')), h('button', { class: 'btn', onclick: shareSheet }, 'Share')), h('button', { class: 'btn', onclick: settingsSheet }, 'Settings')];
+    del.replaceWith(h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Delete this piece?')), h('span', { class: 'muted' }, tx('Its audio, score and timings are removed from this device.'))),
+      h('button', { class: 'btn danger', onclick: deletePiece }, tx('Delete'))));
+  } }, tx('Delete piece'));
+  return [del, h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Share or back up')), h('span', { class: 'muted' }, tx('Save the piece as a file to send or keep.'))), h('button', { class: 'btn', onclick: shareSheet }, tx('Share'))), h('button', { class: 'btn', onclick: settingsSheet }, tx('Settings'))];
 }
 function practiceMenu() {
   const [del] = pieceItems();
-  openSheet('Piece',
-    h('div', { class: 'opt' }, h('div', null, h('b', null, 'Share or back up'), h('span', { class: 'muted' }, 'Save the piece as a file to send or keep.')), h('button', { class: 'btn', onclick: shareSheet }, 'Share')),
-    h('button', { class: 'btn', onclick: async () => { const c = await duplicatePiece(piece.id); if (!c) return; closeSheet(); toast(`Made “${c.title}”.`); goLibrary(); await openPiece(c.id); } }, 'Duplicate this piece'),
-    sources().length > 1 ? h('button', { class: 'btn', onclick: sourceSheet }, videoOnly() ? 'Choose a video (voice part)' : 'Choose a track (voice part)') : null,
-    piece.src?.files && window.PPX?.offlineSheet ? h('button', { class: 'btn', onclick: () => window.PPX.offlineSheet(piece.id) }, 'Available offline (voice parts)') : null,
-    h('button', { class: 'btn', onclick: () => { closeSheet(); $('#editBtn').click(); } }, 'Edit this piece (timings, text, files)'),
-    h('button', { class: 'btn', onclick: settingsSheet }, 'Settings'), del);
+  openSheet(tx('Piece'),
+    h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Share or back up')), h('span', { class: 'muted' }, tx('Save the piece as a file to send or keep.'))), h('button', { class: 'btn', onclick: shareSheet }, tx('Share'))),
+    h('button', { class: 'btn', onclick: async () => { const c = await duplicatePiece(piece.id); if (!c) return; closeSheet(); toast(tx('Made “{title}”.', { title: c.title })); goLibrary(); await openPiece(c.id); } }, tx('Duplicate this piece')),
+    sources().length > 1 ? h('button', { class: 'btn', onclick: sourceSheet }, videoOnly() ? tx('Choose a video (voice part)') : tx('Choose a track (voice part)')) : null,
+    piece.src?.files && window.PPX?.offlineSheet ? h('button', { class: 'btn', onclick: () => window.PPX.offlineSheet(piece.id) }, tx('Available offline (voice parts)')) : null,
+    h('button', { class: 'btn', onclick: () => { closeSheet(); $('#editBtn').click(); } }, tx('Edit this piece (timings, text, files)')),
+    h('button', { class: 'btn', onclick: settingsSheet }, tx('Settings')), del);
 }
 // Track settings › Repeat: play the track's audio, or parts of it, several times as one timeline (track.segments).
 function playOrderBox(t) {
@@ -3094,38 +3097,38 @@ function playOrderBox(t) {
     const l = t.segments || [], fm = fileMs(), end = isFinite(fm) ? fm : Infinity;
     box.replaceChildren();
     if (!l.length) {
-      box.append(h('div', { class: 'row tr-line' }, h('span', { class: 'muted small', style: 'flex:1' }, 'Plays once, start to end.'),
-        h('button', { class: 'btn', type: 'button', onclick: () => { t.segments = [{ from: 0 }, { from: 0 }]; changed(); } }, 'Repeat')));
+      box.append(h('div', { class: 'row tr-line' }, h('span', { class: 'muted small', style: 'flex:1' }, tx('Plays once, start to end.')),
+        h('button', { class: 'btn', type: 'button', onclick: () => { t.segments = [{ from: 0 }, { from: 0 }]; changed(); } }, tx('Repeat'))));
       return;
     }
     let at = 0;
     l.forEach((sg, i) => {
       const start = at; at += Math.max(0, Math.min(sg.to ?? end, end) - Math.min(sg.from, end));
       const inp = key => {
-        const x = h('input', { type: 'text', class: 'seg-t', inputmode: 'decimal', autocomplete: 'off', value: sg[key] != null ? fmtTs(sg[key]) : '', placeholder: key === 'to' ? 'end' : '0:00', 'aria-label': (key === 'from' ? 'Start' : 'End') + ' of ' + (i + 1) });
+        const x = h('input', { type: 'text', class: 'seg-t', inputmode: 'decimal', autocomplete: 'off', value: sg[key] != null ? fmtTs(sg[key]) : '', placeholder: key === 'to' ? 'end' : '0:00', 'aria-label': (key === 'from' ? tx('Start of {n}', { n: i + 1 }) : tx('End of {n}', { n: i + 1 })) });
         x.onchange = () => {
           const v = x.value.trim();
           if (!v || /^end$/i.test(v)) { if (key === 'to') delete sg.to; else sg.from = 0; }
           else if (/^\d{1,2}(?::\d{1,2}){0,2}(?:\.\d{1,3})?$/.test(v)) sg[key] = Math.round(tsToMs(v));
-          else { toast('Type a time in the audio file, like 2:10 or 2:10.5' + (key === 'to' ? ', or leave it empty for the end.' : '.')); x.value = sg[key] != null ? fmtTs(sg[key]) : ''; return; }
-          if (sg.to != null && sg.to <= sg.from) { toast('The end has to come after the start.'); delete sg.to; }
+          else { toast((key === 'to' ? tx('Type a time in the audio file, like 2:10 or 2:10.5, or leave it empty for the end.') : tx('Type a time in the audio file, like 2:10 or 2:10.5.'))); x.value = sg[key] != null ? fmtTs(sg[key]) : ''; return; }
+          if (sg.to != null && sg.to <= sg.from) { toast(tx('The end has to come after the start.')); delete sg.to; }
           changed();
         };
         return x;
       };
       const mv = d => { const j = i + d; [l[i], l[j]] = [l[j], l[i]]; changed(); };
       box.append(h('div', { class: 'tr-row seg-row' },
-        h('button', { class: 'btn seg-n', type: 'button', 'aria-label': 'Play from ' + (i + 1) + ' (' + fmt(start) + ' in the track)', title: fmt(start) + ' in the track', onclick: () => playAt(start) }, '▶ ' + (i + 1)), inp('from'), h('span', { class: 'muted' }, '–'), inp('to'),
+        h('button', { class: 'btn seg-n', type: 'button', 'aria-label': tx('Play from {n} ({time} in the track)', { n: i + 1, time: fmt(start) }), title: tx('{time} in the track', { time: fmt(start) }), onclick: () => playAt(start) }, '▶ ' + (i + 1)), inp('from'), h('span', { class: 'muted' }, '–'), inp('to'),
         h('span', { class: 'seg-btns' },
-          h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Repeat ' + (i + 1), title: 'Repeat', onclick: () => { l.splice(i + 1, 0, { ...sg }); changed(); } }, '⧉'),
-          h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Move up', disabled: i === 0 || undefined, onclick: () => mv(-1) }, '↑'),
-          h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Move down', disabled: i === l.length - 1 || undefined, onclick: () => mv(1) }, '↓'),
-          h('button', { class: 'btn icon danger', type: 'button', 'aria-label': 'Remove ' + (i + 1), onclick: () => { l.splice(i, 1); changed(); } }, '✕'))));
+          h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Repeat {n}', { n: i + 1 }), title: tx('Repeat'), onclick: () => { l.splice(i + 1, 0, { ...sg }); changed(); } }, '⧉'),
+          h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Move up'), disabled: i === 0 || undefined, onclick: () => mv(-1) }, '↑'),
+          h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Move down'), disabled: i === l.length - 1 || undefined, onclick: () => mv(1) }, '↓'),
+          h('button', { class: 'btn icon danger', type: 'button', 'aria-label': tx('Remove {name}', { name: i + 1 }), onclick: () => { l.splice(i, 1); changed(); } }, '✕'))));
     });
-    box.append(h('span', { class: 'muted small' }, 'Positions in the audio file, played one after another' + (isFinite(at) ? ', ' + fmt(at) + ' in all' : '') + '. Leave the end empty for the end of the file. The track’s timings follow this joined order.'),
+    box.append(h('span', { class: 'muted small' }, (isFinite(at) ? tx('Positions in the audio file, played one after another, {time} in all.', { time: fmt(at) }) : tx('Positions in the audio file, played one after another.')) + ' ' + tx('Leave the end empty for the end of the file. The track’s timings follow this joined order.')),
       h('div', { class: 'seg-foot' },
-        h('button', { class: 'btn', type: 'button', onclick: () => { l.push({ from: 0 }); changed(); } }, '+ Add'),
-        h('button', { class: 'btn', type: 'button', onclick: () => { delete t.segments; changed(); } }, 'Play once')));
+        h('button', { class: 'btn', type: 'button', onclick: () => { l.push({ from: 0 }); changed(); } }, tx('+ Add')),
+        h('button', { class: 'btn', type: 'button', onclick: () => { delete t.segments; changed(); } }, tx('Play once'))));
   };
   draw();
   return box;
@@ -3140,7 +3143,7 @@ function pieceAudio() {
   }
   return [...out.values()];
 }
-const twoTapBtn = (label, go, text = '✕', armedText = 'Remove?') => {
+const twoTapBtn = (label, go, text = '✕', armedText = tx('Remove?')) => {
   const b = h('button', { class: 'btn danger' + (text === '✕' ? ' icon' : ''), type: 'button', 'aria-label': label, onclick: () => {
     if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = armedText; b.classList.remove('icon'); setTimeout(() => { b.classList.remove('armed'); if (text === '✕') b.classList.add('icon'); b.textContent = text; }, 3000); return; }
     go();
@@ -3152,28 +3155,28 @@ function editToolsSheet(isNew) {
   commitLyricEdits(); isNew = !!(isNew === true || piece.fresh);
   const panel = $('#sheetPanel'), keepY = !$('#sheet').hidden && panel.querySelector('.info-sect') ? panel.scrollTop : 0;
   const sect = (name, ...kids) => h('section', { class: 'info-sect' }, h('h3', null, name), ...kids);
-  const title = h('input', { type: 'text', id: 'rnTitle', value: piece.title || '', placeholder: 'e.g. Locus iste', autocomplete: 'off' });
-  const part = h('input', { type: 'text', id: 'rnPart', value: piece.part || '', placeholder: 'Optional', autocomplete: 'off' });
-  const saveNames = () => { piece.title = title.value.trim() || piece.title; piece.part = part.value.trim(); $('#pTitle').textContent = piece.title || 'Untitled'; renderTracks(); savePiece(); };
+  const title = h('input', { type: 'text', id: 'rnTitle', value: piece.title || '', placeholder: tx('e.g. Locus iste'), autocomplete: 'off' });
+  const part = h('input', { type: 'text', id: 'rnPart', value: piece.part || '', placeholder: tx('Optional'), autocomplete: 'off' });
+  const saveNames = () => { piece.title = title.value.trim() || piece.title; piece.part = part.value.trim(); $('#pTitle').textContent = piece.title || tx('Untitled'); renderTracks(); savePiece(); };
   title.onchange = saveNames; part.onchange = saveNames;
   const toggle = k => { if (openTr.has(k)) openTr.delete(k); else openTr.add(k); editToolsSheet(); };
   const vids = getVideos(piece);
   const ytRow = v => h('div', { class: 'fl-row' }, h('span', { class: 'fl-kind yt' }, 'YouTube'),
-    h('button', { class: 'fl-name', type: 'button', title: 'Change this link', onclick: () => ytSheet(v.track, v) }, h('span', null, v.track ? (v.url || ytUrl(v.id)).replace(/^https?:\/\/(www\.)?/, '') : v.name), v.track ? null : h('span', { class: 'muted small' }, ' · no audio')),
-    twoTapBtn('Remove the link ' + v.name, () => { piece.videos = vids.filter(x => x !== v); if (!piece.videos.length) delete piece.videos; videosChanged(); }));
+    h('button', { class: 'fl-name', type: 'button', title: tx('Change this link'), onclick: () => ytSheet(v.track, v) }, h('span', null, v.track ? (v.url || ytUrl(v.id)).replace(/^https?:\/\/(www\.)?/, '') : v.name), v.track ? null : h('span', { class: 'muted small' }, ' · ' + tx('no audio'))),
+    twoTapBtn(tx('Remove the link {name}', { name: v.name }), () => { piece.videos = vids.filter(x => x !== v); if (!piece.videos.length) delete piece.videos; videosChanged(); }));
 
   // Tracks: each one is an audio file (or several, played in a row), with its voice part, timing, verses, repeat and video.
   const trackCards = piece.tracks.map(t => {
     const open = openTr.has(t.id), n = setsCount(setsOf(ownerOf(t))), tv = vids.filter(v => v.track === t.id);
     const files = [t, ...(t.more || [])], len = joinedMs(t.segments, t.durationMs) + (t.more || []).reduce((s, m) => s + (m.durationMs || 0), 0);
-    const tags = [timingState(t, true).replace(/^./, c => c.toUpperCase()) + (n ? ` (${n})` : ''), files.length > 1 ? files.length + ' files' : '', realSegs(t.segments) ? 'repeats' : '', t.oneVerse ? 'one verse' : '', tv.length ? 'YouTube' : ''].filter(Boolean);
+    const tags = [timingState(t, true).replace(/^./, c => c.toUpperCase()) + (n ? ` (${n})` : ''), files.length > 1 ? txn('{n} files', files.length) : '', realSegs(t.segments) ? tx('repeats') : '', t.oneVerse ? tx('one verse') : '', tv.length ? 'YouTube' : ''].filter(Boolean);
     const head = h('div', { class: 'tr-head' },
       h('button', { class: 'tr-tog', type: 'button', 'aria-expanded': open ? 'true' : 'false', onclick: () => toggle(t.id) }, sheetCaret(open),
         h('span', { class: 'tr-main' }, h('b', null, h('span', { class: 'tr-title' }, trackLabel(t)), len ? h('span', { class: 'muted small' }, ' · ' + fmt(len)) : null),
           h('span', { class: 'small tr-tm' + (n ? '' : ' none') }, tags.join(' · ')))),
-      t.id === activeTrack ? h('span', { class: 'small tr-on' }, 'Selected') : h('button', { class: 'btn', type: 'button', onclick: async () => { piece.userTrack = t.id; savePiece(); await loadTrack(t.id); editToolsSheet(); } }, 'Select'));
+      t.id === activeTrack ? h('span', { class: 'small tr-on' }, tx('Selected')) : h('button', { class: 'btn', type: 'button', onclick: async () => { piece.userTrack = t.id; savePiece(); await loadTrack(t.id); editToolsSheet(); } }, tx('Select')));
     if (!open) return h('div', { class: 'tr-card' + (t.id === activeTrack ? ' cur' : '') }, head);
-    const lab = h('input', { type: 'text', value: trackLabel(t), 'aria-label': 'Name of ' + t.name, class: 'tr-lab' });
+    const lab = h('input', { type: 'text', value: trackLabel(t), 'aria-label': tx('Name of {name}', { name: t.name }), class: 'tr-lab' });
     const relabel = () => { lab.value = trackLabel(t); const ti = lab.closest('.tr-card')?.querySelector('.tr-title'); if (ti) ti.textContent = trackLabel(t); savePiece(); renderTracks(); renderTrackRow(); };
     lab.onchange = () => { const v = lab.value.trim(); if (v && v !== stripExt(t.name)) t.label = v; else if (t.parts?.length) t.label = partsName(t.parts); else delete t.label; relabel(); };
     const picker = trackPartsPicker(t, (old, now) => {
@@ -3182,20 +3185,20 @@ function editToolsSheet(isNew) {
       relabel();
     });
     const vn = verses()?.vi.count || 1;
-    const vSeg = h('div', { class: 'segctl', role: 'group', 'aria-label': 'Verses in this audio' },
-      ...[[false, vn > 1 ? 'All ' + vn : 'All'], [true, 'One']].map(([one, l]) => h('button', { type: 'button', 'aria-pressed': !!t.oneVerse === one ? 'true' : 'false', 'aria-selected': !!t.oneVerse === one ? 'true' : 'false', onclick: () => setOneVerse(t, one) }, l)));
+    const vSeg = h('div', { class: 'segctl', role: 'group', 'aria-label': tx('Verses in this audio') },
+      ...[[false, vn > 1 ? tx('All {vn}', { vn }) : tx('All')], [true, tx('One')]].map(([one, l]) => h('button', { type: 'button', 'aria-pressed': !!t.oneVerse === one ? 'true' : 'false', 'aria-selected': !!t.oneVerse === one ? 'true' : 'false', onclick: () => setOneVerse(t, one) }, l)));
     const sub = (name, ...kids) => h('div', { class: 'tr-sub' }, h('span', { class: 'lbl2' }, name), ...kids);
     return h('div', { class: 'tr-card open' + (t.id === activeTrack ? ' cur' : '') }, head,
       h('div', { class: 'tr-body' },
-        sub('Voice parts', picker, h('span', { class: 'lbl2', style: 'margin-top:4px' }, 'Name'), lab),
-        sub('Audio', ...files.map((f, i) => h('div', { class: 'fl-row' }, h('span', { class: 'fl-kind' }, i ? '+ ' + (i + 1) : '1'),
-          h('span', { class: 'fl-name' }, h('span', null, f.name), h('span', { class: 'muted small' }, (f.durationMs ? ' · ' + fmt(f.durationMs) : '') + (missing.includes(f.id) ? ' · missing' : ''))),
-          i ? twoTapBtn('Remove ' + f.name + ' from this track', () => removeExtra(t, f.id)) : null)),
-          h('button', { class: 'btn', type: 'button', onclick: () => appendSheet(t) }, '+ Append audio')),
-        sub('Verses in this audio', vSeg, t.oneVerse ? h('span', { class: 'muted small' }, 'Every verse uses the first verse’s timings.') : null),
-        sub('Repeat', playOrderBox(t)),
-        sub('YouTube', ...tv.map(ytRow), h('button', { class: 'btn', type: 'button', onclick: () => ytSheet(t.id) }, '+ YouTube link')),
-        h('div', { class: 'row', style: 'justify-content:flex-end' }, twoTapBtn('Remove the track ' + trackLabel(t), () => removeTrack(t.id), 'Remove track', 'Remove the track?'))));
+        sub(tx('Voice parts'), picker, h('span', { class: 'lbl2', style: 'margin-top:4px' }, tx('Name')), lab),
+        sub(tx('Audio'), ...files.map((f, i) => h('div', { class: 'fl-row' }, h('span', { class: 'fl-kind' }, i ? '+ ' + (i + 1) : '1'),
+          h('span', { class: 'fl-name' }, h('span', null, f.name), h('span', { class: 'muted small' }, (f.durationMs ? ' · ' + fmt(f.durationMs) : '') + (missing.includes(f.id) ? ' · ' + tx('missing') : ''))),
+          i ? twoTapBtn(tx('Remove {name} from this track', { name: f.name }), () => removeExtra(t, f.id)) : null)),
+          h('button', { class: 'btn', type: 'button', onclick: () => appendSheet(t) }, tx('+ Append audio'))),
+        sub(tx('Verses in this audio'), vSeg, t.oneVerse ? h('span', { class: 'muted small' }, tx('Every verse uses the first verse’s timings.')) : null),
+        sub(tx('Repeat'), playOrderBox(t)),
+        sub('YouTube', ...tv.map(ytRow), h('button', { class: 'btn', type: 'button', onclick: () => ytSheet(t.id) }, tx('+ YouTube link'))),
+        h('div', { class: 'row', style: 'justify-content:flex-end' }, twoTapBtn(tx('Remove the track {trackLabel}', { trackLabel: trackLabel(t) }), () => removeTrack(t.id), tx('Remove track'), tx('Remove the track?')))));
   });
   const looseVids = vids.filter(v => !v.track || !piece.tracks.some(t => t.id === v.track));
 
@@ -3203,44 +3206,44 @@ function editToolsSheet(isNew) {
   const ssc = isSheet(piece.score) ? piece.score : isSheet(piece.alt?.score) ? piece.alt.score : null;
   const sfiles = scoreFiles(ssc), lv = lyricsView(piece);
   const fileRows = sfiles.map((it, i) => h('div', { class: 'fl-row' },
-    h('span', { class: 'fl-kind' }, isPdfFile(it) ? 'PDF' : 'Photo'),
-    h('span', { class: 'fl-name' }, h('span', null, it.name), h('span', { class: 'muted small' }, (isPdfFile(it) && it.pages ? ` · ${it.pages} p.` : '') + (missing.includes(it.id) ? ' · missing' : ''))),
-    sfiles.length > 1 ? h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Move up', disabled: i === 0 || undefined, onclick: () => editScoreFiles(l => { [l[i - 1], l[i]] = [l[i], l[i - 1]]; }) }, '↑') : null,
-    sfiles.length > 1 ? h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Move down', disabled: i === sfiles.length - 1 || undefined, onclick: () => editScoreFiles(l => { [l[i + 1], l[i]] = [l[i], l[i + 1]]; }) }, '↓') : null,
-    h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Replace ' + it.name, title: 'Replace', onclick: () => pickFile(isPdfFile(it) ? 'application/pdf,.pdf' : 'image/*', f => replaceScoreFile(i, f)) }, '⇄'),
-    sfiles.length > 1 ? h('button', { class: 'btn icon danger', type: 'button', 'aria-label': 'Remove ' + it.name, onclick: () => editScoreFiles(l => { l.splice(i, 1); }) }, '✕') : twoTapBtn('Remove the score', () => removeView(false))));
-  if (lv) { const md = lyricModel(lv.score); fileRows.push(h('div', { class: 'fl-row' }, h('span', { class: 'fl-kind txt' }, 'Text'),
-    h('button', { class: 'fl-name', type: 'button', title: 'Open the text', onclick: () => textSheet() }, h('span', null, lv.score.name || 'Text'), h('span', { class: 'muted small' }, ` · ${md.segs.length} line${md.segs.length === 1 ? '' : 's'}`)),
-    h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Edit the text', title: 'Edit', onclick: () => textSheet() }, '✎'),
-    twoTapBtn('Remove the text', () => removeView(true)))); }
-  for (const e of pieceAudio()) fileRows.push(h('div', { class: 'fl-row' }, h('span', { class: 'fl-kind' }, 'Audio'),
-    h('span', { class: 'fl-name' }, h('span', null, e.f.name), h('span', { class: 'muted small' }, (e.f.durationMs ? ' · ' + fmt(e.f.durationMs) : '') + ' · ' + [e.main ? trackLabel(e.main) : '', ...e.more.map(t => '+' + trackLabel(t))].filter(Boolean).join(', ') + (missing.includes(e.f.id) ? ' · missing' : ''))),
-    e.main ? twoTapBtn('Remove ' + e.f.name + ' and its track', () => removeTrack(e.main.id)) : twoTapBtn('Remove ' + e.f.name, async () => { for (const t of e.more) await removeExtra(t, e.f.id, true); editToolsSheet(); })));
+    h('span', { class: 'fl-kind' }, isPdfFile(it) ? 'PDF' : tx('Photo')),
+    h('span', { class: 'fl-name' }, h('span', null, it.name), h('span', { class: 'muted small' }, (isPdfFile(it) && it.pages ? ' · ' + tx('{n} p.', { n: it.pages }) : '') + (missing.includes(it.id) ? ' · ' + tx('missing') : ''))),
+    sfiles.length > 1 ? h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Move up'), disabled: i === 0 || undefined, onclick: () => editScoreFiles(l => { [l[i - 1], l[i]] = [l[i], l[i - 1]]; }) }, '↑') : null,
+    sfiles.length > 1 ? h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Move down'), disabled: i === sfiles.length - 1 || undefined, onclick: () => editScoreFiles(l => { [l[i + 1], l[i]] = [l[i], l[i + 1]]; }) }, '↓') : null,
+    h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Replace {name}', { name: it.name }), title: tx('Replace'), onclick: () => pickFile(isPdfFile(it) ? 'application/pdf,.pdf' : 'image/*', f => replaceScoreFile(i, f)) }, '⇄'),
+    sfiles.length > 1 ? h('button', { class: 'btn icon danger', type: 'button', 'aria-label': tx('Remove {name}', { name: it.name }), onclick: () => editScoreFiles(l => { l.splice(i, 1); }) }, '✕') : twoTapBtn(tx('Remove the score'), () => removeView(false))));
+  if (lv) { const md = lyricModel(lv.score); fileRows.push(h('div', { class: 'fl-row' }, h('span', { class: 'fl-kind txt' }, tx('Text')),
+    h('button', { class: 'fl-name', type: 'button', title: tx('Open the text'), onclick: () => textSheet() }, h('span', null, lv.score.name || tx('Text')), h('span', { class: 'muted small' }, ' · ' + txn('{n} lines', md.segs.length))),
+    h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Edit the text'), title: tx('Edit'), onclick: () => textSheet() }, '✎'),
+    twoTapBtn(tx('Remove the text'), () => removeView(true)))); }
+  for (const e of pieceAudio()) fileRows.push(h('div', { class: 'fl-row' }, h('span', { class: 'fl-kind' }, tx('Audio')),
+    h('span', { class: 'fl-name' }, h('span', null, e.f.name), h('span', { class: 'muted small' }, (e.f.durationMs ? ' · ' + fmt(e.f.durationMs) : '') + ' · ' + [e.main ? trackLabel(e.main) : '', ...e.more.map(t => '+' + trackLabel(t))].filter(Boolean).join(', ') + (missing.includes(e.f.id) ? ' · ' + tx('missing') : ''))),
+    e.main ? twoTapBtn(tx('Remove {name} and its track', { name: e.f.name }), () => removeTrack(e.main.id)) : twoTapBtn(tx('Remove {name}', { name: e.f.name }), async () => { for (const t of e.more) await removeExtra(t, e.f.id, true); editToolsSheet(); })));
 
   const vc = verses(), vn = vc ? vc.vi.count : 0, vOpen = openTr.has('#verses');
   const sel = vn > 1 ? chosenVerses(vn) : [];
   const [del, share, set] = pieceItems();
-  openSheet(isNew ? 'New piece' : 'Info', isNew ? null : share,
-    sect('Piece',
-      h('div', { class: 'field' }, h('label', { for: 'rnTitle' }, 'Title'), title),
-      h('div', { class: 'field' }, h('label', { for: 'rnPart' }, 'Subtitle'), part)),
-    sect('Tracks', ...trackCards, ...looseVids.map(ytRow),
-      !piece.tracks.length && !looseVids.length ? h('div', { class: 'empty-tr' }, 'No tracks yet. Add audio files below: each one becomes a track. Or add a YouTube link.') : null),
-    sect('Files', ...fileRows,
+  openSheet(isNew ? tx('New piece') : tx('Info'), isNew ? null : share,
+    sect(tx('Piece'),
+      h('div', { class: 'field' }, h('label', { for: 'rnTitle' }, tx('Title')), title),
+      h('div', { class: 'field' }, h('label', { for: 'rnPart' }, tx('Subtitle')), part)),
+    sect(tx('Tracks'), ...trackCards, ...looseVids.map(ytRow),
+      !piece.tracks.length && !looseVids.length ? h('div', { class: 'empty-tr' }, tx('No tracks yet. Add audio files below: each one becomes a track. Or add a YouTube link.')) : null),
+    sect(tx('Files'), ...fileRows,
       h('div', { class: 'add-row' },
-        h('button', { class: 'btn', type: 'button', onclick: () => pickFile('audio/*,.mp3,.m4a,.wav,application/pdf,.pdf,image/*,text/plain,.txt', addPieceFiles, true) }, '+ Add files'),
-        lv ? null : h('button', { class: 'btn', type: 'button', onclick: () => textSheet() }, '+ Add text'),
-        h('button', { class: 'btn', type: 'button', onclick: () => ytSheet() }, '+ YouTube link')),
-      fileRows.length ? null : h('span', { class: 'muted small' }, 'Audio (MP3, M4A, WAV) becomes tracks; the voice part is read from the file name, like “Ave Verum - Bass.mp3”. PDF or photos: the score. Text: the lyrics.')),
+        h('button', { class: 'btn', type: 'button', onclick: () => pickFile('audio/*,.mp3,.m4a,.wav,application/pdf,.pdf,image/*,text/plain,.txt', addPieceFiles, true) }, tx('+ Add files')),
+        lv ? null : h('button', { class: 'btn', type: 'button', onclick: () => textSheet() }, tx('+ Add text')),
+        h('button', { class: 'btn', type: 'button', onclick: () => ytSheet() }, tx('+ YouTube link'))),
+      fileRows.length ? null : h('span', { class: 'muted small' }, tx('Audio (MP3, M4A, WAV) becomes tracks; the voice part is read from the file name, like “Ave Verum - Bass.mp3”. PDF or photos: the score. Text: the lyrics.'))),
     h('section', { class: 'info-sect' },
-      h('button', { class: 'sect-tog', type: 'button', 'aria-expanded': vOpen ? 'true' : 'false', onclick: () => toggle('#verses') }, sheetCaret(vOpen), h('h3', null, 'Verses and repeat'),
-        h('span', { class: 'muted small' }, vn > 1 ? `${vn} verses · choir sings ${sel.length === vn ? 'all' : sel.map(k => k + 1).join(', ')}` : vn === 1 ? '1 verse' : '')),
-      vOpen ? h('span', { class: 'muted small' }, vn > 1 ? `This song has ${vn} verses (counted from the text).` : vn === 1 ? 'This song has one verse. Label the verses in the text, like [Verse 2], or leave an empty line between them.' : 'Add the text to count the verses.') : null,
-      vOpen && vn > 1 ? versesCtl(vn, 'Verses the choir sings', 'Saved with the piece and shared with it. Singers can still change it for themselves.') : null,
-      vOpen ? h('span', { class: 'muted small' }, 'How many verses each audio holds, and whether it repeats, is set per track: open a track above.') : null),
-    h('button', { class: 'btn', type: 'button', onclick: () => powerSheet(piece) }, 'Edit everything as text'),
+      h('button', { class: 'sect-tog', type: 'button', 'aria-expanded': vOpen ? 'true' : 'false', onclick: () => toggle('#verses') }, sheetCaret(vOpen), h('h3', null, tx('Verses and repeat')),
+        h('span', { class: 'muted small' }, vn > 1 ? (sel.length === vn ? txn('{n} verses · choir sings all', vn) : txn('{n} verses · choir sings {list}', vn, { list: sel.map(k => k + 1).join(', ') })) : vn === 1 ? tx('1 verse') : '')),
+      vOpen ? h('span', { class: 'muted small' }, vn > 1 ? tx('This song has {vn} verses (counted from the text).', { vn }) : vn === 1 ? tx('This song has one verse. Label the verses in the text, like [Verse 2], or leave an empty line between them.') : tx('Add the text to count the verses.')) : null,
+      vOpen && vn > 1 ? versesCtl(vn, tx('Verses the choir sings'), tx('Saved with the piece and shared with it. Singers can still change it for themselves.')) : null,
+      vOpen ? h('span', { class: 'muted small' }, tx('How many verses each audio holds, and whether it repeats, is set per track: open a track above.')) : null),
+    h('button', { class: 'btn', type: 'button', onclick: () => powerSheet(piece) }, tx('Edit everything as text')),
     isNew ? null : set, isNew ? null : del,
-    isNew ? h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'button', onclick: () => { saveNames(); if (!piece.title) { title.focus(); return toast('Give the piece a title.'); } closeSheet(); } }, 'Done')) : null);
+    isNew ? h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'button', onclick: () => { saveNames(); if (!piece.title) { title.focus(); return toast(tx('Give the piece a title.')); } closeSheet(); } }, tx('Done'))) : null);
   if (keepY) panel.scrollTop = keepY;
   if (isNew && !piece.title) setTimeout(() => title.focus(), 50);
 }
@@ -3254,23 +3257,23 @@ function setOneVerse(t, one) {
 // The text (lyrics) as a file item: written or pasted here, opened again by tapping it in Files.
 function textSheet(preset, name) {
   const lv = lyricsView(piece), orig = lv ? lv.score.text : '';
-  const ta = h('textarea', { id: 'rnText', class: 'pw-ta', spellcheck: 'false', placeholder: 'Paste the lyrics here. Line breaks are kept as they are.\n\n[Verse 1]\nFirst line\nSecond line\n\nTimes at the start of a line, like 0:12, become its timing.' });
+  const ta = h('textarea', { id: 'rnText', class: 'pw-ta', spellcheck: 'false', placeholder: tx('Paste the lyrics here. Line breaks are kept as they are.\n\n[Verse 1]\nFirst line\nSecond line\n\nTimes at the start of a line, like 0:12, become its timing.') });
   ta.value = preset != null ? preset.replace(/\r\n?/g, '\n') : orig;
   const dirty = () => ta.value.replace(/\s+$/, '') !== orig;
   const save = h('button', { class: 'btn primary', type: 'button', disabled: !dirty() || undefined, onclick: async () => {
     if (await saveLyricsText(ta.value) === false) return;
     const nv = lyricsView(piece); if (nv && name) { nv.score.name = name; savePiece(); }
     editToolsSheet();
-  } }, 'Save');
+  } }, tx('Save'));
   ta.addEventListener('input', () => { save.disabled = !dirty(); });
   const back = h('button', { class: 'btn', type: 'button', onclick: () => {
-    if (dirty() && !back.classList.contains('armed')) { back.classList.add('armed'); back.textContent = 'Discard changes?'; setTimeout(() => { back.classList.remove('armed'); back.textContent = 'Close'; }, 3000); return; }
+    if (dirty() && !back.classList.contains('armed')) { back.classList.add('armed'); back.textContent = tx('Discard changes?'); setTimeout(() => { back.classList.remove('armed'); back.textContent = tx('Close'); }, 3000); return; }
     editToolsSheet();
-  } }, 'Close');
-  openSheet(lv ? (lv.score.name || 'Text') : 'Add text',
-    preset != null && lv ? h('span', { class: 'muted small' }, 'This is the text from the file. Save replaces the lyrics; timings stay on the lines that match.') : null,
+  } }, tx('Close'));
+  openSheet(lv ? (lv.score.name || tx('Text')) : tx('Add text'),
+    preset != null && lv ? h('span', { class: 'muted small' }, tx('This is the text from the file. Save replaces the lyrics; timings stay on the lines that match.')) : null,
     h('div', { class: 'field' }, ta),
-    lv && setsCount(setsOf(timingOwner())) ? h('span', { class: 'muted small' }, 'Fixing words, adding or removing lines keeps the timings of the other lines.') : null,
+    lv && setsCount(setsOf(timingOwner())) ? h('span', { class: 'muted small' }, tx('Fixing words, adding or removing lines keeps the timings of the other lines.')) : null,
     h('div', { class: 'actions' }, back, save));
   setTimeout(() => { if (!lv || preset != null) ta.focus(); }, 50);
 }
@@ -3278,37 +3281,37 @@ function textSheet(preset, name) {
 function appendSheet(t) {
   const have = new Set([t.id, ...(t.more || []).map(m => m.id)]);
   const avail = pieceAudio().map(e => e.f).filter(f => !have.has(f.id));
-  openSheet('Append audio to “' + trackLabel(t) + '”',
-    h('span', { class: 'muted small' }, 'It plays after this track’s own audio (and its repeats), as one timeline. To play the same audio again, use Repeat in the track.'),
-    avail.length ? h('span', { class: 'lbl2' }, 'Files in this piece') : null,
+  openSheet(tx('Append audio to “{trackLabel}”', { trackLabel: trackLabel(t) }),
+    h('span', { class: 'muted small' }, tx('It plays after this track’s own audio (and its repeats), as one timeline. To play the same audio again, use Repeat in the track.')),
+    avail.length ? h('span', { class: 'lbl2' }, tx('Files in this piece')) : null,
     ...avail.map(f => h('button', { class: 'btn fl-pick', type: 'button', onclick: () => appendRef(t, f) }, h('span', { class: 'fl-name' }, h('span', null, f.name), h('span', { class: 'muted small' }, f.durationMs ? ' · ' + fmt(f.durationMs) : '')))),
     h('div', { class: 'actions' },
-      h('button', { class: 'btn', type: 'button', onclick: () => editToolsSheet() }, 'Back'),
-      h('button', { class: avail.length ? 'btn' : 'btn primary', type: 'button', onclick: () => pickFile('audio/*,.mp3,.m4a,.wav', f => appendAudio(t, f)) }, 'Upload a file…')));
+      h('button', { class: 'btn', type: 'button', onclick: () => editToolsSheet() }, tx('Back')),
+      h('button', { class: avail.length ? 'btn' : 'btn primary', type: 'button', onclick: () => pickFile('audio/*,.mp3,.m4a,.wav', f => appendAudio(t, f)) }, tx('Upload a file…'))));
 }
 // Add or change a YouTube link, and pick the track it goes with (or none: the piece plays from YouTube).
 function ytSheet(trackId, v) {
   const url = h('input', { type: 'url', id: 'ytUrlIn', placeholder: 'https://youtu.be/…', autocomplete: 'off', value: v ? (v.url || ytUrl(v.id)) : '' });
-  const tsel = h('select', { id: 'ytTrack' }, ...piece.tracks.map(t => h('option', { value: t.id }, trackLabel(t))), h('option', { value: '' }, piece.tracks.length ? 'No audio track (YouTube only)' : 'Its own (YouTube only)'));
+  const tsel = h('select', { id: 'ytTrack' }, ...piece.tracks.map(t => h('option', { value: t.id }, trackLabel(t))), h('option', { value: '' }, piece.tracks.length ? tx('No audio track (YouTube only)') : tx('Its own (YouTube only)')));
   const vs = getVideos(piece);
   tsel.value = trackId ?? v?.track ?? (piece.tracks.find(t => !vs.some(x => x.track === t.id))?.id || '');
-  const name = h('input', { type: 'text', id: 'ytName2', placeholder: 'e.g. Alto', autocomplete: 'off', value: v && !v.track ? v.name : '' });
-  const nameF = h('div', { class: 'field' }, h('label', { for: 'ytName2' }, 'Voice part'), name);
+  const name = h('input', { type: 'text', id: 'ytName2', placeholder: tx('e.g. Alto'), autocomplete: 'off', value: v && !v.track ? v.name : '' });
+  const nameF = h('div', { class: 'field' }, h('label', { for: 'ytName2' }, tx('Voice part')), name);
   const sync = () => { nameF.hidden = !!tsel.value; }; tsel.onchange = sync; sync();
-  openSheet(v ? 'YouTube link' : 'Add a YouTube link',
-    h('div', { class: 'field' }, h('label', { for: 'ytUrlIn' }, 'Link'), url),
-    h('div', { class: 'field' }, h('label', { for: 'ytTrack' }, 'Track'), tsel), nameF,
-    h('span', { class: 'muted small' }, 'A link on a track plays the same music as its audio, so it uses the track’s timings. Without audio, the piece plays from YouTube.'),
+  openSheet(v ? tx('YouTube link') : tx('Add a YouTube link'),
+    h('div', { class: 'field' }, h('label', { for: 'ytUrlIn' }, tx('Link')), url),
+    h('div', { class: 'field' }, h('label', { for: 'ytTrack' }, tx('Track')), tsel), nameF,
+    h('span', { class: 'muted small' }, tx('A link on a track plays the same music as its audio, so it uses the track’s timings. Without audio, the piece plays from YouTube.')),
     h('div', { class: 'actions' },
-      h('button', { class: 'btn', type: 'button', onclick: () => editToolsSheet() }, 'Back'),
+      h('button', { class: 'btn', type: 'button', onclick: () => editToolsSheet() }, tx('Back')),
       h('button', { class: 'btn primary', type: 'button', onclick: () => {
-        const id = youtubeId(url.value.trim()); if (!id) return toast('This doesn’t look like a YouTube link.');
+        const id = youtubeId(url.value.trim()); if (!id) return toast(tx('This doesn’t look like a YouTube link.'));
         const tr = piece.tracks.find(t => t.id === tsel.value);
         const nv = { kind: 'youtube', id, url: /^https?:/i.test(url.value.trim()) ? url.value.trim() : ytUrl(id), name: tr ? trackLabel(tr) : (name.value.trim() || 'Video ' + (vs.length + 1)), track: tr ? tr.id : undefined };
         const list = vs.filter(x => x !== v && x.id !== id); const at = v ? vs.indexOf(v) : list.length;
         list.splice(Math.min(at, list.length), 0, nv); piece.videos = list;
-        videosChanged(); toast('YouTube link saved' + (tr ? ' with ' + trackLabel(tr) : '') + '.');
-      } }, 'Save')));
+        videosChanged(); toast((tr ? tx('YouTube link saved with {track}.', { track: trackLabel(tr) }) : tx('YouTube link saved.')));
+      } }, tx('Save'))));
   if (!v) setTimeout(() => url.focus(), 50);
 }
 async function videosChanged() {
@@ -3323,7 +3326,7 @@ async function addPieceFiles(fs) {
   if (aud.length) {
     let n = 0; for (const f of aud) if (await addTrackFile(f, true)) n++;
     if (n && (!activeTrack || activeTrack === SILENT)) await loadTrack(piece.tracks[0].id);
-    if (n) msg.push(`${n} track${n > 1 ? 's' : ''} added`);
+    if (n) msg.push(txn('{n} tracks added', n));
     if (!piece.title && aud[0]) { piece.title = splitPartName(aud[0].name).title; $('#pTitle').textContent = piece.title; savePiece(); }
   }
   if (sheet.length) {
@@ -3337,12 +3340,12 @@ async function addPieceFiles(fs) {
       if (isLinked(piece)) deriveLinked('lyrics');
       await savePiece(true); await checkMissing(); await renderScore(); setMode(mode); renderTracks(); curIdx = -2; tick();
     }
-    msg.push('score added');
+    msg.push(tx('score added'));
   }
   for (const f of txt) {
     const text = (await f.text()).replace(/^﻿/, '');
     if (!text.trim()) continue;
-    if (!lyricsView(piece)) { if (await saveLyricsText(text) !== false) { lyricsView(piece).score.name = f.name; savePiece(); msg.push('text added'); } }
+    if (!lyricsView(piece)) { if (await saveLyricsText(text) !== false) { lyricsView(piece).score.name = f.name; savePiece(); msg.push(tx('text added')); } }
     else { textSheet(text, f.name); if (msg.length) toast(msg.join(', ').replace(/^./, c => c.toUpperCase()) + '.'); return; }
     break;
   }
@@ -3370,7 +3373,7 @@ function lineMap(a, b) {
 async function saveLyricsText(raw) {
   const lines = raw.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n');
   const r = parseLyricLines(lines), lv = lyricsView(piece);
-  if (!r.text.trim()) { toast('To remove the lyrics, use ✕ next to Save text.'); return false; }
+  if (!r.text.trim()) { toast(tx('To remove the lyrics, use ✕ next to Save text.')); return false; }
   if (!lv) {
     const score = { kind: 'lyrics', text: r.text, breaks: r.breaks, links: r.links };
     clearStored('lyrics');
@@ -3401,7 +3404,7 @@ async function saveLyricsText(raw) {
   vCache = null; altMd = null; opCache = {};
   if (isLinked(piece) && viewsOf(piece).sv) deriveLinked(r.anchors.length ? 'lyrics' : 'sheet');
   await savePiece(true); await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode); renderTracks(); curIdx = -2; compIdx = -2; tick(); highlight(true); renderComp(); dropLateVerseTimings();
-  toast(r.anchors.length ? `Text saved, with ${r.anchors.length} time${r.anchors.length > 1 ? 's' : ''} from it.` : 'Text saved.');
+  toast(r.anchors.length ? txn('Text saved, with {n} times from it.', r.anchors.length) : tx('Text saved.'));
   return true;
 }
 // Changes the list of score files and keeps points and timings on the same pages.
@@ -3425,7 +3428,7 @@ async function editScoreFiles(change) {
   vCache = null; await savePiece(true); closeSheet();
   if (removed.length) await gcMedia(removed.map(x => x.id));
   await checkMissing(); await renderScore(); curIdx = -2; tick(); highlight(true);
-  toast(removed.length ? `Removed “${removed[0].name}”` + (gone.size ? `; ${gone.size} point${gone.size > 1 ? 's' : ''} on it removed, their timings kept unlinked.` : '.') : 'Order changed.', 4500);
+  toast(removed.length ? tx('Removed “{name}”.', { name: removed[0].name }) + (gone.size ? ' ' + txn('{n} points on it were removed, their timings kept unlinked.', gone.size) : '') : tx('Order changed.'), 4500);
 }
 // Swaps one file of the score for another; its points and timings stay where they were on its pages.
 async function replaceScoreFile(i, f) {
@@ -3437,7 +3440,7 @@ async function replaceScoreFile(i, f) {
   if (isPdfFile(it)) try { await loadPdfJs(); it.pages = (await window.pdfjsLib.getDocument({ data: new Uint8Array(await m.blob.arrayBuffer()) }).promise).numPages; } catch {}
   vCache = null; await savePiece(true); closeSheet(); if (oldId !== m.id) await gcMedia([oldId]);
   await checkMissing(); await renderScore(); curIdx = -2; tick(); highlight(true);
-  toast(`Replaced with “${m.name}”. Points and timings were kept; move a point if it no longer fits.`, 4500);
+  toast(tx('Replaced with “{name}”. Points and timings were kept; move a point if it no longer fits.', { name: m.name }), 4500);
 }
 // Removes the lyrics or the score (and its timings) from the piece.
 async function removeView(lyrics) {
@@ -3449,7 +3452,7 @@ async function removeView(lyrics) {
   piece.split = false; undoStack = []; vCache = null; altMd = null;
   await savePiece(true); closeSheet(); await gcMedia(ids);
   await checkMissing(); await renderScore(); renderTracks(); setMode(mode); curIdx = -2; tick(); highlight(true);
-  toast(lyrics ? 'Text removed.' : 'Score removed.');
+  toast(lyrics ? tx('Text removed.') : tx('Score removed.'));
 }
 async function addScoreFiles(fl) {
   const files = [...(fl?.length != null ? fl : [fl])].filter(Boolean); if (!files.length) return;
@@ -3461,7 +3464,7 @@ async function addScoreFiles(fl) {
 function trackPartsPicker(t, onChange) {
   let showDiv = trackParts(t).some(c => c.length === 2);
   const box = h('div', { class: 'partpick' });
-  const btn = (c, label) => { const on = trackParts(t).includes(c); return h('button', { type: 'button', 'aria-pressed': String(on), 'aria-selected': String(on), 'aria-label': partName(c), title: partName(c), onclick: () => {
+  const btn = (c, label) => { const on = trackParts(t).includes(c); return h('button', { type: 'button', 'aria-pressed': String(on), 'aria-selected': String(on), 'aria-label': partNameT(c), title: partNameT(c), onclick: () => {
     const old = trackParts(t); let l = old.slice();
     if (on) l = l.filter(x => x !== c);
     else if (c === 'F') l = ['F'];   // Tutti is the full mix: not together with single parts
@@ -3470,16 +3473,16 @@ function trackPartsPicker(t, onChange) {
     onChange(old, l); paint();
   } }, label); };
   const paint = () => {
-    box.replaceChildren(h('div', { class: 'segctl wrap parts', role: 'group', 'aria-label': 'Voice parts' }, ...'SATB'.split('').map(c => btn(c, c)), btn('F', 'Tutti')),
-      showDiv ? h('div', { class: 'segctl wrap parts', role: 'group', 'aria-label': 'Divisi' }, ...PART_CODES.filter(c => c.length === 2).map(c => btn(c, c))) :
-        h('button', { class: 'linkbtn', type: 'button', style: 'padding:0', onclick: () => { showDiv = true; paint(); } }, 'Divisi (S1, T2…)'));
+    box.replaceChildren(h('div', { class: 'segctl wrap parts', role: 'group', 'aria-label': tx('Voice parts') }, ...'SATB'.split('').map(c => btn(c, c)), btn('F', tx('Tutti'))),
+      showDiv ? h('div', { class: 'segctl wrap parts', role: 'group', 'aria-label': tx('Divisi') }, ...PART_CODES.filter(c => c.length === 2).map(c => btn(c, c))) :
+        h('button', { class: 'linkbtn', type: 'button', style: 'padding:0', onclick: () => { showDiv = true; paint(); } }, tx('Divisi (S1, T2…)')));
   };
   paint(); return box;
 }
 function settingsSheet() {
   const my = ls.get('myPart', '');
-  const ctl = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': 'My voice part' });
-  for (const [k, l] of [['', 'Not set'], ['S', 'Soprano'], ['A', 'Alto'], ['T', 'Tenor'], ['B', 'Bass'], ['F', 'All parts']])
+  const ctl = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': tx('My voice part') });
+  for (const [k, l] of [['', tx('Not set')], ['S', tx('Soprano')], ['A', tx('Alto')], ['T', tx('Tenor')], ['B', tx('Bass')], ['F', tx('All parts')]])
     ctl.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === my ? 'true' : 'false', 'aria-checked': k === my ? 'true' : 'false', onclick: async e => {
       ls.set('myPart', k); [...ctl.children].forEach(b => { const on = b === e.currentTarget; b.setAttribute('aria-selected', on); b.setAttribute('aria-checked', on); });
       paintDiv();
@@ -3491,30 +3494,40 @@ function settingsSheet() {
   const paintDiv = () => {
     const p = ls.get('myPart', ''), d = ls.get('myDiv', '');
     if (!p || p === 'F') { divBox.replaceChildren(); return; }
-    const seg = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': 'Divisi' });
-    for (const [k, l] of [['', 'Whole section'], ['1', p + '1'], ['2', p + '2']]) seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': String(k === d), 'aria-checked': String(k === d), onclick: async () => {
+    const seg = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': tx('Divisi') });
+    for (const [k, l] of [['', tx('Whole section')], ['1', p + '1'], ['2', p + '2']]) seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': String(k === d), 'aria-checked': String(k === d), onclick: async () => {
       ls.set('myDiv', k); paintDiv();
       if (piece && !videoOnly() && !piece.userTrack) { const t = initialTrack(); if (t && t.id !== activeTrack) await loadTrack(t.id); }
       if (piece) renderTracks();
     } }, l));
-    divBox.replaceChildren(h('span', { class: 'muted small' }, 'Divisi'), seg);
+    divBox.replaceChildren(h('span', { class: 'muted small' }, tx('Divisi')), seg);
   };
   paintDiv();
   const off = h('input', { type: 'range', id: 'offRange', min: 0, max: 400, step: 10, value: offsetMs });
-  const offVal = h('span', { class: 'small', style: 'min-width:4.5em;text-align:right' }, offsetMs + ' ms');
-  off.oninput = () => { offsetMs = +off.value; offVal.textContent = offsetMs + ' ms'; ls.set('offset', offsetMs); };
-  openSheet('Settings',
-    h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'My voice part'), ctl, divBox, h('span', { class: 'muted small' }, 'When a piece has a track or video named for your part (for example “Alto”, “Alt” or “A”), it opens with that one. You can still pick another from the title of the piece.')),
+  const offVal = h('span', { class: 'small', style: 'min-width:4.5em;text-align:right' }, tx('{offsetMs} ms', { offsetMs }));
+  off.oninput = () => { offsetMs = +off.value; offVal.textContent = tx('{offsetMs} ms', { offsetMs }); ls.set('offset', offsetMs); };
+  openSheet(tx('Settings'),
+    langCtl(),
+    h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('My voice part')), ctl, divBox, h('span', { class: 'muted small' }, tx('When a piece has a track or video named for your part (for example “Alto”, “Alt” or “A”), it opens with that one. You can still pick another from the title of the piece.'))),
     lookCtl(), followCtl(), repeatCtl(),
-    ls.get('layoutDefault', '') ? h('div', { class: 'opt' }, h('div', null, h('b', null, 'Score and text layout'), h('span', { class: 'muted' }, 'New pieces open as: ' + (LAYOUTS.find(l => l[0] === ls.get('layoutDefault', ''))?.[1] || '').toLowerCase() + '.')),
-      h('button', { class: 'btn', onclick: e => { localStorage.removeItem('pp.layoutDefault'); e.currentTarget.closest('.opt').remove(); toast('Pieces with a score and text will ask again.'); } }, 'Ask again')) : null,
+    ls.get('layoutDefault', '') ? h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Score and text layout')), h('span', { class: 'muted' }, tx('New pieces open as: {layout}.', { layout: LAYOUTS.find(l => l[0] === ls.get('layoutDefault', ''))?.[1] || '' }))),
+      h('button', { class: 'btn', onclick: e => { localStorage.removeItem('pp.layoutDefault'); e.currentTarget.closest('.opt').remove(); toast(tx('Pieces with a score and text will ask again.')); } }, tx('Ask again'))) : null,
     ...(window.PPX?.settingsItems?.() || []),
-    h('div', { class: 'field' }, h('label', { for: 'offRange' }, 'Tap delay correction'), h('div', { class: 'range-row' }, off, offVal), h('span', { class: 'muted small' }, 'Each tap or Next is saved this much earlier, to make up for reaction time.')));
+    h('div', { class: 'field' }, h('label', { for: 'offRange' }, tx('Tap delay correction')), h('div', { class: 'range-row' }, off, offVal), h('span', { class: 'muted small' }, tx('Each tap or Next is saved this much earlier, to make up for reaction time.'))));
+}
+// Language (i18n.js holds the translations). Auto follows the browser; a change reloads the page so every text switches.
+function langCtl() {
+  const cur = ls.get('lang', '');
+  const sel = h('select', { id: 'langSel', onchange: () => { if (sel.value) ls.set('lang', sel.value); else localStorage.removeItem('pp.lang'); location.reload(); } },
+    h('option', { value: '' }, tx('Automatic ({language})', { language: PPI.langs[PPI.browserLang()] })),
+    Object.entries(PPI.langs).map(([k, l]) => h('option', { value: k }, l)));
+  sel.value = PPI.langs[cur] ? cur : '';
+  return h('div', { class: 'field' }, h('label', { class: 'lbl2', for: 'langSel' }, tx('Language')), sel);
 }
 // Colour scheme and light / dark (theme.js does the work and remembers the choice).
 function lookCtl() {
   const T = window.PPTheme; if (!T) return null;
-  const grid = h('div', { class: 'schemes', role: 'radiogroup', 'aria-label': 'Colour scheme' });
+  const grid = h('div', { class: 'schemes', role: 'radiogroup', 'aria-label': tx('Colour scheme') });
   const draw = () => {
     const cur = T.get('scheme', 'rubric'), dk = T.isDark();
     grid.replaceChildren(...Object.entries(T.schemes).map(([k, s]) => {
@@ -3523,40 +3536,40 @@ function lookCtl() {
     }));
   };
   const mode = T.get('themeMode', 'auto');
-  const seg = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': 'Light or dark' });
-  for (const [k, l] of [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']])
+  const seg = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': tx('Light or dark') });
+  for (const [k, l] of [['auto', tx('Auto')], ['light', tx('Light')], ['dark', tx('Dark')]])
     seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === mode ? 'true' : 'false', 'aria-checked': k === mode ? 'true' : 'false', onclick: e => {
       T.set('themeMode', k); [...seg.children].forEach(b => { const on = b === e.currentTarget; b.setAttribute('aria-selected', on); b.setAttribute('aria-checked', on); }); draw();
     } }, l));
   // Button shapes (trying out): Classic, Soft, Ink, Petal.
-  const shp = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': 'Button shapes' });
+  const shp = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': tx('Button shapes') });
   const curS = T.get('shape', 'classic');
-  for (const [k, l] of [['classic', 'Classic'], ['soft', 'Soft'], ['ink', 'Ink'], ['petal', 'Petal']])
+  for (const [k, l] of [['classic', tx('Classic')], ['soft', tx('Soft')], ['ink', tx('Ink')], ['petal', tx('Petal')]])
     shp.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === curS ? 'true' : 'false', 'aria-checked': k === curS ? 'true' : 'false', onclick: e => {
       T.set('shape', k); [...shp.children].forEach(b => { const on = b === e.currentTarget; b.setAttribute('aria-selected', on); b.setAttribute('aria-checked', on); });
     } }, l));
   draw();
-  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Look'), grid, seg, h('span', { class: 'muted small' }, 'Auto follows your phone’s light or dark setting.'),
-    h('span', { class: 'lbl2' }, 'Shapes (trying out)'), shp, h('span', { class: 'muted small' }, 'Soft: rounded and airy. Ink: hand-drawn edges. Petal: leaf-shaped corners with a serif touch.'));
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Look')), grid, seg, h('span', { class: 'muted small' }, tx('Auto follows your phone’s light or dark setting.')),
+    h('span', { class: 'lbl2' }, tx('Shapes (trying out)')), shp, h('span', { class: 'muted small' }, tx('Soft: rounded and airy. Ink: hand-drawn edges. Petal: leaf-shaped corners with a serif touch.')));
 }
 function repeatCtl() {
   const c = h('input', { type: 'checkbox', id: 'expRep' }); c.checked = ls.get('expandRepeats', true);
   c.onchange = async () => { ls.set('expandRepeats', c.checked); altMd = null; vCache = null; if (piece) { await renderScore(); curIdx = -2; tick(); highlight(true); } };
-  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Repeated sections'),
-    h('label', { for: 'expRep', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, 'Show a repeated section in place'),
-    h('span', { class: 'muted small' }, 'When the lyrics have a label with no lines under it, like a second “[Chorus]”, its words are copied from the earlier section so you don’t have to scroll back up.'));
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Repeated sections')),
+    h('label', { for: 'expRep', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, tx('Show a repeated section in place')),
+    h('span', { class: 'muted small' }, tx('When the lyrics have a label with no lines under it, like a second “[Chorus]”, its words are copied from the earlier section so you don’t have to scroll back up.')));
 }
 function followCtl(compact) {
   const cur = ls.get('follow', 'needed');
-  const seg = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': 'Score scrolling' });
-  for (const [k, l] of [['off', 'Off'], ['needed', compact ? 'When needed' : 'Only when needed'], ['center', compact ? 'Centered' : 'Center each point']])
+  const seg = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': tx('Score scrolling') });
+  for (const [k, l] of [['off', tx('Off')], ['needed', compact ? tx('When needed') : tx('Only when needed')], ['center', compact ? tx('Centered') : tx('Center each point')]])
     seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === cur ? 'true' : 'false', onclick: e => { ls.set('follow', k); [...seg.children].forEach(b => b.setAttribute('aria-selected', b === e.currentTarget ? 'true' : 'false')); } }, l));
   const stop = h('input', { type: 'checkbox', id: 'pageStop' }); stop.checked = ls.get('pageStop', true);
   stop.onchange = () => ls.set('pageStop', stop.checked);
-  if (compact) return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Follow the music'), seg);
-  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, 'Score scrolling'), seg,
-    h('span', { class: 'muted small' }, 'Off: the page stays where you put it. Only when needed: the page moves when the current point is about to leave the screen. Center each point: every point is brought to the middle.'),
-    h('label', { for: 'pageStop', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, stop, 'Don’t scroll past the end of the page'));
+  if (compact) return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Follow the music')), seg);
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Score scrolling')), seg,
+    h('span', { class: 'muted small' }, tx('Off: the page stays where you put it. Only when needed: the page moves when the current point is about to leave the screen. Center each point: every point is brought to the middle.')),
+    h('label', { for: 'pageStop', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, stop, tx('Don’t scroll past the end of the page')));
 }
 async function removeTrack(id) {
   const rt = piece.tracks.find(t => t.id === id); if (rt) releaseOwner(rt);
@@ -3569,38 +3582,38 @@ async function removeTrack(id) {
 }
 function editLyricsSheet() {
   const ta = h('textarea', { id: 'elText' }); ta.value = piece.score.text;
-  openSheet('Edit lyrics',
-    h('div', { class: 'field' }, h('label', { for: 'elText' }, 'Text'), ta),
-    h('p', { class: 'muted small', style: 'margin:0' }, 'Lines that start with a time like 0:45 or 1:02:10 get that time when you save.'),
-    piece.anchors.length ? h('p', { class: 'note' }, 'Timings are tied to line and word positions. Fixing a typo is fine; adding or removing lines above synced lines will shift them.') : null,
-    h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => { piece.score.text = ta.value.replace(/\r\n?/g, '\n').replace(/\s+$/, ''); savePiece(); closeSheet(); renderLyrics(); applyTextTimestamps(); renderLyrics(); dropLateVerseTimings(); curIdx = -2; tick(); setMode(mode); highlight(true); } }, 'Save lyrics')));
+  openSheet(tx('Edit lyrics'),
+    h('div', { class: 'field' }, h('label', { for: 'elText' }, tx('Text')), ta),
+    h('p', { class: 'muted small', style: 'margin:0' }, tx('Lines that start with a time like 0:45 or 1:02:10 get that time when you save.')),
+    piece.anchors.length ? h('p', { class: 'note' }, tx('Timings are tied to line and word positions. Fixing a typo is fine; adding or removing lines above synced lines will shift them.')) : null,
+    h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => { piece.score.text = ta.value.replace(/\r\n?/g, '\n').replace(/\s+$/, ''); savePiece(); closeSheet(); renderLyrics(); applyTextTimestamps(); renderLyrics(); dropLateVerseTimings(); curIdx = -2; tick(); setMode(mode); highlight(true); } }, tx('Save lyrics'))));
 }
 function addScoreSheet(only) {
   const sf = scoreFields(false); const err = h('p', { class: 'small', style: 'color:var(--danger);margin:0' });
   const tabs = [...sf.el.querySelectorAll('.segctl button')];
   if (only === 'lyrics') tabs.slice(1).forEach(b => b.hidden = true);
   if (only === 'sheet') { tabs[0].hidden = true; tabs[1]?.click(); }
-  openSheet(only === 'lyrics' ? 'Add lyrics' : only === 'sheet' ? 'Add a score' : 'Add lyrics or score', sf.el,
-    only ? null : h('p', { class: 'note' }, 'A piece can have lyrics and a score (PDF or images) together. Adding one keeps the other; adding the same kind again replaces it and its timings.'),
+  openSheet(only === 'lyrics' ? tx('Add lyrics') : only === 'sheet' ? tx('Add a score') : tx('Add lyrics or score'), sf.el,
+    only ? null : h('p', { class: 'note' }, tx('A piece can have lyrics and a score (PDF or images) together. Adding one keeps the other; adding the same kind again replaces it and its timings.')),
     err, h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: async () => {
-      const sc = await sf.collect(); if (!sc || sc.error) { err.textContent = sc?.error || 'Add something first.'; return; }
+      const sc = await sf.collect(); if (!sc || sc.error) { err.textContent = sc?.error || tx('Add something first.'); return; }
       undoStack = []; let old = null;
       if (!piece.score) { piece.score = sc; piece.anchors = []; clearStored(tKind(sc)); }
       else if (isSheet(piece.score) === isSheet(sc)) { old = piece.score; if (old.kind !== sc.kind || isSheet(sc)) { piece.anchors = []; clearStored(tKind(sc)); } piece.score = sc; }
       else { old = piece.alt?.score || null; const keep = old && old.kind === 'lyrics' && sc.kind === 'lyrics'; if (!keep) clearStored(tKind(sc)); piece.alt = { score: sc, anchors: keep ? piece.alt.anchors : [] }; switchView(true); }
       if (sc.kind === 'lyrics') {
         const n = (sc.found || []).length, lvw = lyricsView(piece);
-        if (n) { if (lvw === piece.alt) piece.alt.anchors = sc.found; else piece.anchors = sc.found; toast(`Found ${n} timestamps in the lyrics. Timings set from them.`); }
+        if (n) { if (lvw === piece.alt) piece.alt.anchors = sc.found; else piece.anchors = sc.found; toast(tx('Found {n} timestamps in the lyrics. Timings set from them.', { n })); }
         if (isLinked(piece)) deriveLinked(n ? 'lyrics' : 'sheet');
       } else if (isLinked(piece)) deriveLinked('lyrics');
       await savePiece(true); closeSheet(); await gcMedia(scoreMediaIds(old)); renderTracks();
       setMode(mode === 'breaks' && sc.kind !== 'lyrics' ? 'practice' : mode); await checkMissing(); await renderScore(); curIdx = -2; tick();
-    } }, 'Save')));
+    } }, tx('Save'))));
 }
 async function deletePiece() {
   const p = piece; dead.add(p); stopAudio(); closeSheet();
-  try { await removePieces([p.id]); } catch (e) { toast('Could not delete: ' + e.message, 5000); }
-  toast(`Deleted “${p.title}”.`); goLibrary();
+  try { await removePieces([p.id]); } catch (e) { toast(tx('Could not delete: {message}', { message: e.message }), 5000); }
+  toast(tx('Deleted “{title}”.', { title: p.title })); goLibrary();
 }
 // Deletes pieces with everything only they use: their audio, score files and PDFs, and the
 // "which version is on this device" note of a song from a playlist.
@@ -3637,7 +3650,7 @@ async function gcMedia(ids) {
 // A copy that is not tied to an upload: new id, same files (media are shared by id).
 async function duplicatePiece(id, title) {
   const src = piece?.id === id ? storedPiece(piece) : await idb.get('pieces', id); if (!src) return null;
-  const c = cloneJ(src); c.id = uid(); c.title = title || (src.title || 'Untitled') + ' (copy)';
+  const c = cloneJ(src); c.id = uid(); c.title = title || tx('{title} (copy)', { title: src.title || tx('Untitled') });
   delete c.pub; delete c.sync; delete c.demo; delete c.fresh; c.created = c.updated = Date.now();
   await idb.put('pieces', c); return c;
 }
@@ -3675,24 +3688,24 @@ async function shareSheet() {
   const p = piece; const base = slug(p.title + (p.part ? ' ' + p.part : ''));
   const ids = [...p.tracks.map(t => t.id), ...allScoreIds(p)]; let size = 0;
   for (const id of ids) size += (await idb.get('media', id))?.size || 0;
-  const row = (title, desc, label, fn) => { const b = h('button', { class: 'btn primary' }, label); b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e) { toast('Could not create the file: ' + e.message); } b.disabled = false; }; return h('div', { class: 'opt' }, h('div', null, h('b', null, title), h('span', { class: 'muted' }, desc)), b); };
+  const row = (title, desc, label, fn) => { const b = h('button', { class: 'btn primary' }, label); b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e) { toast(tx('Could not create the file: {message}', { message: e.message })); } b.disabled = false; }; return h('div', { class: 'opt' }, h('div', null, h('b', null, title), h('span', { class: 'muted' }, desc)), b); };
   const parts = [
-    row('Whole piece (.zip)', `${p.tracks.length ? 'Audio, ' : getVideos(p).length ? 'YouTube links, ' : ''}${p.score?.kind === 'lyrics' ? 'lyrics' : 'score'} and timings in one file, about ${fmtSize(size + 4000)}. The other person opens it with “Open shared file”.`, 'Save', async () => saveFile(base + '.zip', await buildBundle(p))),
-    row('Timings only (.json)', 'A small file with the timings' + (p.score?.kind === 'lyrics' ? ' and lyrics' : '') + '. The other person adds the same audio' + (p.score && p.score.kind !== 'lyrics' ? ' and score' : '') + ' themselves.', 'Save', async () => saveFile(base + '.timings.json', new Blob([JSON.stringify(await stampForExport(p), null, 1)], { type: 'application/json' }))),
+    row(tx('Whole piece (.zip)'), (p.tracks.length ? (p.score?.kind === 'lyrics' ? tx('Audio, lyrics and timings in one file, about {size}.', { size: fmtSize(size + 4000) }) : tx('Audio, score and timings in one file, about {size}.', { size: fmtSize(size + 4000) })) : getVideos(p).length ? (p.score?.kind === 'lyrics' ? tx('YouTube links, lyrics and timings in one file, about {size}.', { size: fmtSize(size + 4000) }) : tx('YouTube links, score and timings in one file, about {size}.', { size: fmtSize(size + 4000) })) : (p.score?.kind === 'lyrics' ? tx('Lyrics and timings in one file, about {size}.', { size: fmtSize(size + 4000) }) : tx('Score and timings in one file, about {size}.', { size: fmtSize(size + 4000) }))) + ' ' + tx('The other person opens it with “Open shared file”.'), tx('Save'), async () => saveFile(base + '.zip', await buildBundle(p))),
+    row(tx('Timings only (.json)'), (p.score?.kind === 'lyrics' ? tx('A small file with the timings and lyrics.') : tx('A small file with the timings.')) + ' ' + (p.score && p.score.kind !== 'lyrics' ? tx('The other person adds the same audio and score themselves.') : tx('The other person adds the same audio themselves.')), tx('Save'), async () => saveFile(base + '.timings.json', new Blob([JSON.stringify(await stampForExport(p), null, 1)], { type: 'application/json' }))),
   ];
   const sep = [];
-  const lvx = lyricsView(p); if (lvx) sep.push(['Text', base + '.lyrics.txt', async () => new Blob([lvx.score.text], { type: 'text/plain' })]);
+  const lvx = lyricsView(p); if (lvx) sep.push([tx('Text'), base + '.lyrics.txt', async () => new Blob([lvx.score.text], { type: 'text/plain' })]);
   const mediaRow = ref => [stripExt(ref.name), ref.name, async () => (await idb.get('media', ref.id))?.blob];
   for (const sc of [p.score, p.alt?.score]) { if (sc?.kind === 'pdf') sep.push(mediaRow(sc)); if (sc?.kind === 'images') sc.items.forEach(it => sep.push(mediaRow(it))); }
   p.tracks.forEach(t => sep.push(mediaRow(t)));
   const sepList = h('div', { class: 'alist' });
   for (const [label, fname, get] of sep) {
-    const b = h('button', { class: 'btn' }, 'Save');
-    b.onclick = async () => { const blob = await get(); if (!blob) return toast('That file is missing on this device.'); saveFile(fname, blob); };
+    const b = h('button', { class: 'btn' }, tx('Save'));
+    b.onclick = async () => { const blob = await get(); if (!blob) return toast(tx('That file is missing on this device.')); saveFile(fname, blob); };
     sepList.append(h('div', { class: 'opt' }, h('div', null, h('b', { text: label }), h('span', { class: 'muted', text: fname })), b));
   }
-  openSheet('Share or back up', ...parts, h('span', { class: 'lbl2' }, 'Separate files'), sepList,
-    h('p', { class: 'muted small', style: 'margin:0' }, 'Nothing is uploaded anywhere. You choose where each file goes.'));
+  openSheet(tx('Share or back up'), ...parts, h('span', { class: 'lbl2' }, tx('Separate files')), sepList,
+    h('p', { class: 'muted small', style: 'margin:0' }, tx('Nothing is uploaded anywhere. You choose where each file goes.')));
 }
 
 const cleanAnchors = l => (Array.isArray(l) ? l : []).filter(a => a && typeof a.t === 'number').map(a => ({ ...(a.page != null ? { t: a.t, page: a.page | 0, pt: [+a.pt[0], +a.pt[1]], pid: typeof a.pid === 'string' ? a.pid.slice(0, 20) : undefined } : { t: a.t, line: a.line | 0, ch: a.ch | 0 }), parts: typeof a.parts === 'string' && /^[SATB]{1,4}$/.test(a.parts) ? a.parts : undefined }));
@@ -3703,11 +3716,11 @@ async function importFile(f, demo, quiet) {
     if (name.endsWith('.json')) j = JSON.parse(await f.text());
     else {
       const z = fflate.unzipSync(new Uint8Array(await f.arrayBuffer()));
-      if (!z['map.json']) throw new Error('this zip is not a PracticePro piece');
+      if (!z['map.json']) throw new Error(tx('this zip is not a PracticePro piece'));
       j = JSON.parse(fflate.strFromU8(z['map.json']));
       for (const [id, path] of Object.entries(j.files || {})) if (z[path]) files[id] = z[path];
     }
-    if (!j || !/^practicepro-(map|bundle)$/.test(j.format)) throw new Error('this file is not a PracticePro piece');
+    if (!j || !/^practicepro-(map|bundle)$/.test(j.format)) throw new Error(tx('this file is not a PracticePro piece'));
     const refs = new Map(); (j.tracks || []).forEach(t => { refs.set(t.id, t); (Array.isArray(t.more) ? t.more : []).forEach(m => m?.id && refs.set(m.id, m)); });
     for (const sc of [j.score, j.alt?.score]) { if (sc?.kind === 'pdf') refs.set(sc.id, sc); if (sc?.kind === 'images') sc.items.forEach(i => refs.set(i.id, i)); }
     for (const [id, u8] of Object.entries(files)) {
@@ -3724,7 +3737,7 @@ async function importFile(f, demo, quiet) {
       linked: j.linked === false ? false : undefined, loose: Array.isArray(j.loose) ? j.loose.filter(a => typeof a.t === 'number').map(a => ({ t: a.t })) : undefined,
       score: j.score ? JSON.parse(JSON.stringify(j.score)) : null,
       alt: j.alt?.score ? { score: JSON.parse(JSON.stringify(j.alt.score)), anchors: (j.alt.anchors || []).filter(a => typeof a.t === 'number') } : undefined,
-      videos: (() => { const vs = (j.videos || (j.video ? [j.video] : [])).filter(v => v?.id && /^[\w-]{11}$/.test(v.id)).map((v, i) => ({ kind: 'youtube', id: v.id, url: ytUrl(v.id), name: String(v.name || 'Video ' + (i + 1)).slice(0, 60), track: typeof v.track === 'string' && (j.tracks || []).some(t => t.id === v.track) ? v.track : undefined })); return vs.length ? vs : undefined; })(),
+      videos: (() => { const vs = (j.videos || (j.video ? [j.video] : [])).filter(v => v?.id && /^[\w-]{11}$/.test(v.id)).map((v, i) => ({ kind: 'youtube', id: v.id, url: ytUrl(v.id), name: String(v.name || tx('Video {n}', { n: i + 1 })).slice(0, 60), track: typeof v.track === 'string' && (j.tracks || []).some(t => t.id === v.track) ? v.track : undefined })); return vs.length ? vs : undefined; })(),
       anchors: cleanAnchors(j.anchors),
     };
     if (p.score?.kind === 'lyrics' && !Array.isArray(p.score.breaks)) p.score.breaks = [];
@@ -3735,17 +3748,17 @@ async function importFile(f, demo, quiet) {
     if (existing && !existing.demo) {
       const same = !!j.rev && existing.sync?.rev === j.rev, ed = PPF.edited(existing);
       if (quiet && same) return existing.id;   // the playlist still has the version this copy started from
-      if (!quiet && same && ed === false) { toast('This version is already on this device.'); await openPiece(existing.id); return existing.id; }
+      if (!quiet && same && ed === false) { toast(tx('This version is already on this device.')); await openPiece(existing.id); return existing.id; }
       // From a playlist, an unchanged copy just takes the new version. A file always asks (it may be older).
       if (!quiet || ed === true || (ed === null && existing.pub)) {
         const r = await PPF.twoVersions({ title: existing.title,
-          intro: quiet ? 'The playlist has a newer version of this song, and the copy on this device was changed too.' : 'This song is already on this device. Which version do you want?',
-          mine: { title: 'Mine, on this device', label: 'Keep mine', at: existing.updated, note: ed ? 'changed here' : null },
-          other: { title: quiet ? 'The playlist’s' : 'The file’s', label: quiet ? 'Use the playlist’s' : 'Use the file’s', at, note: quiet ? null : f.name },
-          both: 'Keep both', primary: quiet ? 'other' : 'mine',
-          copyName: quiet ? existing.title + ' (my copy)' : p.title + ' (copy)',
-          bothNote: quiet ? 'Mine stays as a separate copy with this name, and the playlist’s version takes its place:' : 'The file opens as a separate copy with this name:' });
-        if (!r) { if (quiet) throw new Error('kept the copy on this device for now'); return; }
+          intro: quiet ? tx('The playlist has a newer version of this song, and the copy on this device was changed too.') : tx('This song is already on this device. Which version do you want?'),
+          mine: { title: tx('Mine, on this device'), label: tx('Keep mine'), at: existing.updated, note: ed ? tx('changed here') : null },
+          other: { title: quiet ? tx('The playlist’s') : tx('The file’s'), label: quiet ? tx('Use the playlist’s') : tx('Use the file’s'), at, note: quiet ? null : f.name },
+          both: tx('Keep both'), primary: quiet ? 'other' : 'mine',
+          copyName: quiet ? tx('{title} (my copy)', { title: existing.title }) : tx('{title} (copy)', { title: p.title }),
+          bothNote: quiet ? tx('Mine stays as a separate copy with this name, and the playlist’s version takes its place:') : tx('The file opens as a separate copy with this name:') });
+        if (!r) { if (quiet) throw new Error(tx('kept the copy on this device for now')); return; }
         if (r.pick === 'mine') {
           // Seen and declined: mine now counts as changed from that version, so an upload of mine replaces it.
           if (j.rev) await setSync(existing.id, { rev: j.rev, fp: 'x', at });
@@ -3763,9 +3776,9 @@ async function importFile(f, demo, quiet) {
     await idb.put('pieces', p); askPersist();
     if (existing) await gcMedia(pieceMediaIds(existing));
     if (quiet) return p.id;
-    toast(existing ? `Updated “${p.title}” with the new copy.` : `Added “${p.title}”.`);
+    toast(existing ? tx('Updated “{title}” with the new copy.', { title: p.title }) : tx('Added “{title}”.', { title: p.title }));
     await openPiece(p.id);
-  } catch (e) { if (demo || quiet) throw e; toast('Could not open that file: ' + (e.message || e), 5000); }
+  } catch (e) { if (demo || quiet) throw e; toast(tx('Could not open that file: {error}', { error: e.message || e }), 5000); }
 }
 
 /* ---------- Example piece (synthesised, so it works offline) ---------- */
@@ -3808,7 +3821,7 @@ function jumpPoint(dir) {
   let k = dir > 0 ? nextFor(a, i, md) : (i >= 0 && t - a[i].t > 1500 ? i : i - 1);
   if (dir < 0) while (k >= 0 && !forPart(a[k], p, md)) k--;
   if (dir < 0 && k < 0) return seekTo(0);
-  if (k >= a.length) return toast('That was the last timing.');
+  if (k >= a.length) return toast(tx('That was the last timing.'));
   lastUserScroll = 0; compUserScroll = 0; seekTo(a[k].t + 5);
 }
 $('#prevBtn').onclick = () => navOn('skip') && navSecs.length ? navSkip(-1) : jumpPoint(-1);
@@ -3820,9 +3833,9 @@ function applySplitDir() {
   const row = splitRow(), b = $('#splitBtn');
   w.classList.toggle('is-row', row); w.classList.toggle('is-col', !row); w.classList.toggle('swap', !!ls.get('splitSwap', false));
   applySplitPos(ls.get('splitPos', 0.5));
-  $('#swapBtn').setAttribute('aria-label', row ? 'Swap left and right' : 'Swap top and bottom');
+  $('#swapBtn').setAttribute('aria-label', row ? tx('Swap left and right') : tx('Swap top and bottom'));
   $('#swapBtn').style.transform = row ? 'rotate(90deg)' : '';
-  b.setAttribute('aria-label', row ? 'Put the views one above the other' : 'Put the views side by side');
+  b.setAttribute('aria-label', row ? tx('Put the views one above the other') : tx('Put the views side by side'));
   b.innerHTML = row
     ? '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h18" stroke="currentColor" stroke-width="2"/></svg>'
     : '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3v18" stroke="currentColor" stroke-width="2"/></svg>';
@@ -3861,7 +3874,7 @@ window.addEventListener('resize', () => { if (piece && splitOn()) applySplitDir(
 $('#fwdBtn').onclick = () => navOn('skip') && navSecs.length ? navSkip(1) : jumpPoint(1);
 try { navigator.mediaSession.setActionHandler('previoustrack', () => jumpPoint(-1)); navigator.mediaSession.setActionHandler('nexttrack', () => jumpPoint(1)); } catch {}
 $('#undoBtn').onclick = undo;
-$('#rerecStop').onclick = () => stopRerec('Re-recording ended.');
+$('#rerecStop').onclick = () => stopRerec(tx('Re-recording ended.'));
 $('#nextBtn').onclick = () => isPages() ? nextPoint() : nextSeg();
 $('#ptUndoBtn').onclick = () => { const s = pointsUndo.pop(); if (!s) return; const o = JSON.parse(s); piece.score.points = o.pts; selPoint = o.sel; const byId = new Map(o.pts.map(q => [q.id, q])); for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q = a.pid && byId.get(a.pid); if (q) { a.page = q.page; a.pt = q.pt.slice(); } } curIdx = -2; savePiece(); tick(); renderDots(); updatePointsHint(); setMode(mode, true); };
 $('#ptDelBtn').onclick = () => { if (selPoint == null || !points().length) return; editPoints(list => { list.splice(selPoint, 1); selPoint = list.length ? Math.max(0, Math.min(selPoint - 1, list.length - 1)) : null; }); };
@@ -3890,10 +3903,10 @@ function setZoom(z, fx, fy) {
 }
 function updateZoomLbl() {
   const pill = $('#zoomPill'); pill.hidden = !piece?.score;
-  $('#zoomLbl').textContent = isLyrics() ? 'Aa' : Math.round(zoom * 100) + '%';
-  $('#zoomLbl').setAttribute('aria-label', isLyrics() ? 'Text size' : 'Fit to width');
-  $('#zoomOut').setAttribute('aria-label', isLyrics() ? 'Smaller text' : 'Zoom out');
-  $('#zoomIn').setAttribute('aria-label', isLyrics() ? 'Bigger text' : 'Zoom in');
+  $('#zoomLbl').textContent = isLyrics() ? tx('Aa') : Math.round(zoom * 100) + '%';
+  $('#zoomLbl').setAttribute('aria-label', isLyrics() ? tx('Text size') : tx('Fit to width'));
+  $('#zoomOut').setAttribute('aria-label', isLyrics() ? tx('Smaller text') : tx('Zoom out'));
+  $('#zoomIn').setAttribute('aria-label', isLyrics() ? tx('Bigger text') : tx('Zoom in'));
 }
 $('#zoomIn').onclick = sizeUp; $('#zoomOut').onclick = sizeDown;
 // The zoom control stays out of the way. In practice mode it shows only while you zoom (pinch, ctrl+wheel, its own
@@ -4003,19 +4016,19 @@ function showVersion() {
   const m = v.match(/^(\d{4})\.(\d\d)\.(\d\d)-(\d\d)(\d\d)$/);
   const at = window.PP_BUILT ? new Date(window.PP_BUILT) : m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5])) : null;
   let when = '';
-  if (at && !isNaN(at)) try { when = ' · updated ' + at.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { when = ' · updated ' + at.toLocaleString(); }
-  el.textContent = 'PracticePro ' + v + when;
-  navigator.serviceWorker?.getRegistration?.().then(r => { if (r?.waiting) el.textContent += ' · update ready, close and reopen the app'; }).catch(() => {});
+  if (at && !isNaN(at)) try { when = ' · ' + tx('updated {date}', { date: PPI.date(at) }); } catch { when = ' · ' + tx('updated {date}', { date: at.toISOString() }); }
+  el.textContent = tx('PracticePro {v}{when}', { v, when });
+  navigator.serviceWorker?.getRegistration?.().then(r => { if (r?.waiting) el.textContent += ' · ' + tx('update ready, close and reopen the app'); }).catch(() => {});
 }
 function voicePrompt() {
   if (ls.get('myPart', '') || ls.get('partAsked', false)) return;
-  const box = h('div', { class: 'note voiceask', role: 'region', 'aria-label': 'Your voice part' });
+  const box = h('div', { class: 'note voiceask', role: 'region', 'aria-label': tx('Your voice part') });
   const done = (msg) => { ls.set('partAsked', true); box.textContent = ''; box.append(h('span', null, msg)); setTimeout(() => box.remove(), 3500); };
-  const seg = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': 'My voice part' });
-  for (const [k, l] of [['S', 'Soprano'], ['A', 'Alto'], ['T', 'Tenor'], ['B', 'Bass']])
-    seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': 'false', onclick: () => { ls.set('myPart', k); done(`Pieces will open with the ${l.toLowerCase()} part when there is one. You can change it any time in Settings.`); } }, l));
-  box.append(h('div', { class: 'voiceask-head' }, h('b', null, 'Which part do you sing?'), h('button', { class: 'linkbtn', type: 'button', onclick: () => done('No problem. You can pick your part later in Settings.') }, 'Skip')),
-    seg, h('span', { class: 'muted small' }, 'Pieces then open with your part. You can change it later in Settings (top right).'));
+  const seg = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': tx('My voice part') });
+  for (const [k, l] of [['S', tx('Soprano')], ['A', tx('Alto')], ['T', tx('Tenor')], ['B', tx('Bass')]])
+    seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': 'false', onclick: () => { ls.set('myPart', k); done(tx('Pieces will open with the {part} part when there is one. You can change it any time in Settings.', { part: l })); } }, l));
+  box.append(h('div', { class: 'voiceask-head' }, h('b', null, tx('Which part do you sing?')), h('button', { class: 'linkbtn', type: 'button', onclick: () => done(tx('No problem. You can pick your part later in Settings.')) }, tx('Skip'))),
+    seg, h('span', { class: 'muted small' }, tx('Pieces then open with your part. You can change it later in Settings (top right).')));
   $('.lib-inner').prepend(box);
 }
 

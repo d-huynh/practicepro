@@ -38,6 +38,12 @@ Music and scores never go in this repository: shared playlists live in a Cloudfl
 
 Security notes: the key can only touch this one bucket. It is encrypted at rest, but while unlocked it sits in the tab's sessionStorage for `d-huynh.github.io`, which every GitHub Pages site under that account shares. Use a strong password, lock when done, and only enter it on your own device. **R2 keys › Export to another browser** saves the settings with the keys still encrypted; **Import** in the other browser, then unlock with the same password. The file is only as safe as the password. The password can't be recovered; if you forget it, enter the keys again. Anyone who has a playlist code can download its pieces; to cut off a leaked code, use **Change code** and turn off "Old code keeps working".
 
+## Languages
+
+The app and the Publishing page are in English, German and Ukrainian. Settings › Language picks one; Automatic follows the browser and falls back to English.
+
+All translations live in one file, `i18n.js`. Each entry is `'English text': { de: '…', uk: '…' }`; edit the `de` / `uk` values, keep `{placeholders}` and the voice-part letters and text-format words (`[Verse 1]`, `## Tracks` …) as they are. The comment at the top of `i18n.js` explains plurals, how to add a language, and how to mark a new string in the code (`tx('…')`, `txn('…', n)` for counts). A string with no entry stays English.
+
 ## Releasing
 
 Run `tools/stamp-version.sh` before each push. It updates `version.js`, which is shown at the bottom of the library and names the offline cache, so phones pick up the new files.
