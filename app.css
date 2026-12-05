@@ -112,7 +112,7 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .scorewrap.dir-row { flex-direction: row; }
 .scorewrap.dir-col { flex-direction: column; }
 #compMain .lyrics { padding-block: 8px 30vh; }
-#compMain .pages { padding-block: 6px 30vh; width: 100%; }
+#compMain .pages { padding-block: 6px 30vh; }
 @media (orientation: landscape) and (min-width: 600px) { .scorewrap:not(.dir-col) { flex-direction: row; } }
 .views button { padding: 4px 7px; min-width: 36px; min-height: 34px; display: inline-flex; align-items: center; justify-content: center; }
 .views button[aria-pressed="true"] { background: var(--surface); color: var(--accent); box-shadow: 0 1px 2px rgba(0,0,0,.15); }
