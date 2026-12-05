@@ -65,11 +65,31 @@ async function addMedia(fileOrBlob, name, type) {
   const buf = await fileOrBlob.arrayBuffer();
   const id = await sha256(buf);
   name = name || fileOrBlob.name || 'file'; type = type || fileOrBlob.type || guessType(name);
+  // Some phone file pickers give a file no extension and no or a wrong type; the first bytes tell what it is.
+  const sn = sniffType(new Uint8Array(buf, 0, Math.min(16, buf.byteLength)));
+  if (sn && (sn === 'application/pdf' || !/^(audio|image)\//.test(type) || type.split('/')[0] !== sn.split('/')[0])) type = sn;
   const existing = await idb.get('media', id);
   if (!existing) await idb.put('media', { id, name, type, size: buf.byteLength, added: Date.now(), blob: new Blob([buf], { type }) });
   askPersist();
   return { id, name, type, size: buf.byteLength };
 }
+// File type from the first bytes: PDF, common images, MP3/M4A/WAV/OGG/FLAC. null when unknown.
+function sniffType(b) {
+  const at = (o, str) => [...str].every((c, i) => b[o + i] === c.charCodeAt(0));
+  if (at(0, '%PDF')) return 'application/pdf';
+  if (b[0] === 0x89 && at(1, 'PNG')) return 'image/png';
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (at(0, 'GIF8')) return 'image/gif';
+  if (at(0, 'RIFF') && at(8, 'WEBP')) return 'image/webp';
+  if (at(0, 'RIFF') && at(8, 'WAVE')) return 'audio/wav';
+  if (at(4, 'ftyp') && /^(hei|hev|mif|avi)/.test(String.fromCharCode(...b.slice(8, 11)))) return 'image/heic';
+  if (at(4, 'ftyp')) return 'audio/mp4';
+  if (at(0, 'ID3') || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return 'audio/mpeg';
+  if (at(0, 'OggS')) return 'audio/ogg';
+  if (at(0, 'fLaC')) return 'audio/flac';
+  return null;
+}
+async function sniffFile(f) { try { return sniffType(new Uint8Array(await f.slice(0, 16).arrayBuffer())); } catch { return null; } }
 function guessType(n) { n = (n || '').toLowerCase(); return n.endsWith('.mp3') ? 'audio/mpeg' : n.endsWith('.m4a') ? 'audio/mp4' : n.endsWith('.wav') ? 'audio/wav' : n.endsWith('.pdf') ? 'application/pdf' : n.endsWith('.png') ? 'image/png' : /\.jpe?g$/.test(n) ? 'image/jpeg' : n.endsWith('.txt') ? 'text/plain' : 'application/octet-stream'; }
 // Pieces deleted in this tab: a save still on its way must not write them back.
 const dead = new WeakSet();
@@ -1202,6 +1222,7 @@ async function buildPages(root, sc, alive, urls, onImg, labels) {
   const todo = []; let p = 0;
   for (const it of scoreFiles(sc)) {
     const m = await idb.get('media', it.id); if (!alive()) return null;
+    if (!isPdfFile(it) && m && (sc.kind === 'pdf' || isPdfFile(m) || await sniffFile(m.blob) === 'application/pdf')) { it.type = 'application/pdf'; if (m.type !== it.type) { m.type = it.type; idb.put('media', m); } }
     if (isPdfFile(it)) {
       if (!m) { const pg = h('div', { class: 'page', 'data-p': p++ }, h('div', { class: 'empty' }, `The PDF “${it.name}” is missing.`)); root.append(pg); p += Math.max(0, (it.pages || 1) - 1); continue; }
       let doc;
@@ -3109,7 +3130,7 @@ async function videosChanged() {
 // Files from the piece sheet: audio becomes tracks, PDF and photos the score, a text file the lyrics.
 async function addPieceFiles(fs) {
   fs = [...fs]; const aud = [], sheet = [], txt = [];
-  for (const f of fs) { const n = (f.name || '').toLowerCase(), ty = f.type || guessType(n); (ty.startsWith('audio/') || /\.(mp3|m4a|wav|ogg|aac|flac)$/.test(n) ? aud : /pdf/.test(ty) || ty.startsWith('image/') ? sheet : txt).push(f); }
+  for (const f of fs) { const n = (f.name || '').toLowerCase(), ty = (await sniffFile(f)) || f.type || guessType(n); (ty.startsWith('audio/') || /\.(mp3|m4a|wav|ogg|aac|flac)$/.test(n) ? aud : /pdf/.test(ty) || ty.startsWith('image/') ? sheet : txt).push(f); }
   let msg = [];
   if (aud.length) {
     let n = 0; for (const f of aud) if (await addTrackFile(f, true)) n++;
