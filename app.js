@@ -184,7 +184,7 @@ function useTiming(id) {
   timingReset();
   return true;
 }
-function timingReset() { stretchFrom = null; undoStack = []; takeActive = false; curIdx = -2; compIdx = -2; vCache = null; opCache = {}; }
+function timingReset() { rerec = null; stretchFrom = null; undoStack = []; takeActive = false; curIdx = -2; compIdx = -2; vCache = null; opCache = {}; }
 // Score-point timings keep a copy of the point's page and place: refresh them from the points (they may have moved).
 function syncPointTimes() {
   const pts = viewsOf(piece).sv?.score.points; if (!pts) return;
@@ -328,6 +328,7 @@ const extraIds = p => (p?.tracks || []).flatMap(t => (t.more || []).map(m => m.i
 const main = $('#scoreMain'), scoreEl = $('#score');
 let piece = null, mode = 'practice', curIdx = -2, model = null, segEls = [];
 let audioURL = null, activeTrack = null, imgURLs = [], raf = 0, seeking = false;
+let rerec = null; // Re-recording: { seg: line to record next, last: time just recorded, hist: steps for Undo, depth }
 let stretchFrom = null, undoStack = [], takeActive = false, takeDepth = 0, loopA = null, loopB = null, lastUserScroll = 0;
 let offsetMs = ls.get('offset', 150), speed = 100, lyricRem = ls.get('lyricRem', SIZES[ls.get('lyricSize', 2)] || 1.5), zoom = 1, missing = [];
 let pdfDoc = null, renderToken = 0;
@@ -1290,7 +1291,7 @@ async function openPiece(id) {
   stopAudio(); piece = p; piece.anchors = (piece.anchors || []).sort((a, b) => a.t - b.t);
   if (piece.video) { piece.videos = getVideos(piece); delete piece.video; }
   if (migrateSegs(piece)) idb.put('pieces', piece);
-  editFor = ''; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; zoom = piece.vstate?.[orient()]?.z || piece.zoom || 1; selPoint = null; pointsUndo = [];
+  rerec = null; editFor = ''; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; zoom = piece.vstate?.[orient()]?.z || piece.zoom || 1; selPoint = null; pointsUndo = [];
   $('#libView').hidden = true; $('#pieceView').hidden = false;
   $('#pTitle').textContent = piece.title || 'Untitled';
   setMode('practice', true);
@@ -1472,7 +1473,7 @@ function switchView(noRender) {
   if (!piece.alt?.score) return;
   const cur = { score: piece.score, anchors: piece.anchors };
   piece.score = piece.alt.score; piece.anchors = (piece.alt.anchors || []).sort((a, b) => a.t - b.t); piece.alt = cur;
-  undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; compIdx = -2; selPoint = null; pointsUndo = []; vCache = null;
+  rerec = null; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; compIdx = -2; selPoint = null; pointsUndo = []; vCache = null;
   savePiece();
   if (noRender) return;
   setMode(mode); updateLoopBtn();
@@ -1691,7 +1692,7 @@ function refreshGutter() {
       box.append(h('span', { class: 'grow' }, au ? playBtn(au.t) : h('span', { class: 'gplay none', 'aria-hidden': 'true' }), b));
     } else for (const a of list) {
       const pl = a.parts ? partsLabel(a.parts) : multi ? 'All' : '';
-      const b = h('button', { type: 'button', class: 'gtime' + (a === stretchFrom ? ' sfrom' : '') + (bad.has(a) ? ' bad' : '') + (multi && editFor && !forPart(a, editFor, model) ? ' dim' : ''), 'data-seg': seg,
+      const b = h('button', { type: 'button', class: 'gtime' + (a === stretchFrom ? ' sfrom' : '') + (isJust(a) ? ' just' : '') + (bad.has(a) ? ' bad' : '') + (multi && editFor && !forPart(a, editFor, model) ? ' dim' : ''), 'data-seg': seg,
         'aria-label': (bad.has(a) ? 'Out of order: ' : '') + fmt(a.t) + (pl ? ' for ' + pl : '') + '. Hear it and fix it' }, fmt(a.t), multi ? h('small', null, pl) : null);
       b.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); timePop(seg, a); };
       box.append(h('span', { class: 'grow' }, playBtn(a.t), b));
@@ -1798,6 +1799,7 @@ function timePop(seg, anchor) {
   const plus = h('button', { type: 'button', class: 'btn', 'aria-label': 'Later by a tenth of a second', onclick: () => nudge(100) }, '+0.1s');
   const rm = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); pushUndo(); takeActive = false; piece.anchors = piece.anchors.filter(x => x !== a); if (+seg === 0 && !lineTimings(0).length) piece.noAutoStart = true; done(); toast('Removed this time. Undo brings it back.'); } }, 'Remove');
   const sep = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (a) { closeTimePop(); splitTimeSheet(seg, a); } } }, 'Time per part…');
+  const rr = +seg < onePassEnd() ? h('button', { type: 'button', class: 'btn', onclick: () => { closeTimePop(); startRerec(+seg); } }, 'Re-record from here') : null;
   const clr = h('button', { type: 'button', class: 'btn danger', onclick: () => { closeTimePop(); clearFrom(seg); } }, 'Clear from here');
   // Stretch: this time is the fixed start; play on, tap a later time, and "Stretch to now" moves that one to the
   // playing position. The times between scale evenly; later times move by the same amount.
@@ -1811,7 +1813,7 @@ function timePop(seg, anchor) {
     : a0 && sf === a0 ? h('button', { type: 'button', class: 'btn', onclick: () => { stretchFrom = null; closeTimePop(); refreshGutter(); } }, 'Cancel stretch') : null;
   const cps = copySections(), cpBlk = cps.find(b => b.lines.includes(model.segs[seg]?.line));
   const cp = cpBlk && cps.some(b => b !== cpBlk && b.src.length) ? h('button', { type: 'button', class: 'btn', onclick: () => { closeTimePop(); copyTimingsSheet(cpBlk); } }, 'Copy timings…') : null;
-  pop.append(...[lbl, minus, plus, rm, sep, st, sfBtn, cp, clr].filter(Boolean)); show();
+  pop.append(...[lbl, minus, plus, rm, sep, st, sfBtn, cp, rr, clr].filter(Boolean)); show();
   pop.addEventListener('pointerdown', e => e.preventDefault());
   pop.dataset.seg = seg; document.body.append(pop); placePop(pop);
 }
@@ -2319,18 +2321,21 @@ function highlight(force) {
     if (!model) return;
     const vc = mode === 'practice' ? verses() : null;
     const cs = cur ? routeSegs(a, model, vc && vc.v > 0 && vc.md === model ? vc.map.fwd : null)[curIdx] : -1;
-    let ns = mode === 'sync' ? nextSegFor(cs) : -1;
+    const rr = mode === 'sync' && rerec;
+    let ns = rr ? rerec.seg : mode === 'sync' ? nextSegFor(cs) : -1;
     if (ns >= model.segs.length) ns = -1;
     if (mode === 'breaks') ns = -1;
-    if (force || cs !== lastCs || ns !== lastNs) {
-      scoreEl.querySelectorAll('.seg.cur, .seg.next').forEach(e => e.classList.remove('cur', 'next'));
-      if (cs >= 0 && mode !== 'breaks') segEls[cs]?.classList.add('cur');
-      if (ns >= 0 && ns !== cs) segEls[ns]?.classList.add('next');
-      const target = (cs >= 0 && mode !== 'breaks') ? segEls[cs] : (mode === 'sync' && ns >= 0 ? segEls[ns] : null);
-      if (target && (cs !== lastCs || force) && mode !== 'breaks') follow(target);
-      lastCs = cs; lastNs = ns; markOther();
+    // Re-recording: the line to record next is the focus (marked and followed), not the line playing or the time just recorded.
+    const hc = rr ? -1 : cs;
+    if (force || hc !== lastCs || ns !== lastNs) {
+      scoreEl.querySelectorAll('.seg.cur, .seg.next, .seg.rrnext').forEach(e => e.classList.remove('cur', 'next', 'rrnext'));
+      if (hc >= 0 && mode !== 'breaks') segEls[hc]?.classList.add('cur');
+      if (ns >= 0 && ns !== hc) segEls[ns]?.classList.add(rr ? 'rrnext' : 'next');
+      const target = rr ? (ns >= 0 ? segEls[ns] : null) : (cs >= 0 && mode !== 'breaks') ? segEls[cs] : (mode === 'sync' && ns >= 0 ? segEls[ns] : null);
+      if (target && (rr ? ns !== lastNs || force : cs !== lastCs || force) && mode !== 'breaks') follow(target);
+      lastCs = hc; lastNs = ns; markOther();
     }
-    $('#nextLbl').textContent = ns >= 0 ? model.segs[ns].text : (model.segs.length ? (mode === 'sync' && onePassEnd() < model.segs.length ? 'End of the verse' : 'End of lyrics') : '');
+    $('#nextLbl').textContent = rr && ns >= 0 ? 'Re-record: ' + model.segs[ns].text : ns >= 0 ? model.segs[ns].text : (model.segs.length ? (mode === 'sync' && onePassEnd() < model.segs.length ? 'End of the verse' : 'End of lyrics') : '');
   } else {
     if (!markerEl) markerEl = h('div', { class: 'marker' });
     if (mode === 'sync' && points().length) {
@@ -2404,6 +2409,7 @@ function setMode(m, silent) {
   if (m !== 'sync') commitLyricEdits();
   if (m === 'breaks' && piece.score?.kind !== 'lyrics') m = 'practice';
   if (m === 'points' && !isPages()) m = 'practice';
+  if (m !== mode) rerec = null;
   mode = m; takeActive = false; navSoon(); $('#pieceView').classList.toggle('practicing', m === 'practice');
   [...$('#modeCtl').children].forEach(b => b.setAttribute('aria-selected', b.dataset.mode === m ? 'true' : 'false'));
   const ed = m !== 'practice'; $('#editBar').hidden = true; $('#timesBtn').hidden = !ed; $('#moreBtn').hidden = !ed; $('#modeCtl').hidden = true; $('#tpanel').hidden = !ed || !tpOpen; if (ed && tpOpen) requestAnimationFrame(renderTPanel);
@@ -2411,7 +2417,7 @@ function setMode(m, silent) {
   main.className = 'mode-' + m;
   const kind = piece.score?.kind === 'lyrics' ? 'lyrics' : 'pages';
   $('#hint').textContent = piece.score ? HINTS[kind][m] : '';
-  $('#syncRow').hidden = m !== 'sync' || videoOnly();
+  $('#syncRow').hidden = m !== 'sync' || videoOnly(); updateRerecUi();
   renderForRow(); renderTrackRow();
   $('#loopBtn').hidden = m === 'sync';
   if (videoOnly()) $('#hint').textContent = piece.anchors.length ? '' : 'Add timestamps like “0:45” at the start of lyric lines (⋯ › Edit lyrics) to link lines to the video.';
@@ -2612,6 +2618,7 @@ function undo() {
   const u = JSON.parse(undoStack.pop());
   if (Array.isArray(u)) piece.anchors = u; else { piece.anchors = u.m; if (piece.alt) piece.alt.anchors = u.a || []; vCache = null; compIdx = -2; }
   if (undoStack.length <= takeDepth) takeActive = false;
+  if (rerec) { if (undoStack.length < rerec.depth) rerec = null; else if (rerec.hist.length > undoStack.length - rerec.depth) { const p = rerec.hist.pop(); rerec.seg = p.seg; rerec.last = p.last; } updateRerecUi(); }
   deriveLinked(); savePiece(); curIdx = -2; renderDots(); tick(); highlight(true); refreshGutter();
 }
 // The first lyric line (not a [Verse 1] label or a [T+B] label line) starts at 0:00 when it has no time of its own.
@@ -2659,12 +2666,63 @@ function nextSegFor(cs) { let n = cs + 1; const p = editFor; while (p && n < mod
 function nextSeg() {
   commitLyricEdits();
   if (!model) return;
+  if (rerec) return rerecNext();
   stamp(t => {
     const i = findIdx(t), cs = i >= 0 ? segOf(piece.anchors[i]) : -1, n = nextSegFor(cs);
     if (n >= model.segs.length) { toast(onePassEnd() < model.segs.length ? 'That was the last line of the verse. The other verses reuse these timings.' : 'That was the last line.'); return null; }
     const lp = model.lineParts[model.segs[n].line] || '';
     return { t, line: model.segs[n].line, ch: model.segs[n].ch, parts: editFor && editFor !== lp ? editFor : undefined };
   });
+}
+/* ---------- Re-recording ---------- */
+// Re-record from a chosen line: each Next replaces the time of the marked line (for the part being edited) and marks the
+// line after it. Every other time stays as it is; the time just recorded gets its own mark, the focus stays on the next line.
+function startRerec(seg) {
+  commitLyricEdits();
+  if (!audio.src || !activeTrack) return toast('Add a practice track first.');
+  if (!model?.segs[seg]) return;
+  stretchFrom = null; takeActive = false;
+  rerec = { seg, last: null, hist: [], depth: undoStack.length };
+  // Start a little before this line (its own time, or the time of the closest timed line above it).
+  let from = lineTiming(seg)?.t;
+  if (from == null) for (let k = seg - 1; k >= 0 && from == null; k--) from = lineTiming(k)?.t;
+  lastUserScroll = 0;
+  seekPlay(Math.max(0, (from ?? 0) - 2000));
+  updateRerecUi(); refreshGutter(); highlight(true);
+  toast('Re-recording. Press Next as each marked line starts. The other times stay as they are.', 4200);
+}
+function stopRerec(msg) {
+  if (!rerec) return;
+  rerec = null; updateRerecUi(); refreshGutter(); curIdx = -2; tick(); highlight(true);
+  if (msg) toast(msg);
+}
+function rerecNext() {
+  if (!audio.src || !activeTrack) return toast('Add a practice track first.');
+  const seg = rerec.seg, sg = model.segs[seg];
+  if (!sg || seg >= onePassEnd()) return stopRerec('That was the last line. Re-recording ended.');
+  const t = Math.max(0, Math.round(nowMs() - offsetMs * (speed / 100)));
+  const lp = model.lineParts[sg.line] || '';
+  const old = lineTimings(seg).find(x => editsTiming(x));
+  pushUndo();
+  rerec.hist.push({ seg, last: rerec.last });
+  const a = { t, line: sg.line, ch: sg.ch, parts: editFor && editFor !== lp ? editFor : undefined };
+  piece.anchors = [...piece.anchors.filter(x => x !== old), a].sort(byT);
+  if (!piece.mapTrack) piece.mapTrack = activeTrack;
+  rerec.last = a;
+  const n = nextSegFor(seg);
+  deriveLinked(); savePiece(); curIdx = -2; renderDots();
+  if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
+  if (n >= model.segs.length) { rerec.seg = n; refreshGutter(); stopRerec('That was the last line. Re-recording ended. Undo brings back the old time.'); return; }
+  rerec.seg = n;
+  refreshGutter(); tick(); highlight(true);
+  if (badTimes().has(a)) toast('This time is out of order with the lines around it (shown red).');
+}
+// The time just recorded (matched by value, since Undo restores copies of the timings).
+function isJust(a) { const l = rerec?.last; return !!l && a.t === l.t && a.line === l.line && a.ch === l.ch && (a.parts || '') === (l.parts || ''); }
+function updateRerecUi() {
+  const b = $('#rerecStop'); if (!b) return;
+  b.hidden = !rerec || mode !== 'sync';
+  $('#nextBtn').classList.toggle('rerec', !!rerec && mode === 'sync');
 }
 function toggleBreak(line, ch) {
   const segs = model.lineSegs[line]; if (!segs?.length) return;
@@ -3490,6 +3548,7 @@ window.addEventListener('resize', () => { if (piece && splitOn()) applySplitDir(
 $('#fwdBtn').onclick = () => navOn('skip') && navSecs.length ? navSkip(1) : jumpPoint(1);
 try { navigator.mediaSession.setActionHandler('previoustrack', () => jumpPoint(-1)); navigator.mediaSession.setActionHandler('nexttrack', () => jumpPoint(1)); } catch {}
 $('#undoBtn').onclick = undo;
+$('#rerecStop').onclick = () => stopRerec('Re-recording ended.');
 $('#nextBtn').onclick = () => isPages() ? nextPoint() : nextSeg();
 $('#ptUndoBtn').onclick = () => { const s = pointsUndo.pop(); if (!s) return; const o = JSON.parse(s); piece.score.points = o.pts; selPoint = o.sel; const byId = new Map(o.pts.map(q => [q.id, q])); for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q = a.pid && byId.get(a.pid); if (q) { a.page = q.page; a.pt = q.pt.slice(); } } curIdx = -2; savePiece(); tick(); renderDots(); updatePointsHint(); setMode(mode, true); };
 $('#ptDelBtn').onclick = () => { if (selPoint == null || !points().length) return; editPoints(list => { list.splice(selPoint, 1); selPoint = list.length ? Math.max(0, Math.min(selPoint - 1, list.length - 1)) : null; }); };

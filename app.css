@@ -134,6 +134,7 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .seg { border-radius: .2em; padding: .04em 0; transition: background-color .15s, color .15s; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .seg.cur { background: var(--hl); color: var(--hl-ink); box-shadow: -.12em 0 0 var(--hl), .12em 0 0 var(--hl); }
 .seg.next { text-decoration: underline 2px var(--accent); text-underline-offset: .22em; }
+.seg.rrnext { background: color-mix(in srgb, var(--hl) 45%, transparent); text-decoration: underline 2px var(--accent); text-underline-offset: .22em; box-shadow: -.12em 0 0 color-mix(in srgb, var(--hl) 45%, transparent), .12em 0 0 color-mix(in srgb, var(--hl) 45%, transparent); }
 .seg.brk { position: relative; }
 .mode-sync .seg.brk::before, .mode-breaks .seg.brk::before { content: ""; position: absolute; left: -.2em; top: .15em; height: 1.1em; width: 2px; border-radius: 1px; background: var(--accent); }
 .mode-breaks .w { cursor: pointer; border-radius: .15em; }
@@ -401,6 +402,8 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .gtag .gtime { border: 0; background: none; color: var(--accent); font-size: .72rem; font-variant-numeric: tabular-nums; padding: 2px; cursor: pointer; width: 2.7em; flex: none; text-align: left; }
 .gtag .gtime.auto { color: var(--muted); font-style: italic; opacity: .75; }
 .gtag .gtime.sfrom { background: var(--accent); color: var(--bg); border-radius: 6px; }
+.gtag .gtime.just { outline: 2px solid var(--accent); outline-offset: -1px; border-radius: 6px; font-weight: 700; }
+#nextBtn.rerec { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .tr-tm { color: var(--accent); font-weight: 600; }
 .tr-tm.none { color: var(--muted); font-weight: 400; }
 .trackrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
