@@ -61,7 +61,7 @@ const songVers = () => P.ls.get('plSongs', {});   // song key -> version that is
    for this visit only (sessionStorage), or on this device when the singer ticks "Remember". */
 const keyStores = () => [localStorage, sessionStorage];
 function plKey(code, salt) {
-  for (const st of keyStores()) { try { const k = JSON.parse(st.getItem('pp.plKey.' + code)); if (k?.key && (!salt || k.salt === salt)) return k; } catch {} }
+  for (const st of keyStores()) { try { const k = JSON.parse(st.getItem('pp.plKey.' + code)); if (k?.key && (!salt || !k.salt || k.salt === salt)) return k; } catch {} }
   return null;
 }
 function saveKey(code, k, keep) {
@@ -87,8 +87,9 @@ async function fetchPlaylist(code, hops = 0, first = code) {
       // The key saved under the old code still fits after a code change (same password, same salt).
       const k = plKey(code, j.lock.salt) || (first !== code ? plKey(first, j.lock.salt) : null);
       if (!k) throw lockedErr(code, j);
-      try { j = await C.openPlaylist(j, k.key); } catch { forgetKey(code); throw lockedErr(code, j); }
-      if (!plKey(code)) saveKey(code, k, !!localStorage.getItem('pp.plKey.' + first));
+      const salt = j.lock.salt;
+      try { j = await C.openPlaylist(j, k.key); } catch { forgetKey(code); if (first !== code) forgetKey(first); throw lockedErr(code, j); }
+      if (!plKey(code, salt) || !k.salt) saveKey(code, { ...k, salt }, !!(localStorage.getItem('pp.plKey.' + first) || localStorage.getItem('pp.plKey.' + code)));
       j._lock = true;
     }
     j._code = code;
@@ -564,6 +565,8 @@ function codeSheet() {
     const raw = inp.value; const c = cleanCode(raw);
     const src = (raw.match(/[#&]src=([^&#\s]+)/) || [])[1];
     if (src) P.ls.set('mediaBase', decodeURIComponent(src));
+    const k = raw.match(/[#&]k=([A-Za-z0-9_-]{43})(?:[&\s]|$)/);
+    if (k && PL_RE.test(c)) saveKey(c, { key: k[1].replace(/-/g, '+').replace(/_/g, '/') + '=' }, true);
     if (!PL_RE.test(c)) { err.textContent = tx('That code doesn’t look right. Check it with the person who gave it to you.'); return; }
     await openPlaylist(c);
   };
@@ -615,6 +618,9 @@ function fromHash() {
   if (src) try { P.ls.set('mediaBase', decodeURIComponent(src[1])); } catch {}
   if (/[#&]admin\b/.test(location.hash)) { location.replace('admin.html'); return; }
   const dl = /[#&]dl=1\b/.test(location.hash);   // from the Publishing page: open the Download songs sheet too
+  // A link with the password in it (#…&k=): the key made from the password, kept on this device. Never sent to the server.
+  const k = location.hash.match(/[#&]k=([A-Za-z0-9_-]{43})(?:&|$)/);
+  if (m && k) saveKey(m[1], { key: k[1].replace(/-/g, '+').replace(/_/g, '/') + '=' }, true);
   if (m) { history.replaceState(null, '', location.pathname); openPlaylist(m[1]).then(async r => { if (dl && r?.j && !r.j.offline) dlSheet(r.code, r.j, await Promise.all((r.j.songs || []).map(songState))); }); }
 }
 

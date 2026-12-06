@@ -957,6 +957,9 @@ const S = {
   'Automatic ({language})': { de: 'Automatisch ({language})', uk: 'Автоматично ({language})' },
   '{n} p.': { de: '{n} S.', uk: '{n} с.' },
   // Password-protected playlists
+  'Copy link with password': { de: 'Link mit Passwort kopieren', uk: 'Копіювати посилання з паролем' },
+  'Opens without asking for the password. Anyone with this link can open the playlist.': { de: 'Öffnet ohne Passwortabfrage. Jeder mit diesem Link kann die Playlist öffnen.', uk: 'Відкривається без запиту пароля. Будь-хто з цим посиланням може відкрити плейлист.' },
+  'Link with password copied. Anyone with this link can open the playlist.': { de: 'Link mit Passwort kopiert. Jeder mit diesem Link kann die Playlist öffnen.', uk: 'Посилання з паролем скопійовано. Будь-хто з цим посиланням може відкрити плейлист.' },
   'A file on the server is damaged.': { de: 'Eine Datei auf dem Server ist beschädigt.', uk: 'Файл на сервері пошкоджено.' },
   'Add password…': { de: 'Passwort hinzufügen…', uk: 'Додати пароль…' },
   'Anyone with the code can open it.': { de: 'Jeder mit dem Code kann sie öffnen.', uk: 'Будь-хто з кодом може його відкрити.' },

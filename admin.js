@@ -606,7 +606,11 @@ async function editPl(code) {
   P.openSheet(j.title || tx('Playlist'),
     P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Code {pretty}', { pretty: pretty(code) })), P.h('span', { class: 'muted', text: link }),
         P.h('button', { class: 'linkbtn', type: 'button', style: 'padding:0;align-self:flex-start', onclick: () => changeCodeSheet(code) }, tx('Change code'))),
-      P.h('button', { class: 'btn primary', onclick: () => copy(link, tx('Link copied. Send it to your singers.')) }, tx('Copy link'))),
+      P.h('div', { class: 'col', style: 'display:flex;flex-direction:column;gap:6px' },
+        P.h('button', { class: 'btn primary', onclick: () => copy(link, tx('Link copied. Send it to your singers.')) }, tx('Copy link')),
+        // Same link with the password's key after #k= (the part after # never reaches a server). Opens without asking.
+        ent.lock ? P.h('button', { class: 'btn', title: tx('Opens without asking for the password. Anyone with this link can open the playlist.'),
+          onclick: () => copy(link + '&k=' + ent.lock.key.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), tx('Link with password copied. Anyone with this link can open the playlist.')) }, tx('Copy link with password')) : null)),
     P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, ent.lock ? '🔒 ' + tx('Password protected') : tx('No password')),
         P.h('span', { class: 'muted' }, ent.lock ? tx('Singers need the code and the password. Everything is encrypted in the bucket.') : tx('Anyone with the code can open it.'))),
       P.h('button', { class: 'btn', onclick: () => passwordSheet(code) }, ent.lock ? tx('Change…') : tx('Add password…'))),
