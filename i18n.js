@@ -766,6 +766,26 @@ const S = {
     en: { one: 'Upload {n} changed song' },
     de: { one: '{n} geändertes Lied hochladen', other: '{n} geänderte Lieder hochladen' },
     uk: { one: 'Вивантажити {n} змінену пісню', few: 'Вивантажити {n} змінені пісні', many: 'Вивантажити {n} змінених пісень', other: 'Вивантажити {n} зміненої пісні' } },
+  '“{title}” changed here and in the playlist: choose a version': { de: '„{title}“ wurde hier und in der Playlist geändert: Version wählen', uk: '«{title}» змінено тут і в плейлисті: виберіть версію' },
+  'Update {n} songs': {
+    en: { one: 'Update {n} song' },
+    de: { one: '{n} Lied aktualisieren', other: '{n} Lieder aktualisieren' },
+    uk: { one: 'Оновити {n} пісню', few: 'Оновити {n} пісні', many: 'Оновити {n} пісень', other: 'Оновити {n} пісні' } },
+  '{n} songs changed here and in the playlist': {
+    en: { one: '{n} song changed here and in the playlist' },
+    de: { one: '{n} Lied wurde hier und in der Playlist geändert', other: '{n} Lieder wurden hier und in der Playlist geändert' },
+    uk: { one: '{n} пісню змінено тут і в плейлисті', few: '{n} пісні змінено тут і в плейлисті', many: '{n} пісень змінено тут і в плейлисті', other: '{n} пісні змінено тут і в плейлисті' } },
+  '{n} songs to sync': {
+    en: { one: '{n} song to sync' },
+    de: { one: '{n} Lied zum Abgleichen', other: '{n} Lieder zum Abgleichen' },
+    uk: { one: '{n} пісня для синхронізації', few: '{n} пісні для синхронізації', many: '{n} пісень для синхронізації', other: '{n} пісні для синхронізації' } },
+  '{n} songs are up to date.': {
+    en: { one: '{n} song is up to date.' },
+    de: { one: '{n} Lied ist aktuell.', other: '{n} Lieder sind aktuell.' },
+    uk: { one: '{n} пісня оновлена.', few: '{n} пісні оновлені.', many: '{n} пісень оновлено.', other: '{n} пісні оновлено.' } },
+  'Sync songs': { de: 'Lieder abgleichen', uk: 'Синхронізувати пісні' },
+  'Newer version in the playlist': { de: 'Neuere Version in der Playlist', uk: 'Новіша версія в плейлисті' },
+  'Changed here and in the playlist': { de: 'Hier und in der Playlist geändert', uk: 'Змінено тут і в плейлисті' },
   'Uploading changes': { de: 'Änderungen werden hochgeladen', uk: 'Вивантаження змін' },
   'Waiting…': { de: 'Wartet…', uk: 'Очікування…' },
   'Uploaded': { de: 'Hochgeladen', uk: 'Вивантажено' },

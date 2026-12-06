@@ -19,13 +19,32 @@ function changedHere(lp, s) {
   return ed === true || (ed === null && lp.pub?.key === s.key && (lp.updated || 0) > (lp.pub.up || 0));
 }
 // Upload runs on the Publishing page (it holds the keys); it comes back here when done.
-// Upload symbol (an arrow out of a tray), drawn so it looks the same on every phone.
-const upIcon = () => { const d = document.createElement('span'); d.className = 'up-ic'; d.setAttribute('aria-hidden', 'true'); d.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M7 9l5-5 5 5M5 15v4h14v-4"/></svg>'; return d; };
 const uploadHere = ids => { location.href = 'admin.html#upload=' + ids.map(encodeURIComponent).join(','); };
-async function changedIds(j) {
-  const out = [];
-  for (const s of j?.songs || []) if (s.id && !out.includes(s.id) && changedHere(await P.idb.get('pieces', s.id), s)) out.push(s.id);
-  return out;
+// One sync button per song (and per playlist): newer online -> download, changed here -> upload, both -> conflict.
+const ICONS = {
+  update: '<path d="M12 4v11M7 10l5 5 5-5M5 15v4h14v-4"/>',
+  upload: '<path d="M12 15V4M7 9l5-5 5 5M5 15v4h14v-4"/>',
+  conflict: '<path d="M8 20V6M4 10l4-4 4 4M16 4v14M12 14l4 4 4-4"/>',
+};
+const syncIcon = a => { const d = document.createElement('span'); d.className = 'up-ic'; d.setAttribute('aria-hidden', 'true'); d.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + ICONS[a] + '</svg>'; return d; };
+const SYNC_LABEL = {
+  update: t => tx('Update “{title}”', { title: t }),
+  upload: t => tx('Upload changes to “{title}”', { title: t }),
+  conflict: t => tx('“{title}” changed here and in the playlist: choose a version', { title: t }),
+};
+// What a song row's sync button does: 'update', 'upload', 'conflict' or null (none, or not on this device).
+async function syncAction(s, state) {
+  if (state === 'new') return null;
+  const lp = await P.idb.get('pieces', s.id);
+  const mine = changedHere(lp, s);
+  if (state === 'update') return mine || (lp && PPF.edited(lp, P.mapJSON(lp)) === true) ? 'conflict' : 'update';
+  return mine ? 'upload' : null;
+}
+const songActions = async songs => { const states = await Promise.all(songs.map(songState)); return { states, acts: await Promise.all(songs.map((s, i) => syncAction(s, states[i]))) }; };
+// Downloads the playlist's version; for a conflict the two-versions sheet asks first (Keep mine / Use other / Keep both).
+async function pullSong(s, onProgress) {
+  if (!navigator.onLine) throw new Error(tx('You are offline.'));
+  await getSong(s, 'update', dlCodes(), onProgress);
 }
 function base() {
   const k = stored();
@@ -352,28 +371,88 @@ async function fillSongs(code, ul) {
   const songs = j.songs || [];
   if (j.note) ul.append(P.h('li', { class: 'pl-note muted small', text: j.note }));
   if (!songs.length) { ul.append(P.h('li', { class: 'pl-empty muted small' }, tx('This playlist is empty for now.'))); return; }
-  const states = await Promise.all(songs.map(songState));
-  const mine = await Promise.all(songs.map(async s => changedHere(await P.idb.get('pieces', s.id), s)));
+  const { states, acts } = await songActions(songs);
   songs.forEach((s, i) => {
+    const t = s.title || tx('Untitled');
     const st = P.h('span', { class: 'pl-st' });
-    const btn = P.h('button', { class: 'pl-song' }, P.h('span', { class: 'pl-st-t' }, s.title || tx('Untitled'), P.updLine(s.updated)), st);
-    // A newer version in the playlist: a separate Update button. Tapping the title still just opens the song.
-    const upd = P.h('button', { class: 'pl-upd', type: 'button', 'aria-label': tx('Update “{title}”', { title: s.title || tx('Untitled') }) }, tx('Update'));
-    const paint = () => { st.textContent = states[i] === 'new' ? tx('Download') : ''; btn.classList.toggle('off', states[i] === 'new'); upd.hidden = states[i] !== 'update'; };
+    const btn = P.h('button', { class: 'pl-song' }, P.h('span', { class: 'pl-st-t' }, t, P.updLine(s.updated)), st);
+    // One sync button: download a newer version, upload changes made here, or choose when both changed.
+    // Tapping the title still just opens the song.
+    const sync = P.h('button', { class: 'pl-sync', type: 'button' });
+    const paint = () => {
+      st.textContent = states[i] === 'new' ? tx('Download') : ''; btn.classList.toggle('off', states[i] === 'new');
+      const a = acts[i]; sync.hidden = !a; if (!a) return;
+      sync.className = 'pl-sync ' + a; sync.title = SYNC_LABEL[a](t); sync.setAttribute('aria-label', sync.title); sync.replaceChildren(syncIcon(a));
+    };
     const get = async label => {
       if (j.offline || !navigator.onLine) return P.toast(tx('You are offline.'));
-      btn.disabled = upd.disabled = true; label.textContent = tx('Loading…');
-      try { await getSong(s, states[i], dlCodes(), (k, n) => { label.textContent = tx('{k} of {n}…', { k: k + 1, n }); }); states[i] = 'ok'; P.toast(tx('“{title}” is ready.', { title: s.title })); }
+      btn.disabled = sync.disabled = true; label.textContent = tx('Loading…');
+      try { await getSong(s, states[i], dlCodes(), (k, n) => { label.textContent = tx('{k} of {n}…', { k: k + 1, n }); }); P.toast(tx('“{title}” is ready.', { title: s.title })); }
       catch (e) { P.toast(tx('Could not download: {message}', { message: e.message }), 5000); }
-      btn.disabled = upd.disabled = false; upd.textContent = tx('Update'); paint(); P.checkMissing();
+      btn.disabled = sync.disabled = false; label.textContent = '';
+      [states[i]] = (await songActions([s])).states; acts[i] = await syncAction(s, states[i]); paint(); paintHead(code); P.checkMissing();
     };
     btn.onclick = () => states[i] === 'new' ? get(st) : P.openPiece(s.id);
-    upd.onclick = () => get(upd);
+    sync.onclick = () => acts[i] === 'upload' ? uploadHere([s.id]) : get(sync);
     paint();
-    // Changed on this device (admin only): upload it to the cloud.
-    const up = mine[i] ? P.h('button', { class: 'pl-up', type: 'button', title: tx('Upload changes'), 'aria-label': tx('Upload changes to “{title}”', { title: s.title || tx('Untitled') }), onclick: () => uploadHere([s.id]) }, upIcon()) : null;
-    ul.append(P.h('li', { class: 'pl-row' }, btn, upd, up));
+    ul.append(P.h('li', { class: 'pl-row' }, btn, sync));
   });
+  paintHead(code, { states, acts });
+}
+// The playlist title's sync button: one action for all songs that need the same one; mixed -> a sheet listing them.
+async function paintHead(code, known) {
+  const b = P.$('#pl-' + code + ' .pl-sync-all'); if (!b) return;
+  const j = P.ls.get('plCache.' + code, null), songs = j?.songs || [];
+  const { acts } = known || await songActions(songs);
+  const todo = songs.map((s, i) => ({ s, a: acts[i] })).filter(x => x.a);
+  const kinds = [...new Set(todo.map(x => x.a))];
+  b.hidden = !todo.length; if (!todo.length) return;
+  const a = kinds.length === 1 ? kinds[0] : 'mixed';
+  const label = a === 'update' ? txn('Update {n} songs', todo.length) : a === 'upload' ? txn('Upload {n} changed songs', todo.length)
+    : a === 'conflict' ? txn('{n} songs changed here and in the playlist', todo.length) : txn('{n} songs to sync', todo.length);
+  b.className = 'btn icon pl-sync-all ' + a; b.title = label; b.setAttribute('aria-label', label);
+  b.replaceChildren(a === 'mixed' ? P.h('span', { class: 'sync-n', 'aria-hidden': 'true' }, String(todo.length)) : syncIcon(a));
+  b.onclick = () => runAll(code, todo, a, b);
+}
+async function runAll(code, todo, a, b) {
+  if (a === 'mixed') return syncSheet(code, todo);
+  if (a === 'upload') return uploadHere(todo.map(x => x.s.id));
+  b.disabled = true;
+  let ok = 0;
+  for (const x of todo) {
+    try { await pullSong(x.s); ok++; }
+    catch (e) { P.toast(tx('Could not download: {message}', { message: e.message }), 5000); if (!navigator.onLine) break; }
+  }
+  b.disabled = false;
+  if (ok) P.toast(txn('{n} songs are up to date.', ok));
+  await afterSync(code);
+}
+async function afterSync(code) {
+  const ul = P.$('#pl-' + code + ' .pl-songs');
+  if (ul && !ul.hidden) await fillSongs(code, ul); else await paintHead(code);
+  P.checkMissing();
+}
+// Mixed actions: each song with its own button; uploads can go together.
+function syncSheet(code, todo) {
+  const list = P.h('div', { class: 'alist' });
+  const ups = todo.filter(x => x.a === 'upload');
+  const what = { update: tx('Newer version in the playlist'), upload: tx('Changed on this device'), conflict: tx('Changed here and in the playlist') };
+  for (const x of todo) {
+    const t = x.s.title || tx('Untitled');
+    const b = P.h('button', { class: 'pl-sync ' + x.a, type: 'button', title: SYNC_LABEL[x.a](t), 'aria-label': SYNC_LABEL[x.a](t) }, syncIcon(x.a));
+    const row = P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: t }), P.h('span', { class: 'muted' }, what[x.a])), b);
+    b.onclick = async () => {
+      if (x.a === 'upload') return uploadHere([x.s.id]);
+      b.disabled = true;
+      try { await pullSong(x.s); row.remove(); P.toast(tx('“{title}” is ready.', { title: x.s.title })); }
+      catch (e) { b.disabled = false; P.toast(tx('Could not download: {message}', { message: e.message }), 5000); }
+      await afterSync(code);
+      if (!list.querySelector('.opt')) P.closeSheet();
+    };
+    list.append(row);
+  }
+  P.openSheet(tx('Sync songs'), list,
+    ups.length > 1 ? P.h('button', { class: 'btn primary', onclick: () => uploadHere(ups.map(x => x.s.id)) }, txn('Upload {n} changed songs', ups.length)) : null);
 }
 async function refreshList(code, loud) {
   const ul = () => P.$('#pl-' + code + ' .pl-songs');
@@ -432,16 +511,12 @@ function renderPlaylists() {
         P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: x.title }), n != null ? P.h('div', { class: 'pi-meta' }, txn('{n} songs', n)) : null));
       const more = P.h('button', { class: 'btn icon pl-more', 'aria-label': tx('Playlist menu'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { if (P.$('#plMenu')) return closeMenu(); plMenu(e.currentTarget, x.code, x.title); } }, '⋯');
       if (on) refreshList(x.code);
-      // Some of its songs were changed on this device: one button uploads them all.
-      const up = P.h('button', { class: 'btn icon pl-up-all', type: 'button', hidden: true }, upIcon());
-      if (canUpload()) changedIds(P.ls.get('plCache.' + x.code, null)).then(ids => {
-        if (!ids.length) return;
-        const label = txn('Upload {n} changed songs', ids.length);
-        up.title = label; up.setAttribute('aria-label', label); up.hidden = false; up.onclick = () => uploadHere(ids);
-      });
-      return P.h('li', { class: 'pl-item', id: 'pl-' + x.code }, P.h('div', { class: 'pl-head' }, head, up, more), ul);
+      // One sync button for the whole playlist (hidden when nothing needs syncing).
+      const sync = P.h('button', { class: 'btn icon pl-sync-all', type: 'button', hidden: true });
+      return P.h('li', { class: 'pl-item', id: 'pl-' + x.code }, P.h('div', { class: 'pl-head' }, head, sync, more), ul);
     })),
     P.h('h2', { class: 'lbl2', style: 'margin:4px 0 6px' }, tx('On this device')));
+  for (const x of list) if (!open.has(x.code)) paintHead(x.code);   // open playlists paint it when their songs are listed
 }
 
 /* ---------------- Wiring ---------------- */
