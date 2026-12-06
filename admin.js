@@ -228,9 +228,9 @@ async function publishPiece(id, onProgress, opt = {}) {
   }
   // Sealed (encrypted) when it already was, or when it is new in a password-protected playlist.
   // A song's own setting: it stays encrypted or plain (the switch on a protected playlist's page changes it).
-  const pk = old.k || (opt.seal ? C.newKey() : null);
+  const pk = opt.seal === false ? null : old.k || (opt.seal ? C.newKey() : null);
   let media = { ...(old.media || {}) }, sizes = { ...(old.sizes || {}) }; const drop = [];
-  if (pk && !old.k) { drop.push(...Object.values(media)); media = {}; sizes = {}; }   // its plain files are replaced by sealed ones
+  if (!!pk !== !!old.k) { drop.push(...Object.values(media)); media = {}; sizes = {}; }   // switched between plain and sealed: all files again
   const j = PPF.stamp(p, P.mapJSON(p)); j.files = {}; j.sizes = {};
   const refs = [...p.tracks, ...p.tracks.flatMap(t => t.more || []), ...[p.score, p.alt?.score].flatMap(sc => !sc ? [] : sc.kind === 'pdf' ? [sc] : sc.kind === 'images' ? sc.items : [])];
   for (const [k, ref] of refs.entries()) {
@@ -495,29 +495,40 @@ const refOf = (j, id) => { for (const t of j.tracks || []) { if (t.id === id) re
 // Playlists (other than code) that have this piece.
 const othersWith = (key, code) => plCache.filter(p => p.code !== code && (p.j.songs || []).some(x => x.key === key));
 // The song's setting holds everywhere: every playlist that has it gets its key (or loses it) and the new version tag.
-async function setSongEnc(code, s, on, onProgress) {
+// later: a playlist that is saved afterwards by the caller (it may be about to get its password).
+async function setSongEnc(code, s, on, onProgress, later) {
   const { k, v } = await recrypt(s, on, onProgress);
   for (const p of plCache) {
     if (p.sealed) continue;
     let hit = false;
     for (const x of p.j.songs || []) if (x.key === s.key) { if (k) x.k = k; else delete x.k; x.v = v; hit = true; }
-    if (hit) await savePl(p.code, p.j);
+    if (hit && p.code !== later) await savePl(p.code, p.j);
   }
 }
+// Songs whose encryption would change, that are also in other playlists (the setting is per song).
+const sharedChanges = (code, list) => list.filter(({ s, on }) => !!s.k !== on && othersWith(s.key, code).length);
+// Checkbox list "Encrypt" per song, for the password sheet and Add pieces. rows: [{ id, title, on, note }].
+function encList(rows, onChange) {
+  return P.h('div', { class: 'alist' }, rows.map(r => {
+    const cb = P.h('input', { type: 'checkbox', id: 'encp-' + r.id }); cb.checked = r.on;
+    cb.onchange = () => { r.on = cb.checked; onChange?.(); };
+    return P.h('label', { class: 'opt', for: 'encp-' + r.id, style: 'cursor:pointer' }, P.h('div', null, P.h('b', { text: r.title }), r.note ? P.h('span', { class: 'muted' }, r.note) : null), cb);
+  }));
+}
 // Turns the password on, changes it, or (pw = null) turns it off. Pieces stay sealed when it is turned off.
-async function setPassword(code, pw, onStep) {
+// pw: the new password, true to keep the current one, null to turn it off.
+// want: Map song key -> encrypt it (true) or store it plain (false). Songs not in it keep their setting.
+async function setPassword(code, pw, onStep, want = new Map()) {
   const ent = plCache.find(p => p.code === code), j = ent.j;
   if (pw) {
-    for (const [i, s] of j.songs.entries()) {
-      if (s.k || !/\.json$/.test(s.key)) continue;
-      onStep?.(tx('Encrypting “{title}” ({k} of {n})…', { title: s.title, k: i + 1, n: j.songs.length }));
-      const { k, v } = await recrypt(s, true);
-      // Every playlist with this piece gets its key and the new version tag.
-      for (const p of plCache) if (!p.sealed) { let hit = false; for (const x of p.j.songs || []) if (x.key === s.key) { x.k = k; x.v = v; hit = true; } if (hit && p.code !== code) await savePl(p.code, p.j); }
+    const todo = j.songs.filter(s => /\.json$/.test(s.key) && want.has(s.key) && !!s.k !== want.get(s.key));
+    for (const [i, s] of todo.entries()) {
+      const on = want.get(s.key);
+      onStep?.((on ? tx('Encrypting “{title}” ({k} of {n})…', { title: s.title, k: i + 1, n: todo.length }) : tx('Decrypting “{title}” ({k} of {n})…', { title: s.title, k: i + 1, n: todo.length })));
+      await setSongEnc(code, s, on, null, code);   // this playlist is saved once, below, already locked
     }
     onStep?.(tx('Encrypting the playlist…'));
-    const salt = C.newSalt();
-    ent.lock = { salt, iter: C.ITER, key: await C.passKey(pw, salt) };
+    if (pw !== true) { const salt = C.newSalt(); ent.lock = { salt, iter: C.ITER, key: await C.passKey(pw, salt) }; }
   } else ent.lock = null;
   await savePl(code, j);
   await setPlKey(code, ent.lock);
@@ -527,27 +538,44 @@ async function setPassword(code, pw, onStep) {
 }
 function passwordSheet(code) {
   const ent = plCache.find(p => p.code === code); if (!ent) return adminSheet();
-  const pw = P.h('input', { type: 'password', id: 'plPw1', autocomplete: 'new-password' }), pw2 = P.h('input', { type: 'password', id: 'plPw2', autocomplete: 'new-password' });
+  const j = ent.j, had = !!ent.lock;
+  const pw = P.h('input', { type: 'password', id: 'plPw1', autocomplete: 'new-password', placeholder: had ? tx('Leave empty to keep the current one') : '' }), pw2 = P.h('input', { type: 'password', id: 'plPw2', autocomplete: 'new-password' });
   const err = P.h('p', { class: 'small', style: 'color:var(--danger);margin:0', role: 'alert' });
-  const go = P.h('button', { class: 'btn primary' }, ent.lock ? tx('Change password') : tx('Protect with this password'));
+  // Which songs get encrypted: all ticked when the password is new; untick e.g. public-domain pieces.
+  const rows = j.songs.filter(s => /\.json$/.test(s.key)).map(s => {
+    const n = othersWith(s.key, code).length;
+    return { id: s.key.replace(/[^a-z0-9]/gi, ''), s, title: s.title, on: had ? !!s.k : true, note: n ? txn('Also in {n} other playlists', n) : null };
+  });
+  const go = P.h('button', { class: 'btn primary' });
+  const label = () => { const n = rows.filter(r => r.on).length; go.textContent = (had ? tx('Save') : tx('Protect with this password')) + (rows.length ? ' · ' + txn('{n} songs encrypted', n) : ''); };
   go.onclick = async () => {
-    if (pw.value.length < 6) { err.textContent = tx('Choose a password of at least 6 characters.'); return; }
-    if (pw.value !== pw2.value) { err.textContent = tx('The two passwords don’t match.'); return; }
+    const keep = had && !pw.value && !pw2.value;
+    if (!keep && pw.value.length < 6) { err.textContent = tx('Choose a password of at least 6 characters.'); return; }
+    if (!keep && pw.value !== pw2.value) { err.textContent = tx('The two passwords don’t match.'); return; }
+    const shared = sharedChanges(code, rows);
+    if (shared.length && !confirm(txn('{n} of these songs are also in other playlists. The change applies there too.', shared.length))) return;
     err.textContent = ''; go.disabled = true;
-    try { await setPassword(code, pw.value, t => { go.textContent = t; }); P.toast(tx('Password saved. Send it to your singers separately from the link.'), 5000); editPl(code); }
-    catch (e) { err.textContent = e.message; go.disabled = false; go.textContent = tx('Try again'); }
+    try {
+      await setPassword(code, keep ? true : pw.value, t => { go.textContent = t; }, new Map(rows.map(r => [r.s.key, r.on])));
+      P.toast(keep ? tx('Saved.') : tx('Password saved. Send it to your singers separately from the link.'), 5000); editPl(code);
+    } catch (e) { err.textContent = e.message; go.disabled = false; go.textContent = tx('Try again'); }
   };
-  const off = ent.lock ? P.h('button', { class: 'linkbtn', type: 'button', style: 'color:var(--danger)' }, tx('Remove the password')) : null;
+  label();
+  const off = had ? P.h('button', { class: 'linkbtn', type: 'button', style: 'color:var(--danger)' }, tx('Remove the password')) : null;
   if (off) off.onclick = async () => {
     if (!confirm(tx('Remove the password? Anyone with the code can then open this playlist.'))) return;
     off.disabled = true;
     try { await setPassword(code, null); P.toast(tx('Password removed.')); editPl(code); } catch (e) { P.toast(e.message, 6000); off.disabled = false; }
   };
-  P.openSheet(ent.lock ? tx('Change password') : tx('Protect with a password'),
-    P.h('p', { class: 'muted', style: 'margin:0' }, tx('The playlist, its songs, scores and audio are encrypted in this browser before they are uploaded. Singers need the code and this password; the app asks for it once.')),
-    P.h('div', { class: 'field' }, P.h('label', { for: 'plPw1' }, tx('Password')), pw),
-    P.h('div', { class: 'field' }, P.h('label', { for: 'plPw2' }, tx('Password again')), pw2), err, go,
-    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('There is no way to recover it, but you can always set a new one here. Singers who saved songs keep them on their device. A song that is also in a playlist without a password can be opened with that playlist’s code.')),
+  P.openSheet(had ? tx('Password and encryption') : tx('Protect with a password'),
+    P.h('p', { class: 'muted', style: 'margin:0' }, tx('The playlist is encrypted in this browser before it is uploaded. Singers need the code and this password; the app asks for it once.')),
+    P.h('div', { class: 'field' }, P.h('label', { for: 'plPw1' }, had ? tx('New password') : tx('Password')), pw),
+    P.h('div', { class: 'field' }, P.h('label', { for: 'plPw2' }, tx('Password again')), pw2),
+    rows.length ? P.h('span', { class: 'lbl2' }, tx('Encrypt these songs')) : null,
+    rows.length ? P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Encrypted songs download in full before they play. Untick songs that don’t need protection, such as public-domain pieces: they stream right away, and anyone who once got a file’s address can download it without the password.')) : null,
+    rows.length ? encList(rows, label) : null,
+    err, go,
+    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Nothing is encrypted or uploaded until you save. There is no way to recover the password, but you can always set a new one here. Singers who saved songs keep them on their device.')),
     off, P.h('button', { class: 'linkbtn', type: 'button', onclick: () => editPl(code) }, tx('‹ Back')));
   setTimeout(() => pw.focus(), 50);
 }
@@ -665,12 +693,27 @@ async function addSheet(code) {
   for (const p of pieces) {
     const o = P.h('button', { class: 'opt', type: 'button', style: 'text-align:left;background:var(--surface);width:100%' },
       P.h('span', { class: 'check', 'aria-hidden': 'true' }), P.h('div', null, P.h('b', { text: p.title }), P.h('span', { class: 'muted' }, [p.part, p.pub ? tx('Already uploaded') : null].filter(Boolean).join(' · '))));
-    o.onclick = () => { picks.has(p.id) ? picks.delete(p.id) : picks.add(p.id); o.classList.toggle('sel', picks.has(p.id)); go.disabled = !picks.size; go.textContent = picks.size ? tx('Upload {n}', { n: picks.size }) : tx('Upload'); };
+    o.onclick = () => { picks.has(p.id) ? picks.delete(p.id) : picks.add(p.id); o.classList.toggle('sel', picks.has(p.id)); go.disabled = !picks.size; go.textContent = picks.size ? tx('Upload {n}', { n: picks.size }) : tx('Upload'); paintEnc(); };
     box.append(o);
   }
   const go = P.h('button', { class: 'btn primary', disabled: true }, tx('Upload'));
+  // Protected playlist: choose per piece whether it is encrypted (default: yes).
+  const encRows = new Map(), encBox = P.h('div', { class: 'field', hidden: true });
+  const paintEnc = () => {
+    if (!ent.lock) return;
+    const rows = pieces.filter(p => picks.has(p.id)).map(p => { if (!encRows.has(p.id)) encRows.set(p.id, { id: p.id, title: p.title, on: true }); return encRows.get(p.id); });
+    encBox.hidden = !rows.length;
+    encBox.replaceChildren(P.h('span', { class: 'lbl2' }, tx('Encrypt these songs')), encList(rows));
+  };
   go.onclick = async () => {
     let k = 0;
+    const want = id => ent.lock ? encRows.get(id)?.on !== false : undefined;
+    // Pieces already uploaded whose setting would change in other playlists too.
+    if (ent.lock) {
+      let n = 0;
+      for (const id of picks) { const p = pieces.find(x => x.id === id), key = p?.pub?.key || p?.src?.key, e = key && plCache.flatMap(x => x.j.songs || []).find(s => s.key === key); if (e && !!e.k !== want(id)) n++; }
+      if (n && !confirm(txn('{n} of these songs are also in other playlists. The change applies there too.', n))) return;
+    }
     go.disabled = true;
     try {
       for (const id of picks) {
@@ -679,9 +722,13 @@ async function addSheet(code) {
         // Already uploaded and unchanged: reuse the file that is there.
         const pkey = p.pub?.key || p.src?.key, ed = PPF.edited(p, P.mapJSON(p));
         const same = ed === false || (ed === null && p.pub && (p.updated || 0) <= (p.pub.up || 0));
-        const reuse = pkey && /\.json$/.test(pkey) && same && plCache.flatMap(x => x.j.songs || []).find(s => s.key === pkey && (s.k || !ent.lock));
-        if (reuse) { j.songs.push({ ...reuse }); continue; }
-        const n = await publishPiece(id, (a, b) => { go.textContent = tx('Uploading {k} of {n} (file {a} of {b})…', { k, n: picks.size, a: a + 1, b }); }, { seal: !!ent.lock }); j.songs.push(await propagate(n, code));
+        const reuse = pkey && /\.json$/.test(pkey) && same && plCache.flatMap(x => x.j.songs || []).find(s => s.key === pkey);
+        if (reuse) {
+          const e = { ...reuse }; j.songs.push(e);
+          if (ent.lock && !!e.k !== want(id)) await setSongEnc(code, e, want(id), (a, b) => { go.textContent = tx('Uploading {k} of {n} (file {a} of {b})…', { k, n: picks.size, a: a + 1, b }); }, code);
+          continue;
+        }
+        const n = await publishPiece(id, (a, b) => { go.textContent = tx('Uploading {k} of {n} (file {a} of {b})…', { k, n: picks.size, a: a + 1, b }); }, { seal: want(id) }); j.songs.push(await propagate(n, code));
       }
       await savePl(code, j);
       P.toast(tx('Added. Singers see the new pieces next time they open the playlist.')); editPl(code);
@@ -689,7 +736,7 @@ async function addSheet(code) {
   };
   P.openSheet(tx('Add pieces'),
     pieces.length ? box : P.h('p', { class: 'muted' }, tx('Every piece in your library is already in this playlist. (The example piece can’t be added.)')),
-    go,
+    encBox, go,
     P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Each audio part, score and the timings are uploaded as separate files with random names, so singers can download only their part.')),
     P.h('button', { class: 'linkbtn', type: 'button', onclick: () => editPl(code) }, tx('‹ Back')));
 }
