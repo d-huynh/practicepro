@@ -341,6 +341,7 @@ async function adminSheet() {
   const st = stored();
   if (!st || !st.enc || !st.enc.ct) return keysSheet();
   if (!keys()) return unlockSheet();
+  if (pending) return uploadPending();
   const list = P.h('div', { class: 'alist' }, P.h('p', { class: 'muted' }, tx('Loading…')));
   const newBtn = P.h('button', { class: 'btn primary' }, tx('New playlist'));
   newBtn.onclick = () => newPlSheet();
@@ -507,6 +508,34 @@ async function addSheet(code) {
     go,
     P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Each audio part, score and the timings are uploaded as separate files with random names, so singers can download only their part.')),
     P.h('button', { class: 'linkbtn', type: 'button', onclick: () => editPl(code) }, tx('‹ Back')));
+}
+
+/* ---------------- Upload from the app ---------------- */
+// The app's ⬆ buttons open admin.html#upload=<piece ids>: upload those songs' changes
+// (after unlocking, if needed), update every playlist that has them, then go back to the app.
+let pending = (location.hash.match(/[#&]upload=([^&]+)/) || [])[1]?.split(',').map(decodeURIComponent).filter(Boolean) || null;
+if (pending) history.replaceState(null, '', location.pathname);
+async function uploadPending() {
+  const ids = pending; pending = null;
+  const list = P.h('div', { class: 'alist' });
+  const back = P.h('button', { class: 'btn', type: 'button', onclick: () => location.replace(appUrl()) }, tx('Back to the app'));
+  P.openSheet(tx('Uploading changes'), list, back);
+  let ok = 0, failed = 0;
+  try { await loadAll(); } catch (e) { list.append(P.h('p', { class: 'small', style: 'color:var(--danger)', text: e.message })); return; }
+  for (const id of ids) {
+    const p = await P.idb.get('pieces', id);
+    const st = P.h('span', { class: 'muted' }, tx('Waiting…'));
+    list.append(P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: p?.title || tx('Untitled') }), st)));
+    if (!p) { st.textContent = tx('Not on this device'); failed++; continue; }
+    try {
+      st.textContent = tx('Uploading…');
+      await propagate(await publishPiece(id, (a, b) => { st.textContent = tx('File {a} of {b}…', { a: a + 1, b }); }));
+      st.textContent = tx('Uploaded'); ok++;
+    } catch (e) { st.textContent = e.message; st.style.color = 'var(--danger)'; failed++; }
+  }
+  // The app shows its saved copy of each playlist until it fetches again: give it the new versions now.
+  for (const { code, j } of plCache) if (P.ls.get('plCache.' + code, null)) P.ls.set('plCache.' + code, { ...j, _code: code });
+  if (ok && !failed) { P.toast(tx('Uploaded. Singers see “Update” next time they open the playlist.')); setTimeout(() => location.replace(appUrl()), 1500); }
 }
 
 /* ---------------- Start ---------------- */

@@ -9,6 +9,24 @@ let P; // window.PP, set in start()
 
 const stored = () => P.ls.get('r2', null);
 const isAdmin = () => !!stored() || P.ls.get('admin', false);
+// The admin's own copy of a playlist song was changed on this device since it was last uploaded or downloaded.
+// Only on a device that has the R2 keys, so the change can be uploaded from here.
+const canUpload = () => !!stored()?.enc;
+function changedHere(lp, s) {
+  if (!lp || !canUpload() || !/\.json$/.test(s.key || '')) return false;
+  if (lp.pub?.key !== s.key && lp.src?.key !== s.key) return false;
+  const ed = PPF.edited(lp, P.mapJSON(lp));
+  return ed === true || (ed === null && lp.pub?.key === s.key && (lp.updated || 0) > (lp.pub.up || 0));
+}
+// Upload runs on the Publishing page (it holds the keys); it comes back here when done.
+// Upload symbol (an arrow out of a tray), drawn so it looks the same on every phone.
+const upIcon = () => { const d = document.createElement('span'); d.className = 'up-ic'; d.setAttribute('aria-hidden', 'true'); d.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M7 9l5-5 5 5M5 15v4h14v-4"/></svg>'; return d; };
+const uploadHere = ids => { location.href = 'admin.html#upload=' + ids.map(encodeURIComponent).join(','); };
+async function changedIds(j) {
+  const out = [];
+  for (const s of j?.songs || []) if (s.id && !out.includes(s.id) && changedHere(await P.idb.get('pieces', s.id), s)) out.push(s.id);
+  return out;
+}
 function base() {
   const k = stored();
   return ((k && k.publicUrl) || P.ls.get('mediaBase', '') || CFG.mediaBase || '').trim().replace(/\/+$/, '');
@@ -335,6 +353,7 @@ async function fillSongs(code, ul) {
   if (j.note) ul.append(P.h('li', { class: 'pl-note muted small', text: j.note }));
   if (!songs.length) { ul.append(P.h('li', { class: 'pl-empty muted small' }, tx('This playlist is empty for now.'))); return; }
   const states = await Promise.all(songs.map(songState));
+  const mine = await Promise.all(songs.map(async s => changedHere(await P.idb.get('pieces', s.id), s)));
   songs.forEach((s, i) => {
     const st = P.h('span', { class: 'pl-st' });
     const btn = P.h('button', { class: 'pl-song' }, P.h('span', { class: 'pl-st-t' }, s.title || tx('Untitled'), P.updLine(s.updated)), st);
@@ -351,7 +370,9 @@ async function fillSongs(code, ul) {
     btn.onclick = () => states[i] === 'new' ? get(st) : P.openPiece(s.id);
     upd.onclick = () => get(upd);
     paint();
-    ul.append(P.h('li', { class: 'pl-row' }, btn, upd));
+    // Changed on this device (admin only): upload it to the cloud.
+    const up = mine[i] ? P.h('button', { class: 'pl-up', type: 'button', title: tx('Upload changes'), 'aria-label': tx('Upload changes to “{title}”', { title: s.title || tx('Untitled') }), onclick: () => uploadHere([s.id]) }, upIcon()) : null;
+    ul.append(P.h('li', { class: 'pl-row' }, btn, upd, up));
   });
 }
 async function refreshList(code, loud) {
@@ -411,7 +432,14 @@ function renderPlaylists() {
         P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: x.title }), n != null ? P.h('div', { class: 'pi-meta' }, txn('{n} songs', n)) : null));
       const more = P.h('button', { class: 'btn icon pl-more', 'aria-label': tx('Playlist menu'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { if (P.$('#plMenu')) return closeMenu(); plMenu(e.currentTarget, x.code, x.title); } }, '⋯');
       if (on) refreshList(x.code);
-      return P.h('li', { class: 'pl-item', id: 'pl-' + x.code }, P.h('div', { class: 'pl-head' }, head, more), ul);
+      // Some of its songs were changed on this device: one button uploads them all.
+      const up = P.h('button', { class: 'btn icon pl-up-all', type: 'button', hidden: true }, upIcon());
+      if (canUpload()) changedIds(P.ls.get('plCache.' + x.code, null)).then(ids => {
+        if (!ids.length) return;
+        const label = txn('Upload {n} changed songs', ids.length);
+        up.title = label; up.setAttribute('aria-label', label); up.hidden = false; up.onclick = () => uploadHere(ids);
+      });
+      return P.h('li', { class: 'pl-item', id: 'pl-' + x.code }, P.h('div', { class: 'pl-head' }, head, up, more), ul);
     })),
     P.h('h2', { class: 'lbl2', style: 'margin:4px 0 6px' }, tx('On this device')));
 }
