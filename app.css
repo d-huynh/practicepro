@@ -492,9 +492,13 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .lyrics.editing:not(.hasparts) .gtag { width: 5rem; }
 
 /* Playlists in the library: title unfolds its songs in place; ⋯ opens a small menu. */
-.pl-head { display: flex; gap: 6px; align-items: stretch; }
-.pl-head .piece-item { flex: 1; min-width: 0; padding: 12px 14px; }
-.pl-head .pl-more { height: auto; border-radius: 12px; font-size: 1.2rem; }
+.pl-head { display: flex; gap: 2px; align-items: center; padding: 0 6px 0 0; }
+.pl-head .pl-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; background: none; border: 0; border-radius: inherit; padding: 12px 6px 12px 14px; color: inherit; font: inherit; }
+/* Plain round icon buttons inside the playlist card (⋮ menu, sync): no button shape, same on every Shapes setting. */
+.pl-ib { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; padding: 0; line-height: 1; font: inherit; }
+.pl-ib:hover, .pl-ib:focus-visible, .pl-ib[aria-expanded="true"] { background: var(--raise); color: var(--ink); outline: none; }
+.pl-ib[disabled] { opacity: .45; }
+.pl-more { font-size: 1.3rem; font-weight: 700; }
 .pl-chev { flex: none; width: 14px; color: var(--muted); font-size: 1.2rem; line-height: 1; transition: transform .15s; }
 .pl-title[aria-expanded="true"] .pl-chev { transform: rotate(90deg); }
 .pl-songs { list-style: none; margin: 4px 0 2px 26px; padding: 0 0 0 10px; border-left: 2px solid var(--line); display: flex; flex-direction: column; }
@@ -505,13 +509,11 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .pl-st { flex: none; font-size: .78rem; color: var(--accent); font-weight: 700; }
 .pl-st:empty { display: none; }
 .pl-row { display: flex; align-items: center; gap: 4px; }
-.pl-sync { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--accent); background: none; color: var(--accent); }
-.pl-sync.upload { background: var(--accent); color: var(--accent-ink); }
-.pl-head .pl-sync-all { height: auto; border-radius: 12px; color: var(--accent); border-color: var(--accent); }
-/* Conflict: the highlight colour, so it never looks like a plain update or upload. */
-.pl-sync.conflict, .pl-head .pl-sync-all.conflict { background: var(--hl); color: var(--hl-ink); border-color: var(--ink); }
+.pl-sync, .pl-sync-all { color: var(--accent); }
+.pl-sync:hover, .pl-sync-all:hover { color: var(--accent); }
+/* Conflict: its own colour, so it never looks like a plain update or upload. */
+.pl-sync.conflict, .pl-sync-all.conflict, .pl-sync.conflict:hover, .pl-sync-all.conflict:hover { color: var(--danger); }
 .pl-sync[hidden], .pl-sync-all[hidden] { display: none; }
-.pl-sync, .pl-sync-all { display: inline-flex; align-items: center; justify-content: center; padding: 0; line-height: 1; }
 .sync-n { font-weight: 800; font-size: .9rem; }
 .up-ic svg { display: block; }
 .pl-note, .pl-empty { padding: 6px 8px; white-space: pre-wrap; }

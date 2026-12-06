@@ -378,11 +378,11 @@ async function fillSongs(code, ul) {
     const btn = P.h('button', { class: 'pl-song' }, P.h('span', { class: 'pl-st-t' }, t, P.updLine(s.updated)), st);
     // One sync button: download a newer version, upload changes made here, or choose when both changed.
     // Tapping the title still just opens the song.
-    const sync = P.h('button', { class: 'pl-sync', type: 'button' });
+    const sync = P.h('button', { class: 'pl-ib pl-sync', type: 'button' });
     const paint = () => {
       st.textContent = states[i] === 'new' ? tx('Download') : ''; btn.classList.toggle('off', states[i] === 'new');
       const a = acts[i]; sync.hidden = !a; if (!a) return;
-      sync.className = 'pl-sync ' + a; sync.title = SYNC_LABEL[a](t); sync.setAttribute('aria-label', sync.title); sync.replaceChildren(syncIcon(a));
+      sync.className = 'pl-ib pl-sync ' + a; sync.title = SYNC_LABEL[a](t); sync.setAttribute('aria-label', sync.title); sync.replaceChildren(syncIcon(a));
     };
     const get = async label => {
       if (j.offline || !navigator.onLine) return P.toast(tx('You are offline.'));
@@ -410,7 +410,7 @@ async function paintHead(code, known) {
   const a = kinds.length === 1 ? kinds[0] : 'mixed';
   const label = a === 'update' ? txn('Update {n} songs', todo.length) : a === 'upload' ? txn('Upload {n} changed songs', todo.length)
     : a === 'conflict' ? txn('{n} songs changed here and in the playlist', todo.length) : txn('{n} songs to sync', todo.length);
-  b.className = 'btn icon pl-sync-all ' + a; b.title = label; b.setAttribute('aria-label', label);
+  b.className = 'pl-ib pl-sync-all ' + a; b.title = label; b.setAttribute('aria-label', label);
   b.replaceChildren(a === 'mixed' ? P.h('span', { class: 'sync-n', 'aria-hidden': 'true' }, String(todo.length)) : syncIcon(a));
   b.onclick = () => runAll(code, todo, a, b);
 }
@@ -439,7 +439,7 @@ function syncSheet(code, todo) {
   const what = { update: tx('Newer version in the playlist'), upload: tx('Changed on this device'), conflict: tx('Changed here and in the playlist') };
   for (const x of todo) {
     const t = x.s.title || tx('Untitled');
-    const b = P.h('button', { class: 'pl-sync ' + x.a, type: 'button', title: SYNC_LABEL[x.a](t), 'aria-label': SYNC_LABEL[x.a](t) }, syncIcon(x.a));
+    const b = P.h('button', { class: 'pl-ib pl-sync ' + x.a, type: 'button', title: SYNC_LABEL[x.a](t), 'aria-label': SYNC_LABEL[x.a](t) }, syncIcon(x.a));
     const row = P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: t }), P.h('span', { class: 'muted' }, what[x.a])), b);
     b.onclick = async () => {
       if (x.a === 'upload') return uploadHere([x.s.id]);
@@ -503,20 +503,21 @@ function renderPlaylists() {
     P.h('ul', { class: 'alist', style: 'margin-bottom:14px' }, list.map(x => {
       const on = open.has(x.code), n = P.ls.get('plCache.' + x.code, null)?.songs?.length;
       const ul = P.h('ul', { class: 'pl-songs', hidden: !on });
-      const head = P.h('button', { class: 'piece-item pl-title', 'aria-expanded': String(on), onclick: () => {
+      const head = P.h('button', { class: 'pl-title', 'aria-expanded': String(on), onclick: () => {
         const now = ul.hidden; ul.hidden = !now; head.setAttribute('aria-expanded', String(now)); setOpen(x.code, now);
         if (now) refreshList(x.code);
       } },
         P.h('span', { class: 'pl-chev', 'aria-hidden': 'true' }, '›'),
         P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: x.title }), n != null ? P.h('div', { class: 'pi-meta' }, txn('{n} songs', n)) : null));
-      const more = P.h('button', { class: 'btn icon pl-more', 'aria-label': tx('Playlist menu'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { if (P.$('#plMenu')) return closeMenu(); plMenu(e.currentTarget, x.code, x.title); } }, '⋯');
-      if (on) refreshList(x.code);
+      const more = P.h('button', { class: 'pl-ib pl-more', type: 'button', title: tx('Playlist menu'), 'aria-label': tx('Playlist menu'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { if (P.$('#plMenu')) return closeMenu(); plMenu(e.currentTarget, x.code, x.title); } }, '⋮');
       // One sync button for the whole playlist (hidden when nothing needs syncing).
-      const sync = P.h('button', { class: 'btn icon pl-sync-all', type: 'button', hidden: true });
-      return P.h('li', { class: 'pl-item', id: 'pl-' + x.code }, P.h('div', { class: 'pl-head' }, head, sync, more), ul);
+      const sync = P.h('button', { class: 'pl-ib pl-sync-all', type: 'button', hidden: true });
+      return P.h('li', { class: 'pl-item', id: 'pl-' + x.code }, P.h('div', { class: 'piece-item pl-head' }, head, sync, more), ul);
     })),
     P.h('h2', { class: 'lbl2', style: 'margin:4px 0 6px' }, tx('On this device')));
-  for (const x of list) if (!open.has(x.code)) paintHead(x.code);   // open playlists paint it when their songs are listed
+  // Only now are the rows in the page, so refreshList can find an unfolded playlist's song list
+  // (calling it while building the rows found nothing, and the list stayed empty after a restart).
+  for (const x of list) open.has(x.code) ? refreshList(x.code) : paintHead(x.code);   // open playlists paint the head when their songs are listed
 }
 
 /* ---------------- Wiring ---------------- */
