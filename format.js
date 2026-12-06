@@ -84,5 +84,57 @@ function twoVersions(o) {
     wrap.append(panel); document.body.append(wrap);
   });
 }
-window.PPF = { mapJSON, fp, edited, stamp, newer, copyName, when, twoVersions };
+
+/* Password-protected playlists (end-to-end: the bucket only ever holds ciphertext).
+   Playlist: pl/<code>.json = { format, version, lock: { kdf, iter, salt }, iv, ct }. The AES-GCM key comes from the
+   playlist password (PBKDF2-SHA256); inside is the usual playlist, and each song entry carries k, that piece's own key.
+   Piece: s/<key>.json = { format: 'practicepro-sealed', iv, ct } and every m/ file = 'PPE1' + iv + AES-GCM ciphertext,
+   all with the piece key, so a piece can sit in several playlists with different passwords. */
+const ITER = 600000, te = new TextEncoder(), MAGIC = [80, 80, 69, 49];   // "PPE1"
+const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const aes = (raw, use) => crypto.subtle.importKey('raw', typeof raw === 'string' ? unb64(raw) : raw, 'AES-GCM', false, use);
+const wrong = () => Object.assign(new Error(tx('Wrong password.')), { wrongKey: true });
+const crypt = {
+  ITER, b64, unb64,
+  newKey: () => b64(crypto.getRandomValues(new Uint8Array(32))),
+  newSalt: () => b64(crypto.getRandomValues(new Uint8Array(16))),
+  // The password's key, as base64, so a device can remember it without keeping the password itself.
+  async passKey(password, salt, iter = ITER) {
+    const base = await crypto.subtle.importKey('raw', te.encode(password.normalize('NFC')), 'PBKDF2', false, ['deriveBits']);
+    return b64(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: unb64(salt), iterations: iter }, base, 256)));
+  },
+  async seal(key, obj) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aes(key, ['encrypt']), te.encode(JSON.stringify(obj)));
+    return { iv: b64(iv), ct: b64(new Uint8Array(ct)) };
+  },
+  async open(key, env) {
+    let pt; try { pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(env.iv) }, await aes(key, ['decrypt']), unb64(env.ct)); } catch { throw wrong(); }
+    return JSON.parse(new TextDecoder().decode(pt));
+  },
+  isSealed: j => j?.format === 'practicepro-sealed',
+  sealMap: async (key, j) => ({ format: 'practicepro-sealed', version: 1, ...(await crypt.seal(key, j)) }),
+  // A piece map as it comes from the bucket: sealed ones need the piece key.
+  async readMap(j, key) {
+    if (!crypt.isSealed(j)) return j;
+    if (!key) throw new Error(tx('This song is locked. Open it from its playlist.'));
+    return crypt.open(key, j);
+  },
+  async sealBytes(key, data) {
+    const iv = crypto.getRandomValues(new Uint8Array(12)), buf = data instanceof Blob ? await data.arrayBuffer() : data;
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aes(key, ['encrypt']), buf);
+    return new Blob([new Uint8Array(MAGIC), iv, ct], { type: 'application/octet-stream' });
+  },
+  async openBytes(key, data) {
+    const u = new Uint8Array(data instanceof Blob ? await data.arrayBuffer() : data);
+    if (!MAGIC.every((c, i) => u[i] === c)) throw new Error(tx('A file on the server is damaged.'));
+    try { return await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.subarray(4, 16) }, await aes(key, ['decrypt']), u.subarray(16)); } catch { throw wrong(); }
+  },
+  // Playlists.
+  isLocked: j => !!(j?.lock && j.ct),
+  async lockPlaylist(lock, j) { return { format: 'practicepro-playlist', version: 1, lock: { kdf: 'PBKDF2-SHA256', iter: lock.iter || ITER, salt: lock.salt }, ...(await crypt.seal(lock.key, j)) }; },
+  async openPlaylist(env, key) { const j = await crypt.open(key, env); if (j.format !== 'practicepro-playlist') throw wrong(); return j; },
+};
+window.PPF = { mapJSON, fp, edited, stamp, newer, copyName, when, twoVersions, crypt };
 })();

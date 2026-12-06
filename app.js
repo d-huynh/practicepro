@@ -342,7 +342,7 @@ const applySegs = () => audio.setSegments(trackSegs());
 async function prepExtras(t) {
   for (const u of extraURLs.values()) if (u.startsWith('blob:')) URL.revokeObjectURL(u);
   extraURLs = new Map();
-  for (const m of t?.more || []) { const md = await idb.get('media', m.id), u = md ? URL.createObjectURL(md.blob) : remoteUrl(m.id); if (u) extraURLs.set(m.id, new URL(u, location.href).href); }
+  for (const m of t?.more || []) { const b = (await idb.get('media', m.id))?.blob || await sealedBlob(m.id), u = b ? URL.createObjectURL(b) : remoteUrl(m.id); if (u) extraURLs.set(m.id, new URL(u, location.href).href); }
 }
 const extraIds = p => (p?.tracks || []).flatMap(t => (t.more || []).map(m => m.id));
 const main = $('#scoreMain'), scoreEl = $('#score');
@@ -1477,6 +1477,12 @@ main.addEventListener('scroll', saveVState, { passive: true });
 let streamed = new Set();
 const hasOnline = () => !!(piece?.src?.files && window.PPX?.offlineSheet && piece.tracks.length);
 const remoteUrl = id => { const k = piece?.src?.files?.[id]; return k && window.PPX?.mediaUrl ? window.PPX.mediaUrl(k) : null; };
+// Parts of a password-protected playlist are encrypted on the server: fetched whole and decrypted, not streamed.
+async function sealedBlob(id) {
+  if (!piece?.src?.k || !remoteUrl(id) || !window.PPX?.streamBlob) return null;
+  try { return await window.PPX.streamBlob(piece.src, id); }
+  catch (e) { toast(navigator.onLine === false ? tx('You’re offline and this part isn’t saved on this device. Turn on “Available offline” for it next time.') : tx('Could not load this part from the server.'), 5000); return null; }
+}
 async function checkMissing() {
   missing = [];
   const ids = [...piece.tracks.map(t => t.id), ...allScoreIds(piece)];
@@ -1731,16 +1737,18 @@ function renderTracks() {
 async function loadTrack(id) {
   navSoon();
   const m = await idb.get('media', id), url = m ? null : remoteUrl(id); if (!m && !url) return false;
+  let blob = m?.blob;
+  if (!m && piece.src?.k) { toast(tx('Loading this part…'), 2500); blob = await sealedBlob(id); if (!blob) return false; }
   const pos = audio.currentTime || 0, wasPlaying = !audio.paused;
   if (audioURL) URL.revokeObjectURL(audioURL);
-  audioURL = m ? URL.createObjectURL(m.blob) : null; activeTrack = id; piece.activeTrack = id;
+  audioURL = blob ? URL.createObjectURL(blob) : null; activeTrack = id; piece.activeTrack = id;
   // Different timing on the new track: start from the same line, not the same second.
   let posMs = pos * 1000; const fromA = piece.anchors[findIdx(posMs)];
   const swapped = useTiming(id);
   if (swapped) { const to = fromA && piece.anchors.find(a => timingKey(a) === timingKey(fromA)); posMs = to ? Math.max(0, to.t + posMs - fromA.t) : posMs; }
   audio.src = audioURL || url;
   await new Promise(r => { const done = () => { audio.removeEventListener('loadedmetadata', done); audio.removeEventListener('error', done); r(); }; audio.addEventListener('loadedmetadata', done); audio.addEventListener('error', done); });
-  if (!m && audio.error) toast(navigator.onLine === false ? tx('You’re offline and this part isn’t saved on this device. Turn on “Available offline” for it next time.') : tx('Could not load this part from the server.'), 5000);
+  if (!blob && audio.error) toast(navigator.onLine === false ? tx('You’re offline and this part isn’t saved on this device. Turn on “Available offline” for it next time.') : tx('Could not load this part from the server.'), 5000);
   applySpeed();
   const t = piece.tracks.find(x => x.id === id);
   if (t && isFinite(audio.fileDuration) && Math.round(audio.fileDuration * 1000) !== t.durationMs) { t.durationMs = Math.round(audio.fileDuration * 1000); savePiece(); }

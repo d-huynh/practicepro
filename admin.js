@@ -90,6 +90,23 @@ async function unseal(enc, password) {
     return JSON.parse(new TextDecoder().decode(pt));
   } catch { throw new Error(tx('Wrong password.')); }
 }
+/* Passwords of protected playlists, so this browser can update them without asking each time.
+   Kept as their keys (not the passwords), encrypted with a random "vault" key that sits inside the sealed R2 keys. */
+const C = PPF.crypt;
+const vault = () => unlocked()?.vault || null;
+let plKeysMem = null;
+async function plKeys() {
+  if (plKeysMem) return plKeysMem;
+  const e = P.ls.get('plKeys', null), v = vault();
+  plKeysMem = {};
+  if (e && v) try { plKeysMem = await C.open(v, e); } catch {}
+  return plKeysMem;
+}
+async function setPlKey(code, lock) {
+  const all = await plKeys();
+  if (lock) all[code] = { salt: lock.salt, iter: lock.iter, key: lock.key }; else delete all[code];
+  if (vault()) P.ls.set('plKeys', await C.seal(vault(), all));
+}
 /* ---------------- Admin side: signed requests straight to R2 (S3 API, SigV4) ---------------- */
 const te = new TextEncoder();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -148,22 +165,37 @@ async function listKeys(prefix) {
 const getJSON = async key => (await s3('GET', key)).json();
 const putJSON = (key, j) => s3('PUT', key, { body: JSON.stringify(j, null, 1), type: 'application/json', cache: 'no-cache' });
 
-let plCache = null; // admin's playlists: [{code, j}]
+let plCache = null; // admin's playlists: [{code, j, lock?: {salt, iter, key}, sealed?: file still locked}]
+async function readPl(code, raw) {
+  if (!C.isLocked(raw)) return { code, j: raw };
+  const k = (await plKeys())[code];
+  if (k && k.salt === raw.lock.salt) try { return { code, j: await C.openPlaylist(raw, k.key), lock: { ...k, iter: raw.lock.iter } }; } catch {}
+  return { code, j: { title: tx('Locked playlist'), songs: [] }, sealed: raw };
+}
 async function loadAll() {
   const ks = (await listKeys('pl/')).filter(k => /^pl\/[a-z0-9-]+\.json$/.test(k));
-  const all = await Promise.all(ks.map(async k => ({ code: k.slice(3, -5), j: await getJSON(k).catch(() => ({ title: tx('(unreadable)'), songs: [] })) })));
+  const all = await Promise.all(ks.map(async k => readPl(k.slice(3, -5), await getJSON(k).catch(() => ({ title: tx('(unreadable)'), songs: [] })))));
   plCache = all.filter(p => !p.j.movedTo);   // old codes that forward to a new one are not listed
   plCache.sort((a, b) => (a.j.title || '').localeCompare(b.j.title || ''));
   return plCache;
 }
-async function savePl(code, j) { j.format = 'practicepro-playlist'; j.version = 1; j.updated = new Date().toISOString(); await putJSON(`pl/${code}.json`, j); }
+const lockOf = code => plCache?.find(p => p.code === code)?.lock || null;
+async function savePl(code, j, lock = lockOf(code)) {
+  if (plCache?.find(p => p.code === code)?.sealed) throw new Error(tx('Enter this playlist’s password first.'));
+  j.format = 'practicepro-playlist'; j.version = 1; j.updated = new Date().toISOString();
+  await putJSON(`pl/${code}.json`, lock ? await C.lockPlaylist(lock, j) : j);
+}
+// A piece map from the bucket, opened with its key when it is sealed.
+const getMap = async (key, k) => C.readMap(await getJSON(key), k);
 // Deletes pieces no playlist uses any more (the map and every file it points to).
-async function sweep(keysToCheck) {
+// songs: playlist entries ({key, k}). Pieces in a playlist this browser can't open count as used.
+async function sweep(songs) {
+  if (plCache.some(p => p.sealed)) return;
   const used = new Set(plCache.flatMap(p => (p.j.songs || []).map(s => s.key)));
-  for (const k of keysToCheck) {
+  for (const { key: k, k: pk } of songs) {
     if (used.has(k)) continue;
     if (/\.json$/.test(k)) {
-      const j = await getJSON(k).catch(() => null);
+      const j = await getMap(k, pk).catch(() => null);
       for (const m of Object.values(j?.files || {})) await s3('DELETE', m);
       const lp = j?.id && await P.idb.get('pieces', j.id);
       if (lp?.pub?.key === k) { delete lp.pub; await P.idb.put('pieces', lp); const cur = P.current(); if (cur?.id === lp.id) delete cur.pub; }
@@ -176,10 +208,10 @@ const extOf = n => ((n || '').match(/\.[a-z0-9]{2,5}$/i)?.[0] || '').toLowerCase
 // Upload one local piece as separate files: s/<key>.json (title, lyrics, timings, list of files) and
 // m/<random>.<ext> per audio part, PDF or page image. Files already uploaded are not sent again,
 // and a re-upload keeps the same map name, so every playlist that has the piece gets the new version.
-async function publishPiece(id, onProgress) {
+async function publishPiece(id, onProgress, opt = {}) {
   const p = await P.idb.get('pieces', id); if (!p) throw new Error('piece not found');
   // A song downloaded from one of your playlists is yours too: update its upload instead of making a second one.
-  const old = p.pub || (/\.json$/.test(p.src?.key || '') ? { key: p.src.key, media: { ...(p.src.files || {}) }, sizes: { ...(p.src.sizes || {}) } } : {});
+  const old = p.pub || (/\.json$/.test(p.src?.key || '') ? { key: p.src.key, media: { ...(p.src.files || {}) }, sizes: { ...(p.src.sizes || {}) }, k: p.src.k } : {});
   // New names start with a short slug of the title (and the part, for audio) so the bucket is easy to tidy up;
   // the random part keeps them unguessable. Pieces uploaded earlier keep their names.
   const slug = codeName(p.title).slice(0, 30).replace(/-+$/, ''), pre = slug ? slug + '-' : '';
@@ -187,14 +219,17 @@ async function publishPiece(id, onProgress) {
   // Uploaded from another device since this copy last matched the upload: ask before replacing it.
   if (/\.json$/.test(old.key || '')) {
     let remote = null;
-    try { const r = await fetch(`${base()}/${old.key}?v=${Date.now()}`, { cache: 'no-store' }); if (r.ok) remote = await r.json(); } catch {}
+    try { const r = await fetch(`${base()}/${old.key}?v=${Date.now()}`, { cache: 'no-store' }); if (r.ok) remote = await C.readMap(await r.json(), old.k); } catch {}
     if (remote?.rev && remote.rev !== p.sync?.rev) {
       const r = await PPF.twoVersions({ title: p.title, intro: tx('This song was uploaded from another device after this copy was last uploaded or downloaded here.'),
         mine: { title: tx('Mine, on this device'), label: tx('Upload mine'), at: p.updated }, other: { title: tx('The uploaded one'), label: tx('Keep it'), at: Date.parse(remote.updated) }, primary: 'other' });
       if (r?.pick !== 'mine') throw new Error(tx('Not uploaded. To get the other version, open the playlist in the app and download the song.'));
     }
   }
-  const media = { ...(old.media || {}) }, sizes = { ...(old.sizes || {}) };
+  // Sealed (encrypted) when it already was, or when a password-protected playlist has it or gets it.
+  const pk = old.k || (opt.seal || plCache?.some(x => x.lock && (x.j.songs || []).some(s => s.key === key)) ? C.newKey() : null);
+  let media = { ...(old.media || {}) }, sizes = { ...(old.sizes || {}) }; const drop = [];
+  if (pk && !old.k) { drop.push(...Object.values(media)); media = {}; sizes = {}; }   // its plain files are replaced by sealed ones
   const j = PPF.stamp(p, P.mapJSON(p)); j.files = {}; j.sizes = {};
   const refs = [...p.tracks, ...p.tracks.flatMap(t => t.more || []), ...[p.score, p.alt?.score].flatMap(sc => !sc ? [] : sc.kind === 'pdf' ? [sc] : sc.kind === 'images' ? sc.items : [])];
   for (const [k, ref] of refs.entries()) {
@@ -203,19 +238,21 @@ async function publishPiece(id, onProgress) {
       onProgress?.(k, refs.length);
       const own = p.tracks.find(t => t === ref || (t.more || []).includes(ref));
       const tl = own ? codeName(P.trackLabel(own)).slice(0, 20).replace(/-+$/, '') : '';
-      const mk = `m/${pre}${rand(12)}${tl ? '-' + tl : ''}${extOf(ref.name || m.name)}`;
-      await s3('PUT', mk, { body: m.blob, type: m.type || 'application/octet-stream', cache: 'public, max-age=31536000, immutable' });
+      const mk = `m/${pre}${rand(12)}${tl ? '-' + tl : ''}${pk ? '.enc' : extOf(ref.name || m.name)}`;
+      await s3('PUT', mk, { body: pk ? await C.sealBytes(pk, m.blob) : m.blob, type: pk ? 'application/octet-stream' : m.type || 'application/octet-stream', cache: 'public, max-age=31536000, immutable' });
       media[ref.id] = mk; sizes[ref.id] = m.size;
     }
     j.files[ref.id] = media[ref.id]; j.sizes[ref.id] = sizes[ref.id] || 0;
   }
-  await putJSON(key, j);
+  await putJSON(key, pk ? await C.sealMap(pk, j) : j);
   for (const mid of Object.keys(media)) if (!j.files[mid]) { await s3('DELETE', media[mid]); delete media[mid]; delete sizes[mid]; }
-  p.pub = { key, media, sizes, at: Date.now(), up: p.updated };
+  for (const mk of drop) await s3('DELETE', mk).catch(() => {});
+  p.pub = { key, media, sizes, at: Date.now(), up: p.updated, k: pk || undefined };
+  if (p.src?.key === key) p.src = { ...p.src, files: { ...j.files }, sizes: { ...j.sizes }, k: pk || undefined };
   await P.idb.put('pieces', p);
   const cur = P.current(); if (cur && cur.id === id) cur.pub = p.pub;
   const size = Object.values(j.sizes).reduce((a, b) => a + b, 0);
-  return { key, id: p.id, title: p.title, part: p.part || '', size, v: rand(6), updated: p.updated || Date.now(),
+  return { key, k: pk || undefined, id: p.id, title: p.title, part: p.part || '', size, v: rand(6), updated: p.updated || Date.now(),
     tracks: p.tracks.map(t => ({ id: t.id, label: P.trackLabel(t), parts: Array.isArray(t.parts) ? t.parts : undefined, size: j.sizes[t.id] || 0 })), was: old.key && old.key !== key ? old.key : undefined };
 }
 
@@ -224,7 +261,7 @@ async function publishPiece(id, onProgress) {
 async function propagate(n, skip) {
   const { was, ...entry } = n;
   for (const p of plCache) {
-    if (p.code === skip) continue;
+    if (p.code === skip || p.sealed) continue;
     let hit = false; for (const x of p.j.songs || []) if (x.key === entry.key || (was && x.key === was)) { Object.assign(x, entry); hit = true; }
     if (hit) await savePl(p.code, p.j);
   }
@@ -245,7 +282,7 @@ function keysSheet() {
   save.onclick = async () => {
     const v = id => P.$('#' + id).value.trim();
     const n = { account: v('rAcc'), bucket: v('rBucket'), publicUrl: v('rPub').replace(/\/+$/, '') };
-    const sec = { keyId: v('rKey'), secret: v('rSecret') };
+    const sec = { keyId: v('rKey'), secret: v('rSecret'), vault: unlocked()?.vault || C.newKey() };
     const pw = P.$('#rPw').value, pw2 = P.$('#rPw2').value;
     if (!n.account || !n.bucket || !sec.keyId || !sec.secret) { err.textContent = tx('Fill in the account ID, bucket and both keys.'); return; }
     if (n.publicUrl && !/^https:\/\//.test(n.publicUrl)) { err.textContent = tx('The public URL starts with https://'); return; }
@@ -287,7 +324,7 @@ function keysSheet() {
 /* Moving the R2 settings to another browser: the file holds them exactly as stored here, keys still encrypted
    with the password (PBKDF2 + AES-GCM). Nothing is decrypted for the export. */
 const EXP_FMT = 'practicepro-r2-settings';
-function exportText() { const st = stored(); return JSON.stringify({ format: EXP_FMT, version: 1, exported: new Date().toISOString(), settings: { account: st.account, bucket: st.bucket, publicUrl: st.publicUrl, enc: st.enc } }, null, 1); }
+function exportText() { const st = stored(); return JSON.stringify({ format: EXP_FMT, version: 1, exported: new Date().toISOString(), settings: { account: st.account, bucket: st.bucket, publicUrl: st.publicUrl, enc: st.enc, plKeys: P.ls.get('plKeys', null) || undefined } }, null, 1); }
 function exportSheet() {
   const st = stored(); if (!st?.enc?.ct) return keysSheet();
   const dl = () => { const a = P.h('a', { href: URL.createObjectURL(new Blob([exportText()], { type: 'application/json' })), download: `practicepro-r2-${st.bucket || 'settings'}.json` }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); P.toast(tx('Saved. Open the admin page in the other browser and choose Import.')); };
@@ -311,6 +348,7 @@ function importSheet() {
     if (st.publicUrl && !/^https:\/\//.test(st.publicUrl)) { err.textContent = tx('The public URL in the file looks wrong.'); return; }
     if (stored()?.enc?.ct && !confirm(tx('Replace the R2 settings in this browser with the imported ones?'))) return;
     P.ls.set('r2', { account: st.account, bucket: st.bucket, publicUrl: st.publicUrl || '', enc: e }); lock(); P.ls.set('admin', true);
+    if (st.plKeys?.ct) P.ls.set('plKeys', st.plKeys); plKeysMem = null;
     P.toast(tx('Imported. Unlock with the password you set in the other browser.'), 4000); unlockSheet();
   };
   P.openSheet(tx('Import R2 settings'),
@@ -326,7 +364,12 @@ function unlockSheet() {
   const run = async () => {
     if (!pw.value) return;
     const done = busy(go, tx('Unlocking…'));
-    try { sessionStorage.setItem('pp.r2s', JSON.stringify(await unseal(stored().enc, pw.value))); adminSheet(); }
+    try {
+      const sec = await unseal(stored().enc, pw.value);
+      // Older settings have no vault key yet: add one and lock them again with the same password.
+      if (!sec.vault) { sec.vault = C.newKey(); P.ls.set('r2', { ...stored(), enc: await seal(sec, pw.value) }); }
+      sessionStorage.setItem('pp.r2s', JSON.stringify(sec)); plKeysMem = null; adminSheet();
+    }
     catch (e) { err.textContent = e.message; pw.select(); done(); }
   };
   go.onclick = run; pw.onkeydown = e => { if (e.key === 'Enter') run(); };
@@ -354,7 +397,7 @@ async function adminSheet() {
     await loadAll(); list.textContent = '';
     if (!plCache.length) list.append(P.h('p', { class: 'muted' }, tx('No playlists yet.')));
     for (const { code, j } of plCache) list.append(P.h('button', { class: 'piece-item', onclick: () => editPl(code) },
-      P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: j.title || tx('Untitled') }), P.h('div', { class: 'pi-meta' }, txn('{n} pieces · code {code}', (j.songs || []).length, { code: pretty(code) })))));
+      P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: j.title || tx('Untitled') }), P.h('div', { class: 'pi-meta' }, (plCache.find(p => p.code === code)?.lock ? '🔒 ' : '') + (plCache.find(p => p.code === code)?.sealed ? tx('Enter the password to open it') + ' · ' + tx('Code {pretty}', { pretty: pretty(code) }) : txn('{n} pieces · code {code}', (j.songs || []).length, { code: pretty(code) }))))));
   } catch (e) { list.textContent = ''; list.append(P.h('p', { class: 'small', style: 'color:var(--danger)', text: e.message })); }
 }
 
@@ -400,11 +443,13 @@ function changeCodeSheet(code) {
     const done = busy(go, tx('Saving…'));
     try {
       j.aliases = [...new Set([...(j.aliases || []), ...(keep.checked ? [code] : [])])];
-      await savePl(nc, j);
+      await savePl(nc, j, ent.lock);
+      if (ent.lock) await setPlKey(nc, ent.lock);
       if (keep.checked) await putJSON(`pl/${code}.json`, { format: 'practicepro-playlist', version: 1, movedTo: nc });
       else await s3('DELETE', `pl/${code}.json`);
       // Older forwards point straight at the new code.
       for (const a of j.aliases) if (a !== code) await putJSON(`pl/${a}.json`, { format: 'practicepro-playlist', version: 1, movedTo: nc });
+      if (ent.lock) await setPlKey(code, null);
       ent.code = nc; P.toast(keep.checked ? tx('New code saved. Old links still open the playlist.') : tx('New code saved. The old code no longer works.'), 5000); editPl(nc);
     } catch (e) { P.toast(e.message, 6000); done(); }
   };
@@ -412,8 +457,105 @@ function changeCodeSheet(code) {
     P.h('label', { class: 'opt', for: 'keepOld' }, P.h('div', null, P.h('b', null, tx('Old code keeps working')), P.h('span', { class: 'muted' }, tx('It forwards to the new code. Turn off if the old code was shared with people who shouldn’t have it.'))), keep),
     go, P.h('button', { class: 'linkbtn', type: 'button', onclick: () => editPl(code) }, tx('‹ Back')));
 }
+/* ---------------- Password-protected playlists ---------------- */
+// Seals a piece that is already in the bucket (its files are fetched, encrypted and uploaded again under new names),
+// without changing its content or version. Returns its new key and version tag for the playlist entries.
+async function sealRemote(s, onProgress) {
+  const j = await getMap(s.key, s.k);
+  if (s.k) return { k: s.k, v: s.v };
+  const k = C.newKey(), files = {}, old = Object.values(j.files || {}), ids = Object.keys(j.files || {});
+  for (const [i, id] of ids.entries()) {
+    onProgress?.(i, ids.length);
+    const mk = j.files[id], nk = mk.replace(/\.[a-z0-9]{2,5}$/i, '') + '-' + rand(4) + '.enc';
+    const body = await (await s3('GET', mk)).blob();
+    await s3('PUT', nk, { body: await C.sealBytes(k, body), type: 'application/octet-stream', cache: 'public, max-age=31536000, immutable' });
+    files[id] = nk;
+  }
+  j.files = files;
+  await putJSON(s.key, await C.sealMap(k, j));
+  for (const mk of old) await s3('DELETE', mk).catch(() => {});
+  // Copies on this device now point at the new files.
+  for (const lp of await P.idb.all('pieces')) {
+    let hit = false;
+    if (lp.pub?.key === s.key) { lp.pub.media = { ...files }; lp.pub.k = k; hit = true; }
+    if (lp.src?.key === s.key) { lp.src = { ...lp.src, files: { ...files }, k }; hit = true; }
+    if (hit) await P.idb.put('pieces', lp);
+  }
+  const v = rand(6), sv = ls.get('plSongs', {}); if (sv[s.key] === s.v) { sv[s.key] = v; ls.set('plSongs', sv); }
+  return { k, v };
+}
+// Turns the password on, changes it, or (pw = null) turns it off. Pieces stay sealed when it is turned off.
+async function setPassword(code, pw, onStep) {
+  const ent = plCache.find(p => p.code === code), j = ent.j;
+  if (pw) {
+    for (const [i, s] of j.songs.entries()) {
+      if (s.k || !/\.json$/.test(s.key)) continue;
+      onStep?.(tx('Encrypting “{title}” ({k} of {n})…', { title: s.title, k: i + 1, n: j.songs.length }));
+      const { k, v } = await sealRemote(s);
+      // Every playlist with this piece gets its key and the new version tag.
+      for (const p of plCache) if (!p.sealed) { let hit = false; for (const x of p.j.songs || []) if (x.key === s.key) { x.k = k; x.v = v; hit = true; } if (hit && p.code !== code) await savePl(p.code, p.j); }
+    }
+    onStep?.(tx('Encrypting the playlist…'));
+    const salt = C.newSalt();
+    ent.lock = { salt, iter: C.ITER, key: await C.passKey(pw, salt) };
+  } else ent.lock = null;
+  await savePl(code, j);
+  await setPlKey(code, ent.lock);
+  // The app in this tab opens it without asking (key kept for this visit only), and shows the new list.
+  try { if (ent.lock) sessionStorage.setItem('pp.plKey.' + code, JSON.stringify({ salt: ent.lock.salt, key: ent.lock.key })); else { sessionStorage.removeItem('pp.plKey.' + code); localStorage.removeItem('pp.plKey.' + code); } } catch {}
+  if (P.ls.get('plCache.' + code, null)) P.ls.set('plCache.' + code, { ...j, _code: code, _lock: ent.lock ? true : undefined });
+}
+function passwordSheet(code) {
+  const ent = plCache.find(p => p.code === code); if (!ent) return adminSheet();
+  const pw = P.h('input', { type: 'password', id: 'plPw1', autocomplete: 'new-password' }), pw2 = P.h('input', { type: 'password', id: 'plPw2', autocomplete: 'new-password' });
+  const err = P.h('p', { class: 'small', style: 'color:var(--danger);margin:0', role: 'alert' });
+  const go = P.h('button', { class: 'btn primary' }, ent.lock ? tx('Change password') : tx('Protect with this password'));
+  go.onclick = async () => {
+    if (pw.value.length < 6) { err.textContent = tx('Choose a password of at least 6 characters.'); return; }
+    if (pw.value !== pw2.value) { err.textContent = tx('The two passwords don’t match.'); return; }
+    err.textContent = ''; go.disabled = true;
+    try { await setPassword(code, pw.value, t => { go.textContent = t; }); P.toast(tx('Password saved. Send it to your singers separately from the link.'), 5000); editPl(code); }
+    catch (e) { err.textContent = e.message; go.disabled = false; go.textContent = tx('Try again'); }
+  };
+  const off = ent.lock ? P.h('button', { class: 'linkbtn', type: 'button', style: 'color:var(--danger)' }, tx('Remove the password')) : null;
+  if (off) off.onclick = async () => {
+    if (!confirm(tx('Remove the password? Anyone with the code can then open this playlist.'))) return;
+    off.disabled = true;
+    try { await setPassword(code, null); P.toast(tx('Password removed.')); editPl(code); } catch (e) { P.toast(e.message, 6000); off.disabled = false; }
+  };
+  P.openSheet(ent.lock ? tx('Change password') : tx('Protect with a password'),
+    P.h('p', { class: 'muted', style: 'margin:0' }, tx('The playlist, its songs, scores and audio are encrypted in this browser before they are uploaded. Singers need the code and this password; the app asks for it once.')),
+    P.h('div', { class: 'field' }, P.h('label', { for: 'plPw1' }, tx('Password')), pw),
+    P.h('div', { class: 'field' }, P.h('label', { for: 'plPw2' }, tx('Password again')), pw2), err, go,
+    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('There is no way to recover it, but you can always set a new one here. Singers who saved songs keep them on their device. A song that is also in a playlist without a password can be opened with that playlist’s code.')),
+    off, P.h('button', { class: 'linkbtn', type: 'button', onclick: () => editPl(code) }, tx('‹ Back')));
+  setTimeout(() => pw.focus(), 50);
+}
+// A protected playlist this browser has no key for yet (made in another browser): ask for its password once.
+function openLockedSheet(code) {
+  const ent = plCache.find(p => p.code === code); if (!ent?.sealed) return editPl(code);
+  const pw = P.h('input', { type: 'password', id: 'plPwO', autocomplete: 'off' });
+  const err = P.h('p', { class: 'small', style: 'color:var(--danger);margin:0', role: 'alert' });
+  const go = P.h('button', { class: 'btn primary' }, tx('Open'));
+  const run = async () => {
+    if (!pw.value) return;
+    const done = busy(go, tx('Checking…'));
+    try {
+      const env = ent.sealed, key = await C.passKey(pw.value, env.lock.salt, env.lock.iter);
+      ent.j = await C.openPlaylist(env, key); ent.lock = { salt: env.lock.salt, iter: env.lock.iter, key }; delete ent.sealed;
+      await setPlKey(code, ent.lock); editPl(code);
+    } catch (e) { err.textContent = e.wrongKey ? tx('Wrong password.') : e.message; done(); pw.select(); }
+  };
+  go.onclick = run; pw.onkeydown = e => { if (e.key === 'Enter') run(); };
+  P.openSheet(tx('Locked playlist'), P.h('p', { class: 'muted', style: 'margin:0' }, tx('Code {pretty}', { pretty: pretty(code) }) + '. ' + tx('This playlist has a password that this browser doesn’t know yet.')),
+    P.h('div', { class: 'field' }, P.h('label', { for: 'plPwO' }, tx('Password')), pw), err, go,
+    P.h('button', { class: 'linkbtn', type: 'button', onclick: adminSheet }, tx('‹ All playlists')));
+  setTimeout(() => pw.focus(), 50);
+}
+
 async function editPl(code) {
   const ent = plCache.find(p => p.code === code); if (!ent) return adminSheet();
+  if (ent.sealed) return openLockedSheet(code);
   const j = ent.j; j.songs = j.songs || [];
   const local = new Map((await P.idb.all('pieces')).map(p => [p.id, p]));
   const link = shareLink(code);
@@ -436,7 +578,7 @@ async function editPl(code) {
     rm.onclick = async () => {
       if (!confirm(tx('Remove “{title}” from this playlist?', { title: s.title }))) return;
       rm.disabled = true;
-      try { j.songs.splice(i, 1); await savePl(code, j); await sweep([s.key]); editPl(code); }
+      try { j.songs.splice(i, 1); await savePl(code, j); await sweep([s]); editPl(code); }
       catch (e) { P.toast(e.message, 6000); rm.disabled = false; }
     };
     songs.append(P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: s.title }),
@@ -455,7 +597,7 @@ async function editPl(code) {
   const del = P.h('button', { class: 'linkbtn', type: 'button', style: 'color:var(--danger)' }, tx('Delete playlist'));
   del.onclick = async () => {
     if (!confirm(tx('Delete “{title}”? People with the code won’t be able to open it any more. Pieces not used in another playlist are deleted from R2 too.', { title: j.title }))) return;
-    try { await s3('DELETE', `pl/${code}.json`); for (const a of j.aliases || []) await s3('DELETE', `pl/${a}.json`).catch(() => {}); plCache = plCache.filter(p => p.code !== code); await sweep(j.songs.map(s => s.key)); P.toast(tx('Playlist deleted.')); adminSheet(); }
+    try { await s3('DELETE', `pl/${code}.json`); for (const a of j.aliases || []) await s3('DELETE', `pl/${a}.json`).catch(() => {}); plCache = plCache.filter(p => p.code !== code); await sweep(j.songs); await setPlKey(code, null); P.toast(tx('Playlist deleted.')); adminSheet(); }
     catch (e) { P.toast(e.message, 6000); }
   };
   const note = P.h('textarea', { id: 'plNote', rows: 2, style: 'min-height:0;font-family:var(--f-ui)', placeholder: tx('Optional note for singers') });
@@ -465,6 +607,9 @@ async function editPl(code) {
     P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Code {pretty}', { pretty: pretty(code) })), P.h('span', { class: 'muted', text: link }),
         P.h('button', { class: 'linkbtn', type: 'button', style: 'padding:0;align-self:flex-start', onclick: () => changeCodeSheet(code) }, tx('Change code'))),
       P.h('button', { class: 'btn primary', onclick: () => copy(link, tx('Link copied. Send it to your singers.')) }, tx('Copy link'))),
+    P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, ent.lock ? '🔒 ' + tx('Password protected') : tx('No password')),
+        P.h('span', { class: 'muted' }, ent.lock ? tx('Singers need the code and the password. Everything is encrypted in the bucket.') : tx('Anyone with the code can open it.'))),
+      P.h('button', { class: 'btn', onclick: () => passwordSheet(code) }, ent.lock ? tx('Change…') : tx('Add password…'))),
     P.h('div', { class: 'field' }, P.h('label', { for: 'plNote' }, tx('Note')), note),
     P.h('span', { class: 'lbl2' }, tx('Pieces ({n})', { n: j.songs.length })),
     j.songs.length ? songs : P.h('p', { class: 'muted', style: 'margin:0' }, tx('No pieces yet.')),
@@ -493,11 +638,11 @@ async function addSheet(code) {
         go.textContent = tx('Uploading {k} of {n}…', { k: ++k, n: picks.size });
         const p = await P.idb.get('pieces', id);
         // Already uploaded and unchanged: reuse the file that is there.
-        const k = p.pub?.key || p.src?.key, ed = PPF.edited(p, P.mapJSON(p));
+        const pkey = p.pub?.key || p.src?.key, ed = PPF.edited(p, P.mapJSON(p));
         const same = ed === false || (ed === null && p.pub && (p.updated || 0) <= (p.pub.up || 0));
-        const reuse = k && /\.json$/.test(k) && same && plCache.flatMap(x => x.j.songs || []).find(s => s.key === k);
+        const reuse = pkey && /\.json$/.test(pkey) && same && plCache.flatMap(x => x.j.songs || []).find(s => s.key === pkey && (s.k || !ent.lock));
         if (reuse) { j.songs.push({ ...reuse }); continue; }
-        const n = await publishPiece(id, (a, b) => { go.textContent = tx('Uploading {k} of {n} (file {a} of {b})…', { k, n: picks.size, a: a + 1, b }); }); j.songs.push(await propagate(n, code));
+        const n = await publishPiece(id, (a, b) => { go.textContent = tx('Uploading {k} of {n} (file {a} of {b})…', { k, n: picks.size, a: a + 1, b }); }, { seal: !!ent.lock }); j.songs.push(await propagate(n, code));
       }
       await savePl(code, j);
       P.toast(tx('Added. Singers see the new pieces next time they open the playlist.')); editPl(code);
@@ -534,7 +679,7 @@ async function uploadPending() {
     } catch (e) { st.textContent = e.message; st.style.color = 'var(--danger)'; failed++; }
   }
   // The app shows its saved copy of each playlist until it fetches again: give it the new versions now.
-  for (const { code, j } of plCache) if (P.ls.get('plCache.' + code, null)) P.ls.set('plCache.' + code, { ...j, _code: code });
+  for (const { code, j, lock, sealed } of plCache) if (!sealed && P.ls.get('plCache.' + code, null)) P.ls.set('plCache.' + code, { ...j, _code: code, _lock: lock ? true : undefined });
   if (ok && !failed) { P.toast(tx('Uploaded. Singers see “Update” next time they open the playlist.')); setTimeout(() => location.replace(appUrl()), 1500); }
 }
 

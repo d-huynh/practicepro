@@ -6,6 +6,7 @@ const CFG = window.PP_CONFIG || {};
 // Codes: 10 random letters (older playlists) or a readable name plus a random tail, e.g. advent-choir-k7f3qm.
 const PL_RE = /^[a-z0-9][a-z0-9-]{4,58}[a-z0-9]$/;
 let P; // window.PP, set in start()
+const C = window.PPF.crypt;
 
 const stored = () => P.ls.get('r2', null);
 const isAdmin = () => !!stored() || P.ls.get('admin', false);
@@ -56,7 +57,21 @@ const cleanCode = s => String(s || '').trim().toLowerCase().replace(/^.*[#&?]pl=
 const saved = () => P.ls.get('playlists', []);
 const songVers = () => P.ls.get('plSongs', {});   // song key -> version that is on this device
 
-async function fetchPlaylist(code, hops = 0) {
+/* Password-protected playlists. The key made from the password (never the password) is kept per playlist:
+   for this visit only (sessionStorage), or on this device when the singer ticks "Remember". */
+const keyStores = () => [localStorage, sessionStorage];
+function plKey(code, salt) {
+  for (const st of keyStores()) { try { const k = JSON.parse(st.getItem('pp.plKey.' + code)); if (k?.key && (!salt || k.salt === salt)) return k; } catch {} }
+  return null;
+}
+function saveKey(code, k, keep) {
+  forgetKey(code);
+  try { (keep ? localStorage : sessionStorage).setItem('pp.plKey.' + code, JSON.stringify({ salt: k.salt, key: k.key })); } catch {}
+}
+function forgetKey(code) { for (const st of keyStores()) try { st.removeItem('pp.plKey.' + code); } catch {} }
+const lockedErr = (code, env) => Object.assign(new Error(tx('This playlist needs a password.')), { locked: env, code });
+
+async function fetchPlaylist(code, hops = 0, first = code) {
   const b = base(); if (!b) throw new Error('this copy of the app does not know where playlists are stored yet');
   try {
     let r = await fetch(`${b}/pl/${code}.json?t=${Date.now()}`, { cache: 'no-store' });
@@ -64,19 +79,58 @@ async function fetchPlaylist(code, hops = 0) {
     if ((r.status === 404 || r.status === 403) && /^[a-z2-9]{5}-[a-z2-9]{5}$/.test(code)) { const c2 = code.replace('-', ''); const r2 = await fetch(`${b}/pl/${c2}.json?t=${Date.now()}`, { cache: 'no-store' }); if (r2.ok) { r = r2; code = c2; } }
     if (r.status === 404 || r.status === 403) throw Object.assign(new Error('no playlist has that code'), { gone: true });
     if (!r.ok) throw new Error('the server answered ' + r.status);
-    const j = await r.json();
+    let j = await r.json();
     if (j.format !== 'practicepro-playlist') throw new Error(tx('that is not a PracticePro playlist'));
     // The admin changed the code: the old file points to the new one.
-    if (j.movedTo && hops < 3 && PL_RE.test(j.movedTo)) return fetchPlaylist(j.movedTo, hops + 1);
+    if (j.movedTo && hops < 3 && PL_RE.test(j.movedTo)) return fetchPlaylist(j.movedTo, hops + 1, first);
+    if (C.isLocked(j)) {
+      // The key saved under the old code still fits after a code change (same password, same salt).
+      const k = plKey(code, j.lock.salt) || (first !== code ? plKey(first, j.lock.salt) : null);
+      if (!k) throw lockedErr(code, j);
+      try { j = await C.openPlaylist(j, k.key); } catch { forgetKey(code); throw lockedErr(code, j); }
+      if (!plKey(code)) saveKey(code, k, !!localStorage.getItem('pp.plKey.' + first));
+      j._lock = true;
+    }
     j._code = code;
     P.ls.set('plCache.' + code, j);
     return j;
   } catch (e) {
     const c = P.ls.get('plCache.' + code, null);
-    if (c && !e.gone) { c.offline = true; return c; }
+    if (c && !e.gone && !e.locked) { c.offline = true; return c; }
     throw e;
   }
 }
+// Asks for a playlist's password. then(j) runs with the opened playlist; closing the sheet cancels.
+function askPassword(code, env, then) {
+  const pw = P.h('input', { type: 'password', id: 'plPw', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+  const keep = P.h('input', { type: 'checkbox', id: 'plPwKeep' });
+  const err = P.h('p', { class: 'small', style: 'color:var(--danger);margin:0', role: 'alert' });
+  const go = P.h('button', { class: 'btn primary' }, tx('Open'));
+  const run = async () => {
+    if (!pw.value) { pw.focus(); return; }
+    go.disabled = true; go.textContent = tx('Checking…'); err.textContent = '';
+    try {
+      const key = await C.passKey(pw.value, env.lock.salt, env.lock.iter);
+      const j = await C.openPlaylist(env, key);
+      saveKey(code, { salt: env.lock.salt, key }, keep.checked);
+      j._code = code; j._lock = true; P.ls.set('plCache.' + code, j); fresh.add(code); locked.delete(code);
+      P.closeSheet(); then?.(j);
+    } catch (e) {
+      err.textContent = e.wrongKey ? tx('Wrong password. Check it with the person who gave you the code.') : e.message;
+      go.disabled = false; go.textContent = tx('Open'); pw.select();
+    }
+  };
+  go.onclick = run; pw.onkeydown = e => { if (e.key === 'Enter') run(); };
+  P.openSheet(tx('Password needed'),
+    P.h('p', { class: 'muted', style: 'margin:0' }, tx('This playlist is protected with a password. Your director or section leader gives it to you with the code.')),
+    P.h('div', { class: 'field' }, P.h('label', { for: 'plPw' }, tx('Password')), pw), err,
+    P.h('label', { class: 'opt', for: 'plPwKeep', style: 'cursor:pointer' }, P.h('div', null, P.h('b', null, tx('Remember on this device')), P.h('span', { class: 'muted' }, tx('Otherwise the app asks again after you close it, before it checks for updates.'))), keep),
+    go);
+  setTimeout(() => pw.focus(), 50);
+}
+// Playlists whose password is needed (locked.get(code) = the file from the server).
+const locked = new Map();
+
 function remember(code, j) {
   const list = saved().filter(x => x.code !== code);
   list.unshift({ code, title: j.title || tx('Playlist') });
@@ -96,6 +150,7 @@ async function forget(code, j) {
   await P.removePieces(songs.map(p => p.id));
   P.ls.set('playlists', saved().filter(x => x.code !== code));
   try { localStorage.removeItem('pp.plCache.' + code); } catch {}
+  forgetKey(code); locked.delete(code);
   P.closeSheet(); P.renderLibrary();
   P.toast(songs.length ? txn('Removed the playlist and its {n} songs from this device.', songs.length) : tx('Removed the playlist from this device.'));
 }
@@ -115,8 +170,13 @@ async function songState(s) {
   // started from is an update: not this device's own upload, and not an older version.
   if (isZip(s) || !navigator.onLine) return 'update';
   try {
-    const j = await fetchMap(s.key, s.v);
-    if (j.id === have.id && !PPF.newer(have, j)) { const v = songVers(); v[s.key] = s.v; P.ls.set('plSongs', v); return 'ok'; }
+    const j = await fetchMap(s.key, s.v, s.k);
+    if (j.id === have.id && !PPF.newer(have, j)) {
+      const v = songVers(); v[s.key] = s.v; P.ls.set('plSongs', v);
+      // Same version, but its files may have moved (e.g. the playlist got a password): stream from the new ones.
+      if (have.src?.key === s.key && j.files && (JSON.stringify(have.src.files) !== JSON.stringify(j.files) || have.src.k !== s.k)) { have.src = { ...have.src, files: j.files, sizes: j.sizes, k: s.k }; await P.idb.put('pieces', have); }
+      return 'ok';
+    }
   } catch {}
   return 'update';
 }
@@ -126,18 +186,33 @@ function refOf(j, id) {
   for (const sc of [j.score, j.alt?.score]) { if (sc?.kind === 'pdf' && sc.id === id) return sc; if (sc?.kind === 'images') for (const i of sc.items) if (i.id === id) return i; }
   return {};
 }
-async function fetchMap(key, v) {
+async function fetchMap(key, v, k) {
   const r = await fetch(`${base()}/${key}?v=${encodeURIComponent(v || Date.now())}`, v ? {} : { cache: 'no-store' });
   if (!r.ok) throw new Error(r.status === 404 ? tx('the piece is gone from the server') : tx('download failed ({status})', { status: r.status }));
-  return r.json();
+  const j = await C.readMap(await r.json(), k);
+  if (k) j.k = k;
+  return j;
+}
+// A file from the bucket, decrypted when its piece is sealed (k = the piece key).
+async function getFile(key, k) {
+  const r = await fetch(`${base()}/${key}`);
+  if (!r.ok) throw new Error(r.status === 404 ? tx('a file is gone from the server') : tx('download failed ({status})', { status: r.status }));
+  return k ? new Blob([await C.openBytes(k, await r.arrayBuffer())]) : r.blob();
+}
+// Audio of a sealed piece can't stream: it is fetched whole and decrypted in memory (kept for this visit).
+const plain = new Map();
+async function streamBlob(src, id) {
+  const key = src?.files?.[id]; if (!key) return null;
+  if (plain.has(key)) { const b = plain.get(key); plain.delete(key); plain.set(key, b); return b; }
+  const b = await getFile(key, src.k);
+  plain.set(key, b); while (plain.size > 6) plain.delete(plain.keys().next().value);
+  return b;
 }
 // Media files have random names and never change (a new version gets a new name), so the browser may cache them.
 async function fetchMedia(j, id) {
   if (await P.idb.get('media', id)) return;
   const key = j.files?.[id]; if (!key) throw new Error('a file is missing on the server');
-  const r = await fetch(`${base()}/${key}`);
-  if (!r.ok) throw new Error(r.status === 404 ? tx('a file is gone from the server') : tx('download failed ({status})', { status: r.status }));
-  const ref = refOf(j, id), blob = await r.blob(), type = ref.type || blob.type || 'application/octet-stream';
+  const ref = refOf(j, id), blob = plain.get(key) || await getFile(key, j.k), type = ref.type || blob.type || 'application/octet-stream';
   await P.idb.put('media', { id, name: ref.name || id, type, size: blob.size, added: Date.now(), blob: new Blob([blob], { type }) });
 }
 async function download(s, onProgress) {
@@ -147,14 +222,15 @@ async function download(s, onProgress) {
     if (!r.ok) throw new Error(r.status === 404 ? tx('the file is gone from the server') : tx('download failed ({status})', { status: r.status }));
     id = await P.importFile(new File([await r.blob()], (s.title || 'piece') + '.zip', { type: 'application/zip' }), false, true);
   } else {
-    const j = await fetchMap(s.key, s.v);
+    const j = await fetchMap(s.key, s.v, s.k);
     // Score now; audio streams when played. Parts saved offline before are refreshed if they changed.
     const prev = j.id ? await P.idb.get('pieces', j.id) : null, had = new Set();
     if (prev) for (const t of prev.tracks || []) if (await P.idb.get('media', t.id)) had.add(P.trackLabel(t));
     const ids = [...scoreIds(j), ...(j.tracks || []).filter(t => had.has(P.trackLabel(t))).flatMap(t => [t.id, ...(t.more || []).map(m => m.id)])];
     for (const [k, mid] of ids.entries()) { onProgress?.(k, ids.length); await fetchMedia(j, mid); }
-    id = await P.importFile(new File([JSON.stringify(j)], 'piece.json', { type: 'application/json' }), false, true);
-    const p = await P.idb.get('pieces', id); if (p) { p.src = { key: s.key, files: j.files, sizes: j.sizes }; await P.idb.put('pieces', p); }
+    const { k, ...map } = j;
+    id = await P.importFile(new File([JSON.stringify(map)], 'piece.json', { type: 'application/json' }), false, true);
+    const p = await P.idb.get('pieces', id); if (p) { p.src = { key: s.key, files: j.files, sizes: j.sizes, k: s.k }; await P.idb.put('pieces', p); }
   }
   if (/\.zip$/.test(s.key)) { const p = await P.idb.get('pieces', id); if (p) { p.src = { key: s.key }; await P.idb.put('pieces', p); } }
   const v = songVers(); v[s.key] = s.v; P.ls.set('plSongs', v);
@@ -174,7 +250,7 @@ async function offlineSheet(pid) {
     cb.onchange = async () => {
       cb.disabled = true;
       try {
-        if (cb.checked) { meta.textContent = tx('Saving…'); for (const mid of [t.id, ...(t.more || []).map(m => m.id)]) await fetchMedia({ files: p.src.files, tracks: p.tracks }, mid); }
+        if (cb.checked) { meta.textContent = tx('Saving…'); for (const mid of [t.id, ...(t.more || []).map(m => m.id)]) await fetchMedia({ files: p.src.files, tracks: p.tracks, k: p.src.k }, mid); }
         else for (const mid of [t.id, ...(t.more || []).map(m => m.id)]) if (!(await usedElsewhere(mid))) await P.idb.del('media', mid);
       } catch (e) { cb.checked = !cb.checked; P.toast(tx('Could not save: {message}', { message: e.message }), 5000); }
       cb.disabled = false; paint(); P.checkMissing();
@@ -210,7 +286,7 @@ const trackFiles = (tracks, sizes) => (tracks || []).map(t => { const ids = [t.i
 async function songManifest(s) {
   if (isZip(s)) return null;
   try {
-    const j = await fetchMap(s.key, s.v);
+    const j = await fetchMap(s.key, s.v, s.k);
     return { tracks: trackFiles(j.tracks, j.sizes), score: scoreIds(j).reduce((a, id) => a + (j.sizes?.[id] || 0), 0) };
   } catch {
     const tracks = (s.tracks || []).map(t => ({ id: t.id, label: t.label || '', codes: Array.isArray(t.parts) ? P.sortParts(t.parts) : P.nameParts(t.label), ids: [t.id], bytes: t.size || 0 }));
@@ -221,7 +297,7 @@ async function songManifest(s) {
 async function saveAudio(pid, trackIds, onProgress) {
   const p = await P.idb.get('pieces', pid); if (!p?.src?.files) return;
   const ids = p.tracks.filter(t => trackIds.has(t.id)).flatMap(t => [t.id, ...(t.more || []).map(m => m.id)]).filter(id => p.src.files[id]);
-  for (const [k, id] of ids.entries()) { onProgress?.(k, ids.length); await fetchMedia({ files: p.src.files, tracks: p.tracks }, id); }
+  for (const [k, id] of ids.entries()) { onProgress?.(k, ids.length); await fetchMedia({ files: p.src.files, tracks: p.tracks, k: p.src.k }, id); }
 }
 // Downloads a song (score and map when new or changed) and the chosen tracks. pick: Set of track ids, or a voice part list.
 async function getSong(s, st, pick, onProgress) {
@@ -316,7 +392,10 @@ async function openPlaylist(code) {
   P.toast(tx('Loading playlist…'), 1500);
   let j;
   try { j = await fetchPlaylist(code); }
-  catch (e) { P.toast(tx('Could not load the playlist: {message}', { message: e.message }), 5000); return; }
+  catch (e) {
+    if (!e.locked) { P.toast(tx('Could not load the playlist: {message}', { message: e.message }), 5000); return; }
+    j = await new Promise(res => askPassword(e.code, e.locked, res));
+  }
   if (j._code && j._code !== code) { P.ls.set('playlists', saved().filter(x => x.code !== code)); try { localStorage.removeItem('pp.plCache.' + code); } catch {} code = j._code; }
   remember(code, j); setOpen(code, true);
   P.closeSheet();
@@ -338,6 +417,7 @@ function plMenu(btn, code, title) {
   const item = (label, fn, cls) => P.h('button', { class: 'pl-mi' + (cls ? ' ' + cls : ''), role: 'menuitem', onclick: () => { closeMenu(); fn(); } }, label);
   const m = P.h('div', { class: 'pl-menu', role: 'menu', id: 'plMenu' },
     item(tx('Download songs…'), async () => {
+      if (locked.has(code)) return unlockList(code);
       const jj = j() || await fetchPlaylist(code).catch(e => { P.toast(tx('Could not load the playlist: {message}', { message: e.message }), 5000); });
       if (!jj) return; if (jj.offline) return P.toast(tx('You are offline.'));
       dlSheet(code, jj, await Promise.all((jj.songs || []).map(songState)));
@@ -367,6 +447,7 @@ function closeMenu() {
 async function fillSongs(code, ul) {
   const j = P.ls.get('plCache.' + code, null);
   ul.textContent = '';
+  if (locked.has(code)) ul.append(P.h('li', { class: 'pl-row' }, P.h('button', { class: 'pl-song', onclick: () => unlockList(code) }, P.h('span', { class: 'pl-st-t' }, '🔒 ' + tx('Enter the password to see what’s new')))));
   if (!j) { ul.append(P.h('li', { class: 'pl-empty muted small' }, tx('Loading…'))); return; }
   const songs = j.songs || [];
   if (j.note) ul.append(P.h('li', { class: 'pl-note muted small', text: j.note }));
@@ -454,16 +535,24 @@ function syncSheet(code, todo) {
   P.openSheet(tx('Sync songs'), list,
     ups.length > 1 ? P.h('button', { class: 'btn primary', onclick: () => uploadHere(ups.map(x => x.s.id)) }, txn('Upload {n} changed songs', ups.length)) : null);
 }
+function unlockList(code) {
+  const env = locked.get(code); if (!env) return refreshList(code, true);
+  askPassword(code, env, () => { fresh.delete(code); refreshList(code); P.renderLibrary(); });
+}
 async function refreshList(code, loud) {
   const ul = () => P.$('#pl-' + code + ' .pl-songs');
   if (!fresh.has(code)) {
     fresh.add(code);
     if (!P.ls.get('plCache.' + code, null) && ul()) await fillSongs(code, ul());
     try {
-      const j = await fetchPlaylist(code);
+      const was = P.ls.get('plCache.' + code, null)?._lock, j = await fetchPlaylist(code);
+      if (!j.offline && !!was !== !!j._lock) setTimeout(() => P.renderLibrary(), 0);   // the password was added or removed: redraw the 🔒
       if (j.title) { const l = saved(), x = l.find(y => y.code === code); if (x && x.title !== j.title) { x.title = j.title; P.ls.set('playlists', l); const t = P.$('#pl-' + code + ' .pi-title'); if (t) t.textContent = j.title; } }
       if (loud) P.toast(j.offline ? tx('You are offline. This is the list from your last visit.') : tx('The playlist is up to date.'));
-    } catch (e) { fresh.delete(code); if (loud) P.toast(tx('Could not load the playlist: {message}', { message: e.message }), 5000); }
+    } catch (e) {
+      if (e.locked) { locked.set(code, e.locked); if (loud) return unlockList(code); }
+      else { fresh.delete(code); if (loud) P.toast(tx('Could not load the playlist: {message}', { message: e.message }), 5000); }
+    }
   }
   if (ul()) await fillSongs(code, ul());
 }
@@ -501,14 +590,14 @@ function renderPlaylists() {
   const open = openSet();
   box.append(P.h('h2', { class: 'lbl2', style: 'margin:4px 0 6px' }, tx('Playlists')),
     P.h('ul', { class: 'alist', style: 'margin-bottom:14px' }, list.map(x => {
-      const on = open.has(x.code), n = P.ls.get('plCache.' + x.code, null)?.songs?.length;
+      const c = P.ls.get('plCache.' + x.code, null), on = open.has(x.code), n = c?.songs?.length;
       const ul = P.h('ul', { class: 'pl-songs', hidden: !on });
       const head = P.h('button', { class: 'pl-title', 'aria-expanded': String(on), onclick: () => {
         const now = ul.hidden; ul.hidden = !now; head.setAttribute('aria-expanded', String(now)); setOpen(x.code, now);
         if (now) refreshList(x.code);
       } },
         P.h('span', { class: 'pl-chev', 'aria-hidden': 'true' }, '›'),
-        P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: x.title }), n != null ? P.h('div', { class: 'pi-meta' }, txn('{n} songs', n)) : null));
+        P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: x.title }), n != null ? P.h('div', { class: 'pi-meta' }, (c._lock ? '🔒 ' : '') + txn('{n} songs', n)) : null));
       const more = P.h('button', { class: 'pl-ib pl-more', type: 'button', title: tx('Playlist menu'), 'aria-label': tx('Playlist menu'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { if (P.$('#plMenu')) return closeMenu(); plMenu(e.currentTarget, x.code, x.title); } }, '⋮');
       // One sync button for the whole playlist (hidden when nothing needs syncing).
       const sync = P.h('button', { class: 'pl-ib pl-sync-all', type: 'button', hidden: true });
@@ -531,7 +620,7 @@ function fromHash() {
 
 window.PPX = {
   offlineSheet, isAdmin: () => isAdmin(),
-  mediaUrl: k => base() + '/' + k,
+  mediaUrl: k => base() + '/' + k, streamBlob,
   settingsItems: () => isAdmin() ? [P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Publishing')), P.h('span', { class: 'muted' }, tx('Upload pieces to your R2 bucket and share playlists by code.'))), P.h('a', { class: 'btn', href: 'admin.html', style: 'text-decoration:none' }, tx('Open')))] : [],
   start() {
     P = window.PP;
