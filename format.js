@@ -45,6 +45,22 @@ function stamp(p, j) {
   if (edited(p, j) !== false || !p.sync.rev) p.sync = { rev: newRev(), fp: fp(j), at: p.updated || Date.now() };
   j.rev = p.sync.rev; return j;
 }
+// Is the version j (from a playlist or file) newer than the version piece p started from?
+// Same version name, same content, or not changed after that version: no.
+function newer(p, j) {
+  if (!p) return true;
+  const s = p.sync;
+  if (j.rev && s?.rev === j.rev) return false;
+  if (s?.fp && s.fp !== 'x' && fp(j) === s.fp) return false;
+  const at = Date.parse(j.updated) || 0;
+  if (at && s?.at && at <= s.at) return false;
+  return true;
+}
+// Default name for the version that becomes a separate copy: its title with the date and time of its last change.
+function copyName(title, ms) {
+  const d = new Date(ms || Date.now()), z = n => String(n).padStart(2, '0');
+  return `${String(title || '').replace(/ \(\d{4}-\d\d-\d\d \d\d:\d\d\)$/, '')} (${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())})`;
+}
 const when = ms => ms ? PPI.date(ms) : tx('unknown');
 // "Two versions of this song": one sheet for downloads, imports and uploads.
 // o = { title, intro, mine: {label, at, note}, other: {label, at, note}, both: label or null, copyName }
@@ -68,5 +84,5 @@ function twoVersions(o) {
     wrap.append(panel); document.body.append(wrap);
   });
 }
-window.PPF = { mapJSON, fp, edited, stamp, when, twoVersions };
+window.PPF = { mapJSON, fp, edited, stamp, newer, copyName, when, twoVersions };
 })();

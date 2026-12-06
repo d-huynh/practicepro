@@ -3129,6 +3129,11 @@ function practiceMenu() {
     h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Share or back up')), h('span', { class: 'muted' }, tx('Save the piece as a file to send or keep.'))), h('button', { class: 'btn', onclick: shareSheet }, tx('Share'))),
     h('button', { class: 'btn', onclick: async () => { const c = await duplicatePiece(piece.id); if (!c) return; closeSheet(); toast(tx('Made “{title}”.', { title: c.title })); goLibrary(); await openPiece(c.id); } }, tx('Duplicate this piece')),
     sources().length > 1 ? h('button', { class: 'btn', onclick: sourceSheet }, videoOnly() ? tx('Choose a video (voice part)') : tx('Choose a track (voice part)')) : null,
+    (() => { const s = playlistOrigin(piece); if (!s) return null;
+      const b = h('button', { class: 'btn', onclick: () => b.replaceWith(h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Replace the playlist’s version?')),
+        h('span', { class: 'muted' }, tx('“{title}” on this device gets this copy’s content, and this copy is removed.', { title: s.title || tx('Untitled') }))),
+        h('button', { class: 'btn primary', onclick: () => replaceOrigin(s) }, tx('Replace')))) }, tx('Use this copy as the playlist’s version'));
+      return b; })(),
     piece.src?.files && window.PPX?.offlineSheet ? h('button', { class: 'btn', onclick: () => window.PPX.offlineSheet(piece.id) }, tx('Available offline (voice parts)')) : null,
     h('button', { class: 'btn', onclick: () => { closeSheet(); $('#editBtn').click(); } }, tx('Edit this piece (timings, text, files)')),
     h('button', { class: 'btn', onclick: settingsSheet }, tx('Settings')), del);
@@ -3681,7 +3686,7 @@ const pieceMediaIds = p => [...(p.tracks || []).map(t => t.id), ...allScoreIds(p
 // playlists no longer in the library, and song versions of songs no longer on this device.
 // Media added in the last hour is kept, in case another tab is still making a piece with it.
 async function sweepOrphans() {
-  const pieces = await idb.all('pieces'), used = new Set(pieces.flatMap(pieceMediaIds)), keys = new Set(pieces.map(p => p.src?.key).filter(Boolean));
+  const pieces = await idb.all('pieces'), used = new Set(pieces.flatMap(pieceMediaIds)), keys = new Set(pieces.flatMap(p => [p.src?.key, p.pub?.key]).filter(Boolean));
   const recent = Date.now() - 3600e3; let n = 0;
   for (const id of await idb.keys('media')) if (!used.has(id)) { const m = await idb.get('media', id); if (!(m?.added > recent)) { await idb.del('media', id); n++; } }
   const v = ls.get('plSongs', null);
@@ -3704,6 +3709,27 @@ async function duplicatePiece(id, title) {
   const c = cloneJ(src); c.id = uid(); c.title = title || tx('{title} (copy)', { title: src.title || tx('Untitled') });
   delete c.pub; delete c.sync; delete c.demo; delete c.fresh; c.created = c.updated = Date.now();
   await idb.put('pieces', c); return c;
+}
+// The playlist song a copy was made from (Keep both, Duplicate): a saved playlist has a song with the copy's
+// map name but another id.
+function playlistOrigin(p) {
+  const key = p?.src?.key; if (!key || !/\.json$/.test(key)) return null;
+  for (const x of ls.get('playlists', [])) for (const s of ls.get('plCache.' + x.code, null)?.songs || []) if (s.key === key && s.id && s.id !== p.id) return s;
+  return null;
+}
+// Makes this copy the playlist's version on this device: it takes the playlist song's place (id, upload,
+// version note) and counts as changed, so the Publishing page offers "Upload changes" for it.
+async function replaceOrigin(s) {
+  const cp = piece, orig = await idb.get('pieces', s.id);
+  const c = cloneJ(storedPiece(cp));
+  c.id = s.id; c.title = orig?.title || s.title || c.title; c.created = orig?.created || c.created; c.updated = Date.now();
+  c.src = orig?.src || cp.src; if (orig?.pub) c.pub = orig.pub; else delete c.pub;
+  c.sync = { rev: orig?.sync?.rev || null, fp: 'x', at: orig?.sync?.at || 0 };
+  dead.add(cp); stopAudio(); closeSheet();
+  await idb.put('pieces', c); await idb.del('pieces', cp.id);
+  if (orig) await gcMedia(pieceMediaIds(orig));
+  toast(window.PPX?.isAdmin?.() ? tx('“{title}” now has your copy’s content. Upload it on the Publishing page (Upload changes) so singers get it.', { title: c.title }) : tx('“{title}” now has your copy’s content.', { title: c.title }), 6000);
+  goLibrary(); await openPiece(c.id);
 }
 async function setSync(id, s) {
   const cur = await idb.get('pieces', id); if (cur) { cur.sync = s; await idb.put('pieces', cur); }
@@ -3798,7 +3824,7 @@ async function importFile(f, demo, quiet) {
     const at = Date.parse(j.updated) || Date.now(); p.updated = at;
     if (existing && !existing.demo) {
       const same = !!j.rev && existing.sync?.rev === j.rev, ed = PPF.edited(existing);
-      if (quiet && same) return existing.id;   // the playlist still has the version this copy started from
+      if (quiet && !PPF.newer(existing, j)) return existing.id;   // the playlist's version is not newer than the one this copy started from
       if (!quiet && same && ed === false) { toast(tx('This version is already on this device.')); await openPiece(existing.id); return existing.id; }
       // From a playlist, an unchanged copy just takes the new version. A file always asks (it may be older).
       if (!quiet || ed === true || (ed === null && existing.pub)) {
@@ -3807,7 +3833,7 @@ async function importFile(f, demo, quiet) {
           mine: { title: tx('Mine, on this device'), label: tx('Keep mine'), at: existing.updated, note: ed ? tx('changed here') : null },
           other: { title: quiet ? tx('The playlist’s') : tx('The file’s'), label: quiet ? tx('Use the playlist’s') : tx('Use the file’s'), at, note: quiet ? null : f.name },
           both: tx('Keep both'), primary: quiet ? 'other' : 'mine',
-          copyName: quiet ? tx('{title} (my copy)', { title: existing.title }) : tx('{title} (copy)', { title: p.title }),
+          copyName: quiet ? PPF.copyName(existing.title, existing.updated) : PPF.copyName(p.title, at),
           bothNote: quiet ? tx('Mine stays as a separate copy with this name, and the playlist’s version takes its place:') : tx('The file opens as a separate copy with this name:') });
         if (!r) { if (quiet) throw new Error(tx('kept the copy on this device for now')); return; }
         if (r.pick === 'mine') {

@@ -69,10 +69,19 @@ async function forgetAsk(code, j, btn) {
     P.h('button', { class: 'btn danger', onclick: () => forget(code, j) }, tx('Remove'))));
 }
 
+// 'new': not on this device. 'ok': this device has that version, or a newer one. 'update': the playlist's is newer.
 async function songState(s) {
   const have = await P.idb.get('pieces', s.id);
   if (!have) return 'new';
-  return songVers()[s.key] === s.v ? 'ok' : 'update';
+  if (songVers()[s.key] === s.v) return 'ok';
+  // The playlist entry changed (or this device lost its note). Only a version newer than the one this copy
+  // started from is an update: not this device's own upload, and not an older version.
+  if (isZip(s) || !navigator.onLine) return 'update';
+  try {
+    const j = await fetchMap(s.key, s.v);
+    if (j.id === have.id && !PPF.newer(have, j)) { const v = songVers(); v[s.key] = s.v; P.ls.set('plSongs', v); return 'ok'; }
+  } catch {}
+  return 'update';
 }
 const scoreIds = j => [j.score, j.alt?.score].flatMap(sc => !sc ? [] : sc.kind === 'pdf' ? [sc.id] : sc.kind === 'images' ? sc.items.map(i => i.id) : []);
 function refOf(j, id) {
@@ -329,17 +338,20 @@ async function fillSongs(code, ul) {
   songs.forEach((s, i) => {
     const st = P.h('span', { class: 'pl-st' });
     const btn = P.h('button', { class: 'pl-song' }, P.h('span', { class: 'pl-st-t', text: s.title || tx('Untitled') }), st);
-    const paint = () => { st.textContent = states[i] === 'ok' ? '' : states[i] === 'update' ? tx('Update') : tx('Download'); btn.classList.toggle('off', states[i] === 'new'); };
-    btn.onclick = async () => {
-      if (states[i] === 'ok') return P.openPiece(s.id);
+    // A newer version in the playlist: a separate Update button. Tapping the title still just opens the song.
+    const upd = P.h('button', { class: 'pl-upd', type: 'button', 'aria-label': tx('Update “{title}”', { title: s.title || tx('Untitled') }) }, tx('Update'));
+    const paint = () => { st.textContent = states[i] === 'new' ? tx('Download') : ''; btn.classList.toggle('off', states[i] === 'new'); upd.hidden = states[i] !== 'update'; };
+    const get = async label => {
       if (j.offline || !navigator.onLine) return P.toast(tx('You are offline.'));
-      btn.disabled = true; st.textContent = tx('Loading…');
-      try { await getSong(s, states[i], dlCodes(), (k, n) => { st.textContent = tx('{k} of {n}…', { k: k + 1, n }); }); states[i] = 'ok'; P.toast(tx('“{title}” is ready.', { title: s.title })); }
+      btn.disabled = upd.disabled = true; label.textContent = tx('Loading…');
+      try { await getSong(s, states[i], dlCodes(), (k, n) => { label.textContent = tx('{k} of {n}…', { k: k + 1, n }); }); states[i] = 'ok'; P.toast(tx('“{title}” is ready.', { title: s.title })); }
       catch (e) { P.toast(tx('Could not download: {message}', { message: e.message }), 5000); }
-      btn.disabled = false; paint(); P.checkMissing();
+      btn.disabled = upd.disabled = false; upd.textContent = tx('Update'); paint(); P.checkMissing();
     };
+    btn.onclick = () => states[i] === 'new' ? get(st) : P.openPiece(s.id);
+    upd.onclick = () => get(upd);
     paint();
-    ul.append(P.h('li', null, btn));
+    ul.append(P.h('li', { class: 'pl-row' }, btn, upd));
   });
 }
 async function refreshList(code, loud) {
@@ -414,7 +426,7 @@ function fromHash() {
 }
 
 window.PPX = {
-  offlineSheet,
+  offlineSheet, isAdmin: () => isAdmin(),
   mediaUrl: k => base() + '/' + k,
   settingsItems: () => isAdmin() ? [P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Publishing')), P.h('span', { class: 'muted' }, tx('Upload pieces to your R2 bucket and share playlists by code.'))), P.h('a', { class: 'btn', href: 'admin.html', style: 'text-decoration:none' }, tx('Open')))] : [],
   start() {

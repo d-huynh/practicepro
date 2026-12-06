@@ -229,6 +229,8 @@ async function propagate(n, skip) {
     if (hit) await savePl(p.code, p.j);
   }
   if (was) await s3('DELETE', was).catch(() => {});
+  // This device has the version just uploaded: the app must not offer it as an update.
+  const v = ls.get('plSongs', {}); v[entry.key] = entry.v; ls.set('plSongs', v);
   return entry;
 }
 
