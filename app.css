@@ -54,6 +54,10 @@ button { touch-action: manipulation; cursor: pointer; }
 .piece-item:hover { border-color: var(--accent); }
 .piece-item .pi-main { flex: 1; min-width: 0; }
 .piece-item .pi-title { font-weight: 700; font-size: 1.05rem; }
+.pi-upd { display: block; color: var(--muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
+details.adv { border-top: 1px solid var(--line); padding-top: 10px; }
+details.adv > summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+details.adv[open] { display: flex; flex-direction: column; gap: 14px; }
 .piece-item .pi-meta { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
 .kind { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
 .tag-demo { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; background: var(--hl); color: var(--hl-ink); border-radius: 4px; padding: 1px 5px; margin-left: 6px; vertical-align: 2px; }

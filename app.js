@@ -1301,7 +1301,7 @@ async function renderLibrary() {
     const parts = codes.length ? codes.map(partName) : srcs.length > 1 ? srcs : [];
     const meta = [p.part, dur ? fmt(dur) : null, parts.length ? parts.join(', ') : null, size ? fmtSize(size) : null, p.anchors.length ? null : tx('Not synced yet')].filter(Boolean).join(' · ');
     list.append(h('li', null, h('button', { class: 'piece-item', onclick: () => openPiece(p.id) },
-      h('div', { class: 'pi-main' }, h('div', { class: 'pi-title' }, p.title, p.demo ? h('span', { class: 'tag-demo' }, tx('Example')) : null), h('div', { class: 'pi-meta' }, meta)),
+      h('div', { class: 'pi-main' }, h('div', { class: 'pi-title' }, p.title, p.demo ? h('span', { class: 'tag-demo' }, tx('Example')) : null), h('div', { class: 'pi-meta' }, meta), updLine(p.updated)),
       h('span', { class: 'kind' }, kind))));
   }
   try { const est = await navigator.storage?.estimate?.(); if (est?.quota) $('#storageInfo').textContent = tx('Using {fmtSize} of about {fmtSize2} available on this device.', { fmtSize: fmtSize(est.usage || 0), fmtSize2: fmtSize(est.quota) }); } catch {}
@@ -3568,9 +3568,21 @@ function settingsSheet() {
     lookCtl(), followCtl(), repeatCtl(),
     ls.get('layoutDefault', '') ? h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Score and text layout')), h('span', { class: 'muted' }, tx('New pieces open as: {layout}.', { layout: LAYOUTS.find(l => l[0] === ls.get('layoutDefault', ''))?.[1] || '' }))),
       h('button', { class: 'btn', onclick: e => { localStorage.removeItem('pp.layoutDefault'); e.currentTarget.closest('.opt').remove(); toast(tx('Pieces with a score and text will ask again.')); } }, tx('Ask again'))) : null,
-    ...(window.PPX?.settingsItems?.() || []),
-    h('div', { class: 'field' }, h('label', { for: 'offRange' }, tx('Tap delay correction')), h('div', { class: 'range-row' }, off, offVal), h('span', { class: 'muted small' }, tx('Each tap or Next is saved this much earlier, to make up for reaction time.'))));
+    // Advanced: folded by default.
+    h('details', { class: 'adv' }, h('summary', null, tx('Advanced')),
+      ...(window.PPX?.settingsItems?.() || []),
+      h('div', { class: 'field' }, h('label', { for: 'offRange' }, tx('Tap delay correction')), h('div', { class: 'range-row' }, off, offVal), h('span', { class: 'muted small' }, tx('Each tap or Next is saved this much earlier, to make up for reaction time.'))),
+      updatedCtl()));
 }
+// Advanced: show when each piece was last changed, in the library and in playlists (off by default).
+function updatedCtl() {
+  const c = h('input', { type: 'checkbox', id: 'showUpd' }); c.checked = ls.get('showUpdated', false);
+  c.onchange = () => { ls.set('showUpdated', c.checked); if (!piece) window.PP.renderLibrary(); };
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Last updated')),
+    h('label', { for: 'showUpd', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, tx('Show when each piece was last updated')),
+    h('span', { class: 'muted small' }, tx('In the library and in playlists, under the title.')));
+}
+const updLine = ms => ms && ls.get('showUpdated', false) ? h('span', { class: 'pi-upd' }, tx('Updated {date}', { date: PPI.date(ms) })) : null;
 // Language (i18n.js holds the translations). Auto follows the browser; a change reloads the page so every text switches.
 function langCtl() {
   const cur = ls.get('lang', '');
@@ -4121,5 +4133,5 @@ function voicePrompt() {
   window.PPX?.start?.();
 })();
 // Internals shared with cloud.js (playlists and publishing).
-window.PP = { mapJSON, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
+window.PP = { updLine, mapJSON, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
 })();

@@ -215,7 +215,7 @@ async function publishPiece(id, onProgress) {
   await P.idb.put('pieces', p);
   const cur = P.current(); if (cur && cur.id === id) cur.pub = p.pub;
   const size = Object.values(j.sizes).reduce((a, b) => a + b, 0);
-  return { key, id: p.id, title: p.title, part: p.part || '', size, v: rand(6),
+  return { key, id: p.id, title: p.title, part: p.part || '', size, v: rand(6), updated: p.updated || Date.now(),
     tracks: p.tracks.map(t => ({ id: t.id, label: P.trackLabel(t), parts: Array.isArray(t.parts) ? t.parts : undefined, size: j.sizes[t.id] || 0 })), was: old.key && old.key !== key ? old.key : undefined };
 }
 

@@ -337,7 +337,7 @@ async function fillSongs(code, ul) {
   const states = await Promise.all(songs.map(songState));
   songs.forEach((s, i) => {
     const st = P.h('span', { class: 'pl-st' });
-    const btn = P.h('button', { class: 'pl-song' }, P.h('span', { class: 'pl-st-t', text: s.title || tx('Untitled') }), st);
+    const btn = P.h('button', { class: 'pl-song' }, P.h('span', { class: 'pl-st-t' }, s.title || tx('Untitled'), P.updLine(s.updated)), st);
     // A newer version in the playlist: a separate Update button. Tapping the title still just opens the song.
     const upd = P.h('button', { class: 'pl-upd', type: 'button', 'aria-label': tx('Update “{title}”', { title: s.title || tx('Untitled') }) }, tx('Update'));
     const paint = () => { st.textContent = states[i] === 'new' ? tx('Download') : ''; btn.classList.toggle('off', states[i] === 'new'); upd.hidden = states[i] !== 'update'; };
