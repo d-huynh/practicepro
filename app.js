@@ -2533,7 +2533,8 @@ function compTick(t, force) {
   const pg = compEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
   if (compMarker.parentNode !== pg) pg.append(compMarker);
   compMarker.style.left = cur.pt[0] * 100 + '%'; compMarker.style.top = cur.pt[1] * 100 + '%';
-  requestAnimationFrame(() => follow(pg, true, cur.pt, compMain));
+  const end = phraseEnd(a, i);
+  requestAnimationFrame(() => follow(pg, true, cur.pt, compMain, end));
 }
 // Edit with two views: the view you edit is the main pane. A tap on the other view makes it the one you edit;
 // the views stay where they are on screen (the swap flag and the divider share are flipped with them).
@@ -2629,10 +2630,19 @@ function highlight(force) {
     markerEl.style.left = cur.pt[0] * 100 + '%'; markerEl.style.top = cur.pt[1] * 100 + '%';
     markerEl.classList.toggle('pulse', !audio.paused);
     markSoon(scoreEl, curIdx + 1);
-    requestAnimationFrame(() => follow(pg, true, cur.pt));
+    const end = phraseEnd(a, curIdx);
+    requestAnimationFrame(() => follow(pg, true, cur.pt, main, end));
   }
 }
-function follow(el, horiz, pt, box = main) {
+// Where the current phrase on the score ends: the next point when it is later on the same system,
+// otherwise the end of the system (the right edge of the page).
+function phraseEnd(a, i) {
+  const c = a[i], n = a[nextFor(a, i, null)];
+  if (!c?.pt) return null;
+  if (n?.pt && n.page === c.page && Math.abs(n.pt[1] - c.pt[1]) < 0.04 && n.pt[0] > c.pt[0]) return n.pt[0];
+  return 1;
+}
+function follow(el, horiz, pt, box = main, endX = null) {
   if (ls.get('follow', 'needed') === 'off') return;
   if (box === main && scoreEl.isContentEditable && scoreEl.contains(document.activeElement)) return;
   if (Date.now() - (box === main ? lastUserScroll : compUserScroll) < 2500 || !el.isConnected || box.hidden) return;
@@ -2650,8 +2660,12 @@ function follow(el, horiz, pt, box = main) {
     if (box.scrollWidth > box.clientWidth + 4) {
       const x = r.left + pt[0] * r.width - mr.left;
       // Music reads left to right: keep some room ahead of the point.
-      if (fm !== 'needed' || x < mr.width * 0.12 || x > mr.width * 0.8) {
+      // The phrase runs from the point to endX (next point on this system, or the end of the system).
+      const ex = endX == null ? null : r.left + endX * r.width - mr.left, pad = mr.width * 0.06;
+      if (fm !== 'needed' || x < mr.width * 0.12 || x > mr.width * 0.8 || (ex != null && ex > mr.width - pad / 2 && ex - x < mr.width - 2 * pad)) {
         left = box.scrollLeft + x - mr.width * (fm === 'center' ? 0.5 : 0.3);
+        // Show the rest of the phrase when it fits, but never push the point itself out of view.
+        if (ex != null) left = Math.min(Math.max(left, box.scrollLeft + ex - mr.width + pad), box.scrollLeft + x - pad);
         if (stop) { const pL = box.scrollLeft + r.left - mr.left, pR = box.scrollLeft + r.right - mr.left; left = Math.max(Math.min(left, pR - mr.width + 6), pL - 6); }
       }
     }
