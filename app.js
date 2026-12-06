@@ -1493,7 +1493,8 @@ async function checkMissing() {
   const b = $('#banner'); b.textContent = '';
   const rows = [];
   if (!piece.tracks.length && !getVideos(piece).length) rows.push([tx('No practice track yet. You can still step through the text, or time it with a clock in Edit.'), tx('Add track'), () => pickFile('audio/*,.mp3,.m4a,.wav', f => addTrackFile(f)), 'notrack']);
-  for (const t of piece.tracks) if (missing.includes(t.id)) rows.push([tx('Needs the audio file “{name}”.', { name: t.name }), tx('Add file'), () => pickFile('audio/*,.mp3,.m4a,.wav', f => fillTrack(t, f))]);
+  // A singer may keep only their own part: other missing tracks are simply left out of the track list. Ask for audio only when none can play.
+  if (piece.tracks.length && piece.tracks.every(t => missing.includes(t.id))) for (const t of piece.tracks) rows.push([tx('Needs the audio file “{name}”.', { name: t.name }), tx('Add file'), () => pickFile('audio/*,.mp3,.m4a,.wav', f => fillTrack(t, f))]);
   for (const sc of [piece.score, piece.alt?.score]) {
     if (sc?.kind === 'pdf' && missing.includes(sc.id)) rows.push([tx('Needs the score “{name}”.', { name: sc.name }), tx('Add file'), () => pickFile('application/pdf,.pdf', f => fillScore(sc, f))]);
     if (sc?.kind === 'images') sc.items.forEach((it, i) => { if (missing.includes(it.id)) rows.push([isPdfFile(it) ? tx('Needs the score “{name}”.', { name: it.name }) : tx('Needs page image {page}, “{name}”.', { page: i + 1, name: it.name }), tx('Add file'), () => pickFile('image/*', f => fillScore(it, f))]); });
