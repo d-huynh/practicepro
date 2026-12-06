@@ -226,8 +226,9 @@ async function publishPiece(id, onProgress, opt = {}) {
       if (r?.pick !== 'mine') throw new Error(tx('Not uploaded. To get the other version, open the playlist in the app and download the song.'));
     }
   }
-  // Sealed (encrypted) when it already was, or when a password-protected playlist has it or gets it.
-  const pk = old.k || (opt.seal || plCache?.some(x => x.lock && (x.j.songs || []).some(s => s.key === key)) ? C.newKey() : null);
+  // Sealed (encrypted) when it already was, or when it is new in a password-protected playlist.
+  // A song's own setting: it stays encrypted or plain (the switch on a protected playlist's page changes it).
+  const pk = old.k || (opt.seal ? C.newKey() : null);
   let media = { ...(old.media || {}) }, sizes = { ...(old.sizes || {}) }; const drop = [];
   if (pk && !old.k) { drop.push(...Object.values(media)); media = {}; sizes = {}; }   // its plain files are replaced by sealed ones
   const j = PPF.stamp(p, P.mapJSON(p)); j.files = {}; j.sizes = {};
@@ -460,29 +461,48 @@ function changeCodeSheet(code) {
 /* ---------------- Password-protected playlists ---------------- */
 // Seals a piece that is already in the bucket (its files are fetched, encrypted and uploaded again under new names),
 // without changing its content or version. Returns its new key and version tag for the playlist entries.
-async function sealRemote(s, onProgress) {
+// Encrypts (on) or decrypts a piece that is already in the bucket: its files are fetched, re-encoded and uploaded
+// again under new names, the old ones deleted. Content and version stay the same. Returns its key (none when plain)
+// and a new version tag for the playlist entries, so singers' copies pick up the new file names.
+const refName = (j, id) => refOf(j, id).name || '';
+async function recrypt(s, on, onProgress) {
+  if (!!s.k === on) return { k: s.k, v: s.v };
   const j = await getMap(s.key, s.k);
-  if (s.k) return { k: s.k, v: s.v };
-  const k = C.newKey(), files = {}, old = Object.values(j.files || {}), ids = Object.keys(j.files || {});
+  const k = on ? C.newKey() : null, files = {}, old = Object.values(j.files || {}), ids = Object.keys(j.files || {});
   for (const [i, id] of ids.entries()) {
     onProgress?.(i, ids.length);
-    const mk = j.files[id], nk = mk.replace(/\.[a-z0-9]{2,5}$/i, '') + '-' + rand(4) + '.enc';
+    const mk = j.files[id], stem = mk.replace(/\.[a-z0-9]{2,5}$/i, '');
+    const nk = stem + '-' + rand(4) + (on ? '.enc' : extOf(refName(j, id)));
     const body = await (await s3('GET', mk)).blob();
-    await s3('PUT', nk, { body: await C.sealBytes(k, body), type: 'application/octet-stream', cache: 'public, max-age=31536000, immutable' });
+    await s3('PUT', nk, on ? { body: await C.sealBytes(k, body), type: 'application/octet-stream', cache: 'public, max-age=31536000, immutable' }
+      : { body: new Blob([await C.openBytes(s.k, body)]), type: refOf(j, id).type || 'application/octet-stream', cache: 'public, max-age=31536000, immutable' });
     files[id] = nk;
   }
   j.files = files;
-  await putJSON(s.key, await C.sealMap(k, j));
+  await putJSON(s.key, on ? await C.sealMap(k, j) : j);
   for (const mk of old) await s3('DELETE', mk).catch(() => {});
   // Copies on this device now point at the new files.
   for (const lp of await P.idb.all('pieces')) {
     let hit = false;
-    if (lp.pub?.key === s.key) { lp.pub.media = { ...files }; lp.pub.k = k; hit = true; }
-    if (lp.src?.key === s.key) { lp.src = { ...lp.src, files: { ...files }, k }; hit = true; }
+    if (lp.pub?.key === s.key) { lp.pub.media = { ...files }; lp.pub.k = k || undefined; hit = true; }
+    if (lp.src?.key === s.key) { lp.src = { ...lp.src, files: { ...files }, k: k || undefined }; hit = true; }
     if (hit) await P.idb.put('pieces', lp);
   }
   const v = rand(6), sv = ls.get('plSongs', {}); if (sv[s.key] === s.v) { sv[s.key] = v; ls.set('plSongs', sv); }
   return { k, v };
+}
+const refOf = (j, id) => { for (const t of j.tracks || []) { if (t.id === id) return t; for (const m of t.more || []) if (m.id === id) return m; } for (const sc of [j.score, j.alt?.score]) { if (sc?.id === id) return sc; for (const it of sc?.items || []) if (it.id === id) return it; } return {}; };
+// Playlists (other than code) that have this piece.
+const othersWith = (key, code) => plCache.filter(p => p.code !== code && (p.j.songs || []).some(x => x.key === key));
+// The song's setting holds everywhere: every playlist that has it gets its key (or loses it) and the new version tag.
+async function setSongEnc(code, s, on, onProgress) {
+  const { k, v } = await recrypt(s, on, onProgress);
+  for (const p of plCache) {
+    if (p.sealed) continue;
+    let hit = false;
+    for (const x of p.j.songs || []) if (x.key === s.key) { if (k) x.k = k; else delete x.k; x.v = v; hit = true; }
+    if (hit) await savePl(p.code, p.j);
+  }
 }
 // Turns the password on, changes it, or (pw = null) turns it off. Pieces stay sealed when it is turned off.
 async function setPassword(code, pw, onStep) {
@@ -491,7 +511,7 @@ async function setPassword(code, pw, onStep) {
     for (const [i, s] of j.songs.entries()) {
       if (s.k || !/\.json$/.test(s.key)) continue;
       onStep?.(tx('Encrypting “{title}” ({k} of {n})…', { title: s.title, k: i + 1, n: j.songs.length }));
-      const { k, v } = await sealRemote(s);
+      const { k, v } = await recrypt(s, true);
       // Every playlist with this piece gets its key and the new version tag.
       for (const p of plCache) if (!p.sealed) { let hit = false; for (const x of p.j.songs || []) if (x.key === s.key) { x.k = k; x.v = v; hit = true; } if (hit && p.code !== code) await savePl(p.code, p.j); }
     }
@@ -581,8 +601,22 @@ async function editPl(code) {
       try { j.songs.splice(i, 1); await savePl(code, j); await sweep([s]); editPl(code); }
       catch (e) { P.toast(e.message, 6000); rm.disabled = false; }
     };
+    // Protected playlist: each song can stay encrypted (default) or be stored plain, e.g. public-domain pieces.
+    let enc = null;
+    if (ent.lock && /\.json$/.test(s.key)) {
+      const cb = P.h('input', { type: 'checkbox', id: 'enc-' + i }); cb.checked = !!s.k;
+      const lbl = P.h('span', { class: 'small' }, tx('Encrypted'));
+      cb.onchange = async () => {
+        const on = cb.checked, n = othersWith(s.key, code).length;
+        if (n && !confirm(txn('“{title}” is also in {n} other playlists. It will be encrypted or plain in all of them.', n, { title: s.title }))) { cb.checked = !on; return; }
+        cb.disabled = true;
+        try { await setSongEnc(code, s, on, (a, b) => { lbl.textContent = tx('File {a} of {b}…', { a: a + 1, b }); }); P.toast(on ? tx('“{title}” is encrypted.', { title: s.title }) : tx('“{title}” is stored without encryption. It streams right away.', { title: s.title }), 4000); editPl(code); }
+        catch (e) { P.toast(e.message, 6000); cb.checked = !on; cb.disabled = false; lbl.textContent = tx('Encrypted'); }
+      };
+      enc = P.h('label', { class: 'enc-sw', for: 'enc-' + i, title: tx('Encrypted songs download in full before they play. Plain songs stream, and anyone who knows their file address can download them.'), style: 'display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer' }, cb, lbl);
+    }
     songs.append(P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: s.title }),
-      P.h('span', { class: 'muted' }, [s.part, s.size ? P.fmtSize(s.size) : null, changed ? tx('Changed on this device') : !lp ? tx('Not on this device') : null].filter(Boolean).join(' · '))), up, rm));
+      P.h('span', { class: 'muted' }, [s.part, s.size ? P.fmtSize(s.size) : null, ent.lock && !s.k && /\.json$/.test(s.key) ? tx('Not encrypted') : null, changed ? tx('Changed on this device') : !lp ? tx('Not on this device') : null].filter(Boolean).join(' · '))), up, enc, rm));
   }
   const add = P.h('button', { class: 'btn primary' }, tx('Add pieces'));
   add.onclick = () => addSheet(code);
@@ -612,8 +646,9 @@ async function editPl(code) {
         ent.lock ? P.h('button', { class: 'btn', title: tx('Opens without asking for the password. Anyone with this link can open the playlist.'),
           onclick: () => copy(link + '&k=' + ent.lock.key.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), tx('Link with password copied. Anyone with this link can open the playlist.')) }, tx('Copy link with password')) : null)),
     P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, ent.lock ? '🔒 ' + tx('Password protected') : tx('No password')),
-        P.h('span', { class: 'muted' }, ent.lock ? tx('Singers need the code and the password. Everything is encrypted in the bucket.') : tx('Anyone with the code can open it.'))),
+        P.h('span', { class: 'muted' }, ent.lock ? (() => { const n = j.songs.filter(x => !x.k && /\.json$/.test(x.key)).length; return n ? tx('Singers need the code and the password.') + ' ' + txn('{n} songs are not encrypted.', n) : tx('Singers need the code and the password. Everything is encrypted in the bucket.'); })() : tx('Anyone with the code can open it.'))),
       P.h('button', { class: 'btn', onclick: () => passwordSheet(code) }, ent.lock ? tx('Change…') : tx('Add password…'))),
+    ent.lock ? P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Untick “Encrypted” for songs that don’t need protection, such as public-domain pieces: they stream right away. They stay unlisted, but anyone who once got a file’s address can download it without the password. The setting belongs to the song, so it applies in every playlist that has it.')) : null,
     P.h('div', { class: 'field' }, P.h('label', { for: 'plNote' }, tx('Note')), note),
     P.h('span', { class: 'lbl2' }, tx('Pieces ({n})', { n: j.songs.length })),
     j.songs.length ? songs : P.h('p', { class: 'muted', style: 'margin:0' }, tx('No pieces yet.')),
