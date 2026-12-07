@@ -470,7 +470,7 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .navtabs[hidden] { display: none; }
 .navtab, .navmap-b { min-height: 44px; min-width: 48px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--raise); color: var(--ink); font: 700 .95rem var(--f-ui); flex: none; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
 .navtab.on, .navmap-b.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.navmap { position: absolute; right: 6px; top: 8px; bottom: 72px; width: 52px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; z-index: 4; scrollbar-width: none; }
+.navmap { position: absolute; right: 6px; top: 8px; bottom: 8px; width: 52px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; z-index: 4; scrollbar-width: none; }
 .navmap-b { min-width: 0; width: 100%; padding: 0; flex: 1 0 44px; background: color-mix(in srgb, var(--raise) 88%, transparent); font-size: .85rem; }
 .pane.hasmap #score.lyrics, .cpane.hasmap #comp.lyrics { padding-right: 64px; }
 .navmarks { position: absolute; top: 0; bottom: 0; pointer-events: none; }
@@ -610,3 +610,7 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .lyrics.editing:not(.hasparts) .gap { padding-left: 5.3rem; }
 .lyrics.editing.haspts .gap { padding-left: 9.6rem; }
 .lyrics.editing.haspts:not(.hasparts) .gap { padding-left: 7.3rem; }
+/* Short panes (phone landscape): tighter edges and gaps so more of the map fits without scrolling. */
+@media (max-height: 500px) { .navmap { top: 4px; bottom: 4px; gap: 2px; } }
+/* In the second view the map starts below the swap/layout buttons. */
+.splitctl:not([hidden]) ~ .navmap { top: 48px; }
