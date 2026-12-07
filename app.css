@@ -604,3 +604,9 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .lyrics .line.hasbar .barm { top: .55em; }
 .lyrics .mline.onlybar { height: 0; margin: 0; }
 .lyrics .mline.onlybar .barm { top: .55em; }
+/* Edit: an empty line starts where the words start, not under the time gutter */
+.lyrics.editing .gap { min-height: 1.4em; height: auto; padding-left: 7.6rem; }
+@media (max-width: 420px) { .lyrics.editing .gap { padding-left: 7.4rem; } }
+.lyrics.editing:not(.hasparts) .gap { padding-left: 5.3rem; }
+.lyrics.editing.haspts .gap { padding-left: 9.6rem; }
+.lyrics.editing.haspts:not(.hasparts) .gap { padding-left: 7.3rem; }

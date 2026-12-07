@@ -2602,6 +2602,42 @@ scoreEl.addEventListener('keydown', e => {
 });
 document.addEventListener('selectionchange', () => { if (document.querySelector('.bpop') && !caretLine()?.before.match(/^\s*\[[^\[\]]*$/)) closeBracketPop(); });
 scoreEl.addEventListener('focusout', () => setTimeout(() => { if (!scoreEl.contains(document.activeElement)) commitLyricEdits(); }, 0));
+/* Re-read the text as soon as the caret leaves the line that was typed on (not on every key):
+   tags, marks, labels and gutter times then update in place, the caret and scroll position stay. */
+const edLines = () => [...scoreEl.children].filter(x => !x.classList.contains('virt') && !x.classList.contains('erow'));
+const edSkip = n => n.nodeType === 1 && /\b(gtag|stk|bk|lk)\b/.test(n.className);
+function caretSpot() {
+  const sel = getSelection(); if (!sel.rangeCount || !sel.isCollapsed || !scoreEl.contains(sel.anchorNode)) return null;
+  let el = sel.anchorNode; if (el === scoreEl) el = scoreEl.childNodes[sel.anchorOffset] || scoreEl.lastChild;
+  while (el && el.parentNode !== scoreEl) el = el.parentNode;
+  if (!el || el.nodeType !== 1) return null;
+  const r = document.createRange(); r.selectNodeContents(el); r.setEnd(sel.anchorNode, sel.anchorOffset);
+  let off = 0; const walk = n => { for (const c of n.childNodes) { if (!r.intersectsNode(c)) continue; if (c.nodeType === 3) off += c === sel.anchorNode ? sel.anchorOffset : c.data.length; else if (!edSkip(c)) walk(c); } };
+  walk(el);
+  return { el, idx: edLines().indexOf(el), off };
+}
+function placeCaret(idx, off) {
+  const el = edLines()[idx]; if (!el) return;
+  const r = document.createRange(); let left = off, done = false;
+  const walk = n => { for (const c of n.childNodes) { if (done) return; if (c.nodeType === 3) { if (left <= c.data.length) { r.setStart(c, left); done = true; return; } left -= c.data.length; } else if (c.nodeType === 1 && !edSkip(c) && c.isContentEditable !== false) walk(c); } };
+  walk(el);
+  if (!done) { const tn = [...el.querySelectorAll('.seg')].pop() || el; r.selectNodeContents(tn); r.collapse(false); if (!el.querySelector('.seg') && el.querySelector('br')) r.setStartBefore(el.querySelector('br')); }
+  r.collapse(true); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+}
+let edCaretEl = null, edComposing = false;
+scoreEl.addEventListener('compositionstart', () => { edComposing = true; });
+scoreEl.addEventListener('compositionend', () => { edComposing = false; });
+document.addEventListener('selectionchange', () => {
+  if (!scoreEl.isContentEditable) { edCaretEl = null; return; }
+  const c = caretSpot(); if (!c) return;
+  const prev = edCaretEl; edCaretEl = c.el;
+  if (!prev || prev === c.el || !lyrDirty || edComposing || c.idx < 0 || document.querySelector('.bpop')) return;
+  const scr = []; for (let n = scoreEl; n; n = n.parentElement) if (n.scrollTop) scr.push([n, n.scrollTop]);
+  if (!commitLyricEdits()) return;
+  scr.forEach(([n, t]) => { n.scrollTop = t; });
+  placeCaret(c.idx, c.off); edCaretEl = caretSpot()?.el || null;
+  scr.forEach(([n, t]) => { n.scrollTop = t; });
+});
 function readEditedLines() {
   const lines = []; let cur = null;
   const nl = () => { cur = { raw: '', marks: [] }; lines.push(cur); };
