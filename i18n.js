@@ -71,6 +71,9 @@ const S = {
   'Done': { de: 'Fertig', uk: 'Готово' },
   'Section': { de: 'Abschnitt', uk: 'Розділ' },
   'Breath': { de: 'Atmen', uk: 'Вдих' },
+  'Rehearsal mark {name}': { de: 'Studierbuchstabe {name}', uk: 'Репетиційна позначка {name}' },
+  '“[#A]” on its own line is a rehearsal section A (a boxed letter, “A” on the tabs). “[Pitch: D]” (or [Ton: D], [Тон: D]) gives the starting note or chord; add “| Bass, Tenor” for some tracks only.': { de: '„[#A]“ in einer eigenen Zeile ist der Studierbuchstabe A (eingerahmt, „A“ in den Tabs). „[Ton: D]“ (oder [Pitch: D], [Тон: D]) gibt den Anfangston oder Akkord an; mit „| Bass, Tenor“ nur für diese Spuren.', uk: '«[#A]» в окремому рядку — репетиційний розділ A (літера в рамці, «A» на вкладках). «[Тон: D]» (або [Pitch: D], [Ton: D]) задає початковий тон чи акорд; додайте «| Bass, Tenor» лише для деяких доріжок.' },
+  'A section line can carry marks after the name: “[Verse 2] [! Goes up a tone] [m.33] [#B]”.': { de: 'Eine Abschnittszeile kann nach dem Namen Zeichen tragen: „[Strophe 2] [! Einen Ton höher] [m.33] [#B]“.', uk: 'Рядок розділу може мати позначки після назви: «[Куплет 2] [! На тон вище] [m.33] [#B]».' },
   'Note': { de: 'Hinweis', uk: 'Примітка' },
   'Bar {n}': { de: 'Takt {n}', uk: 'Такт {n}' },
   'Notes in the text': { de: 'Hinweise im Text', uk: 'Примітки в тексті' },
@@ -1068,6 +1071,7 @@ const SECTIONS = [
   { id: 'coda', en: 'Coda', de: 'Coda', uk: 'Кода', short: { en: 'Coda', de: 'Coda', uk: 'Кода' } },
   { id: 'tag', en: 'Tag', de: 'Tag', uk: 'Тег', short: { en: 'Tag', de: 'Tag', uk: 'Тег' } },
   { id: 'amen', en: 'Amen', de: 'Amen', uk: 'Амінь', short: { en: 'Am', de: 'Am', uk: 'Ам' } },
+  { id: 'pitch', en: 'Pitch', de: 'Ton', uk: 'Тон', short: { en: '♪', de: '♪', uk: '♪' }, also: ['Starting pitch', 'Starting note', 'Tonangabe', 'Anfangston', 'Початковий тон'] },
   { id: 'pitches', en: 'Starting pitches', de: 'Anfangstöne', uk: 'Початкові тони', short: { en: '♪', de: '♪', uk: '♪' }, also: ['Starting notes', 'Pitches', 'Anfangstöne', 'Töne', 'Тони'] },
 ];
 

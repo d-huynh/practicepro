@@ -586,3 +586,11 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .ppop select { min-height: 36px; max-width: 14rem; }
 .lyrics.editing.haspts .mline { padding-left: 9.6rem; }
 .lyrics.editing.haspts:not(.hasparts) .mline { padding-left: 7.3rem; }
+/* Rehearsal letters "[#A]", the note of a Pitch section, marks after a section name */
+.reh { display: inline-block; min-width: 1.5em; text-align: center; border: 1.5px solid currentColor; border-radius: 3px; padding: 0 .25em; font-family: var(--f-ui); font-weight: 700; font-style: normal; color: var(--ink); line-height: 1.3; }
+.lyrics .sect .reh { font-size: 1.5em; letter-spacing: 0; }
+.lyrics .line .reh { font-size: .6em; vertical-align: .35em; margin-right: .3em; }
+.pitchv { text-transform: none; letter-spacing: 0; font-family: var(--f-lyric); font-size: 1.6em; color: var(--ink); background: color-mix(in srgb, var(--hl) 22%, transparent); border-radius: 4px; padding: 0 .3em; }
+.sect .strail { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 1.6em; }
+.sect .strail .mk { font-size: .75em; vertical-align: .1em; }
+.sect .strail .reh { font-size: .9em; }

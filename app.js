@@ -504,8 +504,8 @@ function lyricModel(sc) {
   const segs = [], byKey = new Map(), lineSegs = [], labels = [];
   const realCount = lines.length, order = [], virt = new Set(), srcOf = new Map();
   const partLbl = [], lineParts = [], prefixEnd = [], underLbl = [];
-  const secTracks = [], marks = [];
-  lines.forEach((line, li) => { if (isMarkLine(line)) { marks[li] = true; return; } const lb = line.match(LABEL_RE); if (!lb) return; const pp = partsOf(lb[1]); if (pp != null) { partLbl[li] = pp; return; }
+  const secTracks = [], marks = [], lblMarks = [];
+  lines.forEach((line, li) => { if (isMarkLine(line)) { marks[li] = true; return; } const lo = labelOf(line); if (!lo) return; const lb = [null, lo.inner]; if (lo.trail) lblMarks[li] = lo.trail; const pp = partsOf(lb[1]); if (pp != null) { partLbl[li] = pp; return; }
     // "[Starting pitches | Bass, Tenor]": a section only for those tracks.
     const raw = lb[1].trim(), bar = raw.indexOf('|');
     if (bar < 0) { labels[li] = raw; return; }
@@ -565,7 +565,7 @@ function lyricModel(sc) {
   const alts = new Map();
   for (const [vl, sl] of srcOf) (lineSegs[vl] || []).forEach(sg => { const k = byKey.get(sl + ':' + sg.ch); if (k == null) return; const g = alts.get(k) || [k]; g.push(sg.index); alts.set(k, g); alts.set(sg.index, g); });
   for (const g of new Set(alts.values())) g.sort((a, b) => a - b);
-  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks, emptySec, marks };
+  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks, emptySec, marks, lblMarks };
 }
 // Sections for some tracks only: does this track belong to the list? Names match the track's label, or one of its
 // voice parts ("B", "Bass" and "Basses" all match a bass or Bass 1 track; "Tutti" the full mix). No track: show it.
@@ -609,6 +609,14 @@ function routeSegs(an, md, fwd) {
 }
 // "[Verse 1]", "[Chorus]" on a line of their own name the section below (not timed). "[1:02]" is a time, not a label.
 const LABEL_RE = /^\s*\[\s*([^\]]*[A-Za-z\u00C0-\uFFFF][^\]]*?)\s*\]\s*$/;
+// A label line may carry marks after the label: "[Verse 2] [! Goes up a tone] [m.33]", "[Chorus] [#B] [mf]".
+const LABEL_TRAIL_RE = /^\s*\[\s*([^\]]*[A-Za-z\u00C0-\uFFFF][^\]]*?)\s*\]((?:\s*\[[^\[\]\n]+\])*)\s*$/;
+function labelOf(line) {
+  const m = String(line || '').match(LABEL_TRAIL_RE); if (!m) return null;
+  const trail = (m[2] || '').trim();
+  if (trail && (markOf(m[1])?.strong || ![...trail.matchAll(MARK_RE)].every(x => markOf(x[1])))) return null;
+  return { inner: m[1], trail };
+}
 /* ---------- Section names and bracket marks in the text ---------- */
 // "[Verse 2]", "[Strophe 2]", "[Куплет 2]": a known section (PPI.sections in i18n.js), shown in the reader's language,
 // with its own short form on the section tabs. "[Gloria = Gl]" names any section with its own short form.
@@ -624,6 +632,8 @@ function secInfo(label) {
   let raw = key.trim(), short = null;
   const eq = raw.match(/^(.*\S)\s*=\s*([^=]{1,8})$/); if (eq) { raw = eq[1].trim(); short = eq[2].trim(); }
   let id = null, rest = raw, word = null;
+  const rh = raw.match(/^#\s*([A-Za-z]{1,2}\d{0,3}|\d{1,3})$/);
+  if (rh) { const r = { id: 'rehearsal', name: raw, disp: rh[1], short: short || rh[1], stem: 'reh-' + rh[1].toLowerCase(), word: rh[1] }; secCache.set(key, r); return r; }
   const low = raw.toLowerCase();
   let best = null;
   for (const [w, s] of SEC_ALIASES) {
@@ -633,12 +643,24 @@ function secInfo(label) {
   }
   if (best) { id = best[1].id; word = best[1][PPI.lang] || best[1].en; rest = raw.slice(best[0].length); }
   const num = (rest.match(/\d+/) || [''])[0];
-  const disp = id ? word + rest : raw;
+  let disp = id ? word + rest : raw, value = '';
+  // "[Pitch: D]", "[Ton: Dm]", "[Тон A4]": the note or chord to start on.
+  if (id === 'pitch') { value = rest.replace(/^\s*[:\-–—]?\s*/, '').trim(); disp = word + (value ? ': ' + value : ''); if (!short) short = '♪' + (value.length <= 3 ? value : ''); }
   if (!short) short = id ? (best[1].short?.[PPI.lang] || best[1].short?.en || '') + num : raw.length <= 4 ? raw : raw.slice(0, 3) + '…';
-  const r = { id, name: raw, disp, short, stem: id || raw.toLowerCase().replace(/[\d\s.:#-]+/g, '') };
+  const r = { id, name: raw, disp, short, word, value, stem: id || raw.toLowerCase().replace(/[\d\s.:#-]+/g, '') };
   secCache.set(key, r); return r;
 }
 const labelDisp = l => l ? secInfo(l).disp : l;
+// What a section header shows in practice: the name (a boxed letter for "[#A]", the note for Pitch), then its marks.
+function sectBody(md, li) {
+  const si = secInfo(md.labels[li]), out = [];
+  if (si.id === 'rehearsal') out.push(h('span', { class: 'reh' }, si.disp));
+  else if (si.id === 'pitch') { out.push(si.word); if (si.value) out.push(' ', h('span', { class: 'pitchv' }, si.value)); }
+  else out.push(si.disp);
+  const tr = md.lblMarks?.[li];
+  if (tr) { const sp = h('span', { class: 'strail' }); fillText(sp, tr, false, li, 0, false); if (sp.childNodes.length) out.push(' ', sp); }
+  return out;
+}
 const secStem = l => secInfo(l).stem;
 // Marks inside brackets that are not sections: bar numbers "[m.17]", dynamics "[mf]", directions "[cresc.]", "[↑]",
 // "[~ sing softly]" and notes "[! Verse 2 goes up]" / "[Note: …]". They change no timing. A line of nothing but
@@ -652,6 +674,8 @@ function markOf(inner) {
   if (!s) return null;
   if ((m = s.match(/^!\s*([\s\S]+)$/)) || (m = s.match(/^(?:note|notiz|hinweis|примітка|нотатка)\s*:\s*([\s\S]+)$/iu))) return { k: 'note', text: m[1].trim(), strong: true };
   if ((m = s.match(/^(?:m|mm|bar|measure|t|takt|т|такт)\.?\s*(\d{1,4}[a-z]?)$/iu))) return { k: 'bar', text: m[1], strong: true };
+  // "[#B]" after a label or in a line: a rehearsal letter. On its own line it is a section ("[#A]").
+  if ((m = s.match(/^#\s*([A-Za-z]{1,2}\d{0,3}|\d{1,3})$/))) return { k: 'reh', text: m[1], strong: false, title: tx('Rehearsal mark {name}', { name: m[1] }) };
   if (/^[↑↓↗↘⬆⬇⤴⤵]/.test(s)) return { k: 'dir', text: s, strong: true };
   if ((m = s.match(/^~\s*(.+)$/))) return { k: 'dir', text: m[1].trim(), strong: true };
   if (/^(?:p{1,3}|mp|mf|f{1,3}|sfz?|fp|sfp|rfz)$/.test(s)) return { k: 'dyn', text: s, strong: true };
@@ -672,6 +696,7 @@ const showNotes = () => ls.get('showNotes', true);
 function markChip(d, raw) {
   if (d.k === 'note') return h('span', { class: 'mk mk-note', title: tx('Note') }, d.text);
   if (d.k === 'bar') return h('span', { class: 'mk mk-bar', title: tx('Bar {n}', { n: d.text }), 'aria-label': tx('Bar {n}', { n: d.text }) }, d.text);
+  if (d.k === 'reh') return h('span', { class: 'reh', title: d.title }, d.text);
   return h('span', { class: 'mk mk-' + d.k, title: d.title || raw }, d.text);
 }
 // Fill a line's span with its text: words (tappable in practice), marks as small chips, or in Edit the raw
@@ -1062,7 +1087,7 @@ function parseLyricLines(lyr) {
   const LINKS = /^\s*((?:@(?:\d{1,3}|-)(?:\s+|$))+)/;
   const okTs = x => !x.split(':').slice(1).some(y => +y >= 60);
   const lines = lyr.map((line, li) => {
-    if (LABEL_RE.test(line) || isMarkLine(line)) return line.trim();
+    if (labelOf(line) || isMarkLine(line)) return line.trim();
     // "0:05 [Intro]": the time (or @N) of a section with no words, which is timed on its label line.
     { let rest = line, t = null, pn = [], m, guard = 0;
       while (guard++ < 4) {
@@ -1070,8 +1095,8 @@ function parseLyricLines(lyr) {
         if ((m = rest.match(LINKS))) { pn.push(...m[1].match(/\d+|-/g).map(x => x === '-' ? 0 : +x)); rest = rest.slice(m[0].length); continue; }
         break;
       }
-      if (t == null && !pn.length && (m = rest.match(TS_END)) && okTs(m[1]) && LABEL_RE.test(rest.slice(0, m.index))) { t = Math.round(tsToMs(m[1])); rest = rest.slice(0, m.index); }
-      if ((t != null || pn.length) && LABEL_RE.test(rest) && partsOf(rest.match(LABEL_RE)[1]) == null) {
+      if (t == null && !pn.length && (m = rest.match(TS_END)) && okTs(m[1]) && labelOf(rest.slice(0, m.index))) { t = Math.round(tsToMs(m[1])); rest = rest.slice(0, m.index); }
+      if ((t != null || pn.length) && labelOf(rest) && partsOf(labelOf(rest).inner) == null) {
         if (t != null) r.anchors.push({ t, line: li, ch: 0 });
         for (const n of pn) r.links.push({ point: n, line: li, ch: 0 });
         return rest.trim();
@@ -1225,7 +1250,7 @@ function powerSheet(existing, lyricsOnly) {
       }
       const box = h('div', { class: 'pw-lines' }); let nTimed = 0;
       md.order.forEach(li => {
-        if (md.labels[li]) { box.append(h('div', { class: 'psect', text: labelDisp(md.labels[li]) }));
+        if (md.labels[li]) { box.append(h('div', { class: 'psect' }, ...sectBody(md, li)));
           const es = md.lineSegs[li][0]; if (!es) return;
           const t = at.get(li + ':0'); if (t != null) nTimed++;
           box.append(h('div', { class: 'pl' }, h('span', { class: 'ps' }, t != null ? h('span', { class: 'pt', text: fmtTs(t) }) : null, h('span', { class: 'eline', 'aria-label': tx('No words') }, '—'))));
@@ -1308,6 +1333,8 @@ function powerSheet(existing, lyricsOnly) {
         h('li', null, tx('“## Videos”: one YouTube link per line, with the voice part before it. A link named like a track goes with that track.')),
         h('li', null, tx('“## Lyrics”: the words. Empty lines only add space. “[Verse 2]” or “[Chorus]” on its own line names a section.')),
         h('li', null, tx('Section names show in each singer’s language: [Verse 2], [Strophe 2] and [Куплет 2] are the same. “[Gloria = G]” gives a section its own short name on the section tabs.')),
+        h('li', null, tx('“[#A]” on its own line is a rehearsal section A (a boxed letter, “A” on the tabs). “[Pitch: D]” (or [Ton: D], [Тон: D]) gives the starting note or chord; add “| Bass, Tenor” for some tracks only.')),
+        h('li', null, tx('A section line can carry marks after the name: “[Verse 2] [! Goes up a tone] [m.33] [#B]”.')),
         h('li', null, tx('Marks change no timing: [m.17] bar number, [mf] [p] dynamics, [cresc.] [rit.] [a tempo], [↑] [↓], [~ any direction] in italics. Words like [hum] or [slower] work inside a line.')),
         h('li', null, tx('“[! Verse 2 goes up]” (or “[Note: …]”) shows a note to the singers. On its own line it is a note box; inside a line a small note.')),
         h('li', null, tx('“[Starting pitches | Bass, Tenor]”: a section only for those tracks (track names or voice parts). Singers on other tracks don’t see it. In Edit, the ♪ chip next to a section picks the tracks.')),
@@ -2362,8 +2389,8 @@ function renderLyrics() {
     const line = model.lines[li], vl = model.virt.has(li);
     if (model.labels[li]) {
       prevLp = null;
-      if (!ed) { scoreEl.append(h('div', { class: 'sect' }, labelDisp(model.labels[li]), model.secTracks[li] ? h('span', { class: 'sectfor' }, model.secTracks[li].join(', ')) : null)); const er = emptyRow(model, li, false, segEls); if (er) scoreEl.append(er); return; }
-      const d = h('div', { class: 'sect' + (vl ? ' virt' : '') }, line.trim());
+      if (!ed) { scoreEl.append(h('div', { class: 'sect' }, ...sectBody(model, li), model.secTracks[li] ? h('span', { class: 'sectfor' }, model.secTracks[li].join(', ')) : null)); const er = emptyRow(model, li, false, segEls); if (er) scoreEl.append(er); return; }
+      const d = h('div', { class: 'sect' + (vl ? ' virt' : '') }); fillText(d, line.trim(), true, li, 0, false);
       if (!vl && (many || model.secTracks[li])) d.append(h('span', { class: 'stk', contenteditable: 'false', role: 'button', tabindex: '0', title: tx('Which tracks have this section'), 'data-li': li, 'data-raw': line.trim() }, model.secTracks[li] ? '♪ ' + model.secTracks[li].join(', ') : tx('♪ All tracks')));
       scoreEl.append(d); const er = emptyRow(model, li, true, segEls); if (er) scoreEl.append(er); return;
     }
@@ -2405,7 +2432,7 @@ function sectionTracksSheet(li, raw) {
   const boxes = tracks.map(x => { const c = h('input', { type: 'checkbox' }); c.checked = !!cur && trackInList(cur, x.t); return { ...x, c }; });
   const write = list => {
     pushUndo();
-    lines[li] = lines[li].replace(/\[.*\]/, '[' + name + (list.length ? ' | ' + list.join(', ') : '') + ']');
+    lines[li] = lines[li].replace(/\[[^\]]*\]/, '[' + name + (list.length ? ' | ' + list.join(', ') : '') + ']');
     piece.score = { ...piece.score, text: lines.join('\n') }; vCache = null;
     savePiece(); closeSheet(); renderLyrics(); renderComp(); navSoon();
     toast(list.length ? tx('“{name}” is now only for {join}.', { name, join: list.join(', ') }) : tx('“{name}” is for all tracks.', { name }));
@@ -2439,7 +2466,7 @@ function bracketSugs(q, lineHasText) {
   const nVerse = 1 + (model?.labels || []).filter(l => l && secInfo(l).id === 'verse').length;
   // In the reader's language: "[Strophe 2]" means the same as "[Verse 2]" and shows in each singer's language.
   const nm = id => { const x = (PPI.sections || []).find(y => y.id === id); return x ? x[PPI.lang] || x.en : id; };
-  const sect = lineHasText ? [] : [`${nm('verse')} ${nVerse}`, nm('chorus'), nm('prechorus'), nm('bridge'), nm('intro'), nm('outro')];
+  const sect = lineHasText ? [] : [`${nm('verse')} ${nVerse}`, nm('chorus'), nm('prechorus'), nm('bridge'), nm('intro'), nm('outro'), nm('pitch')];
   const parts = ['All', 'S+A', 'T+B', 'S', 'A', 'T', 'B'];
   const ok = x => !q || x.toLowerCase().startsWith(q.toLowerCase());
   return { sect: sect.filter(ok), parts: parts.filter(ok) };
@@ -2706,7 +2733,7 @@ async function renderComp() {
     compModel.order.forEach(li => {
       if (off.has(li)) return;
       const line = compModel.lines[li];
-      if (compModel.labels[li]) { compEl.append(h('div', { class: 'sect' }, labelDisp(compModel.labels[li]), compModel.secTracks[li] ? h('span', { class: 'sectfor' }, compModel.secTracks[li].join(', ')) : null)); const er = emptyRow(compModel, li, false, compSegEls); if (er) compEl.append(er); return; }
+      if (compModel.labels[li]) { compEl.append(h('div', { class: 'sect' }, ...sectBody(compModel, li), compModel.secTracks[li] ? h('span', { class: 'sectfor' }, compModel.secTracks[li].join(', ')) : null)); const er = emptyRow(compModel, li, false, compSegEls); if (er) compEl.append(er); return; }
       if (compModel.marks[li]) { const r = markRow(line, false, false); if (r) compEl.append(r); return; }
       if (compModel.partLbl[li] != null) { compEl.append(h('div', { class: 'sect plabel', 'data-p': compModel.partLbl[li] || 'all' }, partChip(compModel.partLbl[li]))); return; }
       const segs = compModel.lineSegs[li];
