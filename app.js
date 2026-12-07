@@ -1406,26 +1406,33 @@ const isSheet = sc => !!sc && sc.kind !== 'lyrics';
 // A score on paper can be made of several files, PDFs and photos mixed; their pages are numbered one after another.
 const scoreFiles = sc => !isSheet(sc) ? [] : sc.kind === 'pdf' ? [sc] : sc.items || [];
 const isPdfFile = it => /pdf/i.test(it?.type || '') || /\.pdf$/i.test(it?.name || '');
+// Page margins (crop): the first page's margins are the default (sc.crop); a page can have its own (sc.pageCrop[n]).
+// Fractions of the page width; a page always keeps at least 10% of its width.
+const cleanCrop = c => { if (!c || typeof c !== 'object') return null; let l = Math.min(0.9, Math.max(0, +c.l || 0)), r = Math.min(1, Math.max(0, c.r == null ? 1 : +c.r)); if (!(r - l >= 0.1)) return null; return { l, r }; };
+const cropOf = (sc, n) => cleanCrop(n > 0 && sc?.pageCrop?.[n]) || cleanCrop(sc?.crop) || { l: 0, r: 1 };
+function setClip(clip, c) { const w = c.r - c.l; clip.style.setProperty('--cs', 1 / w); clip.style.setProperty('--co', -c.l / w); clip.dataset.cl = c.l; clip.dataset.cr = c.r; }
 // Builds the pages of a sheet score into root. Returns the PDF pages still to draw.
 async function buildPages(root, sc, alive, urls, onImg, labels) {
   const todo = []; let p = 0;
+  // Each page sits in a .pclip that shows only the part between its left and right margins.
+  const put = pg => { const n = +pg.dataset.p, c = cropOf(sc, n), clip = h('div', { class: 'pclip' }, pg), lbl = pg.querySelector(':scope > .lbl'); if (lbl) clip.append(lbl); setClip(clip, c); root.append(clip); };
   for (const it of scoreFiles(sc)) {
     const m = await idb.get('media', it.id); if (!alive()) return null;
     if (!isPdfFile(it) && m && (sc.kind === 'pdf' || isPdfFile(m) || await sniffFile(m.blob) === 'application/pdf')) { it.type = 'application/pdf'; if (m.type !== it.type) { m.type = it.type; idb.put('media', m); } }
     if (isPdfFile(it)) {
-      if (!m) { const pg = h('div', { class: 'page', 'data-p': p++ }, h('div', { class: 'empty' }, tx('The PDF “{name}” is missing.', { name: it.name }))); root.append(pg); p += Math.max(0, (it.pages || 1) - 1); continue; }
+      if (!m) { const pg = h('div', { class: 'page', 'data-p': p++ }, h('div', { class: 'empty' }, tx('The PDF “{name}” is missing.', { name: it.name }))); put(pg); p += Math.max(0, (it.pages || 1) - 1); continue; }
       let doc;
       try { await loadPdfJs(); doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await m.blob.arrayBuffer()) }).promise; }
       catch (e) { root.append(h('div', { class: 'empty' }, tx('Could not open “{name}”: {error}', { name: it.name, error: e.message || e }))); continue; }
       if (!alive()) return null;
       if (it.pages !== doc.numPages) it.pages = doc.numPages;
-      for (let i = 0; i < doc.numPages; i++) { const pg = h('div', { class: 'page', 'data-p': p }, h('canvas')); if (labels) pg.append(h('span', { class: 'lbl' }, 'p. ' + (p + 1))); root.append(pg); todo.push({ pg, doc, n: i + 1 }); p++; }
+      for (let i = 0; i < doc.numPages; i++) { const pg = h('div', { class: 'page', 'data-p': p }, h('canvas')); if (labels) pg.append(h('span', { class: 'lbl' }, 'p. ' + (p + 1))); put(pg); todo.push({ pg, doc, n: i + 1 }); p++; }
     } else {
       const pg = h('div', { class: 'page', 'data-p': p });
       if (m) { const u = URL.createObjectURL(m.blob); urls.push(u); const img = h('img', { src: u, alt: tx('Page {page}', { page: p + 1 }), draggable: 'false' }); img.onload = onImg; pg.append(img); }
       else pg.append(h('div', { class: 'empty' }, tx('Page image missing')));
       if (labels) pg.append(h('span', { class: 'lbl' }, 'p. ' + (p + 1)));
-      root.append(pg); p++;
+      put(pg); p++;
     }
   }
   return todo;
@@ -1435,7 +1442,7 @@ async function drawPages(todo, width, alive, onFirst) {
   for (let i = 0; i < todo.length; i++) {
     if (!alive()) return;
     const { pg, doc, n } = todo[i], page = await doc.getPage(n), vp1 = page.getViewport({ scale: 1 });
-    const vp = page.getViewport({ scale: Math.min(2400, Math.round(width * dpr)) / vp1.width });
+    const vp = page.getViewport({ scale: Math.min(2400, Math.round(width * dpr * (+pg.parentNode?.style.getPropertyValue('--cs') || 1))) / vp1.width });
     const cv = h('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height); cv.style.aspectRatio = vp1.width + ' / ' + vp1.height;
     await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
     if (!alive()) return;
@@ -2215,7 +2222,7 @@ async function renderScore() {
   if (!scoreEl.children.length) scoreEl.append(h('div', { class: 'empty' }, tx('This score has no pages yet. Add a PDF or photos in Info.')));
   pdfDoc = todo.length ? todo : null;
   if (pdfDoc) drawPdfPages(tok);
-  renderDots(); highlight(true);
+  renderDots(); renderMargins(); highlight(true);
 }
 async function drawPdfPages(tok) {
   if (!pdfDoc) return;
@@ -2569,6 +2576,53 @@ function editPoints(fn) {
   if (!piece.score.points) piece.score.points = [];
   fn(piece.score.points); savePiece(); renderDots(); updatePointsHint(); setMode(mode, true);
 }
+// Margins mode: whole pages, the cut-off parts shaded, a handle on each margin. Page 1 sets the default.
+function renderMargins() {
+  scoreEl.querySelectorAll('.mg').forEach(e => e.remove());
+  const sc = piece?.score; if (!isSheet(sc)) return;
+  scoreEl.querySelectorAll('.pclip').forEach(clip => { const pg = clip.querySelector('.page'); if (pg) setClip(clip, cropOf(sc, +pg.dataset.p)); });
+  if (mode !== 'margins') return;
+  scoreEl.querySelectorAll('.page').forEach(pg => {
+    const n = +pg.dataset.p, c = cropOf(sc, n), own = n > 0 && !!cleanCrop(sc.pageCrop?.[n]);
+    const shL = h('div', { class: 'mg mshade l', style: `width:${c.l * 100}%` }), shR = h('div', { class: 'mg mshade r', style: `width:${(1 - c.r) * 100}%` });
+    const hd = side => h('button', { type: 'button', class: 'mg mhandle', 'data-side': side, 'aria-label': side === 'l' ? tx('Left margin') : tx('Right margin'), style: `left:${c[side] * 100}%` });
+    pg.append(shL, shR, hd('l'), hd('r'));
+    if (n === 0) pg.append(h('span', { class: 'mg mtag' }, tx('All pages')));
+    else if (own) pg.append(h('button', { type: 'button', class: 'mg mtag', onclick: () => setPageCrop(n, null) }, tx('Own margins · Use page 1’s')));
+  });
+}
+function setPageCrop(n, c) {
+  const sc = piece.score;
+  if (n === 0) { if (c && (c.l > 0.001 || c.r < 0.999)) sc.crop = c; else delete sc.crop; }
+  else { sc.pageCrop = sc.pageCrop || {}; if (c) sc.pageCrop[n] = c; else delete sc.pageCrop[n]; if (!Object.keys(sc.pageCrop).length) delete sc.pageCrop; }
+  savePiece(); renderMargins();
+}
+let mgDrag = null;
+scoreEl.addEventListener('pointerdown', e => {
+  const hd = e.target.closest('.mhandle'); if (mode !== 'margins' || !hd || e.button > 0) return;
+  const pg = hd.closest('.page'), n = +pg.dataset.p;
+  mgDrag = { hd, pg, n, side: hd.dataset.side, c: { ...cropOf(piece.score, n) }, id: e.pointerId };
+  hd.classList.add('dragging'); e.preventDefault();
+  try { hd.setPointerCapture(e.pointerId); } catch {}
+});
+scoreEl.addEventListener('pointermove', e => {
+  const d = mgDrag; if (!d || e.pointerId !== d.id) return;
+  e.preventDefault();
+  const r = d.pg.getBoundingClientRect(), x = Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 1000) / 1000;
+  if (d.side === 'l') d.c.l = Math.min(x, d.c.r - 0.1); else d.c.r = Math.max(x, d.c.l + 0.1);
+  d.moved = true;
+  d.hd.style.left = d.c[d.side] * 100 + '%';
+  d.pg.querySelector('.mshade.' + d.side).style.width = (d.side === 'l' ? d.c.l : 1 - d.c.r) * 100 + '%';
+});
+const mgDrop = e => {
+  const d = mgDrag; if (!d || e.pointerId !== d.id) return;
+  mgDrag = null; d.hd.classList.remove('dragging'); ptDragEnd = Date.now();
+  if (d.moved) setPageCrop(d.n, d.c);
+};
+scoreEl.addEventListener('pointerup', mgDrop); scoreEl.addEventListener('pointercancel', mgDrop);
+$('#ptMarginBtn').onclick = () => setMode('margins');
+$('#mgDoneBtn').onclick = () => setMode('points');
+$('#mgAllBtn').onclick = () => { const sc = piece.score; if (!sc.pageCrop) return toast(tx('All pages already use page 1’s margins.')); delete sc.pageCrop; savePiece(); renderMargins(); toast(tx('Every page now uses page 1’s margins.')); };
 function nextPointIndex(t) {
   const pts = points(), i = findIdx(t);
   for (let k = i; k >= 0; k--) { const pid = piece.anchors[k].pid; if (pid) { const ix = pts.findIndex(p => p.id === pid); if (ix >= 0) return ix + 1; } }
@@ -2820,7 +2874,7 @@ function follow(el, horiz, pt, box = main, endX = null) {
   if (ls.get('follow', 'needed') === 'off') return;
   if (box === main && scoreEl.isContentEditable && scoreEl.contains(document.activeElement)) return;
   if (Date.now() - (box === main ? lastUserScroll : compUserScroll) < 2500 || !el.isConnected || box.hidden) return;
-  const mr = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+  const mr = box.getBoundingClientRect(), r = el.getBoundingClientRect(), cr = (pt && el.closest('.pclip') || el).getBoundingClientRect();
   const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   let top = box.scrollTop, left = box.scrollLeft;
   if (pt) {
@@ -2835,12 +2889,12 @@ function follow(el, horiz, pt, box = main, endX = null) {
       const x = r.left + pt[0] * r.width - mr.left;
       // Music reads left to right: keep some room ahead of the point.
       // The phrase runs from the point to endX (next point on this system, or the end of the system).
-      const ex = endX == null ? null : r.left + endX * r.width - mr.left, pad = mr.width * 0.06;
+      const ex = endX == null ? null : Math.min(r.left + endX * r.width, cr.right) - mr.left, pad = mr.width * 0.06;
       if (fm !== 'needed' || x < mr.width * 0.12 || x > mr.width * 0.8 || (ex != null && ex > mr.width - pad / 2 && ex - x < mr.width - 2 * pad)) {
         left = box.scrollLeft + x - mr.width * (fm === 'center' ? 0.5 : 0.3);
         // Show the rest of the phrase when it fits, but never push the point itself out of view.
         if (ex != null) left = Math.min(Math.max(left, box.scrollLeft + ex - mr.width + pad), box.scrollLeft + x - pad);
-        if (stop) { const pL = box.scrollLeft + r.left - mr.left, pR = box.scrollLeft + r.right - mr.left; left = Math.max(Math.min(left, pR - mr.width + 6), pL - 6); }
+        if (stop) { const pL = box.scrollLeft + cr.left - mr.left, pR = box.scrollLeft + cr.right - mr.left; left = Math.max(Math.min(left, pR - mr.width + 6), pL - 6); }
       }
     }
   } else top = box.scrollTop + (r.top - mr.top) - mr.height * 0.3;
@@ -2853,7 +2907,7 @@ function follow(el, horiz, pt, box = main, endX = null) {
 /* ---------- Modes ---------- */
 const HINTS = {
   lyrics: { practice: '', sync: tx('Type [ at the start of a line for parts and sections. Enter = new line, | = soft break, @- = no score point. Press Next as each underlined line starts.'), breaks: tx('Tap a word to start a new segment there. Tap again to remove.') },
-  pages: { practice: '', sync: tx('Tap the page where you are looking as it plays, or add Points first.'), breaks: '', points: '' },
+  pages: { practice: '', sync: tx('Tap the page where you are looking as it plays, or add Points first.'), breaks: '', points: '', margins: tx('Drag the handles to cut off the left and right edges. Page 1 sets them for every page; other pages can have their own.') },
 };
 // Older "[Men]" / "[Women]" tags become "[T+B]" / "[S+A]" when the lyrics are edited (same meaning).
 function renameOldPartTags() {
@@ -2873,8 +2927,9 @@ function setMode(m, silent) {
   if (m === 'sync') renameOldPartTags();
   if (m !== 'sync') commitLyricEdits();
   if (m === 'breaks' && piece.score?.kind !== 'lyrics') m = 'practice';
-  if (m === 'points' && !isPages()) m = 'practice';
+  if ((m === 'points' || m === 'margins') && !isPages()) m = 'practice';
   if (m !== mode) rerec = null;
+  const leftMargins = mode === 'margins' && m !== 'margins';
   mode = m; takeActive = false; navSoon(); $('#pieceView').classList.toggle('practicing', m === 'practice');
   [...$('#modeCtl').children].forEach(b => b.setAttribute('aria-selected', b.dataset.mode === m ? 'true' : 'false'));
   const ed = m !== 'practice'; $('#editBar').hidden = true; $('#timesBtn').hidden = !ed; $('#moreBtn').hidden = !ed; $('#modeCtl').hidden = true; $('#tpanel').hidden = !ed || !tpOpen; if (ed && tpOpen) requestAnimationFrame(renderTPanel);
@@ -2892,11 +2947,13 @@ function setMode(m, silent) {
   $('#undoBtn').style.flex = stepper ? '' : '1';
   $('#undoBtn').style.minHeight = stepper ? '' : '40px';
   $('#pointsRow').hidden = !(m === 'points' || (m === 'sync' && isPages()));
+  $('#marginRow').hidden = m !== 'margins';
   if (kind === 'pages' && m === 'sync') $('#hint').textContent = points().length ? tx('Tap the page to add a point after the selected one. Press Next as the music reaches each point.') : tx('Tap the page to add numbered points, then press play and Next at each one.');
   if (m === 'points' || (m === 'sync' && isPages())) { if (selPoint == null || selPoint >= points().length) selPoint = points().length - 1; updatePointsHint(); }
   if (piece.score?.kind === 'lyrics' && scoreEl.isContentEditable !== lyricEditable()) renderLyrics();
-  if (isPages()) renderDots();
+  if (isPages()) { renderDots(); renderMargins(); }
   if (splitOn()) renderCompPoints();
+  if (leftMargins && pdfDoc) drawPdfPages(++renderToken);   // sharper now that the kept part is wider
   if (m !== 'practice') autoFirstTime();
   markEditPane();
   renderStepRow(); ensureClock();
@@ -3264,6 +3321,7 @@ scoreEl.addEventListener('click', e => {
     else if (mode === 'practice' && sg) seekToSeg(+sg.dataset.i);
     return;
   }
+  if (mode === 'margins') return;
   const pg = e.target.closest('.page');
   const pn = e.target.closest('.pnum');
   if (mode === 'points' || mode === 'sync') {
@@ -3669,9 +3727,11 @@ async function editScoreFiles(change) {
   const count = it => isPdfFile(it) ? (it.pages || 1) : 1, startOf = list => { const m = new Map(); let p = 0; for (const it of list) { m.set(it, p); p += count(it); } return m; };
   const s0 = startOf(before), s1 = startOf(after), pmap = new Map();
   for (const it of before) for (let k = 0; k < count(it); k++) if (s1.has(it)) pmap.set(s0.get(it) + k, s1.get(it) + k);
-  const removed = before.filter(it => !after.includes(it));
-  if (sc.kind === 'pdf') { const snap = { id: sc.id, name: sc.name, type: sc.type, pages: sc.pages }, items = after.map(x => x === sc ? snap : x), pts0 = sc.points; Object.keys(sc).forEach(k => delete sc[k]); Object.assign(sc, { kind: 'images', items, points: pts0 }); }
+  const removed = before.filter(it => !after.includes(it)), cr0 = sc.crop, pc0 = sc.pageCrop;
+  if (sc.kind === 'pdf') { const snap = { id: sc.id, name: sc.name, type: sc.type, pages: sc.pages }, items = after.map(x => x === sc ? snap : x), pts0 = sc.points; Object.keys(sc).forEach(k => delete sc[k]); Object.assign(sc, { kind: 'images', items, points: pts0, crop: cr0, pageCrop: pc0 }); }
   else sc.items = after;
+  if (sc.pageCrop) { const pc = {}; for (const [k, c] of Object.entries(sc.pageCrop)) { const np = pmap.get(+k); if (np > 0) pc[np] = c; } if (Object.keys(pc).length) sc.pageCrop = pc; else delete sc.pageCrop; }
+  if (!sc.crop) delete sc.crop;
   const pts = sc.points || [], gone = new Set();
   sc.points = pts.filter(q => { const np = pmap.get(q.page); if (np == null) { gone.add(q.id); return false; } q.page = np; return true; });
   const list = viewAnchors(piece, v).filter(a => !(a.page != null && pmap.get(a.page) == null)).map(a => a.page != null ? Object.assign(a, { page: pmap.get(a.page) }) : a);
@@ -3687,7 +3747,7 @@ async function editScoreFiles(change) {
 async function replaceScoreFile(i, f) {
   const v = viewsOf(piece).sv; if (!v) return;
   const sc = v.score, m = await addMedia(f);
-  if (sc.kind === 'pdf') { const pts0 = sc.points; const old = sc.id; Object.keys(sc).forEach(k => delete sc[k]); Object.assign(sc, { kind: 'images', items: [{ id: old }], points: pts0 }); }
+  if (sc.kind === 'pdf') { const pts0 = sc.points, cr0 = sc.crop, pc0 = sc.pageCrop; const old = sc.id; Object.keys(sc).forEach(k => delete sc[k]); Object.assign(sc, { kind: 'images', items: [{ id: old }], points: pts0 }, cr0 ? { crop: cr0 } : {}, pc0 ? { pageCrop: pc0 } : {}); }
   const it = sc.items[i], oldId = it.id;
   Object.assign(it, { id: m.id, name: m.name, type: m.type }); delete it.pages;
   if (isPdfFile(it)) try { await loadPdfJs(); it.pages = (await window.pdfjsLib.getDocument({ data: new Uint8Array(await m.blob.arrayBuffer()) }).promise).numPages; } catch {}

@@ -2,9 +2,12 @@
 (() => {
 'use strict';
 const getVideos = p => p ? (p.videos || (p.video ? [p.video] : [])) : [];
+// Page margins of a score: crop = { l, r } (fractions of the page width) for every page, pageCrop = { page: { l, r } }
+// for pages with their own. Room for t / b later.
+const cropOut = sc => ({ crop: sc.crop || undefined, pageCrop: sc.pageCrop && Object.keys(sc.pageCrop).length ? sc.pageCrop : undefined });
 const segOut = l => l?.length ? l.map(({ from, to }) => (to != null ? { from, to } : { from })) : undefined;
 function mapJSON(p, offsetMs) {
-  const scoreRef = sc => !sc ? null : sc.kind === 'lyrics' ? { kind: 'lyrics', text: sc.text, breaks: sc.breaks || [], links: sc.links || undefined, name: sc.name || undefined } : sc.kind === 'pdf' ? { kind: 'pdf', id: sc.id, name: sc.name, type: sc.type, points: sc.points || [] } : { kind: 'images', items: sc.items.map(({ id, name, type, pages }) => ({ id, name, type, pages })), points: sc.points || [] };
+  const scoreRef = sc => !sc ? null : sc.kind === 'lyrics' ? { kind: 'lyrics', text: sc.text, breaks: sc.breaks || [], links: sc.links || undefined, name: sc.name || undefined } : sc.kind === 'pdf' ? { kind: 'pdf', id: sc.id, name: sc.name, type: sc.type, points: sc.points || [], ...cropOut(sc) } : { kind: 'images', items: sc.items.map(({ id, name, type, pages }) => ({ id, name, type, pages })), points: sc.points || [], ...cropOut(sc) };
   const anchorsOut = list => (list || []).map(a => ({ ...(a.page != null ? { t: a.t, page: a.page, pt: a.pt, pid: a.pid } : { t: a.t, line: a.line, ch: a.ch }), parts: a.parts || undefined }));
   const j = {
     format: 'practicepro-map', version: 1, id: p.id, title: p.title, part: p.part || '', updated: new Date(p.updated || Date.now()).toISOString(),

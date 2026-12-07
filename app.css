@@ -154,7 +154,11 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .pages { padding-block: 6px 40vh; display: flex; flex-direction: column; gap: 8px; width: calc(var(--zoom, 1) * 100%); margin: 0 auto; }
 .page { position: relative; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18); border-radius: 2px; overflow: hidden; }
 .page canvas, .page img { display: block; width: 100%; height: auto; max-width: none; }
-.page .lbl { position: absolute; right: 6px; bottom: 4px; font-size: .75rem; color: #555; background: rgba(255,255,255,.85); padding: 0 5px; border-radius: 4px; }
+/* Page margins: the clip shows only the part of the page between its margins (--cs = 1 / kept width, --co = -left / kept width). */
+.pclip { position: relative; overflow: hidden; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18); border-radius: 2px; flex: none; }
+.pclip > .page { width: calc(var(--cs, 1) * 100%); margin-left: calc(var(--co, 0) * 100%); box-shadow: none; border-radius: 0; }
+.mode-margins .pclip > .page { width: 100%; margin-left: 0; }
+.pclip > .lbl, .page .lbl { position: absolute; right: 6px; bottom: 4px; font-size: .75rem; color: #555; background: rgba(255,255,255,.85); padding: 0 5px; border-radius: 4px; }
 .mode-sync .page { cursor: copy; }
 .lyrics.editing { outline: none; caret-color: var(--accent); }
 .lyrics.editing .line, .lyrics.editing .sect { border-radius: 6px; }
@@ -173,6 +177,19 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .pnum.sel { background: var(--accent); color: var(--accent-ink); }
 .pnum.next { background: #ffe25e; border-color: #c99700; color: #151a2d; transform: scale(1.15); }
 .mode-points .page { cursor: copy; }
+/* Margins mode: the whole page with the cut-off parts shaded, and a handle on each margin. */
+.mshade { position: absolute; top: 0; bottom: 0; background: rgba(20,24,40,.42); pointer-events: none; z-index: 1; }
+.mshade.l { left: 0; } .mshade.r { right: 0; }
+.mhandle { position: absolute; top: 0; bottom: 0; width: 36px; padding: 0; border: 0; background: transparent; cursor: ew-resize; touch-action: none; z-index: 3; }
+.mhandle[data-side="r"] { margin-left: -36px; }
+/* The line sits on the margin; the grip is on the kept side, so it stays visible and grabbable at the page edge. */
+.mhandle::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--accent); }
+.mhandle[data-side="r"]::before { left: auto; right: 0; }
+.mhandle::after { content: ""; position: absolute; top: 50%; left: 2px; width: 16px; height: 48px; margin-top: -24px; border-radius: 0 9px 9px 0; background: var(--accent); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.mhandle[data-side="r"]::after { left: auto; right: 2px; border-radius: 9px 0 0 9px; }
+.mhandle.dragging::before { width: 3px; }
+.mtag { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); z-index: 3; font: 600 .75rem/1.2 var(--f-ui); padding: 4px 10px; border-radius: 999px; border: 0; background: rgba(255,255,255,.92); color: #222; box-shadow: 0 1px 3px rgba(0,0,0,.25); white-space: nowrap; }
+button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 /* Current position: a soft see-through glow with a blurred edge and no border (CSS only). */
 .marker { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; border: 0; background: radial-gradient(circle, rgba(255,196,0,.34) 0%, rgba(255,196,0,.26) 38%, rgba(255,196,0,.1) 60%, rgba(255,196,0,0) 72%); pointer-events: none; z-index: 2; }
 @media (prefers-reduced-motion: no-preference) { .marker { transition: left .25s, top .25s; } .marker.pulse { animation: pulse 1.6s ease-in-out infinite; } }
