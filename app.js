@@ -961,16 +961,17 @@ function linkMaps(sv, lsc, md) {
   const pts = sv.score.points || [], n = pts.length, jumps = new Map();
   if (lsc.links) for (const l of lsc.links) { const k = segOf({ line: l.line, ch: l.ch }, md); if (k >= 0 && l.point >= 0) jumps.set(k, l.point - 1); }
   else pts.forEach((q, i) => { if (Array.isArray(q.seg)) { const k = segOf({ line: q.seg[0], ch: q.seg[1] }, md); if (k >= 0 && !jumps.has(k)) jumps.set(k, i); } });
-  const segPt = [], ptSeg = new Array(n).fill(-1);
+  const segPt = [], ptSeg = new Array(n).fill(-1), ptSegs = Array.from({ length: n }, () => []);
   let p = 0;
   md.segs.forEach((sg, k) => {
     const j = jumps.get(k);
     if (j === -1 || (j == null && sg.empty)) { segPt[k] = -1; return; }
     if (j != null) p = j;
-    segPt[k] = p < n ? p : -1; if (p < n && ptSeg[p] < 0) ptSeg[p] = k; p++;
+    segPt[k] = p < n ? p : -1; if (p < n) { if (ptSeg[p] < 0) ptSeg[p] = k; ptSegs[p].push(k); } p++;
   });
-  const isStart = k => segPt[k] >= 0 && ptSeg[segPt[k]] === k;
-  return { segPt, ptSeg, jumps, isStart };
+  // A point can serve several lines (verse 1 and verse 2 under the same notes): every line with a point owns it.
+  const isStart = k => segPt[k] >= 0;
+  return { segPt, ptSeg, ptSegs, jumps, isStart };
 }
 const isLinked = p => { if (!p || p.linked === false) return false; const v = viewsOf(p); return !!(v.lv && v.sv && (v.sv.score.points || []).length); };
 // Copies timings between the score and the lyrics for the lines that start a point; lines in between keep their own.
@@ -981,8 +982,16 @@ function deriveLinked(from) {
   const src = from || (lv.active ? 'lyrics' : 'sheet');
   let n = 0;
   if (src === 'sheet') {
-    const got = viewAnchors(piece, sv).filter(a => a.pid).map(a => { const s_ = mp.ptSeg[pts.findIndex(q => q.id === a.pid)]; return s_ >= 0 ? { t: a.t, line: md.segs[s_].line, ch: md.segs[s_].ch, parts: a.parts && a.parts !== (md.lineParts[md.segs[s_].line] || '') ? a.parts : undefined } : null; }).filter(Boolean);
-    const keep = viewAnchors(piece, lv).filter(a => !mp.isStart(segOf(a, md)));
+    // A point used by several lines has one time per use: its times (per part tag) go to its lines in text order.
+    const occ = new Map(), took = new Set();
+    const got = [...viewAnchors(piece, sv)].filter(a => a.pid).sort(byT).map(a => {
+      const list = mp.ptSegs[pts.findIndex(q => q.id === a.pid)]; if (!list?.length) return null;
+      const key = a.pid + '|' + (a.parts || ''), n_ = occ.get(key) || 0; occ.set(key, n_ + 1);
+      const s_ = list[n_]; if (s_ == null) return null; took.add(s_);
+      return { t: a.t, line: md.segs[s_].line, ch: md.segs[s_].ch, parts: a.parts && a.parts !== (md.lineParts[md.segs[s_].line] || '') ? a.parts : undefined };
+    }).filter(Boolean);
+    // Lines that got no time from the score keep their own, except a point's first line (its time is the point's).
+    const keep = viewAnchors(piece, lv).filter(a => { const k = segOf(a, md); return !mp.isStart(k) || (!took.has(k) && mp.ptSegs[mp.segPt[k]][0] !== k); });
     n = got.length; setViewAnchors(piece, lv, [...keep, ...got].sort((a, b) => a.t - b.t));
   } else {
     const linkedIds = new Set(mp.ptSeg.map((s_, i) => s_ >= 0 ? pts[i].id : null).filter(Boolean));
@@ -2336,30 +2345,81 @@ function ptPop(seg) {
     pts.map((q, i) => h('option', { value: String(i + 1) }, tx('Point {n} · p.{page}', { n: i + 1, page: q.page + 1 }))),
     h('option', { value: '0' }, tx('No point')));
   sel.value = j == null ? 'auto' : String(j < 0 ? 0 : j + 1);
+  // Reuse points: copy an earlier section's points onto this section, or give points a…b to this line and the next ones.
+  const secs = textSections(), mySec = secs.find(x => x.segs.includes(seg));
+  const from = mySec ? secs.filter(x => x !== mySec && x.li >= 0 && x.li < mySec.li && x.segs.some(i => gptMap.segPt[i] >= 0)) : [];
+  const stem = mySec?.li >= 0 ? secStem(model.labels[mySec.li]) : null;
+  from.sort((a, b) => (secStem(model.labels[b.li]) === stem) - (secStem(model.labels[a.li]) === stem));
+  const copyFrom = src => { const ch = new Map(); mySec.segs.forEach((d, i) => { if (i < src.segs.length) { const p = gptMap.segPt[src.segs[i]]; ch.set(d, p >= 0 ? p + 1 : 0); } }); applyPtLinks(ch, seg); toast(tx('Copied the points of {name}.', { name: src.name })); };
+  const n1 = h('input', { type: 'number', min: 1, max: pts.length, value: String((start ? k : Math.max(0, auto)) + 1), inputmode: 'numeric', 'aria-label': tx('First point') });
+  const n2 = h('input', { type: 'number', min: 1, max: pts.length, value: String(Math.min(pts.length, (start ? k : Math.max(0, auto)) + 1 + Math.max(0, (mySec?.segs.length || 1) - 1 - (mySec ? mySec.segs.indexOf(seg) : 0)))), inputmode: 'numeric', 'aria-label': tx('Last point') });
+  const useRange = () => {
+    const a = Math.round(+n1.value), b = Math.round(+n2.value);
+    if (!(a >= 1 && b >= a && b <= pts.length)) return toast(tx('Pick points between 1 and {n}.', { n: pts.length }));
+    const ch = new Map(); let p = a;
+    for (let i = seg; i < model.segs.length && p <= b; i++) { if (model.segs[i].line >= model.realCount || model.segs[i].empty) continue; ch.set(i, p++); }
+    applyPtLinks(ch, seg); toast(txn('Points {a} to {b} given to {n} lines from here.', ch.size, { a, b: p - 1 }));
+  };
   const pop = h('div', { class: 'tpop ppop', role: 'dialog', 'aria-label': tx('Score point') },
     h('span', { class: 'tpop-t' }, start ? tx('Point {n} · page {page}', { n: k + 1, page: pts[k].page + 1 }) : tx('No score point')), sel,
-    start ? h('button', { type: 'button', class: 'btn', onclick: () => showCompPoint(k) }, tx('Show')) : null);
+    start ? h('button', { type: 'button', class: 'btn', onclick: () => showCompPoint(k) }, tx('Show')) : null,
+    from.length ? h('div', { class: 'pp-row' }, h('span', { class: 'muted small' }, tx('Reuse points:')),
+      ...from.slice(0, 4).map(src => h('button', { type: 'button', class: 'btn', onclick: () => copyFrom(src) }, tx('Copy from {name}', { name: src.name || tx('the start') })))) : null,
+    h('div', { class: 'pp-row' }, h('span', { class: 'muted small' }, tx('Points')), n1, h('span', { class: 'muted small' }, tx('to')), n2,
+      h('button', { type: 'button', class: 'btn', onclick: useRange }, tx('Use from this line'))));
   pop.dataset.seg = seg; document.body.append(pop); placePop(pop);
 }
-// Sets the line's link: 'auto' = next point in order, '0' = no point, 'N' = point N. Times stay with their lines:
-// a point that has no time yet takes the line's time; a timed point gives its time to the line.
-function setPtLink(seg, v) {
+// Line links: 'auto' = next point in order, 0 = no point, N = point N. The line after the changed ones keeps the
+// point it had (pinned with its own link), so the rest of the text does not shift.
+function applyPtLinks(changes, focus) {
   closeTimePop(); commitLyricEdits();
-  const { lv, sv } = viewsOf(piece), sg = model.segs[seg]; if (!sg || !lv || !sv) return;
-  const pts = sv.score.points || [];
-  const links = lv.score.links ? lv.score.links.filter(l => !(l.line === sg.line && l.ch === sg.ch)) : [...linkMaps(sv, lv.score, model).jumps].map(([k, p]) => ({ point: p + 1, line: model.segs[k].line, ch: model.segs[k].ch })).filter(l => !(l.line === sg.line && l.ch === sg.ch));
-  if (v !== 'auto') links.push({ point: +v, line: sg.line, ch: sg.ch });
-  piece.score = { ...piece.score, links };
-  const mp = linkMaps(sv, piece.score, model), pAn = viewAnchors(piece, sv), have = new Set(pAn.map(a => a.pid).filter(Boolean));
-  for (const a of piece.anchors) {
-    const k = segOf(a, model); if (k < 0 || !mp.isStart(k)) continue;
-    const q = pts[mp.segPt[k]]; if (!q || have.has(q.id)) continue;
-    pAn.push({ t: a.t, page: q.page, pt: q.pt.slice(), pid: q.id, parts: anchorParts(a, model) || undefined }); have.add(q.id);
-  }
-  pAn.sort(byT);
-  deriveLinked('sheet'); vCache = null; savePiece(); renderLyrics(); renderComp(); curIdx = -2; tick();
-  const k = mp.segPt[seg];
-  if (k >= 0 && mp.isStart(seg)) requestAnimationFrame(() => setTimeout(() => showCompPoint(k), 300));
+  const { lv, sv } = viewsOf(piece); if (!lv || !sv || !changes.size) return;
+  const before = linkMaps(sv, lv.score, model), key = sg => sg.line + ':' + sg.ch;
+  const links = new Map((lv.score.links || [...before.jumps].map(([k, p]) => ({ point: p + 1, line: model.segs[k].line, ch: model.segs[k].ch }))).map(l => [l.line + ':' + l.ch, l]));
+  let last = -1;
+  for (const [k, v] of changes) { const sg = model.segs[k]; if (!sg) continue; last = Math.max(last, k); if (v === 'auto') links.delete(key(sg)); else links.set(key(sg), { point: +v, line: sg.line, ch: sg.ch }); }
+  const real = k => model.segs[k] && model.segs[k].line < model.realCount;
+  let nx = last + 1; while (nx < model.segs.length && (!real(nx) || changes.has(nx))) nx++;
+  const pin = () => { if (nx >= model.segs.length || links.has(key(model.segs[nx]))) return; const mp = linkMaps(sv, { links: [...links.values()] }, model); if (mp.segPt[nx] !== before.segPt[nx]) links.set(key(model.segs[nx]), { point: before.segPt[nx] + 1, line: model.segs[nx].line, ch: model.segs[nx].ch }); };
+  pin();
+  piece.score = { ...piece.score, links: [...links.values()] };
+  mergeLinked(); vCache = null; savePiece(); renderLyrics(); renderComp(); curIdx = -2; tick();
+  const k = gptMap?.segPt[focus];
+  if (k >= 0) requestAnimationFrame(() => setTimeout(() => showCompPoint(k), 300));
+}
+function setPtLink(seg, v) { applyPtLinks(new Map([[seg, v]]), seg); }
+// After links change: for each point, lines that have times keep them and the point takes them (one time per use);
+// a point whose lines have no times gives its times to them. Nothing timed is lost.
+function mergeLinked() {
+  const { lv, sv } = viewsOf(piece), md = model, pts = sv.score.points || [], mp = linkMaps(sv, lv.score, md);
+  let lA = [...viewAnchors(piece, lv)], sA = [...viewAnchors(piece, sv)];
+  pts.forEach((q, i) => {
+    const list = mp.ptSegs[i]; if (!list.length) return;
+    const set = new Set(list), mine = lA.filter(a => set.has(segOf(a, md)));
+    if (mine.length) {
+      sA = sA.filter(a => a.pid !== q.id).concat(mine.map(a => ({ t: a.t, page: q.page, pt: q.pt.slice(), pid: q.id, parts: anchorParts(a, md) || undefined })));
+    } else {
+      const occ = new Map();
+      for (const a of sA.filter(a => a.pid === q.id).sort(byT)) {
+        const kk = a.parts || '', n_ = occ.get(kk) || 0; occ.set(kk, n_ + 1); const s_ = list[n_]; if (s_ == null) continue;
+        lA.push({ t: a.t, line: md.segs[s_].line, ch: md.segs[s_].ch, parts: a.parts && a.parts !== (md.lineParts[md.segs[s_].line] || '') ? a.parts : undefined });
+      }
+    }
+  });
+  lA.forEach(a => { if (!a.parts) delete a.parts; }); sA.forEach(a => { if (!a.parts) delete a.parts; });
+  setViewAnchors(piece, lv, lA.sort(byT)); setViewAnchors(piece, sv, sA.sort(byT));
+  compIdx = -2;
+}
+// Sections of the text (real lines only): label line → its segments in order.
+function textSections() {
+  const out = []; let cur = null;
+  model.segs.forEach((sg, k) => {
+    if (sg.line >= model.realCount) return;
+    let L = sg.line; while (L >= 0 && !model.labels[L]) L--;
+    if (!cur || cur.li !== L) { cur = { li: L, name: L >= 0 ? labelDisp(model.labels[L]) : '', segs: [] }; out.push(cur); }
+    cur.segs.push(k);
+  });
+  return out;
 }
 function lineTagSheet(li, g, lp, own) {
   let cur = lp; const inh = own ? null : lp;

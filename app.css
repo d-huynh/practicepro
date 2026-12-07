@@ -594,3 +594,6 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .sect .strail { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 1.6em; }
 .sect .strail .mk { font-size: .75em; vertical-align: .1em; }
 .sect .strail .reh { font-size: .9em; }
+.ppop .pp-row { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ppop input[type=number] { width: 3.6em; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); padding: 0 6px; font: inherit; }
+.tpop.ppop { max-width: min(30rem, calc(100vw - 16px)); }
