@@ -183,10 +183,21 @@ const lockOf = code => plCache?.find(p => p.code === code)?.lock || null;
 async function savePl(code, j, lock = lockOf(code)) {
   if (plCache?.find(p => p.code === code)?.sealed) throw new Error(tx('Enter this playlist’s password first.'));
   j.format = 'practicepro-playlist'; j.version = 1; j.updated = new Date().toISOString();
+  await upgradeSongs(j.songs || []);
   await putJSON(`pl/${code}.json`, lock ? await C.lockPlaylist(lock, j) : j);
 }
 // A piece map from the bucket, opened with its key when it is sealed.
 const getMap = async (key, k) => C.readMap(await getJSON(key), k);
+// Song entries written by older versions lack the last-change date (and per-track info). Whenever a playlist
+// is saved, fill them in from each song's map online, so "Last updated" shows without re-uploading the song.
+async function upgradeSongs(songs) {
+  await Promise.all(songs.map(async s => {
+    if ((s.updated && s.tracks) || !/\.json$/.test(s.key || '')) return;
+    const m = await getMap(s.key, s.k).catch(() => null); if (!m) return;
+    if (!s.updated) { const at = Date.parse(m.updated); if (at) s.updated = at; }
+    if (!s.tracks && Array.isArray(m.tracks)) s.tracks = m.tracks.map(t => ({ id: t.id, label: t.label || P.trackLabel(t), parts: Array.isArray(t.parts) ? t.parts : undefined, size: m.sizes?.[t.id] || 0 }));
+  }));
+}
 // Deletes pieces no playlist uses any more (the map and every file it points to).
 // songs: playlist entries ({key, k}). Pieces in a playlist this browser can't open count as used.
 async function sweep(songs) {
@@ -637,6 +648,8 @@ async function editPl(code) {
   const ent = plCache.find(p => p.code === code); if (!ent) return adminSheet();
   if (ent.sealed) return openLockedSheet(code);
   const j = ent.j; j.songs = j.songs || [];
+  // Bring entries from older uploads up to the current format once (dates for "Last updated"); song versions don't change.
+  if (j.songs.some(s => /\.json$/.test(s.key || '') && (!s.updated || !s.tracks))) await savePl(code, j).catch(() => {});
   const local = new Map((await P.idb.all('pieces')).map(p => [p.id, p]));
   const link = shareLink(code);
   const songs = P.h('div', { class: 'alist' });

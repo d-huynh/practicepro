@@ -474,10 +474,12 @@ async function fillSongs(code, ul) {
   if (j.note) ul.append(P.h('li', { class: 'pl-note muted small', text: j.note }));
   if (!songs.length) { ul.append(P.h('li', { class: 'pl-empty muted small' }, tx('This playlist is empty for now.'))); return; }
   const { states, acts } = await songActions(songs);
+  // Entries from older uploads have no date: use the one of this device's copy of that version, when it has one.
+  const upd = await Promise.all(songs.map(async s => s.updated || await P.idb.get('pieces', s.id).then(lp => lp?.src?.key === s.key ? lp.sync?.at : lp?.pub?.key === s.key ? lp.pub.up : null, () => null)));
   songs.forEach((s, i) => {
     const t = s.title || tx('Untitled');
     const st = P.h('span', { class: 'pl-st' });
-    const btn = P.h('button', { class: 'pl-song' }, P.h('span', { class: 'pl-st-t' }, t, P.updLine(s.updated)), st);
+    const btn = P.h('button', { class: 'pl-song' }, P.h('span', { class: 'pl-st-t' }, t, P.updLine(upd[i])), st);
     // One sync button: download a newer version, upload changes made here, or choose when both changed.
     // Tapping the title still just opens the song.
     const sync = P.h('button', { class: 'pl-ib pl-sync', type: 'button' });
