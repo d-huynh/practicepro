@@ -1133,39 +1133,45 @@ Unda fluxit et sanguine`;
 function parseLyricLines(lyr) {
   const r = { text: '', breaks: [], anchors: [], links: [], parts: [] };
   const LEAD = new RegExp(String.raw`^\s*(?:[-*•]\s*)?[\[(]?` + TS + String.raw`[\])]?(?:\s*[-–—:.,]\s*|\s+|$)`);
+  // "T+B=0:12.4": a time for some voice parts only (raw text view).
+  const PLEAD = new RegExp(String.raw`^\s*([SATB](?:\+?[SATB]){0,3})=` + TS + String.raw`(?:\s+|$)`);
   const LINKS = /^\s*((?:@(?:\d{1,3}|-)(?:\s+|$))+)/;
   const okTs = x => !x.split(':').slice(1).some(y => +y >= 60);
+  const codes = s => {
+    const c = { ts: [], pts: [], pn: [] }; let m, guard = 0;
+    while (guard++ < 16) {
+      if ((m = s.match(LEAD)) && okTs(m[1]) && m[0].length) { c.ts.push(Math.round(tsToMs(m[1]))); s = s.slice(m[0].length); continue; }
+      if ((m = s.match(PLEAD)) && okTs(m[2])) { c.pts.push([normParts(m[1]), Math.round(tsToMs(m[2]))]); s = s.slice(m[0].length); continue; }
+      if ((m = s.match(LINKS))) { c.pn.push(...m[1].match(/\d+|-/g).map(x => x === '-' ? 0 : +x)); s = s.slice(m[0].length); continue; }
+      break;
+    }
+    c.rest = s; c.any = c.ts.length + c.pts.length + c.pn.length > 0; return c;
+  };
+  const put = (c, li, ch) => {
+    for (const t of c.ts) r.anchors.push({ t, line: li, ch });
+    for (const [parts, t] of c.pts) r.anchors.push({ t, line: li, ch, parts });
+    for (const n of c.pn) r.links.push({ point: n, line: li, ch });
+  };
   const lines = lyr.map((line, li) => {
     if (labelOf(line) || isMarkLine(line)) return line.trim();
     // "0:05 [Intro]": the time (or @N) of a section with no words, which is timed on its label line.
-    { let rest = line, t = null, pn = [], m, guard = 0;
-      while (guard++ < 4) {
-        if ((m = rest.match(LEAD)) && okTs(m[1]) && m[0].length) { if (t == null) t = Math.round(tsToMs(m[1])); rest = rest.slice(m[0].length); continue; }
-        if ((m = rest.match(LINKS))) { pn.push(...m[1].match(/\d+|-/g).map(x => x === '-' ? 0 : +x)); rest = rest.slice(m[0].length); continue; }
-        break;
-      }
-      if (t == null && !pn.length && (m = rest.match(TS_END)) && okTs(m[1]) && labelOf(rest.slice(0, m.index))) { t = Math.round(tsToMs(m[1])); rest = rest.slice(0, m.index); }
-      if ((t != null || pn.length) && labelOf(rest) && partsOf(labelOf(rest).inner) == null) {
-        if (t != null) r.anchors.push({ t, line: li, ch: 0 });
-        for (const n of pn) r.links.push({ point: n, line: li, ch: 0 });
-        return rest.trim();
-      } }
+    { const c = codes(line); let rest = c.rest, m;
+      if (!c.any && (m = rest.match(TS_END)) && okTs(m[1]) && labelOf(rest.slice(0, m.index))) { c.ts.push(Math.round(tsToMs(m[1]))); c.any = true; rest = rest.slice(0, m.index); }
+      if (c.any && labelOf(rest) && partsOf(labelOf(rest).inner) == null) { put(c, li, 0); return rest.trim(); } }
     const parts = line.split('|'); let s = '';
     parts.forEach((part, k) => {
-      let t = null, pn = [], m, guard = 0;
-      while (guard++ < 4) {
-        if ((m = part.match(LEAD)) && okTs(m[1])) { if (t == null) t = Math.round(tsToMs(m[1])); part = part.slice(m[0].length); continue; }
-        if ((m = part.match(LINKS))) { pn.push(...m[1].match(/\d+|-/g).map(x => x === '-' ? 0 : +x)); part = part.slice(m[0].length); continue; }
-        break;
-      }
-      if (t == null && parts.length === 1 && (m = part.match(TS_END)) && okTs(m[1])) { t = Math.round(tsToMs(m[1])); part = part.slice(0, m.index); }
-      part = k === 0 && t == null && !pn.length ? part.replace(/\s+$/, '') : part.trim();
+      // "[TB] 0:12 words": codes may also follow a voice-part tag
+      let pre = '', pm;
+      if (k === 0 && (pm = part.match(/^\s*\[([^\[\]]*)\]\s+/)) && partsOf(pm[1]) != null && codes(part.slice(pm[0].length)).any) { pre = pm[0].trim() + ' '; part = part.slice(pm[0].length); }
+      const c = codes(part); let m; part = c.rest;
+      if (!c.any && parts.length === 1 && (m = part.match(TS_END)) && okTs(m[1])) { c.ts.push(Math.round(tsToMs(m[1]))); c.any = true; part = part.slice(0, m.index); }
+      part = k === 0 && !c.any ? part.replace(/\s+$/, '') : part.trim();
+      if (pre && part) part = pre + part;
       if (!part.trim()) return;
       if (s) { s += ' '; r.breaks.push([li, s.length]); }
       const st = s.length + Math.max(0, part.search(/\S/));
       r.parts.push([li, k]);
-      if (t != null) r.anchors.push({ t, line: li, ch: st });
-      for (const n of pn) r.links.push({ point: n, line: li, ch: st });
+      put(c, li, st);
       s += part;
     });
     return s;
@@ -2053,6 +2059,8 @@ function playBtn(t) {
   b.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7.5-4.5z" fill="currentColor"/></svg>'; return b;
 }
 function refreshGutter() {
+  // raw text view: timings set with Next, Undo or the panel show up in it while it holds no typed changes
+  if (rawTa?.isConnected) { if (rawTa.value.replace(/\s+$/, '') === rawBase) { const st = rawTa.selectionStart; rawBase = rawTextNow(); if (rawTa.value !== rawBase) { rawTa.value = rawBase; rawTa.setSelectionRange(st, st); } } return; }
   if (!lyricEditable() || !model) return;
   const bad = badTimes(), lim = onePassEnd();
   scoreEl.querySelectorAll('.gtimes').forEach(box => {
@@ -2473,11 +2481,14 @@ function lineTagSheet(li, g, lp, own) {
     } }, tx('Done')));
 }
 function renderLyrics() {
+  if (rawTa?.isConnected) applyRaw();   // pending raw text edits first
   const ed = lyricEditable();
   scoreEl.className = 'gut lyrics' + (ed ? ' editing' : ''); scoreEl.textContent = ''; segEls = [];
   scoreEl.contentEditable = ed ? 'true' : 'false'; scoreEl.spellcheck = false; lyrDirty = false;
   if (ed) scoreEl.setAttribute('aria-label', tx('Text editor')); else scoreEl.removeAttribute('aria-label');
   model = lyricModel(piece.score);
+  const rb = $('#rawBtn'); rb.hidden = !ed; rb.setAttribute('aria-pressed', ed && rawOn ? 'true' : 'false'); rawTa = null;
+  if (ed && rawOn) { renderRaw(); closeTimePop(); return; }
   scoreEl.classList.toggle('hasparts', model.lineParts.some(Boolean));
   let prevLp = null;   // practice view: a small part label above the first line of each run of tagged lines
   const mp = ed && isLinked(piece) ? linkMaps(viewsOf(piece).sv, piece.score, model) : null;
@@ -2685,7 +2696,97 @@ function readEditedLines() {
   while (lines.length && !lines[lines.length - 1].raw.trim()) lines.pop();
   return lines;
 }
+// Raw text (Edit): the whole text with its codes in front of each line or "|" part: times, "T+B=0:12" (a time for
+// some parts only), "@3"/"@-" (score point links). Times show to 0.1 s; lines left as they were keep their exact data, and
+// a changed line keeps a time's exact value while it still reads the same.
+let rawOn = false, rawTa = null, rawBase = '';
+function rawLyricLines(sc, anchors) {
+  const lines = (sc.text || '').split('\n'), brk = new Map(), codes = new Map();
+  for (const [l, c] of sc.breaks || []) { if (!brk.has(l)) brk.set(l, []); brk.get(l).push(c); }
+  for (const b of brk.values()) b.sort((x, y) => x - y);
+  const pieceOf = (li, ch) => (brk.get(li) || []).filter(b => b <= ch).length;
+  const add = (li, ch, ord, s) => { if (li >= lines.length) return; const k = li + ':' + pieceOf(li, ch); if (!codes.has(k)) codes.set(k, []); codes.get(k).push([ord, s]); };
+  for (const a of [...anchors || []].sort((x, y) => x.t - y.t)) if (a.line != null) add(a.line, a.ch, a.parts ? 1 : 0, (a.parts ? a.parts.split('').join('+') + '=' : '') + fmtTs(a.t));
+  for (const l of sc.links || []) add(l.line, l.ch, 2, l.point > 0 ? '@' + l.point : '@-');
+  return lines.map((line, li) => {
+    const cuts = [0, ...(brk.get(li) || []), line.length], out = [];
+    for (let k = 0; k < cuts.length - 1; k++) {
+      const p = line.slice(cuts[k], cuts[k + 1]), c = codes.get(li + ':' + k);
+      const body = c ? p.trim() : k === 0 ? p.replace(/\s+$/, '') : p.trim();
+      out.push(c ? c.sort((x, y) => x[0] - y[0]).map(x => x[1]).join(' ') + (body ? ' ' + body : '') : body);
+    }
+    return out.join(' | ');
+  });
+}
+const rawTextNow = () => rawLyricLines(piece.score, piece.anchors).join('\n').replace(/\s+$/, '');
+// Reads the raw text back. Unchanged lines keep their text, breaks, timings and links exactly; changed lines are parsed.
+function applyRaw() {
+  if (!rawTa || !piece?.score || piece.score.kind !== 'lyrics') return false;
+  const val = rawTa.value.replace(/\r\n?/g, '\n').replace(/\s+$/, ''), base = rawBase;
+  if (val === base) return false;
+  rawBase = val;
+  const sc = piece.score, newL = val.split('\n'), r = parseLyricLines(newL);
+  if (!r.text.trim()) { toast(tx('To remove the lyrics, use ✕ next to Save text.')); return false; }
+  const oldL = base.split('\n'), oldT = sc.text.split('\n'), map = lineMap(oldL, newL), same = new Map();
+  map.forEach((j, i) => { if (j >= 0 && oldL[i] === newL[j]) same.set(j, i); });
+  const newT = r.text.split('\n').map((l, j) => same.has(j) ? oldT[same.get(j)] : l);
+  const onLine = (list, j) => list.filter(x => x[0] === j || x.line === j);
+  const breaks = [];
+  newT.forEach((_, j) => { if (same.has(j)) { const i = same.get(j); for (const [l, c] of sc.breaks || []) if (l === i) breaks.push([j, c]); } else breaks.push(...onLine(r.breaks, j)); });
+  const oldMd = lyricModel(sc), newMd = lyricModel({ text: newT.join('\n'), breaks });
+  const first = (md, li) => md.lineSegs[li]?.[0]?.ch;
+  // other tracks' timings: kept on unchanged lines; a changed line keeps the time of its first part
+  const mvOther = a => {
+    if (a.line == null) return a;
+    if (a.line >= oldMd.realCount) return { ...a, line: a.line - oldMd.realCount + newMd.realCount };
+    const j = map[a.line]; if (j == null || j < 0) return null;
+    if (same.get(j) === a.line) return { ...a, line: j };
+    if (a.ch === first(oldMd, a.line) && first(newMd, j) != null) return { ...a, line: j, ch: first(newMd, j) };
+    return null;
+  };
+  const fromOld = (list, keepVirt) => (list || []).flatMap(a => {
+    if (a.line == null) return [a];
+    if (a.line >= oldMd.realCount) return keepVirt ? [{ ...a, line: a.line - oldMd.realCount + newMd.realCount }] : [];
+    const j = map[a.line]; return j >= 0 && same.get(j) === a.line ? [{ ...a, line: j }] : [];
+  });
+  const typed = (list, isA) => list.filter(x => !same.has(x.line)).map(x => {
+    const k = segOf(x, newMd), sg = k >= 0 ? newMd.segs[k] : null, o = { ...x, line: sg ? sg.line : x.line, ch: sg ? sg.ch : x.ch };
+    if (isA && o.parts && o.parts === (newMd.lineParts[o.line] || '')) delete o.parts;
+    return o;
+  });
+  const inv = new Map(); map.forEach((j, i) => { if (j >= 0) inv.set(j, i); });
+  const tA = typed(r.anchors, true).map(a => {
+    const i = inv.get(a.line), o = i == null ? null : piece.anchors.find(x => x.line === i && (x.parts || '') === (a.parts || '') && fmtTs(x.t) === fmtTs(a.t));
+    return o ? { ...a, t: o.t } : a;
+  });
+  pushUndo();
+  piece.anchors = [...fromOld(piece.anchors, true), ...tA].sort((a, b) => a.t - b.t);
+  for (const st of storedSets()) if (st.lyrics) st.lyrics = st.lyrics.map(mvOther).filter(Boolean);
+  piece.score = { ...sc, text: newT.join('\n'), breaks, links: [...fromOld(sc.links, true), ...typed(r.links)] };
+  vCache = null; altMd = null; opCache = {};
+  if (isLinked(piece)) deriveLinked(tA.length ? 'lyrics' : 'sheet');
+  savePiece(); dropLateVerseTimings(); autoFirstTime(); curIdx = -2; tick(); renderComp();
+  return true;
+}
+function commitRaw() { if (!applyRaw()) return false; renderLyrics(); return true; }
+function setRaw(on) {
+  if (on === rawOn) return;
+  if (on) commitLyricEdits(); else applyRaw();
+  rawOn = on; renderLyrics();
+  if (on && rawTa) rawTa.focus({ preventScroll: true });
+}
+function renderRaw() {
+  scoreEl.contentEditable = 'false'; scoreEl.classList.add('rawmode');
+  rawBase = rawTextNow();
+  rawTa = h('textarea', { class: 'rawta', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', 'aria-label': tx('Text with timings') });
+  rawTa.value = rawBase;
+  const fit = () => { rawTa.style.height = 'auto'; rawTa.style.height = rawTa.scrollHeight + 4 + 'px'; };
+  rawTa.addEventListener('input', fit);
+  scoreEl.append(h('p', { class: 'muted small rawhint' }, tx('Times in front of a line are its timings. “T+B=0:12” is a time for some parts only, “@3” links the line to point 3, “|” splits a line.')), rawTa);
+  requestAnimationFrame(fit);
+}
 function commitLyricEdits() {
+  if (rawTa?.isConnected) return commitRaw();
   if (!lyrDirty || !scoreEl.isContentEditable || piece?.score?.kind !== 'lyrics') return false;
   lyrDirty = false;
   const lines = readEditedLines(), r = parseLyricLines(lines.map(l => l.raw));
@@ -3089,7 +3190,7 @@ function renameOldPartTags() {
 }
 function setMode(m, silent) {
   if (m === 'sync') renameOldPartTags();
-  if (m !== 'sync') commitLyricEdits();
+  if (m !== 'sync') commitLyricEdits(); else if (rawTa?.isConnected) applyRaw();
   if (m === 'breaks' && piece.score?.kind !== 'lyrics') m = 'practice';
   if ((m === 'points' || m === 'margins') && !isPages()) m = 'practice';
   if (m !== mode) rerec = null;
@@ -3114,7 +3215,8 @@ function setMode(m, silent) {
   $('#marginRow').hidden = m !== 'margins';
   if (kind === 'pages' && m === 'sync') $('#hint').textContent = points().length ? tx('Tap the page to add a point after the selected one. Press Next as the music reaches each point.') : tx('Tap the page to add numbered points, then press play and Next at each one.');
   if (m === 'points' || (m === 'sync' && isPages())) { if (selPoint == null || selPoint >= points().length) selPoint = points().length - 1; updatePointsHint(); }
-  if (piece.score?.kind === 'lyrics' && scoreEl.isContentEditable !== lyricEditable()) renderLyrics();
+  if (piece.score?.kind === 'lyrics' && (scoreEl.isContentEditable || !!rawTa?.isConnected) !== lyricEditable()) renderLyrics();
+  $('#rawBtn').hidden = !lyricEditable();
   if (isPages()) { renderDots(); renderMargins(); }
   if (splitOn()) renderCompPoints();
   if (leftMargins && pdfDoc) drawPdfPages(++renderToken);   // sharper now that the kept part is wider
@@ -3265,6 +3367,7 @@ function tpFollow(force) {
   if (rr.top < lr.top || rr.bottom > lr.bottom) list.scrollTop += rr.top - lr.top - lr.height / 3;
 }
 $('#timesBtn').addEventListener('click', () => setTPanel(!tpOpen));
+$('#rawBtn').addEventListener('click', () => setRaw(!rawOn));
 $('#tpClose').addEventListener('click', () => setTPanel(false));
 $('#tpAdd').addEventListener('click', tpAdd);
 

@@ -161,6 +161,9 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .pclip > .lbl, .page .lbl { position: absolute; right: 6px; bottom: 4px; font-size: .75rem; color: #555; background: rgba(255,255,255,.85); padding: 0 5px; border-radius: 4px; }
 .mode-sync .page { cursor: copy; }
 .lyrics.editing { outline: none; caret-color: var(--accent); }
+.lyrics.rawmode .rawhint { margin: 0 0 8px; }
+.rawta { display: block; width: 100%; box-sizing: border-box; min-height: 50vh; resize: none; overflow: hidden; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: 15px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
+.rawta:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .lyrics.editing .line, .lyrics.editing .sect { border-radius: 6px; }
 .lyrics.editing .line:focus-within { background: var(--raise); }
 .lyrics.editing .bk { color: var(--accent); font-weight: 700; opacity: .7; }
@@ -231,10 +234,10 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .editbtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .editbar { display: flex; align-items: center; gap: 8px; padding-block: 5px; background: var(--raise); border-bottom: 1px solid var(--line); }
 .editbar[hidden] { display: none; }
-.timesbtn[hidden] { display: none; }
+.timesbtn[hidden], .rawbtn[hidden] { display: none; }
 #moreBtn[hidden] { display: none; }
 .infobtn { flex: none; }
-.timesbtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.timesbtn[aria-pressed="true"], .rawbtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 #timesBtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .tpanel { position: absolute; left: 0; right: 0; bottom: 0; max-height: 46%; z-index: 8; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(0,0,0,.15); display: flex; flex-direction: column; border-radius: 14px 14px 0 0; }
 .tpanel[hidden] { display: none; }

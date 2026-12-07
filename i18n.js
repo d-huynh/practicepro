@@ -968,6 +968,8 @@ const S = {
   'Breaks': { de: 'Umbrüche', uk: 'Розриви' },
   'All views are hidden. Tap a view button at the top to show one.': { de: 'Alle Ansichten sind ausgeblendet. Tippe oben auf eine Ansichtstaste, um eine einzublenden.', uk: 'Усі види приховано. Торкніться кнопки виду вгорі, щоб показати його.' },
   'Timings': { de: 'Zeiten', uk: 'Мітки' },
+  'Text with timings': { de: 'Text mit Zeiten', uk: 'Текст з мітками' },
+  'Times in front of a line are its timings. “T+B=0:12” is a time for some parts only, “@3” links the line to point 3, “|” splits a line.': { de: 'Zeiten vor einer Zeile sind ihre Zeiten. „T+B=0:12“ ist eine Zeit nur für einige Stimmen, „@3“ verbindet die Zeile mit Punkt 3, „|“ teilt eine Zeile.', uk: 'Час на початку рядка — це його мітка. «T+B=0:12» — мітка лише для деяких партій, «@3» зв’язує рядок з точкою 3, «|» ділить рядок.' },
   'YouTube': { de: 'YouTube', uk: 'YouTube' },
   'Margins': { de: 'Ränder', uk: 'Поля' },
   'Page margins': { de: 'Seitenränder', uk: 'Поля сторінки' },
