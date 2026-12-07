@@ -632,7 +632,7 @@ function secInfo(label) {
   let raw = key.trim(), short = null;
   const eq = raw.match(/^(.*\S)\s*=\s*([^=]{1,8})$/); if (eq) { raw = eq[1].trim(); short = eq[2].trim(); }
   let id = null, rest = raw, word = null;
-  const rh = raw.match(/^#\s*([A-Za-z]{1,2}\d{0,3}|\d{1,3})$/);
+  const rh = raw.match(/^#\s*([A-Za-z]{1,2}\d{0,3})$/);
   if (rh) { const r = { id: 'rehearsal', name: raw, disp: rh[1], short: short || rh[1], stem: 'reh-' + rh[1].toLowerCase(), word: rh[1] }; secCache.set(key, r); return r; }
   const low = raw.toLowerCase();
   let best = null;
@@ -673,9 +673,9 @@ function markOf(inner) {
   const s = inner.trim(); let m;
   if (!s) return null;
   if ((m = s.match(/^!\s*([\s\S]+)$/)) || (m = s.match(/^(?:note|notiz|hinweis|примітка|нотатка)\s*:\s*([\s\S]+)$/iu))) return { k: 'note', text: m[1].trim(), strong: true };
-  if ((m = s.match(/^(?:m|mm|bar|measure|t|takt|т|такт)\.?\s*(\d{1,4}[a-z]?)$/iu))) return { k: 'bar', text: m[1], strong: true };
+  if ((m = s.match(/^(?:m|mm|bar|measure|t|takt|т|такт)\.?\s*(\d{1,4}[a-z]?)$/iu)) || (m = s.match(/^#\s*(\d{1,4}[a-z]?)$/))) return { k: 'bar', text: m[1], strong: true };
   // "[#B]" after a label or in a line: a rehearsal letter. On its own line it is a section ("[#A]").
-  if ((m = s.match(/^#\s*([A-Za-z]{1,2}\d{0,3}|\d{1,3})$/))) return { k: 'reh', text: m[1], strong: false, title: tx('Rehearsal mark {name}', { name: m[1] }) };
+  if ((m = s.match(/^#\s*([A-Za-z]{1,2}\d{0,3})$/))) return { k: 'reh', text: m[1], strong: false, title: tx('Rehearsal mark {name}', { name: m[1] }) };
   if (/^[↑↓↗↘⬆⬇⤴⤵]/.test(s)) return { k: 'dir', text: s, strong: true };
   if ((m = s.match(/^~\s*(.+)$/))) return { k: 'dir', text: m[1].trim(), strong: true };
   if (/^(?:p{1,3}|mp|mf|f{1,3}|sfz?|fp|sfp|rfz)$/.test(s)) return { k: 'dyn', text: s, strong: true };
@@ -715,8 +715,21 @@ function fillText(sp, body, ed, li, ch0, words) {
     if (ed) sp.append(h('span', { class: 'mk-e mk-e-' + d.k }, m[0]));
     else if (d.k !== 'note' || showNotes()) sp.append(markChip(d, m[0]));
     last = m.index + m[0].length;
+    // A bar number goes to the left margin (marginBars): drop the space it leaves, so the words keep their place.
+    if (!ed && d.k === 'bar' && (m.index === 0 || /\s$/.test(body.slice(0, m.index)))) { const sp_ = body.slice(last).match(/^\s*/)[0]; last += sp_.length; MARK_RE.lastIndex = last; }
   }
   if (last < body.length) put(body.slice(last), ch0 + last);
+}
+// Practice: bar numbers of a line sit in the left margin, outside the text, so lines stay aligned.
+function marginBars(div) {
+  if (!div) return div;
+  const bars = [...div.querySelectorAll('.mk-bar')]; if (!bars.length) return div;
+  const nums = bars.map(b => b.textContent);
+  bars.forEach(b => b.remove());
+  div.classList.add('hasbar');
+  if (div.classList.contains('mline') && !div.textContent.trim()) div.classList.add('onlybar');   // "[#41]" alone: shown beside the next line
+  div.prepend(h('span', { class: 'barm', title: nums.map(n => tx('Bar {n}', { n })).join(', ') }, nums.join(' ')));
+  return div;
 }
 // A line of marks only ("[m.17]", "[! Higher this time]"): one row of chips, or a note box.
 function markRow(line, ed, vl) {
@@ -726,7 +739,7 @@ function markRow(line, ed, vl) {
   const onlyNotes = toks.every(x => x[0].k === 'note');
   const d = h('div', { class: 'mline' + (onlyNotes ? ' nline' : '') + (vl ? ' virt' : '') });
   for (const [x, raw] of toks) d.append(x.k === 'note' && onlyNotes ? h('span', { class: 'mk-notebox' }, x.text) : markChip(x, raw), ' ');
-  return d;
+  return marginBars(d);
 }
 function segOf(a, md = model) {
   if (!a || a.line == null || !md) return -1;
@@ -1344,7 +1357,7 @@ function powerSheet(existing, lyricsOnly) {
         h('li', null, tx('Section names show in each singer’s language: [Verse 2], [Strophe 2] and [Куплет 2] are the same. “[Gloria = G]” gives a section its own short name on the section tabs.')),
         h('li', null, tx('“[#A]” on its own line is a rehearsal section A (a boxed letter, “A” on the tabs). “[Pitch: D]” (or [Ton: D], [Тон: D]) gives the starting note or chord; add “| Bass, Tenor” for some tracks only.')),
         h('li', null, tx('A section line can carry marks after the name: “[Verse 2] [! Goes up a tone] [m.33] [#B]”.')),
-        h('li', null, tx('Marks change no timing: [m.17] bar number, [mf] [p] dynamics, [cresc.] [rit.] [a tempo], [↑] [↓], [~ any direction] in italics. Words like [hum] or [slower] work inside a line.')),
+        h('li', null, tx('Marks change no timing: [#17] or [m.17] bar number (shown in the left margin), [mf] [p] dynamics, [cresc.] [rit.] [a tempo], [↑] [↓], [~ any direction] in italics. Words like [hum] or [slower] work inside a line.')),
         h('li', null, tx('“[! Verse 2 goes up]” (or “[Note: …]”) shows a note to the singers. On its own line it is a note box; inside a line a small note.')),
         h('li', null, tx('“[Starting pitches | Bass, Tenor]”: a section only for those tracks (track names or voice parts). Singers on other tracks don’t see it. In Edit, the ♪ chip next to a section picks the tracks.')),
         h('li', null, tx('A time like 0:12 or [1:02:10] at the start of a line sets when it starts. Times are taken out of the text when you save and kept as the piece’s timings.')),
@@ -2449,7 +2462,7 @@ function renderLyrics() {
     const line = model.lines[li], vl = model.virt.has(li);
     if (model.labels[li]) {
       prevLp = null;
-      if (!ed) { scoreEl.append(h('div', { class: 'sect' }, ...sectBody(model, li), model.secTracks[li] ? h('span', { class: 'sectfor' }, model.secTracks[li].join(', ')) : null)); const er = emptyRow(model, li, false, segEls); if (er) scoreEl.append(er); return; }
+      if (!ed) { scoreEl.append(marginBars(h('div', { class: 'sect' }, ...sectBody(model, li), model.secTracks[li] ? h('span', { class: 'sectfor' }, model.secTracks[li].join(', ')) : null))); const er = emptyRow(model, li, false, segEls); if (er) scoreEl.append(er); return; }
       const d = h('div', { class: 'sect' + (vl ? ' virt' : '') }); fillText(d, line.trim(), true, li, 0, false);
       if (!vl && (many || model.secTracks[li])) d.append(h('span', { class: 'stk', contenteditable: 'false', role: 'button', tabindex: '0', title: tx('Which tracks have this section'), 'data-li': li, 'data-raw': line.trim() }, model.secTracks[li] ? '♪ ' + model.secTracks[li].join(', ') : tx('♪ All tracks')));
       scoreEl.append(d); const er = emptyRow(model, li, true, segEls); if (er) scoreEl.append(er); return;
@@ -2474,8 +2487,9 @@ function renderLyrics() {
       div.append(sp); if (trail) div.append(trail);
       segEls[s_.index] = sp;
     });
-    scoreEl.append(div);
+    scoreEl.append(ed ? div : marginBars(div));
   });
+  scoreEl.classList.toggle('hasbars', !ed && !!scoreEl.querySelector('.barm'));
   applyPartDim();
   closeTimePop(); refreshGutter();
   highlight(true);
@@ -2793,7 +2807,7 @@ async function renderComp() {
     compModel.order.forEach(li => {
       if (off.has(li)) return;
       const line = compModel.lines[li];
-      if (compModel.labels[li]) { compEl.append(h('div', { class: 'sect' }, ...sectBody(compModel, li), compModel.secTracks[li] ? h('span', { class: 'sectfor' }, compModel.secTracks[li].join(', ')) : null)); const er = emptyRow(compModel, li, false, compSegEls); if (er) compEl.append(er); return; }
+      if (compModel.labels[li]) { compEl.append(marginBars(h('div', { class: 'sect' }, ...sectBody(compModel, li), compModel.secTracks[li] ? h('span', { class: 'sectfor' }, compModel.secTracks[li].join(', ')) : null))); const er = emptyRow(compModel, li, false, compSegEls); if (er) compEl.append(er); return; }
       if (compModel.marks[li]) { const r = markRow(line, false, false); if (r) compEl.append(r); return; }
       if (compModel.partLbl[li] != null) { compEl.append(h('div', { class: 'sect plabel', 'data-p': compModel.partLbl[li] || 'all' }, partChip(compModel.partLbl[li]))); return; }
       const segs = compModel.lineSegs[li];
@@ -2802,8 +2816,9 @@ async function renderComp() {
       const div = h('div', { class: 'line' + (lp ? ' tagged' : ''), 'data-parts': lp, 'data-p': lp || 'all' });
       if (segs[0].ch > 0) { if (compModel.prefixEnd[li]) div.append(partChip(lp), ' '); else div.append(line.slice(0, segs[0].ch)); }
       for (const s_ of segs) { const raw = line.slice(s_.ch, s_.end), body = raw.replace(/\s+$/, ''); const sp = h('span', { class: 'seg', 'data-i': s_.index }); fillText(sp, body, false, li, s_.ch, false); div.append(sp); if (raw.length > body.length) div.append(raw.slice(body.length)); compSegEls[s_.index] = sp; }
-      compEl.append(div);
+      compEl.append(marginBars(div));
     });
+    compEl.classList.toggle('hasbars', !!compEl.querySelector('.barm'));
     applyPartDim(compEl);
     return compTick(nowMs(), true);
   }

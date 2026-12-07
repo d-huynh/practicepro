@@ -597,3 +597,10 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .ppop .pp-row { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ppop input[type=number] { width: 3.6em; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); padding: 0 6px; font: inherit; }
 .tpop.ppop { max-width: min(30rem, calc(100vw - 16px)); }
+/* Bar numbers in the left margin (practice), so the words of every line keep the same left edge */
+.lyrics.hasbars:not(.editing) { padding-left: max(2.6rem, env(safe-area-inset-left, 0px)); }
+.lyrics .hasbar { position: relative; }
+.lyrics .barm { position: absolute; right: 100%; margin-right: .55rem; top: .2em; font-family: var(--f-ui); font-size: .68rem; font-weight: 600; line-height: 1.3; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 .3em; white-space: nowrap; }
+.lyrics .line.hasbar .barm { top: .55em; }
+.lyrics .mline.onlybar { height: 0; margin: 0; }
+.lyrics .mline.onlybar .barm { top: .55em; }
