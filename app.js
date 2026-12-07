@@ -2134,7 +2134,7 @@ function timePop(seg, anchor) {
 document.addEventListener('pointerdown', e => { if (!e.target.closest('.tpop, .gtime')) closeTimePop(); }, true);
 document.addEventListener('scroll', () => { const pop = document.querySelector('.tpop'); if (pop) placePop(pop); }, { capture: true, passive: true });
 function placePop(pop) {
-  const btn = scoreEl.querySelector(`.gtime[data-seg="${pop.dataset.seg}"]`); if (!btn) return closeTimePop();
+  const q = `[data-seg="${pop.dataset.seg}"]`, btn = (pop.classList.contains('ppop') && scoreEl.querySelector('.gpt' + q)) || scoreEl.querySelector('.gtime' + q) || scoreEl.querySelector('.gpt' + q); if (!btn) return closeTimePop();
   // Below the whole line (or above it near the bottom), so the words of the line stay visible.
   const r = (btn.closest('.line') || btn).getBoundingClientRect(), w = pop.offsetWidth, hgt = pop.offsetHeight, vw = document.documentElement.clientWidth;
   if (r.bottom < 0 || r.top > window.innerHeight) { pop.style.visibility = 'hidden'; return; }
@@ -2250,8 +2250,82 @@ function gutterFor(li, segs, lp, vl, noTag) {
   if (vl) chip.disabled = true; else chip.onclick = e => { e.preventDefault(); e.stopPropagation(); lineTagSheet(li, g, lp, own); };
   const seg = segs[0].index;
   const tm = h('span', { class: 'gtimes', 'data-seg': seg, 'data-vl': vl ? '1' : null }, vl ? h('button', { type: 'button', class: 'gtime', 'data-seg': seg, disabled: true }, '–') : null);
+  if (gptMap) g.append(ptCell(segs, vl));   // dual view with the PDF: the score point of each line, leftmost
   g.append(tm); if (!noTag) g.append(chip);   // time first, so the times line up in one column
   return g;
+}
+/* ---------- Points column: the PDF's numbered points beside the text editor (Edit, both views shown) ---------- */
+// Lines take the points 1, 2, 3 … in order; "@N" (a jump) and "@-" (no point) are set from the column's menu.
+let gptMap = null;
+const ptsColOn = () => { if (!lyricEditable() || !splitOn() || !isLinked(piece)) return false; const v = viewsOf(piece); return !!(v.sv && !v.sv.active); };
+function ptCell(segs, vl) {
+  const box = h('span', { class: 'gpts' });
+  if (vl) return box;
+  const sv = viewsOf(piece).sv, pts = sv.score.points || [], timed = new Set((piece.alt.anchors || []).map(a => a.pid).filter(Boolean));
+  for (const s_ of segs) {
+    const k = gptMap.segPt[s_.index], j = gptMap.jumps.get(s_.index), start = k >= 0 && gptMap.isStart(s_.index);
+    const b = h('button', { type: 'button', class: 'gpt' + (start ? '' : ' none') + (j != null ? ' set' : '') + (start && timed.has(pts[k].id) ? ' timed' : ''), 'data-seg': s_.index,
+      'aria-label': start ? tx('Point {n}. Show it and change', { n: k + 1 }) : tx('No score point. Change') }, start ? String(k + 1) : '–');
+    b.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); ptPop(s_.index); };
+    box.append(b);
+  }
+  return box;
+}
+// Brings point k into view in the PDF beside the text and marks it for a moment.
+function showCompPoint(k) {
+  const el = compEl.querySelector(`.pnum[data-q="${k}"]`); if (!el) return;
+  compEl.querySelectorAll('.pnum.pick').forEach(e => e.classList.remove('pick'));
+  el.classList.add('pick'); compUserScroll = Date.now();
+  const br = compMain.getBoundingClientRect(), er = el.getBoundingClientRect();
+  compMain.scrollTo({ top: Math.max(0, compMain.scrollTop + er.top - br.top - br.height * 0.35), left: Math.max(0, compMain.scrollLeft + er.left - br.left - br.width / 2),
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+function renderCompPoints() {
+  compEl.querySelectorAll('.pnum').forEach(d => d.remove());
+  if (mode === 'practice' || !piece.alt?.score || !isSheet(piece.alt.score)) return;
+  const pts = piece.alt.score.points || [], timed = new Set((piece.alt.anchors || []).map(a => a.pid).filter(Boolean));
+  pts.forEach((q, i) => {
+    const pg = compEl.querySelector(`.page[data-p="${q.page}"]`); if (!pg) return;
+    pg.append(h('span', { class: 'pnum' + (timed.has(q.id) ? ' timed' : ''), 'data-q': i, 'aria-hidden': 'true', style: `left:${q.pt[0] * 100}%;top:${q.pt[1] * 100}%` }, String(i + 1)));
+  });
+}
+function ptPop(seg) {
+  closeTimePop();
+  const sv = viewsOf(piece).sv, pts = sv.score.points || [], sg = model.segs[seg]; if (!sg) return;
+  const k = gptMap?.segPt[seg] ?? -1, start = k >= 0 && gptMap.isStart(seg), j = gptMap?.jumps.get(seg);
+  if (start) showCompPoint(k);
+  // What the line would get "in order": the point after the one before it.
+  let prev = -1; for (let i = seg - 1; i >= 0; i--) { const p = gptMap.segPt[i]; if (p >= 0) { prev = p; break; } }
+  const auto = prev + 1 < pts.length ? prev + 1 : -1;
+  const sel = h('select', { 'aria-label': tx('Score point'), onchange: () => setPtLink(seg, sel.value) },
+    h('option', { value: 'auto' }, auto >= 0 ? tx('In order (point {n})', { n: auto + 1 }) : tx('In order (no points left)')),
+    pts.map((q, i) => h('option', { value: String(i + 1) }, tx('Point {n} · p.{page}', { n: i + 1, page: q.page + 1 }))),
+    h('option', { value: '0' }, tx('No point')));
+  sel.value = j == null ? 'auto' : String(j < 0 ? 0 : j + 1);
+  const pop = h('div', { class: 'tpop ppop', role: 'dialog', 'aria-label': tx('Score point') },
+    h('span', { class: 'tpop-t' }, start ? tx('Point {n} · page {page}', { n: k + 1, page: pts[k].page + 1 }) : tx('No score point')), sel,
+    start ? h('button', { type: 'button', class: 'btn', onclick: () => showCompPoint(k) }, tx('Show')) : null);
+  pop.dataset.seg = seg; document.body.append(pop); placePop(pop);
+}
+// Sets the line's link: 'auto' = next point in order, '0' = no point, 'N' = point N. Times stay with their lines:
+// a point that has no time yet takes the line's time; a timed point gives its time to the line.
+function setPtLink(seg, v) {
+  closeTimePop(); commitLyricEdits();
+  const { lv, sv } = viewsOf(piece), sg = model.segs[seg]; if (!sg || !lv || !sv) return;
+  const pts = sv.score.points || [];
+  const links = lv.score.links ? lv.score.links.filter(l => !(l.line === sg.line && l.ch === sg.ch)) : [...linkMaps(sv, lv.score, model).jumps].map(([k, p]) => ({ point: p + 1, line: model.segs[k].line, ch: model.segs[k].ch })).filter(l => !(l.line === sg.line && l.ch === sg.ch));
+  if (v !== 'auto') links.push({ point: +v, line: sg.line, ch: sg.ch });
+  piece.score = { ...piece.score, links };
+  const mp = linkMaps(sv, piece.score, model), pAn = viewAnchors(piece, sv), have = new Set(pAn.map(a => a.pid).filter(Boolean));
+  for (const a of piece.anchors) {
+    const k = segOf(a, model); if (k < 0 || !mp.isStart(k)) continue;
+    const q = pts[mp.segPt[k]]; if (!q || have.has(q.id)) continue;
+    pAn.push({ t: a.t, page: q.page, pt: q.pt.slice(), pid: q.id, parts: anchorParts(a, model) || undefined }); have.add(q.id);
+  }
+  pAn.sort(byT);
+  deriveLinked('sheet'); vCache = null; savePiece(); renderLyrics(); renderComp(); curIdx = -2; tick();
+  const k = mp.segPt[seg];
+  if (k >= 0 && mp.isStart(seg)) requestAnimationFrame(() => setTimeout(() => showCompPoint(k), 300));
 }
 function lineTagSheet(li, g, lp, own) {
   let cur = lp; const inh = own ? null : lp;
@@ -2274,6 +2348,7 @@ function renderLyrics() {
   scoreEl.classList.toggle('hasparts', model.lineParts.some(Boolean));
   let prevLp = null;   // practice view: a small part label above the first line of each run of tagged lines
   const mp = ed && isLinked(piece) ? linkMaps(viewsOf(piece).sv, piece.score, model) : null;
+  gptMap = mp && ptsColOn() ? mp : null; scoreEl.classList.toggle('haspts', !!gptMap);
   const off = ed ? new Set() : offTrackLines(model), many = piece.tracks.length > 1;
   model.order.forEach(li => {
     if (off.has(li)) return;
@@ -2568,6 +2643,7 @@ async function renderComp() {
   $('#compZoomPill').hidden = true;
   $('#cpane').hidden = $('#divider').hidden = compMain.hidden = !splitOn(); applySplitDir();
   markEditPane();
+  if (lyricEditable() && !!gptMap !== ptsColOn()) { commitLyricEdits(); renderLyrics(); }   // points column follows the PDF view
   if (compMain.hidden) return;
   const sc = piece.alt.score;
   if (sc.kind === 'lyrics') {
@@ -2597,6 +2673,7 @@ async function renderComp() {
   compPdf = todo.length ? todo : null;
   if (compPdf) drawCompPdf(tok);
   if (tok !== compToken) return;
+  renderCompPoints();
   (piece.alt.anchors || []).forEach((a, i) => {
     if (a.page == null) return; const pg = compEl.querySelector(`.page[data-p="${a.page}"]`); if (!pg) return;
     const mine = forPart(a, curPart(), null); if (!mine && mode === 'practice') return;
@@ -2819,6 +2896,7 @@ function setMode(m, silent) {
   if (m === 'points' || (m === 'sync' && isPages())) { if (selPoint == null || selPoint >= points().length) selPoint = points().length - 1; updatePointsHint(); }
   if (piece.score?.kind === 'lyrics' && scoreEl.isContentEditable !== lyricEditable()) renderLyrics();
   if (isPages()) renderDots();
+  if (splitOn()) renderCompPoints();
   if (m !== 'practice') autoFirstTime();
   markEditPane();
   renderStepRow(); ensureClock();
