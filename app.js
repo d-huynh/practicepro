@@ -221,11 +221,13 @@ const timingTracks = () => piece ? groupTracks(timingOwner()) : [];
 function makeSegAudio(el0) {
   const els = [el0, document.createElement('audio')], et = new EventTarget();
   els[1].preload = 'auto';
-  let cur = 0, list = null, segs = segLayout(null, NaN), si = 0, timer = 0, unlocked = false, want = false, main = '';
+  let cur = 0, list = null, segs = segLayout(null, NaN), si = 0, timer = 0, unlocked = false, want = false, main = '', loop = null;
   const srcOf = s => s.src || main;
   const A = () => els[cur], B = () => els[1 - cur];
   const fileMs = () => { const d = A().duration; return isFinite(d) ? d * 1000 : NaN; };
   const joined = () => !!list && list.length > 0;
+  // Jumps are handled here (not by the page's animation loop) so they also happen while the page is in the background.
+  const active = () => joined() || !!loop;
   const fire = ty => et.dispatchEvent(new Event(ty));
   // Events caused by our own jumps are not passed on (a "seeking" would end a tap-along take).
   const mute = (el, ...tys) => { el._mute = el._mute || {}; for (const ty of tys) el._mute[ty] = Date.now() + 2000; };
@@ -233,10 +235,20 @@ function makeSegAudio(el0) {
   const build = () => { segs = segLayout(list, fileMs()); si = Math.min(si, segs.length - 1); };
   const segAt = ms => { let i = 0; while (i < segs.length - 1 && ms >= segs[i + 1].at) i++; return i; };
   const timeMs = () => { const s = segs[si]; return s.at + Math.min(Math.max(A().currentTime * 1000 - s.from, 0), s.to - s.from); };
-  // Keep the idle element waiting at the next segment's start.
+  // Where the playing segment ends (file ms) and where playback goes next: the loop start when the loop
+  // ends in this segment (or already lies behind), else the next segment (i null = nothing follows).
+  function target() {
+    const s = segs[si], end = s.at + s.to - s.from;
+    if (loop && loop.b <= end + 1) {
+      const i = segAt(loop.a), t = segs[i];
+      return { end: loop.b <= s.at ? -Infinity : s.from + loop.b - s.at, i, pos: t.from + Math.min(Math.max(loop.a - t.at, 0), t.to - t.from), loop: true };
+    }
+    return si < segs.length - 1 ? { end: s.to, i: si + 1, pos: segs[si + 1].from } : { end: s.to, i: null };
+  }
+  // Keep the idle element waiting where playback goes next.
   function prep() {
-    const b = B(), nx = segs[si + 1];
-    if (!joined() || !nx || !A().src) return;
+    const b = B(), tg = target(), nx = tg.i != null ? { ...segs[tg.i], from: tg.pos } : null;
+    if (!active() || !nx || !A().src) return;
     const u = srcOf(nx);
     if (b.src !== u) { b.src = u; b.playbackRate = A().playbackRate; b.addEventListener('loadedmetadata', () => { if (B() === b) prep(); }, { once: true }); return; }
     if (b.readyState < 1) return;
@@ -244,10 +256,11 @@ function makeSegAudio(el0) {
   }
   function kick() {
     clearTimeout(timer);
-    const a = A(); if (a.paused || !joined()) return;
-    const s = segs[si], left = s.to - a.currentTime * 1000;
-    if (left <= 8) { advance(); return; }
-    timer = setTimeout(kick, Math.max(4, Math.min(left / (a.playbackRate || 1) - 6, 200)));
+    const a = A(); if (a.paused || !active()) return;
+    const left = (target().end - a.currentTime * 1000) / (a.playbackRate || 1);
+    // Hidden pages get few timer calls (timeupdate comes about every 250 ms), so jump a little early there.
+    if (left <= (document.hidden ? 120 : 8)) { advance(); return; }
+    timer = setTimeout(kick, Math.max(4, Math.min(left - 6, 200)));
   }
   // Puts the playing element at posMs of segment s, loading that segment's file first when it is another one.
   function jumpIn(a, s, posMs = s.from) {
@@ -262,12 +275,12 @@ function makeSegAudio(el0) {
   }
   function advance() {
     clearTimeout(timer);
-    const a = A(), s = segs[si];
-    if (si >= segs.length - 1) {
-      if (s.to >= fileMs() - 60) return;   // ends with the file: the element's own "ended" follows
+    const a = A(), s = segs[si], tg = target();
+    if (tg.i == null) {
+      if (s.to >= fileMs() - 60 && !a.ended) return;   // ends with the file: the element's own "ended" follows
       want = false; mute(a, 'pause'); a.pause(); fire('timeupdate'); fire('pause'); fire('ended'); return;
     }
-    const nx = segs[++si], b = B();
+    si = tg.i; const nx = { ...segs[si], from: tg.pos }, b = B();
     if (unlocked && b.src && b.src === srcOf(nx) && b.readyState >= 3 && Math.abs(b.currentTime * 1000 - nx.from) < 80) {
       b.playbackRate = a.playbackRate; b.muted = false; mute(b, 'play', 'playing'); cur = 1 - cur;
       b.play().then(() => {}, () => { if (A() === b && want) { cur = 1 - cur; jumpIn(a, nx); } });
@@ -277,15 +290,23 @@ function makeSegAudio(el0) {
   function onEv(el, ty) {
     const m = muted(el, ty); if (el !== A() || m) return;
     if (ty === 'loadedmetadata' || ty === 'durationchange') build();
-    if (ty === 'pause' && el.ended && si < segs.length - 1) return;
-    if (ty === 'ended' && si < segs.length - 1) { advance(); return; }
+    const more = si < segs.length - 1 || !!loop;
+    if (ty === 'pause' && el.ended && more) return;
+    if (ty === 'ended' && more) { advance(); return; }
     if (ty === 'pause') want = false; else if (ty === 'play') want = true;
     if (ty === 'play' || ty === 'playing' || ty === 'timeupdate' || ty === 'seeked') kick();
     if (ty === 'play' || ty === 'seeked' || ty === 'canplay') prep();
+    if (ty === 'pause') clearTimeout(timer);
     fire(ty);
   }
   for (const el of els) for (const ty of ['play', 'playing', 'pause', 'ended', 'seeking', 'seeked', 'timeupdate', 'durationchange', 'loadedmetadata', 'error', 'canplay', 'waiting', 'ratechange']) el.addEventListener(ty, () => onEv(el, ty));
   const both = (k, v) => { for (const el of els) try { el[k] = v; } catch {} };
+  // The idle element may only start later without a tap once it has played (muted) during one.
+  function unlock() {
+    if (unlocked || !A().src) return;
+    unlocked = true; const b = B(); if (!b.src) prep(); b.muted = true;
+    b.play().then(() => { if (B() === b) { b.pause(); prep(); } b.muted = false; }, () => { b.muted = false; unlocked = false; });
+  }
   return {
     addEventListener: (ty, f, o) => et.addEventListener(ty, f, o), removeEventListener: (ty, f, o) => et.removeEventListener(ty, f, o),
     get src() { return A().src; },
@@ -299,7 +320,7 @@ function makeSegAudio(el0) {
     get fileDuration() { return A().duration; },
     get currentTime() { return joined() ? timeMs() / 1000 : A().currentTime; },
     set currentTime(sec) {
-      if (!joined()) { A().currentTime = sec; return; }
+      if (!joined()) { A().currentTime = sec; prep(); kick(); return; }
       const ms = Math.max(0, sec * 1000), i = segAt(ms), s = segs[i], pos = s.from + Math.min(ms - s.at, s.to - s.from);
       si = i; if (A().src !== srcOf(s)) { jumpIn(A(), s, pos); return; }
       A().currentTime = pos / 1000; prep(); kick();
@@ -307,8 +328,8 @@ function makeSegAudio(el0) {
     play() {
       if (joined()) {
         if (this.ended && !A().ended) this.currentTime = 0;
-        if (!unlocked) { unlocked = true; const b = B(); if (!b.src && A().src) prep(); b.muted = true; b.play().then(() => { if (B() === b) { b.pause(); prep(); } b.muted = false; }, () => { b.muted = false; unlocked = false; }); }
       }
+      if (active()) unlock();
       want = true; return A().play();
     },
     pause() { want = false; clearTimeout(timer); A().pause(); },
@@ -322,6 +343,12 @@ function makeSegAudio(el0) {
       if (!list) { B().removeAttribute('src'); fire('durationchange'); return; }
       let i = segs.findIndex(s => srcOf(s) === A().src && fpos >= s.from && fpos < s.to); if (i < 0) { i = 0; if (A().src) { si = 0; jumpIn(A(), segs[0]); } }
       si = i; prep(); kick(); fire('durationchange');
+    },
+    // Loop from a to b (timeline ms); null turns it off. Call from a tap so the second element can be unlocked.
+    setLoop(a, b) {
+      loop = a != null && b != null && b > a ? { a, b } : null;
+      clearTimeout(timer); if (!loop && !joined()) return;
+      unlock(); prep(); kick();
     },
     // Where the file is now (for setting segment ends from what you hear).
     get fileTime() { return A().currentTime; },
@@ -2231,7 +2258,6 @@ function nextFor(a, i, md) { const p = curPart(); let k = i + 1; while (k < a.le
 function tick() {
   if (!piece) return;
   const t = nowMs();
-  if (loopA != null && loopB != null && !audio.paused && t >= loopB) { audio.currentTime = loopA / 1000; return; }
   updateTimes();
   const i = findIdx(t);
   if (i !== curIdx) { curIdx = i; highlight(); }
@@ -3498,7 +3524,7 @@ function loopClick() {
   } else { loopA = loopB = null; toast(tx('Loop off.')); }
   updateLoopBtn();
 }
-function updateLoopBtn() { const b = $('#loopBtn'); b.classList.toggle('on', loopA != null); if (loopA == null) { b.innerHTML = ICON_LOOP; b.setAttribute('aria-label', tx('Loop a passage')); } else { b.textContent = loopB == null ? 'A…' : `${fmt(loopA)}–${fmt(loopB)}`; b.setAttribute('aria-label', loopB == null ? tx('Set loop end') : tx('Stop looping')); } }
+function updateLoopBtn() { audio.setLoop(loopA, loopB); const b = $('#loopBtn'); b.classList.toggle('on', loopA != null); if (loopA == null) { b.innerHTML = ICON_LOOP; b.setAttribute('aria-label', tx('Loop a passage')); } else { b.textContent = loopB == null ? 'A…' : `${fmt(loopA)}–${fmt(loopB)}`; b.setAttribute('aria-label', loopB == null ? tx('Set loop end') : tx('Stop looping')); } }
 
 /* ---------- Timings list (fine-tune) ---------- */
 function anchorLabel(a) {
