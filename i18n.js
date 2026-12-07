@@ -8,8 +8,9 @@
    - Plurals (entries with { one, few, many, other }): the app picks the form for the number {n}.
      English and German use one / other. Ukrainian uses one (1, 21, 31 …), few (2–4, 22–24 …),
      many (5–20, 25–30 …, and 0) and other (fractions).
-   - Keep untranslated: voice-part letters (S, A, T, B, S+A …), text-format words like [Verse 1],
-     [Chorus], [All], “## Tracks”, “subtitle:”, “Play order:”, and file names.
+   - Section names ([Verse 1], [Chorus] …) are in SECTIONS near the end of this file: name and short form
+     per language, plus more words that mean the same section.
+   - Keep untranslated: voice-part letters (S, A, T, B, S+A …), text-format words like [All], “## Tracks”, “subtitle:”, “Play order:”, and file names.
    - In strings with HTML (<b>…</b>), keep the tags.
 
    ADD A LANGUAGE
@@ -69,6 +70,15 @@ const S = {
   'All: everyone. Pick one or more parts when only they sing here, for example T+B when the tenors and basses come in later.': { de: 'Alle: alle Stimmen. Wähle eine oder mehrere Stimmen, wenn nur sie hier singen, z. B. T+B, wenn Tenor und Bass später einsetzen.', uk: 'Усі: всі партії. Оберіть одну чи кілька партій, якщо тут співають лише вони, наприклад T+B, коли тенори й баси вступають пізніше.' },
   'Done': { de: 'Fertig', uk: 'Готово' },
   'Section': { de: 'Abschnitt', uk: 'Розділ' },
+  'Breath': { de: 'Atmen', uk: 'Вдих' },
+  'Note': { de: 'Hinweis', uk: 'Примітка' },
+  'Bar {n}': { de: 'Takt {n}', uk: 'Такт {n}' },
+  'Notes in the text': { de: 'Hinweise im Text', uk: 'Примітки в тексті' },
+  'Show notes': { de: 'Hinweise zeigen', uk: 'Показувати примітки' },
+  'Notes like “[! Verse 2 goes up]” that the editor wrote into the text. Edit always shows them.': { de: 'Hinweise wie „[! Strophe 2 geht höher]“, die beim Bearbeiten in den Text geschrieben wurden. Im Bearbeiten-Modus sind sie immer sichtbar.', uk: 'Примітки на зразок «[! Куплет 2 вище]», які редактор додав у текст. У режимі редагування вони завжди видимі.' },
+  'Section names show in each singer’s language: [Verse 2], [Strophe 2] and [Куплет 2] are the same. “[Gloria = G]” gives a section its own short name on the section tabs.': { de: 'Abschnittsnamen erscheinen in der Sprache jedes Sängers: [Verse 2], [Strophe 2] und [Куплет 2] sind dasselbe. „[Gloria = G]“ gibt einem Abschnitt eine eigene Kurzform für die Abschnitts-Tabs.', uk: 'Назви розділів показуються мовою кожного співака: [Verse 2], [Strophe 2] і [Куплет 2] — те саме. «[Gloria = G]» дає розділу власну коротку назву на вкладках розділів.' },
+  'Marks change no timing: [m.17] bar number, [mf] [p] dynamics, [cresc.] [rit.] [a tempo], [↑] [↓], [~ any direction] in italics. Words like [hum] or [slower] work inside a line.': { de: 'Zeichen ändern keine Zeiten: [m.17] Taktnummer, [mf] [p] Dynamik, [cresc.] [rit.] [a tempo], [↑] [↓], [~ beliebige Anweisung] kursiv. Wörter wie [hum] oder [slower] wirken innerhalb einer Zeile.', uk: 'Позначки не змінюють міток: [m.17] номер такту, [mf] [p] динаміка, [cresc.] [rit.] [a tempo], [↑] [↓], [~ будь-яка вказівка] курсивом. Слова на зразок [hum] чи [slower] працюють усередині рядка.' },
+  '“[! Verse 2 goes up]” (or “[Note: …]”) shows a note to the singers. On its own line it is a note box; inside a line a small note.': { de: '„[! Strophe 2 geht höher]“ (oder „[Note: …]“) zeigt den Sängern einen Hinweis. In einer eigenen Zeile als Hinweiskasten, innerhalb einer Zeile als kleiner Hinweis.', uk: '«[! Куплет 2 вище]» (або «[Note: …]») показує співакам примітку. В окремому рядку — блок примітки, усередині рядка — маленька примітка.' },
   'Showing this verse': { de: 'Diese Strophe wird angezeigt', uk: 'Показано цей куплет' },
   'Play the chosen verses in a row (the track repeats for each one)': { de: 'Gewählte Strophen nacheinander spielen (die Spur wiederholt sich für jede)', uk: 'Відтворювати вибрані куплети поспіль (доріжка повторюється для кожного)' },
   'In': { de: 'Ein', uk: 'Увімк.' },
@@ -1024,6 +1034,27 @@ const S = {
   'Wrong password. Check it with the person who gave you the code.': { de: 'Falsches Passwort. Frag die Person, die dir den Code gegeben hat.', uk: 'Неправильний пароль. Уточніть у людини, яка дала вам код.' },
 };
 
+// Section names in the text. "[Verse 2]", "[Strophe 2]" and "[Куплет 2]" are the same section and show in the
+// reader's language. Per language: the name shown, and short: the letters on the section tabs and minimap.
+// also: more words that mean the same section when typed (any language). The first word that matches wins,
+// checked in the reader's language first, so for a German reader "[Refrain]" is the chorus.
+const SECTIONS = [
+  { id: 'verse', en: 'Verse', de: 'Strophe', uk: 'Куплет', short: { en: 'V', de: 'S', uk: 'К' }, also: ['Vers', 'Strofe', 'Strophe'] },
+  { id: 'prechorus', en: 'Pre-chorus', de: 'Pre-Chorus', uk: 'Передприспів', short: { en: 'PC', de: 'PC', uk: 'ПП' }, also: ['Pre chorus', 'Prechorus', 'Vorrefrain'] },
+  { id: 'chorus', en: 'Chorus', de: 'Refrain', uk: 'Приспів', short: { en: 'C', de: 'R', uk: 'П' }, also: ['Kehrreim'] },
+  { id: 'refrain', en: 'Refrain', de: 'Kehrvers', uk: 'Рефрен', short: { en: 'R', de: 'KV', uk: 'Р' } },
+  { id: 'bridge', en: 'Bridge', de: 'Bridge', uk: 'Брідж', short: { en: 'B', de: 'B', uk: 'Б' }, also: ['Middle eight', 'Бридж'] },
+  { id: 'intro', en: 'Intro', de: 'Intro', uk: 'Вступ', short: { en: 'In', de: 'In', uk: 'Вст' }, also: ['Introduction', 'Einleitung', 'Vorspiel', 'Інтро'] },
+  { id: 'interlude', en: 'Interlude', de: 'Zwischenspiel', uk: 'Інтерлюдія', short: { en: 'Int', de: 'ZS', uk: 'Інт' } },
+  { id: 'instrumental', en: 'Instrumental', de: 'Instrumental', uk: 'Програш', short: { en: 'Ins', de: 'Ins', uk: 'Пр' } },
+  { id: 'outro', en: 'Outro', de: 'Outro', uk: 'Кінцівка', short: { en: 'Out', de: 'Out', uk: 'Кін' }, also: ['Nachspiel', 'Аутро'] },
+  { id: 'ending', en: 'Ending', de: 'Schluss', uk: 'Закінчення', short: { en: 'End', de: 'Schl', uk: 'Зак' }, also: ['End', 'Ende', 'Finale'] },
+  { id: 'coda', en: 'Coda', de: 'Coda', uk: 'Кода', short: { en: 'Coda', de: 'Coda', uk: 'Кода' } },
+  { id: 'tag', en: 'Tag', de: 'Tag', uk: 'Тег', short: { en: 'Tag', de: 'Tag', uk: 'Тег' } },
+  { id: 'amen', en: 'Amen', de: 'Amen', uk: 'Амінь', short: { en: 'Am', de: 'Am', uk: 'Ам' } },
+  { id: 'pitches', en: 'Starting pitches', de: 'Anfangstöne', uk: 'Початкові тони', short: { en: '♪', de: '♪', uk: '♪' }, also: ['Starting notes', 'Pitches', 'Anfangstöne', 'Töne', 'Тони'] },
+];
+
 const browserLang = () => {
   for (const l of navigator.languages || [navigator.language || 'en']) { const k = String(l).slice(0, 2).toLowerCase(); if (LANGS[k]) return k; }
   return 'en';
@@ -1072,5 +1103,5 @@ function dom(root) {
 
 document.documentElement.lang = lang;
 window.tx = tx; window.txn = txn;
-window.PPI = { lang, locale, langs: LANGS, browserLang, date, dom, strings: S };
+window.PPI = { lang, locale, langs: LANGS, browserLang, date, dom, strings: S, sections: SECTIONS };
 })();
