@@ -64,7 +64,7 @@ function copyName(title, ms) {
 const when = ms => ms ? PPI.date(ms) : tx('unknown');
 // "Two versions of this song": one sheet for downloads, imports and uploads.
 // o = { title, intro, mine: {label, at, note}, other: {label, at, note}, both: label or null, copyName }
-// Resolves to { pick: 'mine' | 'other' | 'both', name } or null when closed.
+// o.up = {title, label, at, note}: optional fourth choice. Resolves to { pick: 'mine' | 'other' | 'both' | 'upload', name } or null when closed.
 function twoVersions(o) {
   return new Promise(res => {
     const el = (tag, attrs, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) if (v != null) e.setAttribute(k, v); for (const c of kids) if (c != null) e.append(c); return e; };
@@ -75,6 +75,7 @@ function twoVersions(o) {
     panel.append(el('div', { class: 'sheet-head' }, el('h2', null, o.title ? tx('Two versions of “{title}”', { title: o.title }) : tx('Two versions of this song')), close));
     if (o.intro) panel.append(el('p', { class: 'muted', style: 'margin:0' }, o.intro));
     panel.append(card(o.mine, 'mine'), card(o.other, 'other'));
+    if (o.up) panel.append(card(o.up, 'upload'));   // only where this device can upload: replace the online version with mine
     if (o.both) {
       const inp = el('input', { type: 'text', id: 'tvName', 'aria-label': tx('Name of the copy'), style: 'display:block;width:100%;margin-top:8px;box-sizing:border-box;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px' }); inp.value = o.copyName || '';
       const b = el('button', { class: 'btn' }, o.both); b.onclick = () => done({ pick: 'both', name: inp.value.trim() || o.copyName });

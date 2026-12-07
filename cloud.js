@@ -20,7 +20,13 @@ function changedHere(lp, s) {
   return ed === true || (ed === null && lp.pub?.key === s.key && (lp.updated || 0) > (lp.pub.up || 0));
 }
 // Upload runs on the Publishing page (it holds the keys); it comes back here when done.
-const uploadHere = ids => { location.href = 'admin.html#upload=' + ids.map(encodeURIComponent).join(','); };
+const uploadHere = (ids, force) => { location.href = 'admin.html#upload=' + ids.map(encodeURIComponent).join(',') + (force ? '&force=1' : ''); };
+// The admin's own song: this device may replace the online version with its copy, on purpose.
+const ownCopy = (lp, s) => !!lp && canUpload() && /\.json$/.test(s.key || '') && (lp.pub?.key === s.key || lp.src?.key === s.key);
+function uploadMine(s, title) {
+  if (!confirm(tx('Replace the online version of “{title}” with the one on this device? Singers get this device’s version as an update.', { title: title || s.title || tx('Untitled') }))) return false;
+  uploadHere([s.id], true); return true;
+}
 // One sync button per song (and per playlist): newer online -> download, changed here -> upload, both -> conflict.
 const ICONS = {
   update: '<path d="M12 4v11M7 10l5 5 5-5M5 15v4h14v-4"/>',
@@ -43,9 +49,23 @@ async function syncAction(s, state) {
 }
 const songActions = async songs => { const states = await Promise.all(songs.map(songState)); return { states, acts: await Promise.all(songs.map((s, i) => syncAction(s, states[i]))) }; };
 // Downloads the playlist's version; for a conflict the two-versions sheet asks first (Keep mine / Use other / Keep both).
-async function pullSong(s, onProgress) {
+// ask: one song at a time. On a device that can upload, the playlist's version can also be replaced with mine.
+async function pullSong(s, onProgress, ask) {
   if (!navigator.onLine) throw new Error(tx('You are offline.'));
-  await getSong(s, 'update', dlCodes(), onProgress);
+  const lp = await P.idb.get('pieces', s.id), own = ownCopy(lp, s);
+  if (ask && own) {
+    // An unchanged copy would just take the playlist's version: ask here (a changed one gets the Two versions sheet anyway).
+    const ed = PPF.edited(lp, P.mapJSON(lp));
+    if (!(ed === true || (ed === null && lp.pub))) {
+      const r = await PPF.twoVersions({ title: lp.title, intro: tx('The playlist has another version of this song.'),
+        mine: { title: tx('Mine, on this device'), label: tx('Upload mine, replace online'), at: lp.updated },
+        other: { title: tx('The playlist’s'), label: tx('Use the playlist’s'), at: s.updated }, primary: 'other' });
+      if (!r) return false;
+      if (r.pick === 'mine') { uploadMine(s, lp.title); return false; }
+    }
+  }
+  try { await getSong(s, 'update', dlCodes(), onProgress, { offerUpload: own }); return true; }
+  catch (e) { if (e.uploadMine) { uploadMine(s, lp?.title); return false; } throw e; }
 }
 function base() {
   const k = stored();
@@ -216,7 +236,7 @@ async function fetchMedia(j, id) {
   const ref = refOf(j, id), blob = plain.get(key) || await getFile(key, j.k), type = ref.type || blob.type || 'application/octet-stream';
   await P.idb.put('media', { id, name: ref.name || id, type, size: blob.size, added: Date.now(), blob: new Blob([blob], { type }) });
 }
-async function download(s, onProgress) {
+async function download(s, onProgress, opt) {
   let id;
   if (/\.zip$/.test(s.key)) {   // older uploads: one bundle per piece
     const r = await fetch(`${base()}/${s.key}?v=${encodeURIComponent(s.v || '')}`);
@@ -230,7 +250,7 @@ async function download(s, onProgress) {
     const ids = [...scoreIds(j), ...(j.tracks || []).filter(t => had.has(P.trackLabel(t))).flatMap(t => [t.id, ...(t.more || []).map(m => m.id)])];
     for (const [k, mid] of ids.entries()) { onProgress?.(k, ids.length); await fetchMedia(j, mid); }
     const { k, ...map } = j;
-    id = await P.importFile(new File([JSON.stringify(map)], 'piece.json', { type: 'application/json' }), false, true);
+    id = await P.importFile(new File([JSON.stringify(map)], 'piece.json', { type: 'application/json' }), false, true, opt);
     const p = await P.idb.get('pieces', id); if (p) { p.src = { key: s.key, files: j.files, sizes: j.sizes, k: s.k }; await P.idb.put('pieces', p); }
   }
   if (/\.zip$/.test(s.key)) { const p = await P.idb.get('pieces', id); if (p) { p.src = { key: s.key }; await P.idb.put('pieces', p); } }
@@ -301,8 +321,8 @@ async function saveAudio(pid, trackIds, onProgress) {
   for (const [k, id] of ids.entries()) { onProgress?.(k, ids.length); await fetchMedia({ files: p.src.files, tracks: p.tracks, k: p.src.k }, id); }
 }
 // Downloads a song (score and map when new or changed) and the chosen tracks. pick: Set of track ids, or a voice part list.
-async function getSong(s, st, pick, onProgress) {
-  const id = st === 'ok' ? s.id : await download(s, onProgress);
+async function getSong(s, st, pick, onProgress, opt) {
+  const id = st === 'ok' ? s.id : await download(s, onProgress, opt);
   if (isZip(s)) return id;
   let ids = pick;
   if (Array.isArray(pick)) { const p = await P.idb.get('pieces', id); ids = new Set((p?.tracks || []).filter(t => wants(P.trackParts(t), pick)).map(t => t.id)); }
@@ -469,7 +489,8 @@ async function fillSongs(code, ul) {
     const get = async label => {
       if (j.offline || !navigator.onLine) return P.toast(tx('You are offline.'));
       btn.disabled = sync.disabled = true; label.textContent = tx('Loading…');
-      try { await getSong(s, states[i], dlCodes(), (k, n) => { label.textContent = tx('{k} of {n}…', { k: k + 1, n }); }); P.toast(tx('“{title}” is ready.', { title: s.title })); }
+      const prog = (k, n) => { label.textContent = tx('{k} of {n}…', { k: k + 1, n }); };
+      try { if (states[i] === 'new' ? await getSong(s, 'new', dlCodes(), prog) : await pullSong(s, prog, true)) P.toast(tx('“{title}” is ready.', { title: s.title })); }
       catch (e) { P.toast(tx('Could not download: {message}', { message: e.message }), 5000); }
       btn.disabled = sync.disabled = false; label.textContent = '';
       [states[i]] = (await songActions([s])).states; acts[i] = await syncAction(s, states[i]); paint(); paintHead(code); P.checkMissing();
@@ -502,7 +523,7 @@ async function runAll(code, todo, a, b) {
   b.disabled = true;
   let ok = 0;
   for (const x of todo) {
-    try { await pullSong(x.s); ok++; }
+    try { if (await pullSong(x.s)) ok++; }
     catch (e) { P.toast(tx('Could not download: {message}', { message: e.message }), 5000); if (!navigator.onLine) break; }
   }
   b.disabled = false;
@@ -526,7 +547,7 @@ function syncSheet(code, todo) {
     b.onclick = async () => {
       if (x.a === 'upload') return uploadHere([x.s.id]);
       b.disabled = true;
-      try { await pullSong(x.s); row.remove(); P.toast(tx('“{title}” is ready.', { title: x.s.title })); }
+      try { if (await pullSong(x.s, null, true)) { row.remove(); P.toast(tx('“{title}” is ready.', { title: x.s.title })); } else b.disabled = false; }
       catch (e) { b.disabled = false; P.toast(tx('Could not download: {message}', { message: e.message }), 5000); }
       await afterSync(code);
       if (!list.querySelector('.opt')) P.closeSheet();

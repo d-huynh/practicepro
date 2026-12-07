@@ -211,43 +211,75 @@ const extOf = n => ((n || '').match(/\.[a-z0-9]{2,5}$/i)?.[0] || '').toLowerCase
 async function publishPiece(id, onProgress, opt = {}) {
   const p = await P.idb.get('pieces', id); if (!p) throw new Error('piece not found');
   // A song downloaded from one of your playlists is yours too: update its upload instead of making a second one.
-  const old = p.pub || (/\.json$/.test(p.src?.key || '') ? { key: p.src.key, media: { ...(p.src.files || {}) }, sizes: { ...(p.src.sizes || {}) }, k: p.src.k } : {});
+  const fromSrc = /\.json$/.test(p.src?.key || '') ? { key: p.src.key, media: { ...(p.src.files || {}) }, sizes: { ...(p.src.sizes || {}) }, k: p.src.k } : null;
+  const old = p.pub ? { ...p.pub, media: { ...(p.pub.media || {}) }, sizes: { ...(p.pub.sizes || {}) } } : fromSrc || {};
+  // The last download may be newer than this device's own last upload: its file list counts too.
+  if (fromSrc && fromSrc.key === old.key && old !== fromSrc) { old.media = { ...old.media, ...fromSrc.media }; old.sizes = { ...old.sizes, ...fromSrc.sizes }; old.k = old.k || fromSrc.k; }
   // New names start with a short slug of the title (and the part, for audio) so the bucket is easy to tidy up;
   // the random part keeps them unguessable. Pieces uploaded earlier keep their names.
   const slug = codeName(p.title).slice(0, 30).replace(/-+$/, ''), pre = slug ? slug + '-' : '';
   const key = /\.json$/.test(old.key || '') ? old.key : `s/${pre}${rand(12)}.json`;
-  // Uploaded from another device since this copy last matched the upload: ask before replacing it.
+  // The version online right now. An upload must never replace a different version without asking,
+  // so a failed check stops the upload instead of counting as "no conflict".
+  let remote = null, replacing = false;
   if (/\.json$/.test(old.key || '')) {
-    let remote = null;
-    try { const r = await fetch(`${base()}/${old.key}?v=${Date.now()}`, { cache: 'no-store' }); if (r.ok) remote = await C.readMap(await r.json(), old.k); } catch {}
-    if (remote?.rev && remote.rev !== p.sync?.rev) {
-      const r = await PPF.twoVersions({ title: p.title, intro: tx('This song was uploaded from another device after this copy was last uploaded or downloaded here.'),
-        mine: { title: tx('Mine, on this device'), label: tx('Upload mine'), at: p.updated }, other: { title: tx('The uploaded one'), label: tx('Keep it'), at: Date.parse(remote.updated) }, primary: 'other' });
-      if (r?.pick !== 'mine') throw new Error(tx('Not uploaded. To get the other version, open the playlist in the app and download the song.'));
+    let raw = null;
+    try { raw = await getJSON(old.key); }
+    catch (e) { if (!/ 404\b|NoSuchKey/.test(e.message || '')) throw new Error(tx('Not uploaded: could not check the version online ({message}).', { message: e.message })); }
+    if (raw) {
+      try { remote = await C.readMap(raw, old.k); }
+      catch { throw new Error(tx('Not uploaded: could not read the version online.')); }
+      // Different from the version this copy started from (or, for versions without a name, from both this copy and its start).
+      const other = remote.rev ? remote.rev !== p.sync?.rev : !!p.sync?.fp && PPF.fp(remote) !== p.sync.fp && PPF.fp(remote) !== PPF.fp(P.mapJSON(p));
+      if (other) {
+        replacing = true;
+        if (!opt.force) {
+          const r = await PPF.twoVersions({ title: p.title, intro: tx('The version online is not the one this copy started from. It was probably uploaded from another device.'),
+            mine: { title: tx('Mine, on this device'), label: tx('Upload mine, replace online'), at: p.updated }, other: { title: tx('The one online'), label: tx('Keep it'), at: Date.parse(remote.updated) }, primary: 'other' });
+          if (r?.pick !== 'mine' || !confirm(tx('Replace the online version of “{title}” with the one on this device? Singers get this device’s version as an update.', { title: p.title })))
+            throw new Error(tx('Not uploaded. To get the other version, open the playlist in the app and download the song.'));
+        }
+      }
     }
   }
+  // Files online that this device never downloaded: reuse them, so a copy with only some parts keeps the others.
+  if (remote?.files) for (const [rid, mk] of Object.entries(remote.files)) if (!old.media[rid]) { old.media[rid] = mk; if (remote.sizes?.[rid]) old.sizes[rid] = remote.sizes[rid]; }
   // Sealed (encrypted) when it already was, or when it is new in a password-protected playlist.
   // A song's own setting: it stays encrypted or plain (the switch on a protected playlist's page changes it).
   const pk = opt.seal === false ? null : old.k || (opt.seal ? C.newKey() : null);
-  let media = { ...(old.media || {}) }, sizes = { ...(old.sizes || {}) }; const drop = [];
-  if (!!pk !== !!old.k) { drop.push(...Object.values(media)); media = {}; sizes = {}; }   // switched between plain and sealed: all files again
+  const prev = { ...(old.media || {}) };
+  let media = { ...prev }, sizes = { ...(old.sizes || {}) };
+  if (!!pk !== !!old.k) { media = {}; sizes = {}; }   // switched between plain and sealed: all files again
+  // A file's content: from this device, or else the copy online (opened with the old key when it was sealed).
+  const blobOf = async rid => {
+    const m = await P.idb.get('media', rid); if (m) return m;
+    if (!prev[rid]) return null;
+    const b = await s3('GET', prev[rid]).then(r => r.blob()).catch(() => null); if (!b) return null;
+    const data = old.k ? new Blob([await C.openBytes(old.k, b)]) : b;
+    return { blob: data, size: data.size, type: old.k ? '' : b.type };
+  };
   const j = PPF.stamp(p, P.mapJSON(p)); j.files = {}; j.sizes = {};
   const refs = [...p.tracks, ...p.tracks.flatMap(t => t.more || []), ...[p.score, p.alt?.score].flatMap(sc => !sc ? [] : sc.kind === 'pdf' ? [sc] : sc.kind === 'images' ? sc.items : [])];
   for (const [k, ref] of refs.entries()) {
+    // Replacing another version: make sure the files this copy reuses are still in the bucket.
+    if (media[ref.id] && replacing && !(await s3('HEAD', media[ref.id]).then(() => true, () => false))) { delete prev[ref.id]; delete media[ref.id]; }
     if (!media[ref.id]) {
-      const m = await P.idb.get('media', ref.id); if (!m) continue;
+      const m = await blobOf(ref.id); if (!m) continue;
       onProgress?.(k, refs.length);
       const own = p.tracks.find(t => t === ref || (t.more || []).includes(ref));
       const tl = own ? codeName(P.trackLabel(own)).slice(0, 20).replace(/-+$/, '') : '';
       const mk = `m/${pre}${rand(12)}${tl ? '-' + tl : ''}${pk ? '.enc' : extOf(ref.name || m.name)}`;
-      await s3('PUT', mk, { body: pk ? await C.sealBytes(pk, m.blob) : m.blob, type: pk ? 'application/octet-stream' : m.type || 'application/octet-stream', cache: 'public, max-age=31536000, immutable' });
+      await s3('PUT', mk, { body: pk ? await C.sealBytes(pk, m.blob) : m.blob, type: pk ? 'application/octet-stream' : m.type || ref.type || 'application/octet-stream', cache: 'public, max-age=31536000, immutable' });
       media[ref.id] = mk; sizes[ref.id] = m.size;
     }
     j.files[ref.id] = media[ref.id]; j.sizes[ref.id] = sizes[ref.id] || 0;
   }
   await putJSON(key, pk ? await C.sealMap(pk, j) : j);
-  for (const mid of Object.keys(media)) if (!j.files[mid]) { await s3('DELETE', media[mid]); delete media[mid]; delete sizes[mid]; }
-  for (const mk of drop) await s3('DELETE', mk).catch(() => {});
+  // Files the new version no longer uses. Only when this copy started from the version online (so a removed
+  // part was really removed here); when another device's version was replaced, its files stay in the bucket.
+  const used = new Set(Object.values(j.files));
+  for (const mid of Object.keys(media)) if (!j.files[mid]) { delete media[mid]; delete sizes[mid]; }
+  if (!replacing) for (const mk of new Set(Object.values(prev))) if (!used.has(mk)) await s3('DELETE', mk).catch(() => {});
   p.pub = { key, media, sizes, at: Date.now(), up: p.updated, k: pk || undefined };
   if (p.src?.key === key) p.src = { ...p.src, files: { ...j.files }, sizes: { ...j.sizes }, k: pk || undefined };
   await P.idb.put('pieces', p);
@@ -745,6 +777,8 @@ async function addSheet(code) {
 // The app's ⬆ buttons open admin.html#upload=<piece ids>: upload those songs' changes
 // (after unlocking, if needed), update every playlist that has them, then go back to the app.
 let pending = (location.hash.match(/[#&]upload=([^&]+)/) || [])[1]?.split(',').map(decodeURIComponent).filter(Boolean) || null;
+// &force=1: the singer already chose "Upload mine, replace online" in the app (and confirmed it).
+const forceUp = /[#&]force=1\b/.test(location.hash);
 if (pending) history.replaceState(null, '', location.pathname);
 async function uploadPending() {
   const ids = pending; pending = null;
@@ -760,7 +794,7 @@ async function uploadPending() {
     if (!p) { st.textContent = tx('Not on this device'); failed++; continue; }
     try {
       st.textContent = tx('Uploading…');
-      await propagate(await publishPiece(id, (a, b) => { st.textContent = tx('File {a} of {b}…', { a: a + 1, b }); }));
+      await propagate(await publishPiece(id, (a, b) => { st.textContent = tx('File {a} of {b}…', { a: a + 1, b }); }, { force: forceUp }));
       st.textContent = tx('Uploaded'); ok++;
     } catch (e) { st.textContent = e.message; st.style.color = 'var(--danger)'; failed++; }
   }

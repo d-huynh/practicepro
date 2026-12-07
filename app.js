@@ -3821,7 +3821,7 @@ async function shareSheet() {
 }
 
 const cleanAnchors = l => (Array.isArray(l) ? l : []).filter(a => a && typeof a.t === 'number').map(a => ({ ...(a.page != null ? { t: a.t, page: a.page | 0, pt: [+a.pt[0], +a.pt[1]], pid: typeof a.pid === 'string' ? a.pid.slice(0, 20) : undefined } : { t: a.t, line: a.line | 0, ch: a.ch | 0 }), parts: typeof a.parts === 'string' && /^[SATB]{1,4}$/.test(a.parts) ? a.parts : undefined }));
-async function importFile(f, demo, quiet) {
+async function importFile(f, demo, quiet, opt = {}) {
   try {
     const name = (f.name || '').toLowerCase();
     let j, files = {};
@@ -3869,11 +3869,13 @@ async function importFile(f, demo, quiet) {
           other: { title: quiet ? tx('The playlist’s') : tx('The file’s'), label: quiet ? tx('Use the playlist’s') : tx('Use the file’s'), at, note: quiet ? null : f.name },
           both: tx('Keep both'), primary: quiet ? 'other' : 'mine',
           copyName: quiet ? PPF.copyName(existing.title, existing.updated) : PPF.copyName(p.title, at),
-          bothNote: quiet ? tx('Mine stays as a separate copy with this name, and the playlist’s version takes its place:') : tx('The file opens as a separate copy with this name:') });
+          bothNote: quiet ? tx('Mine stays as a separate copy with this name, and the playlist’s version takes its place:') : tx('The file opens as a separate copy with this name:'),
+          up: quiet && opt.offerUpload ? { title: tx('Mine, for everyone'), label: tx('Upload mine, replace online'), at: existing.updated } : null });
         if (!r) { if (quiet) throw new Error(tx('kept the copy on this device for now')); return; }
+        if (r.pick === 'upload') throw Object.assign(new Error(tx('kept the copy on this device for now')), { uploadMine: true });
         if (r.pick === 'mine') {
-          // Seen and declined: mine now counts as changed from that version, so an upload of mine replaces it.
-          if (j.rev) await setSync(existing.id, { rev: j.rev, fp: 'x', at });
+          // Kept here only. Its version name stays the one it started from, so a later upload of it
+          // still sees the other version online and asks before replacing it.
           if (quiet) return existing.id;
           await openPiece(existing.id); return existing.id;
         }
