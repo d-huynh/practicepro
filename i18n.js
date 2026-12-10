@@ -368,6 +368,7 @@ const S = {
   'First point': { de: 'Erster Punkt', uk: 'Перша точка' },
   'Last point': { de: 'Letzter Punkt', uk: 'Остання точка' },
   'Use from this line': { de: 'Ab dieser Zeile', uk: 'Від цього рядка' },
+  'Later lines move along': { de: 'Folgende Zeilen rücken mit', uk: 'Наступні рядки зсуваються разом' },
   'Pick points between 1 and {n}.': { de: 'Wähle Punkte zwischen 1 und {n}.', uk: 'Виберіть точки від 1 до {n}.' },
   'Points {a} to {b} given to {n} lines from here.': { en: { one: 'Point {a} given to this line.' }, de: { one: 'Punkt {a} dieser Zeile zugeordnet.', other: 'Punkte {a} bis {b} den {n} Zeilen ab hier zugeordnet.' }, uk: { one: 'Точку {a} призначено цьому рядку.', few: 'Точки {a}–{b} призначено {n} рядкам звідси.', many: 'Точки {a}–{b} призначено {n} рядкам звідси.', other: 'Точки {a}–{b} призначено {n} рядкам звідси.' } },
   'Jump to {time}': { de: 'Springe zu {time}', uk: 'Перейти до {time}' },

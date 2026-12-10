@@ -2406,7 +2406,8 @@ function ptPop(seg) {
   // What the line would get "in order": the point after the one before it.
   let prev = -1; for (let i = seg - 1; i >= 0; i--) { const p = gptMap.segPt[i]; if (p >= 0) { prev = p; break; } }
   const auto = prev + 1 < pts.length ? prev + 1 : -1;
-  const sel = h('select', { 'aria-label': tx('Score point'), onchange: () => setPtLink(seg, sel.value) },
+  const mv = h('input', { type: 'checkbox', checked: ls.get('ptShift', true), onchange: () => ls.set('ptShift', mv.checked) });
+  const sel = h('select', { 'aria-label': tx('Score point'), onchange: () => setPtLink(seg, sel.value, mv.checked) },
     h('option', { value: 'auto' }, auto >= 0 ? tx('In order (point {n})', { n: auto + 1 }) : tx('In order (no points left)')),
     pts.map((q, i) => h('option', { value: String(i + 1) }, tx('Point {n} · p.{page}', { n: i + 1, page: q.page + 1 }))),
     h('option', { value: '0' }, tx('No point')));
@@ -2429,6 +2430,7 @@ function ptPop(seg) {
   const pop = h('div', { class: 'tpop ppop', role: 'dialog', 'aria-label': tx('Score point') },
     h('span', { class: 'tpop-t' }, start ? tx('Point {n} · page {page}', { n: k + 1, page: pts[k].page + 1 }) : tx('No score point')), sel,
     start ? h('button', { type: 'button', class: 'btn', onclick: () => showCompPoint(k) }, tx('Show')) : null,
+    h('label', { class: 'pp-row muted small' }, mv, tx('Later lines move along')),
     from.length ? h('div', { class: 'pp-row' }, h('span', { class: 'muted small' }, tx('Reuse points:')),
       ...from.slice(0, 4).map(src => h('button', { type: 'button', class: 'btn', onclick: () => copyFrom(src) }, tx('Copy from {name}', { name: src.name || tx('the start') })))) : null,
     h('div', { class: 'pp-row' }, h('span', { class: 'muted small' }, tx('Points')), n1, h('span', { class: 'muted small' }, tx('to')), n2,
@@ -2437,7 +2439,8 @@ function ptPop(seg) {
 }
 // Line links: 'auto' = next point in order, 0 = no point, N = point N. The line after the changed ones keeps the
 // point it had (pinned with its own link), so the rest of the text does not shift.
-function applyPtLinks(changes, focus) {
+// shift: the later lines move along instead (lines after it that are linked to a later point are renumbered by the same step).
+function applyPtLinks(changes, focus, shift) {
   closeTimePop(); commitLyricEdits();
   const { lv, sv } = viewsOf(piece); if (!lv || !sv || !changes.size) return;
   const before = linkMaps(sv, lv.score, model), key = sg => sg.line + ':' + sg.ch;
@@ -2447,13 +2450,24 @@ function applyPtLinks(changes, focus) {
   const real = k => model.segs[k] && model.segs[k].line < model.realCount;
   let nx = last + 1; while (nx < model.segs.length && (!real(nx) || changes.has(nx))) nx++;
   const pin = () => { if (nx >= model.segs.length || links.has(key(model.segs[nx]))) return; const mp = linkMaps(sv, { links: [...links.values()] }, model); if (mp.segPt[nx] !== before.segPt[nx]) links.set(key(model.segs[nx]), { point: before.segPt[nx] + 1, line: model.segs[nx].line, ch: model.segs[nx].ch }); };
-  pin();
+  if (shift) {
+    // Point the chain would give the line after the change, before and after it.
+    const nextOf = (mp, k) => { for (let i = k; i >= 0; i--) if (mp.segPt[i] >= 0) return mp.segPt[i] + 1; return 0; };
+    const after = linkMaps(sv, { links: [...links.values()] }, model);
+    const o = nextOf(before, last), d = nextOf(after, last) - o, n = (sv.score.points || []).length;
+    if (d) for (const [kk, l] of [...links]) {
+      const k = segOf({ line: l.line, ch: l.ch }, model);
+      if (k <= last || !(l.point >= 1) || l.point - 1 < Math.min(o, o + d)) continue;
+      const np = l.point + d;
+      if (np < 1) links.delete(kk); else links.set(kk, { ...l, point: Math.min(np, n) });
+    }
+  } else pin();
   piece.score = { ...piece.score, links: [...links.values()] };
   mergeLinked(); vCache = null; savePiece(); renderLyrics(); renderComp(); curIdx = -2; tick();
   const k = gptMap?.segPt[focus];
   if (k >= 0) requestAnimationFrame(() => setTimeout(() => showCompPoint(k), 300));
 }
-function setPtLink(seg, v) { applyPtLinks(new Map([[seg, v]]), seg); }
+function setPtLink(seg, v, shift) { applyPtLinks(new Map([[seg, v]]), seg, shift); }
 // After links change: for each point, lines that have times keep them and the point takes them (one time per use);
 // a point whose lines have no times gives its times to them. Nothing timed is lost.
 function mergeLinked() {
@@ -2855,9 +2869,29 @@ function updatePointsHint() {
   $('#ptUndoBtn').disabled = !pointsUndo.length;
 }
 function editPoints(fn) {
-  pointsUndo.push(JSON.stringify({ pts: points(), sel: selPoint })); if (pointsUndo.length > 100) pointsUndo.shift();
+  const lv = viewsOf(piece).lv;
+  pointsUndo.push(JSON.stringify({ pts: points(), sel: selPoint, links: lv?.score.links, an: piece.anchors, loose: piece.loose })); if (pointsUndo.length > 100) pointsUndo.shift();
   if (!piece.score.points) piece.score.points = [];
-  fn(piece.score.points); savePiece(); renderDots(); updatePointsHint(); setMode(mode, true);
+  const ids0 = piece.score.points.map(q => q.id);
+  fn(piece.score.points); renumberLinks(ids0); savePiece(); renderDots(); updatePointsHint(); setMode(mode, true);
+}
+// Text links name points by number ("@3"), so after points are added or removed in the PDF they are renumbered:
+// a line linked to point 3 stays on that point. A line whose point was removed goes back to "in order", so the
+// lines after it move up. Timings of removed points are kept as loose timestamps.
+function renumberLinks(ids0) {
+  const { lv, sv } = viewsOf(piece); if (!sv) return;
+  const now = new Map((sv.score.points || []).map((q, i) => [q.id, i])), gone = new Set(ids0.filter(id => !now.has(id)));
+  if (lv?.score.links) lv.score.links = lv.score.links.flatMap(l => {
+    if (!(l.point >= 1)) return [l];
+    const id = ids0[l.point - 1], i = id == null ? -1 : now.get(id) ?? -1;
+    return i < 0 ? [] : [{ ...l, point: i + 1 }];
+  });
+  if (gone.size) {
+    const an = viewAnchors(piece, sv);
+    piece.loose = [...(piece.loose || []), ...an.filter(a => gone.has(a.pid)).map(a => ({ t: a.t }))].sort((a, b) => a.t - b.t);
+    setViewAnchors(piece, sv, an.filter(a => !gone.has(a.pid)));
+  }
+  vCache = null; compIdx = -2;
 }
 // Margins mode: whole pages, the cut-off parts shaded, a handle on each margin. Page 1 sets the default.
 function renderMargins() {
@@ -4029,12 +4063,13 @@ async function editScoreFiles(change) {
   else sc.items = after;
   if (sc.pageCrop) { const pc = {}; for (const [k, c] of Object.entries(sc.pageCrop)) { const np = pmap.get(+k); if (np > 0) pc[np] = c; } if (Object.keys(pc).length) sc.pageCrop = pc; else delete sc.pageCrop; }
   if (!sc.crop) delete sc.crop;
-  const pts = sc.points || [], gone = new Set();
+  const pts = sc.points || [], gone = new Set(), ids0 = pts.map(q => q.id);
   sc.points = pts.filter(q => { const np = pmap.get(q.page); if (np == null) { gone.add(q.id); return false; } q.page = np; return true; });
   const list = viewAnchors(piece, v).filter(a => !(a.page != null && pmap.get(a.page) == null)).map(a => a.page != null ? Object.assign(a, { page: pmap.get(a.page) }) : a);
   setViewAnchors(piece, v, list);
   piece.loose = [...(piece.loose || []), ...viewAnchors(piece, v).filter(a => gone.has(a.pid)).map(a => ({ t: a.t }))];
   setViewAnchors(piece, v, viewAnchors(piece, v).filter(a => !gone.has(a.pid)));
+  renumberLinks(ids0);
   vCache = null; await savePiece(true); closeSheet();
   if (removed.length) await gcMedia(removed.map(x => x.id));
   await checkMissing(); await renderScore(); curIdx = -2; tick(); highlight(true);
@@ -4529,7 +4564,8 @@ try { navigator.mediaSession.setActionHandler('previoustrack', () => jumpPoint(-
 $('#undoBtn').onclick = undo;
 $('#rerecStop').onclick = () => stopRerec(tx('Re-recording ended.'));
 $('#nextBtn').onclick = () => isPages() ? nextPoint() : nextSeg();
-$('#ptUndoBtn').onclick = () => { const s = pointsUndo.pop(); if (!s) return; const o = JSON.parse(s); piece.score.points = o.pts; selPoint = o.sel; const byId = new Map(o.pts.map(q => [q.id, q])); for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q = a.pid && byId.get(a.pid); if (q) { a.page = q.page; a.pt = q.pt.slice(); } } curIdx = -2; savePiece(); tick(); renderDots(); updatePointsHint(); setMode(mode, true); };
+$('#ptUndoBtn').onclick = () => { const s = pointsUndo.pop(); if (!s) return; const o = JSON.parse(s); piece.score.points = o.pts; selPoint = o.sel;
+  if ('an' in o) { const lv = viewsOf(piece).lv; if (lv) { if (o.links) lv.score.links = o.links; else delete lv.score.links; } piece.anchors = o.an; piece.loose = o.loose || []; vCache = null; compIdx = -2; } const byId = new Map(o.pts.map(q => [q.id, q])); for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q = a.pid && byId.get(a.pid); if (q) { a.page = q.page; a.pt = q.pt.slice(); } } curIdx = -2; savePiece(); tick(); renderDots(); updatePointsHint(); setMode(mode, true); };
 $('#ptDelBtn').onclick = () => { if (selPoint == null || !points().length) return; editPoints(list => { list.splice(selPoint, 1); selPoint = list.length ? Math.max(0, Math.min(selPoint - 1, list.length - 1)) : null; }); };
 const seekEl = $('#seek');
 seekEl.addEventListener('input', () => { seeking = true; const d = (audio.duration || 0) * 1000; $('#tCur').textContent = fmt(seekEl.value / 1000 * d); });
