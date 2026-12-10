@@ -208,15 +208,17 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 /* Player: the position bar has its own full-width line; every button sits in one row below it. */
 .prog { display: flex; flex-direction: column; gap: 0; font-variant-numeric: tabular-nums; font-size: .8rem; }
 .prog[hidden] { display: none; }
-.seekrow { position: relative; display: flex; }
+.seekrow { position: relative; display: flex; align-items: center; gap: 6px; }
 .seekrow:has(.navmarks:not([hidden])) { padding-top: 9px; }
 .seekrow .navmarks { top: 9px; bottom: 0; }
 .prog input[type=range] { flex: 1; width: 100%; min-width: 0; margin: 0; accent-color: var(--accent); height: 18px; }
 .ctlrow { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.ctlrow .times { white-space: nowrap; padding-left: 4px; color: var(--muted); }
-.ctlrow #tCur { color: var(--ink); }
+.seekrow .times { white-space: nowrap; flex: none; color: var(--muted); padding-right: 2px; }
+.seekrow #tCur { color: var(--ink); }
 .ctlgap { flex: 1; min-width: 0; }
-.prog select { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 2px 4px; min-height: 32px; font-size: .8rem; }
+/* Speed: plain text, no border or arrow; still a full-height tap target. */
+.prog select { -webkit-appearance: none; appearance: none; border: 0; background: transparent; color: var(--ink); border-radius: 8px; padding: 2px 3px; min-height: 32px; font-size: .8rem; font-weight: 700; text-align: center; cursor: pointer; flex: none; }
+.prog select:focus-visible { outline: 2px solid var(--accent); }
 .prog .btn.icon { width: auto; min-width: 34px; min-height: 32px; padding: 0 6px; font-size: .78rem; }
 .row { display: flex; align-items: center; gap: 8px; }
 .row .btn { min-height: 52px; }
@@ -224,12 +226,14 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .play svg { width: 18px; height: 18px; }
 .jump { width: 34px; height: 34px; border: 0; background: transparent; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 10px; padding: 0; }
 .jump:active { background: var(--raise); }
-@media (max-width: 340px) { .ctlrow .tsep, #tDur { display: none; } }
-.trackbtn { font-weight: 700; white-space: nowrap; }
+/* Track name takes the free space in the button row (the spacer steps aside). */
+.trackbtn { font-weight: 700; white-space: nowrap; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; justify-content: flex-start; }
+.prog .btn.icon.trackbtn:not([hidden]) { display: block; text-align: left; line-height: 32px; }
+.ctlrow:has(#trackBtn:not([hidden])) .ctlgap { display: none; }
 .trackbtn[hidden] { display: none; }
 /* Narrow phones: slimmer transport buttons so the row still fits one line. */
-@media (max-width: 420px) { .ctlrow { gap: 2px; } .ctlrow .jump { width: 28px; } .ctlrow .times { padding-left: 2px; } .prog .btn.icon { min-width: 30px; padding: 0 4px; } .prog select { padding: 2px 1px; } }
-@media (max-width: 380px) { .ctlrow .tsep, #tDur { display: none; } }
+@media (max-width: 420px) { .ctlrow { gap: 2px; } .ctlrow .jump { width: 28px; } .prog .btn.icon { min-width: 30px; padding: 0 4px; } .prog select { padding: 2px 1px; } .seekrow { gap: 4px; } }
+@media (max-width: 340px) { .seekrow .tsep, #tDur { display: none; } }
 .editbtn { min-height: 40px; padding: 6px 10px; font-weight: 700; flex: none; }
 .editbtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .editbar { display: flex; align-items: center; gap: 8px; padding-block: 5px; background: var(--raise); border-bottom: 1px solid var(--line); }

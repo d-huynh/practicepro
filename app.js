@@ -1903,7 +1903,7 @@ function renderVoiceBtn() {
   const name = cur ? (pc.length ? pc.map(c => c === 'F' ? tx('All') : c).join('+').slice(0, 5) : cur.label.slice(0, 4)) : '♪';
   const tb = $('#trackBtn'), many = !videoOnly() && sources().length > 1;
   if (tb) {   // track button: one tap to the list of tracks
-    tb.hidden = !many; tb.textContent = '♪ ' + name;
+    tb.hidden = !many; tb.textContent = '♪ ' + (cur?.label || name);
     tb.setAttribute('aria-label', tx('Track: {track}. Change', { track: cur?.label || '' }));
   }
   // With the track button showing, the playback button shows the verse, or a settings icon.
