@@ -2188,7 +2188,7 @@ function timePop(seg, anchor) {
   const rm = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); pushUndo(); takeActive = false; piece.anchors = piece.anchors.filter(x => x !== a); if (+seg === 0 && !lineTimings(0).length) piece.noAutoStart = true; done(); toast(tx('Removed this time. Undo brings it back.')); } }, tx('Remove'));
   const sep = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (a) { closeTimePop(); splitTimeSheet(seg, a); } } }, tx('Time per part…'));
   const rr = +seg < onePassEnd() ? h('button', { type: 'button', class: 'btn', onclick: () => { closeTimePop(); startRerec(+seg); } }, tx('Re-record from here')) : null;
-  const clr = h('button', { type: 'button', class: 'btn danger', onclick: () => { closeTimePop(); clearFrom(seg); } }, tx('Clear from here'));
+  const clr = h('button', { type: 'button', class: 'btn danger', onclick: () => { closeTimePop(); clearSheet(+seg); } }, tx('Clear times…'));
   // Now: sets this line's time (for the part being edited) to the playing position. While playing, the tap delay
   // correction applies as with Next; while paused, the exact position is used.
   const setNow = () => {
@@ -2250,13 +2250,32 @@ function splitTimeSheet(seg, a) {
       toast(tx('{partsLabel} has its own time on this line now. Nudge it to fit.', { partsLabel: partsLabel(cur) }));
     } }, tx('Add')));
 }
-function clearFrom(seg) {
+// Clear the timings of the part being edited: this line, its section, this line and the lines below (text order), or all.
+function clearSheet(seg) {
   commitLyricEdits();
-  let r0 = 0; for (const li of model.order) { if ((model.lineSegs[li] || []).some(sg => sg.index === seg)) break; r0 += (model.lineSegs[li] || []).length; }
-  const pos = timingPos();
-  const keep = piece.anchors.filter(a => !(a.line != null && (pos.get(a) ?? -1) >= r0 && editsTiming(a)));
+  const blk = verseInfo(model, piece.anchors).blocks.find(b => !b.virtual && b.lines.includes(model.segs[seg]?.line));
+  const name = blk ? labelDisp(blk.name) || tx('this section') : '';
+  const b = (label, scope) => h('button', { class: 'btn' + (scope === 'all' ? ' danger' : ''), onclick: () => { closeSheet(); clearTimes(seg, scope, blk); } }, label);
+  openSheet(editFor ? tx('Clear times for {parts}', { parts: partsLabel(editFor) }) : tx('Clear times'),
+    b(tx('This line'), 'line'), blk ? b(tx('Section: {name}', { name }), 'section') : null, b(tx('From here down'), 'from'), b(tx('All lines'), 'all'),
+    h('p', { class: 'muted small', style: 'margin:0' }, tx('Undo brings cleared times back.')));
+}
+function clearTimes(seg, scope, blk) {
+  commitLyricEdits();
+  let hit;
+  if (scope === 'from') {
+    let r0 = 0; for (const li of model.order) { if ((model.lineSegs[li] || []).some(sg => sg.index === seg)) break; r0 += (model.lineSegs[li] || []).length; }
+    const pos = timingPos(); hit = a => (pos.get(a) ?? -1) >= r0;
+  } else if (scope === 'section' && blk) {
+    const segs = new Set(blk.lines.flatMap(li => (model.lineSegs[li] || []).map(sg => sg.index))); hit = a => segs.has(segOf(a));
+  } else if (scope === 'line') hit = a => segOf(a) === seg;
+  else hit = () => true;
+  const sel = a => a.line != null && hit(a);
+  const keep = piece.anchors.filter(a => !(sel(a) && editsTiming(a)));
   const n = piece.anchors.length - keep.length;
-  if (!n) return toast(editFor && piece.anchors.some(a => a.line != null && (pos.get(a) ?? -1) >= r0 && forPart(a, editFor, model)) ? tx('The timings from here are shared with other parts. Set “Timings for” to All to clear them.') : tx('No timings to clear from here.'));
+  if (!n) return toast(editFor && piece.anchors.some(a => sel(a) && forPart(a, editFor, model)) ? tx('These timings are shared with other parts. Set “Timings for” to All to clear them.') : tx('No timings to clear here.'));
+  if (rerec) stopRerec();
+  if (!keep.some(a => a.line != null && segOf(a) === 0) && piece.anchors.some(a => a.line != null && segOf(a) === 0)) piece.noAutoStart = true;
   pushUndo(); takeActive = false; piece.anchors = keep;
   deriveLinked(); savePiece(); curIdx = -2; tick(); highlight(true); refreshGutter();
   toast((editFor ? txn('Cleared {n} timings for {parts}. Undo brings them back.', n, { parts: partsLabel(editFor) }) : txn('Cleared {n} timings. Undo brings them back.', n)), 4200);
@@ -2279,7 +2298,7 @@ function updateTimes() {
   $('#tCur').textContent = fmt(nowMs()); $('#tDur').textContent = fmt(d);
   if (!seeking) $('#seek').value = d ? Math.round(nowMs() / d * 1000) : 0;
 }
-function seekTo(ms) { if (!audio.src) return; audio.currentTime = Math.max(0, ms) / 1000; tick(); }
+function seekTo(ms) { if (!audio.src) return; if (rerec?.auto) { rerec = null; updateRerecUi(); } audio.currentTime = Math.max(0, ms) / 1000; tick(); }
 // Tapping a line or a dot: go there and play, even when the player was paused.
 function seekPlay(ms) { if (!audio.src) return; seekTo(ms); if (audio.paused) audio.play().catch(() => {}); }
 function skip(s) { seekTo(nowMs() + s * 1000); }
@@ -3097,7 +3116,7 @@ function highlight(force) {
     if (ns >= model.segs.length) ns = -1;
     if (mode === 'breaks') ns = -1;
     // Re-recording: the line to record next is the focus (marked and followed), not the line playing or the time just recorded.
-    const hc = rr ? -1 : cs;
+    const hc = rr && !rerec.auto ? -1 : cs;
     if (force || hc !== lastCs || ns !== lastNs) {
       scoreEl.querySelectorAll('.seg.cur, .seg.next, .seg.rrnext').forEach(e => e.classList.remove('cur', 'next', 'rrnext'));
       if (hc >= 0 && mode !== 'breaks') segEls[hc]?.classList.add('cur');
@@ -3106,7 +3125,7 @@ function highlight(force) {
       if (target && (rr ? ns !== lastNs || force : cs !== lastCs || force) && mode !== 'breaks') follow(target);
       lastCs = hc; lastNs = ns; markOther();
     }
-    $('#nextLbl').textContent = rr && ns >= 0 ? tx('Re-record: {text}', { text: model.segs[ns].text }) : ns >= 0 ? model.segs[ns].text : (model.segs.length ? (mode === 'sync' && onePassEnd() < model.segs.length ? tx('End of the verse') : tx('End of lyrics')) : '');
+    $('#nextLbl').textContent = rr && !rerec.auto && ns >= 0 ? tx('Re-record: {text}', { text: model.segs[ns].text }) : ns >= 0 ? model.segs[ns].text : (model.segs.length ? (mode === 'sync' && onePassEnd() < model.segs.length ? tx('End of the verse') : tx('End of lyrics')) : '');
   } else {
     if (!markerEl) markerEl = h('div', { class: 'marker' });
     if (mode === 'sync' && points().length) {
@@ -3462,6 +3481,17 @@ function nextSeg() {
   commitLyricEdits();
   if (!model) return;
   if (rerec) return rerecNext();
+  // Text: re-recording is the default. Next times the line after the one playing and replaces only that line's time
+  // (for the part being edited); the lines below keep theirs. Later Nexts go on line by line until the player is moved.
+  if (isLyrics()) {
+    if (!audio.src || !activeTrack) return toast(tx('Add a practice track first.'));
+    const i = findIdx(nowMs()), cs = i >= 0 ? segOf(piece.anchors[i]) : -1, n = nextSegFor(cs);
+    if (n >= model.segs.length && editFor && !model.segs.some(sg => linePartsOf(sg.line) === editFor)) return toast(tx('No line is tagged {partsLabel}. Tag lines [{partsLabel2}], or pick other parts in “Timings for”.', { partsLabel: partsLabel(editFor), partsLabel2: partsLabel(editFor) }), 4200);
+    if (n >= model.segs.length) return toast(onePassEnd() < model.segs.length ? tx('That was the last line of the verse. The other verses reuse these timings.') : tx('That was the last line.'));
+    stretchFrom = null; takeActive = false;
+    rerec = { seg: n, last: null, hist: [], depth: undoStack.length, auto: true };
+    return rerecNext();
+  }
   stamp(t => {
     const i = findIdx(t), cs = i >= 0 ? segOf(piece.anchors[i]) : -1, n = nextSegFor(cs);
     if (n >= model.segs.length && editFor && !model.segs.some(sg => linePartsOf(sg.line) === editFor)) { toast(tx('No line is tagged {partsLabel}. Tag lines [{partsLabel2}], or pick other parts in “Timings for”.', { partsLabel: partsLabel(editFor), partsLabel2: partsLabel(editFor) }), 4200); return null; }
@@ -3508,7 +3538,7 @@ function rerecNext() {
   const n = nextSegFor(seg);
   deriveLinked(); savePiece(); curIdx = -2; renderDots();
   if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
-  if (n >= model.segs.length) { rerec.seg = n; refreshGutter(); stopRerec(tx('That was the last line. Re-recording ended. Undo brings back the old time.')); return; }
+  if (n >= model.segs.length) { rerec.seg = n; refreshGutter(); stopRerec(rerec.auto ? tx('That was the last line.') : tx('That was the last line. Re-recording ended. Undo brings back the old time.')); return; }
   rerec.seg = n;
   refreshGutter(); tick(); highlight(true);
   if (badTimes().has(a)) toast(tx('This time is out of order with the lines around it (shown red).'));
@@ -3517,8 +3547,8 @@ function rerecNext() {
 function isJust(a) { const l = rerec?.last; return !!l && a.t === l.t && a.line === l.line && a.ch === l.ch && (a.parts || '') === (l.parts || ''); }
 function updateRerecUi() {
   const b = $('#rerecStop'); if (!b) return;
-  b.hidden = !rerec || mode !== 'sync';
-  $('#nextBtn').classList.toggle('rerec', !!rerec && mode === 'sync');
+  b.hidden = !rerec || rerec.auto || mode !== 'sync';
+  $('#nextBtn').classList.toggle('rerec', !!rerec && !rerec.auto && mode === 'sync');
 }
 function toggleBreak(line, ch) {
   const segs = model.lineSegs[line]; if (!segs?.length) return;
