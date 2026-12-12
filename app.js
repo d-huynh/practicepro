@@ -819,9 +819,17 @@ function verseInfo(md, anchors) {
     for (const ok of tests) { for (let j = i - 1; j >= 0 && !base; j--) if (blocks[j].timed && !blocks[j].virtual && ok(blocks[j])) base = blocks[j]; if (base) break; }
     if (base) { base.alts.push(b); b.base = base; b.verse = base.alts.length; }
   });
-  const count = 1 + Math.max(0, ...blocks.filter(b => b.timed).map(b => b.alts.length));
+  const tCount = 1 + Math.max(0, ...blocks.filter(b => b.timed).map(b => b.alts.length));
+  // From the text alone (no timings needed): the [Verse] sections, else the most repeated section name, else the blocks.
+  const real = blocks.filter(b => !b.virtual), per = new Map();
+  for (const b of real) { const k = stem(b); if (k || !labelled) per.set(k, (per.get(k) || 0) + 1); }
+  const textCount = per.has('verse') ? per.get('verse') : Math.max(1, ...per.values());
+  // Once lines have timings, they decide (untimed blocks reuse the timed ones as later verses); before that, the text.
+  // The editor can set the number by hand (piece.verseCount).
+  const set = Number.isInteger(piece?.verseCount) && piece.verseCount > 0 ? piece.verseCount : 0;
+  const anyTimed = blocks.some(b => b.timed), count = set || (anyTimed ? tCount : textCount);
   const blockOfLine = new Map(); blocks.forEach(b => b.lines.forEach(l => blockOfLine.set(l, b)));
-  return { blocks, count, blockOfLine };
+  return { blocks, count, textCount, auto: anyTimed ? tCount : textCount, set: !!set, blockOfLine };
 }
 function verseMap(md, vi, v) {
   const fwd = new Map(), inv = new Map();
@@ -851,7 +859,7 @@ function verses() {
   if (!md) return null;
   const tr = piece.tracks?.find(t => t.id === activeTrack);
   if (tr?.oneVerse && tr.durationMs) an = an.filter(a => a.t <= joinedMs(tr.segments, tr.durationMs) + 500);
-  const key = (tr?.oneVerse ? 'one|' : '') + md.lines.length + '|' + an.length + '|' + (piece.verse || 0) + '|' + sc.text.length + '|' + (an[0]?.t ?? '');
+  const key = (tr?.oneVerse ? 'one|' : '') + md.lines.length + '|' + an.length + '|' + (piece.verse || 0) + '|' + sc.text.length + '|' + (an[0]?.t ?? '') + '|' + (piece.verseCount || '');
   if (vCache?.key === key && vCache.md === md) return vCache;
   const vi = verseInfo(md, an); const v = Math.min(piece.verse || 0, vi.count - 1);
   vCache = { key, md, vi, v, map: verseMap(md, vi, v) };
@@ -1430,6 +1438,14 @@ const TS = String.raw`((?:\d{1,2}:)?\d{1,2}:\d{2}(?:\.\d{1,3})?)`;
 const TS_START = new RegExp(String.raw`^\s*(?:[-*•]\s*)?[\[(]?` + TS + String.raw`[\])]?(?=\s|$|[-–—:|.,])`);
 const TS_END = new RegExp(String.raw`\s[\[(]?` + TS + String.raw`[\])]?\s*$`);
 const TS_LEAD = new RegExp(String.raw`^([\[(]?)` + TS + String.raw`([\])]?)(?=\s|$)`);
+// A time typed in a box: "2:10", "2:10.5", "1:02:10"; also "2.10.5" / "2 10" / "2,5" (phone keyboards) and plain seconds ("130"). Returns ms or null.
+function typedMs(v) {
+  v = String(v || '').trim().replace(/,/g, '.').replace(/\s*[;\s]\s*/g, ':');
+  if (!v.includes(':') && /^\d{1,2}\.\d{1,2}\.\d{1,3}$/.test(v)) v = v.replace('.', ':');
+  if (/^\d{1,4}(?:\.\d{1,3})?$/.test(v)) return Math.round(parseFloat(v) * 1000);
+  if (!/^\d{1,2}(?::\d{1,2}){1,2}(?:\.\d{1,3})?$/.test(v)) return null;
+  return Math.round(tsToMs(v));
+}
 function tsToMs(s) { const p = s.split(':').map(Number); let sec = 0; for (const n of p) sec = sec * 60 + n; return sec * 1000; }
 function parseTimestamps(text) {
   const out = [];
@@ -2219,7 +2235,7 @@ function copyTimingsSheet(tgt) {
   let src = [x => stem(x) === stem(tgt) && x.lines.length === tgt.lines.length, x => stem(x) === stem(tgt), x => x.lines.length === tgt.lines.length, () => true]
     .reduce((r, ok) => r || before.find(ok) || null, null) || srcs[0];
   const own = tgt.src.length ? tgt.src[0].t : null;
-  const startIn = h('input', { type: 'text', id: 'cpStart', inputmode: 'decimal', autocomplete: 'off', value: fmtTs(own ?? nowMs()), style: 'width:7em' });
+  const startIn = h('input', { type: 'text', id: 'cpStart', autocomplete: 'off', value: fmtTs(own ?? nowMs()), style: 'width:7em' });
   const nowB = h('button', { type: 'button', class: 'btn' }, tx('Now'));
   nowB.onclick = () => { startIn.value = fmtTs(nowMs()); };
   const ownB = own != null ? h('button', { type: 'button', class: 'btn', onclick: () => { startIn.value = fmtTs(own); } }, tx('Its own ({time})', { time: fmt(own, true) })) : null;
@@ -2240,8 +2256,8 @@ function copyTimingsSheet(tgt) {
     h('div', { class: 'field' }, h('label', { for: 'cpStart' }, tx('Start {nm} at', { nm: nm(tgt) })), h('div', { class: 'row', style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, startIn, nowB, ownB), note),
     h('button', { class: 'btn primary', onclick: () => {
       const v = startIn.value.trim();
-      if (!/^\d{1,2}(?::\d{1,2}){0,2}(?:\.\d{1,3})?$/.test(v)) return toast(tx('Type a start time like 1:23 or 1:23.4.'));
-      if (copyTimings(src, tgt, Math.round(tsToMs(v)))) closeSheet();
+      const ms = typedMs(v); if (ms == null) return toast(tx('Type a start time like 1:23 or 1:23.4.'));
+      if (copyTimings(src, tgt, ms)) closeSheet();
     } }, tx('Copy timings')));
 }
 function copyTimings(src, tgt, start) {
@@ -2297,7 +2313,7 @@ function timePop(seg, anchor) {
   const lbl = h('span', { class: 'tpop-t' });
   // Edits go to this exact time. Undo swaps the list, so check it is still there.
   const cur = () => anchor && piece.anchors.includes(anchor) ? anchor : null;
-  const show = () => { const a = cur(); lbl.textContent = a ? fmt(a.t, true) + (a.parts ? ' · ' + partsLabel(a.parts) : '') + (badTimes().has(a) ? ' ' + tx('(out of order)') : '') : tx('No timing'); minus.disabled = plus.disabled = rm.disabled = sep.disabled = !a; };
+  const show = () => { const a = cur(); lbl.textContent = a ? fmt(a.t, true) + (a.parts ? ' · ' + partsLabel(a.parts) : '') + (badTimes().has(a) ? ' ' + tx('(out of order)') : '') : tx('No timing'); minus.disabled = plus.disabled = rm.disabled = sep.disabled = shf.disabled = !a; };
   const done = () => { deriveLinked(); savePiece(); curIdx = -2; tick(); highlight(true); refreshGutter(); };
   // Nudging moves the time and cues the audio just before it, but never starts playback.
   const nudge = d => { const a = cur(); if (!a) return; pushUndo(); takeActive = false; a.t = Math.max(0, a.t + d); piece.anchors.sort((x, y) => x.t - y.t); done(); show(); lastUserScroll = 0; seekTo(Math.max(0, a.t - 500)); };
@@ -2307,6 +2323,7 @@ function timePop(seg, anchor) {
   const sep = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (a) { closeTimePop(); splitTimeSheet(seg, a); } } }, tx('Time per part…'));
   const rr = +seg < onePassEnd() ? h('button', { type: 'button', class: 'btn', onclick: () => { closeTimePop(); startRerec(+seg); } }, tx('Re-record from here')) : null;
   const clr = h('button', { type: 'button', class: 'btn danger', onclick: () => { closeTimePop(); clearSheet(+seg); } }, tx('Clear times…'));
+  const shf = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (a) { closeTimePop(); shiftSheet(a); } } }, tx('Shift later times…'));
   // Now: sets this line's time (for the part being edited) to the playing position. While playing, the tap delay
   // correction applies as with Next; while paused, the exact position is used.
   const setNow = () => {
@@ -2338,7 +2355,7 @@ function timePop(seg, anchor) {
     : a0 && sf === a0 ? h('button', { type: 'button', class: 'btn', onclick: () => { stretchFrom = null; closeTimePop(); refreshGutter(); } }, tx('Cancel stretch')) : null;
   const cps = copySections(), cpBlk = cps.find(b => b.lines.includes(model.segs[seg]?.line));
   const cp = cpBlk && cps.some(b => b !== cpBlk && b.src.length) ? h('button', { type: 'button', class: 'btn', onclick: () => { closeTimePop(); copyTimingsSheet(cpBlk); } }, tx('Copy timings…')) : null;
-  pop.append(...[lbl, nowB, minus, plus, rm, sep, st, sfBtn, cp, rr, clr].filter(Boolean)); show();
+  pop.append(...[lbl, nowB, minus, plus, rm, sep, shf, st, sfBtn, cp, rr, clr].filter(Boolean)); show();
   pop.addEventListener('pointerdown', e => e.preventDefault());
   pop.dataset.seg = seg; document.body.append(pop); placePop(pop);
 }
@@ -2371,6 +2388,32 @@ function splitTimeSheet(seg, a) {
     } }, tx('Add')));
 }
 // Clear the timings of the part being edited: this line, its section, this line and the lines below (text order), or all.
+// Shift: this time and every later one (same part rule as clearing; score points only when editing All) move
+// by the same amount. Lines without a time stay untimed.
+function shiftSheet(a0) {
+  commitLyricEdits();
+  const hits = () => piece.anchors.filter(a => a.t >= a0.t && (a.line != null ? editsTiming(a) : !editFor));
+  const n = hits().length;
+  const go = d => {
+    if (!piece.anchors.includes(a0)) return closeSheet();
+    const l = hits(); if (!l.length || !d) return closeSheet();
+    if (rerec) stopRerec();
+    pushUndo(); takeActive = false;
+    for (const a of l) a.t = Math.max(0, Math.round(a.t + d));
+    piece.anchors.sort(byT); closeSheet();
+    deriveLinked(); vCache = null; savePiece(); curIdx = -2; compIdx = -2; tick(); highlight(true); refreshGutter(); navSoon(); if (tpOpen) renderTPanel();
+    const nb = l.filter(a => badTimes().has(a)).length;
+    toast(txn('Moved {n} timings by {s} s.', l.length, { s: (d > 0 ? '+' : '−') + (Math.abs(d) / 1000).toFixed(1) }) + (nb ? ' ' + txn('{n} are out of order with the lines around them (shown red).', nb) : '') + ' ' + tx('Undo brings back the times before.'), 4200);
+  };
+  const amt = h('input', { type: 'text', id: 'shAmt', autocomplete: 'off', placeholder: '-1.5', style: 'width:6em' });
+  const q = d => h('button', { type: 'button', class: 'btn', onclick: () => go(d) }, (d > 0 ? '+' : '−') + Math.abs(d) / 1000 + ' s');
+  const typed = () => { const m = amt.value.trim().replace(',', '.').replace(/^[−–]/, '-').match(/^([+-]?)(.+)$/), ms = m ? typedMs(m[2]) : null; if (ms == null) return toast(tx('Type seconds like -1 or +0.5.')); go(m[1] === '-' ? -ms : ms); };
+  amt.onkeydown = e => { if (e.key === 'Enter') typed(); };
+  openSheet(editFor ? tx('Shift times for {parts}', { parts: partsLabel(editFor) }) : tx('Shift times'),
+    h('p', { class: 'muted small', style: 'margin:0' }, txn('Moves {n} timings, from this one ({time}) on, by the same amount. Untimed lines stay untimed.', n, { time: fmt(a0.t, true) })),
+    h('div', { class: 'row', style: 'display:flex;gap:8px;flex-wrap:wrap' }, q(-1000), q(-500), q(-100), q(100), q(500), q(1000)),
+    h('div', { class: 'field' }, h('label', { for: 'shAmt' }, tx('Other amount (seconds)')), h('div', { class: 'row', style: 'display:flex;gap:8px;align-items:center' }, amt, h('button', { type: 'button', class: 'btn primary', onclick: typed }, tx('Shift')))));
+}
 function clearSheet(seg) {
   commitLyricEdits();
   const blk = verseInfo(model, piece.anchors).blocks.find(b => !b.virtual && b.lines.includes(model.segs[seg]?.line));
@@ -3901,11 +3944,11 @@ function playOrderBox(t) {
     l.forEach((sg, i) => {
       const start = at; at += Math.max(0, Math.min(sg.to ?? end, end) - Math.min(sg.from, end));
       const inp = key => {
-        const x = h('input', { type: 'text', class: 'seg-t', inputmode: 'decimal', autocomplete: 'off', value: sg[key] != null ? fmtTs(sg[key]) : '', placeholder: key === 'to' ? 'end' : '0:00', 'aria-label': (key === 'from' ? tx('Start of {n}', { n: i + 1 }) : tx('End of {n}', { n: i + 1 })) });
+        const x = h('input', { type: 'text', class: 'seg-t', autocomplete: 'off', value: sg[key] != null ? fmtTs(sg[key]) : '', placeholder: key === 'to' ? 'end' : '0:00', 'aria-label': (key === 'from' ? tx('Start of {n}', { n: i + 1 }) : tx('End of {n}', { n: i + 1 })) });
         x.onchange = () => {
           const v = x.value.trim();
           if (!v || /^end$/i.test(v)) { if (key === 'to') delete sg.to; else sg.from = 0; }
-          else if (/^\d{1,2}(?::\d{1,2}){0,2}(?:\.\d{1,3})?$/.test(v)) sg[key] = Math.round(tsToMs(v));
+          else if (typedMs(v) != null) sg[key] = typedMs(v);
           else { toast((key === 'to' ? tx('Type a time in the audio file, like 2:10 or 2:10.5, or leave it empty for the end.') : tx('Type a time in the audio file, like 2:10 or 2:10.5.'))); x.value = sg[key] != null ? fmtTs(sg[key]) : ''; return; }
           if (sg.to != null && sg.to <= sg.from) { toast(tx('The end has to come after the start.')); delete sg.to; }
           changed();
@@ -4034,7 +4077,7 @@ function editToolsSheet(isNew) {
     h('section', { class: 'info-sect' },
       h('button', { class: 'sect-tog', type: 'button', 'aria-expanded': vOpen ? 'true' : 'false', onclick: () => toggle('#verses') }, sheetCaret(vOpen), h('h3', null, tx('Verses and repeat')),
         h('span', { class: 'muted small' }, vn > 1 ? (sel.length === vn ? txn('{n} verses · choir sings all', vn) : txn('{n} verses · choir sings {list}', vn, { list: sel.map(k => k + 1).join(', ') })) : vn === 1 ? tx('1 verse') : '')),
-      vOpen ? h('span', { class: 'muted small' }, vn > 1 ? tx('This song has {vn} verses (counted from the text).', { vn }) : vn === 1 ? tx('This song has one verse. Label the verses in the text, like [Verse 2], or leave an empty line between them.') : tx('Add the text to count the verses.')) : null,
+      vOpen ? (vc ? verseCountRow(vc.vi) : h('span', { class: 'muted small' }, tx('Add the text to count the verses.'))) : null,
       vOpen && vn > 1 ? versesCtl(vn, tx('Verses the choir sings'), tx('Saved with the piece and shared with it. Singers can still change it for themselves.')) : null,
       vOpen ? h('span', { class: 'muted small' }, tx('How many verses each audio holds, and whether it repeats, is set per track: open a track above.')) : null),
     h('button', { class: 'btn', type: 'button', onclick: () => powerSheet(piece) }, tx('Edit everything as text')),
@@ -4042,6 +4085,21 @@ function editToolsSheet(isNew) {
     isNew ? h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'button', onclick: () => { saveNames(); if (!piece.title) { title.focus(); return toast(tx('Give the piece a title.')); } closeSheet(); } }, tx('Done'))) : null);
   if (keepY) panel.scrollTop = keepY;
   if (isNew && !piece.title) setTimeout(() => title.focus(), 50);
+}
+// "This song has [N] verses": counted from the text; the editor can type another number, "Auto" goes back.
+function verseCountRow(vi) {
+  const n = vi.count, auto = vi.auto;
+  const apply = v => { v = Math.round(v); if (!(v >= 1 && v < 50)) return; if (v === auto && !piece.verseCount) return; if (v === auto) delete piece.verseCount; else piece.verseCount = v; vCache = null; opCache = {}; savePiece(); renderTracks(); curIdx = -2; compIdx = -2; tick(); highlight(true); editToolsSheet(); };
+  const inp = h('input', { type: 'number', min: 1, max: 49, inputmode: 'numeric', value: String(n), style: 'width:4.5em', 'aria-label': tx('Number of verses') });
+  inp.onchange = () => apply(+inp.value);
+  const step = d => h('button', { type: 'button', class: 'btn icon', 'aria-label': d > 0 ? tx('One more verse') : tx('One verse less'), disabled: (d < 0 ? n <= 1 : n >= 49) || undefined, onclick: () => apply(n + d) }, d > 0 ? '+' : '−');
+  return h('div', null,
+    h('div', { class: 'row', style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, h('span', null, tx('Verses in this song')), step(-1), inp, step(1),
+      vi.set ? h('button', { type: 'button', class: 'btn', onclick: () => { delete piece.verseCount; vCache = null; opCache = {}; savePiece(); renderTracks(); curIdx = -2; compIdx = -2; tick(); highlight(true); editToolsSheet(); } }, tx('Auto ({n})', { n: auto })) : null),
+    h('span', { class: 'muted small' }, vi.set ? tx('Set by hand. Counted, it would be {n}.', { n: auto })
+      : n === 1 && vi.textCount > 1 ? tx('The audio has timings for all {n} verses of the text, so it plays them in one go.', { n: vi.textCount })
+      : n > 1 ? tx('Counted from the text; editing the text counts again. Type another number if it is wrong.')
+      : tx('This song has one verse. Label the verses in the text, like [Verse 2], or leave an empty line between them.')));
 }
 function setOneVerse(t, one) {
   if (!!t.oneVerse === one) return;
@@ -4573,6 +4631,7 @@ async function importFile(f, demo, quiet, opt = {}) {
       id: j.id || uid(), demo: demo || undefined, title: j.title || stripExt(f.name), part: j.part || '', created: existing?.created || Date.now(), updated: Date.now(),
       tracks: (j.tracks || []).map(({ id, name, type, durationMs, label, parts, oneVerse, times, timingOf, more, segments }) => ({ id, name, type, durationMs, label: typeof label === 'string' ? label.slice(0, 60) : undefined, parts: Array.isArray(parts) ? sortParts(parts) : undefined, oneVerse: oneVerse === true || undefined, times: times && typeof times === 'object' ? { lyrics: cleanAnchors(times.lyrics), sheet: cleanAnchors(times.sheet) } : undefined, timingOf: typeof timingOf === 'string' ? timingOf : undefined, segments: cleanSegments(segments), more: Array.isArray(more) && more.length ? more.filter(m => m && typeof m.id === 'string').map(({ id, name, type, durationMs }) => ({ id, name, type, durationMs: +durationMs || undefined })) : undefined })), mapTrack: j.mapTrack,
       verses: Array.isArray(j.verses) && j.verses.length ? [...new Set(j.verses.filter(v => Number.isInteger(v) && v >= 0 && v < 50))].sort((a, b) => a - b) : undefined, verseRow: j.verseRow === true || undefined,
+      verseCount: Number.isInteger(j.verseCount) && j.verseCount > 0 && j.verseCount < 50 ? j.verseCount : undefined,
       segments: cleanSegments(j.segments),
       linked: j.linked === false ? false : undefined, loose: Array.isArray(j.loose) ? j.loose.filter(a => typeof a.t === 'number').map(a => ({ t: a.t })) : undefined,
       score: j.score ? JSON.parse(JSON.stringify(j.score)) : null,
