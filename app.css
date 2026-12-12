@@ -87,7 +87,7 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 #banner .miss span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #banner .btn { min-height: 34px; padding: 4px 10px; background: rgba(255,255,255,.6); color: #151a2d; border-color: rgba(0,0,0,.2); }
 .scorewrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; touch-action: pan-x pan-y; }
-.pane { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; }
+.pane { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; }
 .cpane { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; }
 .noviews { display: none; flex: 1; align-items: center; justify-content: center; text-align: center; padding: 24px; color: var(--muted); font-size: .95rem; }
 .scorewrap.none > .pane, .scorewrap.none > .divider, .scorewrap.none > .cpane { display: none !important; }
@@ -207,12 +207,21 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .staff[data-p="acc"] { border-style: dashed; border-color: #8a8a8a; background: rgba(140,140,140,.1); }
 .staff.dragging { box-shadow: 0 2px 10px rgba(0,0,0,.3); }
 .stlbl, .stdel, .stgrip { pointer-events: auto; }
-.stlbl { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); min-width: 34px; min-height: 28px; padding: 2px 8px; border: 0; border-radius: 999px; font: 700 .75rem/1 var(--f-ui); background: var(--men-bg, #dbe8ff); color: var(--men-ink, #1d4aa8); box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: grab; touch-action: none; white-space: nowrap; }
+/* Score toolbar: PDF / page tools on top of the score pane in Edit, so the bottom dock keeps only playback and timing. */
+.pdfbar { flex: none; display: flex; overflow-x: auto; scrollbar-width: none; padding: 6px max(8px, env(safe-area-inset-left, 0px)); gap: 6px; border-bottom: 1px solid var(--line); background: var(--surface); position: relative; z-index: 5; }
+.pdfbar::-webkit-scrollbar { display: none; }
+.pdfbar .tgrp { display: flex; gap: 6px; align-items: center; flex: 1 0 auto; }
+.pdfbar .tgrp[hidden] { display: none; }
+.pdfbar .btn { min-height: 36px; padding: 4px 12px; white-space: nowrap; font-size: .9rem; }
+.pdfbar .tsp { flex: 1; min-width: 4px; }
+.pdfbar .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.stplus { position: absolute; z-index: 3; width: 28px; height: 28px; margin: -14px 0 0 4px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 700 1.1rem/28px var(--f-ui); box-shadow: 0 1px 4px rgba(0,0,0,.35); cursor: pointer; pointer-events: auto; }
+.stlbl { position: absolute; left: 40px; top: 50%; transform: translateY(-50%); min-width: 34px; min-height: 28px; padding: 2px 8px; border: 0; border-radius: 999px; font: 700 .75rem/1 var(--f-ui); background: var(--men-bg, #dbe8ff); color: var(--men-ink, #1d4aa8); box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: grab; touch-action: none; white-space: nowrap; }
 .staff[data-p="S"] .stlbl, .staff[data-p="A"] .stlbl, .staff[data-p="SA"] .stlbl { background: var(--women-bg, #ffe1ec); color: var(--women-ink, #a3285a); }
 .staff[data-p="SATB"] .stlbl, .staff[data-p="acc"] .stlbl { background: rgba(255,255,255,.95); color: #222; }
 .stdel { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.92); color: #a33; font: 700 .8rem/26px var(--f-ui); box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: pointer; }
-.stgrip { position: absolute; left: 50%; bottom: -9px; width: 44px; height: 16px; margin-left: -22px; padding: 0; border: 0; background: transparent; cursor: ns-resize; touch-action: none; }
-.stgrip::after { content: ""; position: absolute; left: 8px; right: 8px; top: 5px; height: 6px; border-radius: 3px; background: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.stgrip { position: absolute; left: 50%; bottom: -14px; width: 64px; height: 28px; margin-left: -32px; padding: 0; border: 0; background: transparent; cursor: ns-resize; touch-action: none; }
+.stgrip::after { content: ""; position: absolute; left: 12px; right: 12px; top: 11px; height: 6px; border-radius: 3px; background: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 #ptStaffBtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 /* Current position: a soft see-through glow with a blurred edge and no border (CSS only). */
 .staffhl { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; box-sizing: border-box; border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }

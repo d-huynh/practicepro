@@ -3199,7 +3199,7 @@ function updatePointsHint() {
     : tx('Tap the page to add point {n}. Tap a number to select it, drag it to move it.', { n: n + 1 });
   $('#ptDelBtn').textContent = selPoint != null && n ? tx('Remove point {n}', { n: selPoint + 1 }) : tx('Remove point');
   $('#ptDelBtn').disabled = selPoint == null || !n;
-  $('#ptUndoBtn').disabled = !pointsUndo.length;
+  $('#ptUndoBtn').disabled = $('#stUndoBtn').disabled = !pointsUndo.length;
 }
 function editPoints(fn) {
   const lv = viewsOf(piece).lv;
@@ -3278,8 +3278,12 @@ $('#mgAllBtn').onclick = () => { const sc = piece.score; if (!sc.pageCrop) retur
 // below the point's y and h = its height, both fractions of the page height. Relative to the point, so a layout
 // copied to a point on another system lands on that system. New points take the previous point's layout.
 // Hook for later (follow mode, highlighting): staffBand(q, part) gives where a singer's staff is on the page.
-const STAFF_PARTS = ['S', 'A', 'T', 'B', 'SA', 'TB', 'SATB', ''];
-const staffLabel = p => p === '' ? tx('Piano') : partsLabel(p);
+// Staff kinds: c = 'tr' treble, 'ba' bass, 'pf' piano (a grand staff: one band over both its staves).
+// Older layouts carry no c: '' was the piano, B / TB a bass staff, the rest treble.
+const STAFF_KINDS = ['tr', 'ba', 'pf'];
+const kindName = c => c === 'ba' ? tx('Bass clef') : c === 'pf' ? tx('Piano') : tx('Treble clef');
+const staffKind = s => s.c || (s.p === '' ? 'pf' : s.p === 'B' || s.p === 'TB' ? 'ba' : 'tr');
+const staffLabel = s => s.p ? kindName(staffKind(s)) + ' · ' + tx(partsLabel(s.p)) : kindName(staffKind(s));
 const r3 = v => Math.round(v * 1000) / 1000;
 function staffBand(q, part) {
   const st = q?.staves; if (!st?.length) return null;
@@ -3304,36 +3308,85 @@ let staffEdit = false;
 const staffOn = () => staffEdit && (mode === 'points' || mode === 'sync') && isPages();
 const prevStaves = i => { const pts = points(); for (let k = i - 1; k >= 0; k--) if (pts[k].staves?.length) return pts[k].staves; return null; };
 const cloneStaves = st => st ? st.map(s => ({ ...s })) : undefined;
+// A new layout: a treble staff (S A) and a bass staff (T B) around the point; add more with the + buttons.
 function defaultStaves(q) {
-  const h = 0.03, gap = 0.022, n = 4, tot = n * h + (n - 1) * gap;
-  const top = Math.min(Math.max(q.pt[1] - tot / 2, 0.01), 0.99 - tot) - q.pt[1];
-  return ['S', 'A', 'T', 'B'].map((p, i) => ({ p, y: r3(top + i * (h + gap)), h }));
+  const h = 0.035, gap = 0.05, tot = 2 * h + gap;
+  const top = Math.min(Math.max(q.pt[1] - h / 2, 0.01), 0.99 - tot) - q.pt[1];
+  return [{ c: 'tr', p: 'SA', y: r3(top), h }, { c: 'ba', p: 'TB', y: r3(top + h + gap), h }];
+}
+function syncPdfBar() {
+  const st = staffOn();
+  $('#pointsRow').hidden = st || !(mode === 'points' || (mode === 'sync' && isPages()));
+  $('#staffRow').hidden = !st;
+  $('#marginRow').hidden = mode !== 'margins';
+  $('#pdfBar').hidden = mode === 'practice' || ['#pointsRow', '#staffRow', '#marginRow'].every(x => $(x).hidden);
+  $('#ptUndoBtn').disabled = $('#stUndoBtn').disabled = !pointsUndo.length;
 }
 function renderStaves() {
   if (mode === 'practice') staffEdit = false;
-  scoreEl.querySelectorAll('.staff').forEach(e => e.remove());
-  $('#staffRow').hidden = !staffOn();
+  scoreEl.querySelectorAll('.staff, .stplus').forEach(e => e.remove());
+  syncPdfBar();
   $('#ptStaffBtn').setAttribute('aria-pressed', staffOn() ? 'true' : 'false');
   if (!staffOn()) return;
   const pts = points(), q = pts[selPoint];
   const has = !!q?.staves?.length;
-  $('#stAddBtn').textContent = has ? tx('+ Staff') : tx('Add staves');
+  $('#stAddBtn').hidden = has;
   $('#stPrevBtn').disabled = !q || selPoint < 1 || !prevStaves(selPoint);
   $('#stLaterBtn').disabled = !has || selPoint >= pts.length - 1;
-  $('#stAddBtn').disabled = !q;
+  $('#stAddBtn').disabled = $('#stDetectBtn').disabled = !q;
+  $('#stDetectAllBtn').disabled = !pts.length;
   if (!q) { $('#hint').textContent = tx('Add a point first, then set the staves of its system.'); return; }
-  $('#hint').textContent = has ? tx('Staves of point {n}: drag a label to move its staff, drag the bottom edge to resize, tap a label to change the voice.', { n: selPoint + 1 })
-    : tx('Point {n} has no staves yet. Add them, or copy the previous layout.', { n: selPoint + 1 });
+  $('#hint').textContent = has ? tx('Staves of point {n}: drag a label to move a staff, drag its bottom handle to change its height, tap the label for its kind and voices. + on the left adds a staff.', { n: selPoint + 1 })
+    : tx('Point {n} has no staves yet. Detect them, add a treble and bass staff, or copy the previous layout.', { n: selPoint + 1 });
   if (!has) return;
   const pg = scoreEl.querySelector(`.page[data-p="${q.page}"]`); if (!pg) return;
-  const c = cropOf(piece.score, q.page);
-  q.staves.forEach((s, k) => {
+  const c = cropOf(piece.score, q.page), st = q.staves;
+  st.forEach((s, k) => {
     const band = h('div', { class: 'staff', 'data-k': k, 'data-p': s.p || 'acc', style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${(q.pt[1] + s.y) * 100}%;height:${s.h * 100}%` },
-      h('button', { type: 'button', class: 'stlbl', 'data-k': k, 'aria-label': tx('Staff {n}: {part}. Drag to move, tap to change the voice.', { n: k + 1, part: staffLabel(s.p) }) }, staffLabel(s.p)),
+      h('button', { type: 'button', class: 'stlbl', 'data-k': k, 'aria-label': tx('Staff {n}: {part}. Drag to move, tap to change it.', { n: k + 1, part: staffLabel(s) }) }, staffLabel(s)),
       h('button', { type: 'button', class: 'stdel', 'data-k': k, 'aria-label': tx('Remove staff {n}', { n: k + 1 }) }, '✕'),
-      h('button', { type: 'button', class: 'stgrip', 'data-k': k, 'aria-label': tx('Resize staff {n}', { n: k + 1 }) }));
+      h('button', { type: 'button', class: 'stgrip', 'data-k': k, 'aria-label': tx('Height of staff {n}', { n: k + 1 }) }));
     pg.append(band);
   });
+  // + on the left edge: above the first staff, between staves, below the last.
+  for (let k = 0; k <= st.length; k++) {
+    const y = k === 0 ? st[0].y - 0.014 : k === st.length ? st[k - 1].y + st[k - 1].h + 0.014 : (st[k - 1].y + st[k - 1].h + st[k].y) / 2;
+    pg.append(h('button', { type: 'button', class: 'stplus', 'data-k': k, 'aria-label': tx('Add a staff here'), style: `left:${c.l * 100}%;top:${Math.min(0.995, Math.max(0.005, q.pt[1] + y)) * 100}%` }, '+'));
+  }
+}
+function insertStaff(q, k) {
+  const st = q.staves, nb = st[k - 1] || st[k], hh = nb.h, gap = 0.02;
+  let y;
+  if (k === 0) y = st[0].y - hh - gap;
+  else if (k === st.length) y = st[k - 1].y + st[k - 1].h + gap;
+  else y = (st[k - 1].y + st[k - 1].h + st[k].y) / 2 - hh / 2;
+  y = Math.min(0.995 - q.pt[1] - hh, Math.max(-q.pt[1] + 0.005, y));
+  st.splice(k, 0, { c: staffKind(nb) === 'pf' ? 'tr' : staffKind(nb), p: '', y: r3(y), h: hh });
+}
+// Tap on a staff label: its kind (treble, bass, piano) and the voices that sing from it.
+function staffSheet(k) {
+  const q = points()[selPoint], s = q?.staves?.[k]; if (!s) return;
+  const paint = () => {
+    const cur = points()[selPoint]?.staves?.[k]; if (!cur) return closeSheet();
+    kindCtl.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.c === staffKind(cur))));
+    voiceCtl.querySelectorAll('button').forEach(b => { const on = String(cur.p.includes(b.dataset.v)); b.setAttribute('aria-pressed', on); b.setAttribute('aria-selected', on); });
+  };
+  const kindCtl = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': tx('Kind of staff') },
+    STAFF_KINDS.map(c => h('button', { type: 'button', role: 'radio', 'data-c': c, onclick: () => { editStaves(q => {
+      const x = q.staves[k], was = staffKind(x); x.c = c;
+      if (c === 'pf' && was !== 'pf') x.h = r3(Math.min(0.3, x.h * 2.6));   // a grand staff is two staves high
+      if (was === 'pf' && c !== 'pf') x.h = r3(Math.max(0.01, x.h / 2.6));
+    }); paint(); } }, kindName(c))));
+  const voiceCtl = h('div', { class: 'segctl wrap parts', role: 'group', 'aria-label': tx('Voices') },
+    ['S', 'A', 'T', 'B'].map(v => h('button', { type: 'button', 'data-v': v, 'aria-pressed': 'false', 'aria-label': partNameT(v), title: partNameT(v), onclick: () => { editStaves(q => {
+      const x = q.staves[k], set = new Set(x.p); set.has(v) ? set.delete(v) : set.add(v); x.p = 'SATB'.split('').filter(c => set.has(c)).join('');
+    }); paint(); } }, v)));
+  openSheet(tx('Staff {n}', { n: k + 1 }),
+    h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Kind of staff')), kindCtl),
+    h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Voices')), voiceCtl, h('span', { class: 'muted small' }, tx('Who sings from this staff. None = accompaniment. Follow mode uses it to find your line.'))),
+    h('div', { class: 'row' }, h('button', { class: 'btn danger', type: 'button', onclick: () => { closeSheet(); editStaves(q => { q.staves.splice(k, 1); if (!q.staves.length) delete q.staves; }); } }, tx('Remove staff')),
+      h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', onclick: closeSheet }, tx('Done'))));
+  paint();
 }
 function editStaves(fn) { const i = selPoint; if (points()[i]) editPoints(list => fn(list[i], list, i)); }
 let stDrag = null;
@@ -3344,42 +3397,148 @@ scoreEl.addEventListener('pointerdown', e => {
   stDrag = { b, band: b.closest('.staff'), pg, k, grip: b.classList.contains('stgrip'), y0: e.clientY, s: { ...s }, py: q.pt[1], id: e.pointerId, moved: false };
   e.preventDefault(); e.stopPropagation();
   try { b.setPointerCapture(e.pointerId); } catch {}
-});
+}, true);
 scoreEl.addEventListener('pointermove', e => {
   const d = stDrag; if (!d || e.pointerId !== d.id) return;
   if (!d.moved && Math.abs(e.clientY - d.y0) < 5) return;
-  d.moved = true; e.preventDefault();
+  d.moved = true; e.preventDefault(); e.stopPropagation();
   const dy = (e.clientY - d.y0) / d.pg.getBoundingClientRect().height, s0 = points()[selPoint].staves[d.k];
   if (d.grip) d.s.h = r3(Math.min(0.3, Math.max(0.008, s0.h + dy)));
   else d.s.y = r3(Math.min(1 - d.py - s0.h, Math.max(-d.py, s0.y + dy)));
   d.band.style.top = (d.py + d.s.y) * 100 + '%'; d.band.style.height = d.s.h * 100 + '%';
   d.band.classList.add('dragging');
-});
+}, true);
 const stDrop = e => {
   const d = stDrag; if (!d || e.pointerId !== d.id) return;
-  stDrag = null; ptDragEnd = Date.now();
+  stDrag = null; ptDragEnd = Date.now(); e.stopPropagation();
   if (d.moved) { editStaves(q => { q.staves[d.k] = { ...q.staves[d.k], y: d.s.y, h: d.s.h }; }); return; }
-  if (!d.grip) editStaves(q => { const s = q.staves[d.k]; s.p = STAFF_PARTS[(STAFF_PARTS.indexOf(s.p) + 1) % STAFF_PARTS.length]; });
+  if (!d.grip) staffSheet(d.k);
 };
-scoreEl.addEventListener('pointerup', stDrop); scoreEl.addEventListener('pointercancel', stDrop);
+scoreEl.addEventListener('pointerup', stDrop, true); scoreEl.addEventListener('pointercancel', stDrop, true);
 scoreEl.addEventListener('click', e => {
-  const del = e.target.closest('.stdel');
-  if (del && staffOn()) editStaves(q => { q.staves.splice(+del.dataset.k, 1); if (!q.staves.length) delete q.staves; });
+  if (!staffOn()) return;
+  const del = e.target.closest('.stdel'), plus = e.target.closest('.stplus');
+  if (del) { e.stopPropagation(); editStaves(q => { q.staves.splice(+del.dataset.k, 1); if (!q.staves.length) delete q.staves; }); }
+  else if (plus) { e.stopPropagation(); editStaves(q => insertStaff(q, +plus.dataset.k)); }
+  else if (e.target.closest('.stlbl, .stgrip')) e.stopPropagation();
 }, true);
 $('#ptStaffBtn').onclick = () => { staffEdit = !staffEdit; if (staffEdit && selPoint == null) selPoint = points().length - 1; renderStaves(); if (!staffEdit) setMode(mode, true); };
 $('#stDoneBtn').onclick = () => { staffEdit = false; setMode(mode, true); };
-$('#stAddBtn').onclick = () => editStaves(q => {
-  if (!q.staves?.length) { q.staves = cloneStaves(prevStaves(selPoint)) || defaultStaves(q); return; }
-  const last = q.staves[q.staves.length - 1], gap = q.staves.length > 1 ? q.staves[q.staves.length - 1].y - q.staves[q.staves.length - 2].y - q.staves[q.staves.length - 2].h : 0.022;
-  const y = r3(Math.min(last.y + last.h + Math.max(gap, 0.005), 0.99 - q.pt[1] - last.h));
-  q.staves.push({ p: '', y, h: last.h });
-});
+$('#stUndoBtn').onclick = () => $('#ptUndoBtn').click();
+$('#stAddBtn').onclick = () => editStaves(q => { q.staves = cloneStaves(prevStaves(selPoint)) || defaultStaves(q); });
 $('#stPrevBtn').onclick = () => { const st = prevStaves(selPoint); if (!st) return; editStaves(q => { q.staves = cloneStaves(st); }); toast(tx('Copied the previous layout to point {n}.', { n: selPoint + 1 })); };
 $('#stLaterBtn').onclick = () => {
   const n = points().length - 1 - selPoint;
   editStaves((q, list, i) => { for (let k = i + 1; k < list.length; k++) list[k].staves = cloneStaves(q.staves); });
   toast(txn('Layout copied to {n} later points.', n));
 };
+
+/* Staff detection (experimental): render the page in grey, find runs of five evenly spaced long horizontal lines
+   (staves), group staves joined by a line at their left end (the system's barline or brace) into systems, and give
+   a point the staves of the system it sits on. Kinds and voices are guessed from the number of staves. */
+async function pageGray(n) {
+  let cv;
+  const e = pdfDoc?.find(t => +t.pg.dataset.p === n);
+  if (e) {
+    const page = await e.doc.getPage(e.n), vp1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: 1600 / vp1.width });
+    cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+    const cx = cv.getContext('2d', { willReadFrequently: true }); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+    await page.render({ canvasContext: cx, viewport: vp }).promise;
+  } else {
+    const img = scoreEl.querySelector(`.page[data-p="${n}"] img`); if (!img?.naturalWidth) return null;
+    const sc = Math.min(1, 1600 / img.naturalWidth);
+    cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * sc); cv.height = Math.round(img.naturalHeight * sc);
+    const cx = cv.getContext('2d', { willReadFrequently: true }); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+  }
+  const w = cv.width, hh = cv.height, px = cv.getContext('2d').getImageData(0, 0, w, hh).data, dark = new Uint8Array(w * hh);
+  for (let i = 0, j = 0; j < dark.length; i += 4, j++) dark[j] = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) < 150 ? 1 : 0;
+  return { dark, w, h: hh };
+}
+function findSystems(g, x0, x1) {
+  const { dark, w, h: H } = g, span = x1 - x0, at = (x, y) => y >= 0 && y < H && dark[y * w + x];
+  const lines = [];
+  for (let y = 0; y < H; y++) {
+    let c = 0; for (let x = x0; x < x1; x++) c += dark[y * w + x];
+    if (c > span * 0.25) { const l = lines[lines.length - 1]; if (l && l.e === y - 1) l.e = y; else lines.push({ a: y, e: y }); }
+  }
+  lines.forEach(l => { l.c = (l.a + l.e) / 2; });
+  const staves = [];
+  for (let i = 0; i + 4 < lines.length;) {
+    const d = [1, 2, 3, 4].map(k => lines[i + k].c - lines[i + k - 1].c), md = [...d].sort((a, b) => a - b)[2];
+    if (md >= 3 && md < H * 0.03 && d.every(v => v > md * 0.75 && v < md * 1.3)) {
+      const st = { t: lines[i].a, b: lines[i + 4].e, sp: md, rows: [0, 1, 2, 3, 4].map(k => Math.round(lines[i + k].c)) };
+      // left end: the first column where at least four of the five lines are dark
+      st.lx = x0; for (let x = x0; x < x1; x++) if (st.rows.filter(r => at(x, r) || at(x, r - 1) || at(x, r + 1)).length >= 4) { st.lx = x; break; }
+      // barlines: thin columns dark over the whole height of the staff
+      st.bars = []; for (let x = x0; x < x1; x++) {
+        let c = 0; for (let y = st.t; y <= st.b; y++) c += dark[y * w + x];
+        if (c >= (st.b - st.t + 1) * 0.95) { const l = st.bars[st.bars.length - 1]; if (l && l.e >= x - 1) l.e = x; else st.bars.push({ a: x, e: x }); }
+      }
+      st.bars = st.bars.filter(b => b.e - b.a <= md * 0.8).map(b => (b.a + b.e) / 2);
+      staves.push(st); i += 5;
+    } else i++;
+  }
+  // Join staves into systems when a vertical line runs from one to the next: the system line at their left end,
+  // or a barline drawn through both. (Barlines at the same places are no sign: pages often line up their bars.)
+  const through = (A, B, x) => { let c = 0, n = 0; for (let y = A.b; y <= B.t; y++, n++) if (at(x, y) || (x > 0 && at(x - 1, y)) || (x < w - 1 && at(x + 1, y))) c++; return n > 0 && c / n > 0.92; };
+  const joined = (A, B) => leftJoin(A, B) || A.bars.some(x => B.bars.some(y => Math.abs(x - y) <= 2) && through(A, B, Math.round(x)));
+  const leftJoin = (A, B) => {
+    if (Math.abs(A.lx - B.lx) > w * 0.03) return false;
+    for (let x = Math.max(0, Math.min(A.lx, B.lx) - 6); x <= Math.min(w - 1, Math.max(A.lx, B.lx) + 8); x++) {
+      let c = 0, n = 0; for (let y = A.b; y <= B.t; y++, n++) if (at(x, y) || (x > 0 && at(x - 1, y)) || (x < w - 1 && at(x + 1, y))) c++;
+      if (n && c / n > 0.88) return true;
+    }
+    return false;
+  };
+  const systems = [];
+  staves.forEach((st, i) => { if (i && joined(staves[i - 1], st)) systems[systems.length - 1].push(st); else systems.push([st]); });
+  return systems;
+}
+// Guess kind and voices from the number of staves in a system.
+function guessStaves(n) {
+  const G = { 1: [['tr', 'SATB']], 2: [['tr', 'SA'], ['ba', 'TB']], 3: [['tr', 'SATB'], ['pf', '']], 4: [['tr', 'S'], ['tr', 'A'], ['tr', 'T'], ['ba', 'B']], 6: [['tr', 'S'], ['tr', 'A'], ['tr', 'T'], ['ba', 'B'], ['pf', '']] };
+  return G[n] || Array.from({ length: n }, () => ['tr', '']);
+}
+function stavesFor(q, systems, H) {
+  if (!systems.length) return null;
+  const y = q.pt[1] * H, dist = sy => { const t = sy[0].t, b = sy[sy.length - 1].b; return y < t ? t - y : y > b ? y - b : 0; };
+  const sys = systems.reduce((m, s) => dist(s) < dist(m) ? s : m, systems[0]);
+  if (dist(sys) > H * 0.12) return null;
+  const kinds = guessStaves(sys.length), out = [];
+  let i = 0;
+  for (const [c, p] of kinds) {
+    const parts = c === 'pf' ? sys.slice(i, i + 2) : [sys[i]]; i += parts.length;
+    const A = parts[0], B = parts[parts.length - 1], prev = sys[sys.indexOf(A) - 1], next = sys[sys.indexOf(B) + 1];
+    let t = A.t - A.sp * 1.2, b = B.b + B.sp * 1.2;
+    if (prev) t = Math.max(t, (prev.b + A.t) / 2); if (next) b = Math.min(b, (B.b + next.t) / 2);
+    out.push({ c, p, y: r3(t / H - q.pt[1]), h: r3((b - t) / H) });
+  }
+  return out;
+}
+const sysCache = new Map();
+async function systemsOf(n) {
+  const c = cropOf(piece.score, n), key = piece.id + ':' + n + ':' + c.l + ':' + c.r;
+  if (sysCache.has(key)) return sysCache.get(key);
+  const g = await pageGray(n); if (!g) return null;
+  const r = { systems: findSystems(g, Math.round(c.l * g.w), Math.round(c.r * g.w)), H: g.h };
+  sysCache.set(key, r); return r;
+}
+async function detectStaves(all) {
+  const pts = points(), idx = all ? pts.map((_, i) => i) : selPoint != null ? [selPoint] : [];
+  if (!idx.length) return;
+  const btn = all ? $('#stDetectAllBtn') : $('#stDetectBtn'); btn.disabled = true;
+  try {
+    const found = new Map();
+    for (const i of idx) { const r = await systemsOf(pts[i].page); const st = r && stavesFor(pts[i], r.systems, r.H); if (st) found.set(pts[i].id, st); }
+    if (!found.size) { toast(all ? tx('No staves found near the points.') : tx('No staves found near point {n}.', { n: selPoint + 1 }), 4000); return; }
+    editPoints(list => { for (const q of list) if (found.has(q.id)) q.staves = found.get(q.id); });
+    toast(all ? tx('Staves found for {n} of {m} points. Check them, then fix any by hand (Undo puts them back).', { n: found.size, m: idx.length })
+      : txn('Found {n} staves for point {p}.', found.get(pts[selPoint].id).length, { p: selPoint + 1 }), 5000);
+  } catch (e) { toast(tx('Could not read the page: {error}', { error: e.message || e }), 5000); }
+  finally { btn.disabled = false; renderStaves(); }
+}
+$('#stDetectBtn').onclick = () => detectStaves(false);
+$('#stDetectAllBtn').onclick = () => detectStaves(true);
 function nextPointIndex(t) {
   const pts = points(), i = findIdx(t);
   for (let k = i; k >= 0; k--) { const pid = piece.anchors[k].pid; if (pid) { const ix = pts.findIndex(p => p.id === pid); if (ix >= 0) return ix + 1; } }
@@ -3719,8 +3878,7 @@ function setMode(m, silent) {
   $('#undoBtn').innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>' + tx('Undo');
   $('#undoBtn').style.flex = stepper ? '' : '1';
   $('#undoBtn').style.minHeight = stepper ? '' : '40px';
-  $('#pointsRow').hidden = !(m === 'points' || (m === 'sync' && isPages()));
-  $('#marginRow').hidden = m !== 'margins';
+  syncPdfBar();
   if (kind === 'pages' && m === 'sync') $('#hint').textContent = points().length ? tx('Tap the page to add a point after the selected one. Press Next as the music reaches each point.') : tx('Tap the page to add numbered points, then press play and Next at each one.');
   if (m === 'points' || (m === 'sync' && isPages())) { if (selPoint == null || selPoint >= points().length) selPoint = points().length - 1; updatePointsHint(); }
   if (piece.score?.kind === 'lyrics' && (scoreEl.isContentEditable || !!rawTa?.isConnected) !== lyricEditable()) renderLyrics();
