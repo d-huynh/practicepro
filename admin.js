@@ -247,11 +247,13 @@ const updAtOf = s => typeof s.updated === 'number' ? s.updated : Date.parse(s.up
 // Re-read every song's map online and copy its data into the entry. An entry whose map is a newer version
 // (other rev, or a later date when there is no rev) gets a new version mark, so singers see "Update".
 // Returns how many entries changed. A map that can't be read leaves its entry as it is.
+const seenMap = new Map();   // song maps read online during this visit (key -> map)
 async function refreshSongs(songs, report) {
   let n = 0;
   await Promise.all(songs.map(async s => {
     if (!/\.json$/.test(s.key || '')) return;
     const m = await getMap(s.key, s.k).catch(e => { report?.push({ s, err: e.message }); return null; }); if (!m) return;
+    seenMap.set(s.key, m);
     if (m.format === 'practicepro-sealed') { report?.push({ s, err: tx('encrypted, and this playlist has no key for it') }); return; }
     const { sizes, ...e } = await entryFromMap(m);
     // Tracks the map lists without an audio file online (their audio was never uploaded).
@@ -351,12 +353,13 @@ async function publishPiece(id, onProgress, opt = {}) {
     return { blob: data, size: data.size, type: old.k ? '' : b.type };
   };
   const j = PPF.stamp(p, P.mapJSON(p)); j.files = {}; j.sizes = {};
+  const missing = [];   // files neither on this device nor online: the map lists them, but singers can't get them
   const refs = [...p.tracks, ...p.tracks.flatMap(t => t.more || []), ...[p.score, p.alt?.score].flatMap(sc => !sc ? [] : sc.kind === 'pdf' ? [sc] : sc.kind === 'images' ? sc.items : [])];
   for (const [k, ref] of refs.entries()) {
     // Replacing another version: make sure the files this copy reuses are still in the bucket.
     if (media[ref.id] && replacing && !(await s3('HEAD', media[ref.id]).then(() => true, () => false))) { delete prev[ref.id]; delete media[ref.id]; }
     if (!media[ref.id]) {
-      const m = await blobOf(ref.id); if (!m) continue;
+      const m = await blobOf(ref.id); if (!m) { const own = p.tracks.find(t => t === ref || (t.more || []).includes(ref)); missing.push(own ? P.trackLabel(own) : ref.name || ref.id); continue; }
       onProgress?.(k, refs.length);
       const own = p.tracks.find(t => t === ref || (t.more || []).includes(ref));
       const tl = own ? codeName(P.trackLabel(own)).slice(0, 20).replace(/-+$/, '') : '';
@@ -381,7 +384,7 @@ async function publishPiece(id, onProgress, opt = {}) {
   const size = Object.values(j.sizes).reduce((a, b) => a + b, 0);
   // The playlist entry is a copy of the map just uploaded (entryFromMap), so the two always agree.
   const { sizes: _s, ...e } = await entryFromMap(j);
-  return { key, k: pk || undefined, id: p.id, ...e, title: p.title, size, v: rand(6), updated: e.updated || p.updated || Date.now(), was: old.key && old.key !== key ? old.key : undefined };
+  return { key, k: pk || undefined, id: p.id, ...e, title: p.title, size, v: rand(6), updated: e.updated || p.updated || Date.now(), was: old.key && old.key !== key ? old.key : undefined, missing: missing.length ? [...new Set(missing)] : undefined };
 }
 
 // A piece was re-uploaded: tell every playlist that has it about the new version.
@@ -390,7 +393,8 @@ async function publishPiece(id, onProgress, opt = {}) {
 // caller says so (skippedLocked) instead of reporting a full success. Opening one later catches it up (catchUp).
 let skippedLocked = [];
 async function propagate(n, skip) {
-  const { was, ...entry } = n;
+  const { was, missing, ...entry } = n;
+  if (missing) P.toast(tx('“{title}” was uploaded without these files, because neither this device nor the cloud has them: {files}. Upload it again from a device that has them.', { title: entry.title, files: missing.join(', ') }), 12000);
   skippedLocked = plCache.filter(p => p.sealed && p.code !== skip).map(p => p.code);
   for (const p of plCache) {
     if (p.code === skip || p.sealed) continue;
@@ -759,7 +763,10 @@ async function editPl(code) {
     const legacy = lp && lp.pub?.key === s.key && /\.zip$/.test(s.key);
     const own = lp && (lp.pub?.key === s.key || (lp.src?.key === s.key && /\.json$/.test(s.key)));
     const ed = own ? PPF.edited(lp, P.mapJSON(lp)) : null;
-    const changed = own && (legacy || ed === true || (ed === null && lp.pub?.key === s.key && (lp.updated || 0) > (lp.pub.up || 0)));
+    // Copies from before version stamps (ed null): compare with the song's map online, read when the playlist opened.
+    const om = seenMap.get(s.key), differs = ed === null && om ? PPF.fp(P.mapJSON(lp)) !== PPF.fp(om) : false;
+    const changed = own && (legacy || ed === true || differs || (ed === null && lp.pub?.key === s.key && (lp.updated || 0) > (lp.pub.up || 0)));
+    const noFile = om ? (om.tracks || []).filter(t => !om.files?.[t.id]).map(t => t.label || P.trackLabel(t)) : [];
     const up = changed ? P.h('button', { class: 'btn primary' }, legacy ? tx('Split into parts') : tx('Upload changes')) : null;
     if (up) up.onclick = async () => {
       const done = busy(up, tx('Uploading…'));
@@ -790,7 +797,7 @@ async function editPl(code) {
       enc = P.h('label', { class: 'enc-sw', for: 'enc-' + i, title: tx('Encrypted songs download in full before they play. Plain songs stream, and anyone who knows their file address can download them.'), style: 'display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer' }, cb, lbl);
     }
     songs.append(P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: s.title }),
-      P.h('span', { class: 'muted' }, [s.part, s.size ? P.fmtSize(s.size) : null, ent.lock && !s.k && /\.json$/.test(s.key) ? tx('Not encrypted') : null, changed ? tx('Changed on this device') : !lp ? tx('Not on this device') : null].filter(Boolean).join(' · '))), up, enc, rm));
+      P.h('span', { class: 'muted' }, [s.part, s.size ? P.fmtSize(s.size) : null, ent.lock && !s.k && /\.json$/.test(s.key) ? tx('Not encrypted') : null, changed ? tx('Upload needed: changed on this device') : own ? tx('Uploaded') : !lp ? tx('Not on this device') : null, noFile.length ? tx('No audio file online for: {tracks}', { tracks: noFile.join(', ') }) : null].filter(Boolean).join(' · '))), up, enc, rm));
   }
   const add = P.h('button', { class: 'btn primary' }, tx('Add pieces'));
   add.onclick = () => addSheet(code);

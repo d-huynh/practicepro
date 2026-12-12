@@ -733,6 +733,8 @@ const S = {
   'Save to cloud': { de: 'In der Cloud speichern', uk: 'Зберегти в хмарі' },
   'Saved to the cloud.': { de: 'In der Cloud gespeichert.', uk: 'Збережено в хмарі.' },
   'In the cloud': { de: 'In der Cloud', uk: 'У хмарі' },
+  '“{title}” was uploaded without these files, because neither this device nor the cloud has them: {files}. Upload it again from a device that has them.': { de: '„{title}“ wurde ohne diese Dateien hochgeladen, weil weder dieses Gerät noch die Cloud sie hat: {files}. Lade es von einem Gerät hoch, das sie hat.', uk: '«{title}» завантажено без цих файлів, бо їх немає ні на цьому пристрої, ні в хмарі: {files}. Завантажте ще раз з пристрою, де вони є.' },
+  'Upload needed: changed on this device': { de: 'Hochladen nötig: auf diesem Gerät geändert', uk: 'Потрібно завантажити: змінено на цьому пристрої' },
   'View JSON': { de: 'JSON ansehen', uk: 'Переглянути JSON' },
   'Version': { de: 'Version', uk: 'Версія' },
   'View': { de: 'Ansicht', uk: 'Вигляд' },
