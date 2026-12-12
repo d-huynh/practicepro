@@ -306,7 +306,9 @@ async function publishPiece(id, onProgress, opt = {}) {
   const p = await P.idb.get('pieces', id); if (!p) throw new Error('piece not found');
   // A song downloaded from one of your playlists is yours too: update its upload instead of making a second one.
   const fromSrc = /\.json$/.test(p.src?.key || '') ? { key: p.src.key, media: { ...(p.src.files || {}) }, sizes: { ...(p.src.sizes || {}) }, k: p.src.k } : null;
-  const old = p.pub ? { ...p.pub, media: { ...(p.pub.media || {}) }, sizes: { ...(p.pub.sizes || {}) } } : fromSrc || {};
+  let old = p.pub ? { ...p.pub, media: { ...(p.pub.media || {}) }, sizes: { ...(p.pub.sizes || {}) } } : fromSrc || {};
+  // Upload into a given playlist song (opt.key): a local copy that isn't linked to that song's map yet.
+  if (opt.key && old.key !== opt.key) old = fromSrc?.key === opt.key ? fromSrc : { key: opt.key, media: {}, sizes: {}, k: opt.k };
   // The last download may be newer than this device's own last upload: its file list counts too.
   if (fromSrc && fromSrc.key === old.key && old !== fromSrc) { old.media = { ...old.media, ...fromSrc.media }; old.sizes = { ...old.sizes, ...fromSrc.sizes }; old.k = old.k || fromSrc.k; }
   // New names start with a short slug of the title (and the part, for audio) so the bucket is easy to tidy up;
@@ -759,7 +761,7 @@ async function editPl(code) {
   const link = shareLink(code);
   const songs = P.h('div', { class: 'alist' });
   for (const [i, s] of j.songs.entries()) {
-    const lp = local.get(s.id);
+    const lp = local.get(s.id) || [...local.values()].find(x => x.pub?.key === s.key || x.src?.key === s.key);
     const legacy = lp && lp.pub?.key === s.key && /\.zip$/.test(s.key);
     const own = lp && (lp.pub?.key === s.key || (lp.src?.key === s.key && /\.json$/.test(s.key)));
     const ed = own ? PPF.edited(lp, P.mapJSON(lp)) : null;
@@ -767,11 +769,21 @@ async function editPl(code) {
     const om = seenMap.get(s.key), differs = ed === null && om ? PPF.fp(P.mapJSON(lp)) !== PPF.fp(om) : false;
     const changed = own && (legacy || ed === true || differs || (ed === null && lp.pub?.key === s.key && (lp.updated || 0) > (lp.pub.up || 0)));
     const noFile = om ? (om.tracks || []).filter(t => !om.files?.[t.id]).map(t => t.label || P.trackLabel(t)) : [];
-    const up = changed ? P.h('button', { class: 'btn primary' }, legacy ? tx('Split into parts') : tx('Upload changes')) : null;
+    // Audio this device has that the song online lacks (a track without a file online, or not online at all).
+    const onDev = [], notHere = [];
+    if (lp && om && /\.json$/.test(s.key)) {
+      for (const t of lp.tracks || []) {
+        if (om.files?.[t.id]) continue;
+        ((await P.idb.get('media', t.id)) ? onDev : notHere).push(P.trackLabel(t));
+      }
+      for (const lbl of noFile) if (!onDev.includes(lbl) && !notHere.includes(lbl)) notHere.push(lbl);
+    }
+    const fill = !legacy && onDev.length > 0;
+    const up = changed || fill ? P.h('button', { class: 'btn primary' }, legacy ? tx('Split into parts') : fill && !changed ? tx('Upload missing files') : tx('Upload changes')) : null;
     if (up) up.onclick = async () => {
       const done = busy(up, tx('Uploading…'));
       try {
-        await propagate(await publishPiece(s.id, (a, b) => { up.textContent = tx('File {a} of {b}…', { a: a + 1, b }); }));
+        await propagate(await publishPiece(lp.id, (a, b) => { up.textContent = tx('File {a} of {b}…', { a: a + 1, b }); }, { key: s.key, k: s.k }));
         P.toast(skippedLocked.length ? lockedNote(skippedLocked.length) : tx('Uploaded. Singers see “Update” next time they open the playlist.'), skippedLocked.length ? 9000 : undefined); editPl(code);
       } catch (e) { P.toast(e.message, 6000); done(); }
     };
@@ -797,7 +809,7 @@ async function editPl(code) {
       enc = P.h('label', { class: 'enc-sw', for: 'enc-' + i, title: tx('Encrypted songs download in full before they play. Plain songs stream, and anyone who knows their file address can download them.'), style: 'display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer' }, cb, lbl);
     }
     songs.append(P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: s.title }),
-      P.h('span', { class: 'muted' }, [s.part, s.size ? P.fmtSize(s.size) : null, ent.lock && !s.k && /\.json$/.test(s.key) ? tx('Not encrypted') : null, changed ? tx('Upload needed: changed on this device') : own ? tx('Uploaded') : !lp ? tx('Not on this device') : null, noFile.length ? tx('No audio file online for: {tracks}', { tracks: noFile.join(', ') }) : null].filter(Boolean).join(' · '))), up, enc, rm));
+      P.h('span', { class: 'muted' }, [s.part, s.size ? P.fmtSize(s.size) : null, ent.lock && !s.k && /\.json$/.test(s.key) ? tx('Not encrypted') : null, changed ? tx('Upload needed: changed on this device') : fill ? null : own ? tx('Uploaded') : !lp ? tx('Not on this device') : null, onDev.length ? tx('Upload needed: audio only on this device: {tracks}', { tracks: onDev.join(', ') }) : null, notHere.length ? tx('No audio online or on this device: {tracks}', { tracks: notHere.join(', ') }) : null].filter(Boolean).join(' · '))), up, enc, rm));
   }
   const add = P.h('button', { class: 'btn primary' }, tx('Add pieces'));
   add.onclick = () => addSheet(code);
