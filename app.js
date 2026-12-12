@@ -1966,6 +1966,14 @@ function switchView(noRender) {
 // voice button, used when the header is hidden (phone in landscape): it also has the views and the way out.
 function sourceSheet(full) {
   const only = full === 'track'; full = full === true;
+  const { list, trackC, verseCtl, followC, navC, offBtn } = playbackParts();
+  if (only) return openSheet(videoOnly() ? tx('Video') : tx('Track'), list);
+  const [showC, exitRow] = full ? fullExtras() : [null, null];
+  // Order: track, verses, then the view (Show + follow the music), then the rest.
+  openSheet(full ? piece.title : tx('Playback'), ...trackC, verseCtl, showC, followC, navC, offBtn, exitRow);
+}
+// Track list, verses, follow mode and offline: shared by the playback sheet and the piece's Info sheet.
+function playbackParts(inInfo) {
   const src = sources(), vc = verses(), vn = vc ? vc.vi.count : 1, onl = hasOnline();
   const my = ls.get('myPart', '');
   const offBtn = onl ? h('button', { class: 'btn', onclick: () => window.PPX.offlineSheet(piece.id) }, tx('Available offline…')) : null;
@@ -1982,14 +1990,11 @@ function sourceSheet(full) {
   if (vn > 1) {
     verseCtl = versesCtl(vn, tx('Verses'));
   }
-  // Order: track, verses, then the view (Show + follow the music), then the rest.
-  const [showC, exitRow] = full ? fullExtras() : [null, null];
   const followC = piece.score ? followCtl(true) : null;
   const navC = mode === 'practice' ? navSettings() : null;
   const trackC = src.length < 2 ? [] : [h('span', { class: 'lbl2' }, videoOnly() ? tx('Video') : tx('Track')), list,
-    h('p', { class: 'muted small', style: 'margin:0' }, my ? tx('Pieces open with your part ({partsName}) when there is one. Change it in Settings.', { partsName: partsName(myParts()) }) : tx('Set your voice part in Settings and pieces will open with it.'))];
-  if (only) return openSheet(videoOnly() ? tx('Video') : tx('Track'), list);
-  openSheet(full ? piece.title : tx('Playback'), ...trackC, verseCtl, showC, followC, navC, offBtn, exitRow);
+    inInfo ? null : h('p', { class: 'muted small', style: 'margin:0' }, my ? tx('Pieces open with your part ({partsName}) when there is one. Change it in Settings.', { partsName: partsName(myParts()) }) : tx('Set your voice part in Settings and pieces will open with it.'))];
+  return { list, trackC, verseCtl, followC, navC, offBtn };
 }
 function fullExtras() {
   let show = null;
@@ -2001,7 +2006,8 @@ function fullExtras() {
   }
   return [show, h('div', { class: 'row' },
     h('button', { class: 'btn', style: 'flex:1', onclick: () => { closeSheet(); goLibrary(); } }, tx('‹ Library')),
-    h('button', { class: 'btn', style: 'flex:1', onclick: () => { closeSheet(); $('#editBtn').click(); } }, tx('Edit')))];
+    h('button', { class: 'btn', style: 'flex:1', onclick: () => editToolsSheet() }, tx('Info')),
+    mode === 'practice' ? h('button', { class: 'btn', style: 'flex:1', onclick: () => { closeSheet(); $('#editBtn').click(); } }, tx('Edit')) : null)];
 }
 // Short label for the player bar's voice button: the part letter (S, A, T, B) or the start of the track name, plus the verse.
 function renderVoiceBtn() {
@@ -2023,7 +2029,7 @@ function renderTracks() {
   const src = sources(), cur = src.find(s => s.cur), btn = $('#ttlBtn'), sub = $('#pPart');
   const many = src.length > 1, vc = verses(), vn = vc ? vc.vi.count : 1, views = vn > 1;
   btn.classList.toggle('pick', many || views); btn.disabled = false;
-  btn.setAttribute('aria-label', many || views ? (views && many ? tx('{title}. Choose the verse and track', { title: piece.title }) : views ? tx('{title}. Choose the verse', { title: piece.title }) : tx('{title}. Choose the track', { title: piece.title })) : piece.title);
+  btn.setAttribute('aria-label', tx('{title}. Info, tracks and verses', { title: piece.title || tx('Untitled') }));
   sub.textContent = many || views ? [vn > 1 ? tx('Verse {verse}', { verse: (piece.verse || 0) % vn + 1 }) + (piece.verseRow ? '+' : '') : '', many ? '♪ ' + (cur?.label || '') : ''].filter(Boolean).join(' · ') + ' ▾' : (piece.part || '');
   sub.hidden = !sub.textContent;
 }
@@ -3583,7 +3589,7 @@ function setMode(m, silent) {
   const leftMargins = mode === 'margins' && m !== 'margins';
   mode = m; takeActive = false; navSoon(); $('#pieceView').classList.toggle('practicing', m === 'practice');
   [...$('#modeCtl').children].forEach(b => b.setAttribute('aria-selected', b.dataset.mode === m ? 'true' : 'false'));
-  const ed = m !== 'practice'; $('#editBar').hidden = true; $('#timesBtn').hidden = !ed; $('#moreBtn').hidden = !ed; $('#modeCtl').hidden = true; $('#tpanel').hidden = !ed || !tpOpen; if (ed && tpOpen) requestAnimationFrame(renderTPanel);
+  const ed = m !== 'practice'; $('#editBar').hidden = true; $('#timesBtn').hidden = !ed; $('#modeCtl').hidden = true; $('#tpanel').hidden = !ed || !tpOpen; if (ed && tpOpen) requestAnimationFrame(renderTPanel);
   const eb = $('#editBtn'); eb.setAttribute('aria-pressed', ed ? 'true' : 'false'); eb.textContent = ed ? tx('Done') : tx('Edit'); eb.setAttribute('aria-label', ed ? tx('Done editing') : tx('Edit timings, points and text'));
   main.className = 'mode-' + m;
   const kind = piece.score?.kind === 'lyrics' ? 'lyrics' : 'pages';
@@ -4034,8 +4040,6 @@ function anchorLabel(a) {
 }
 
 /* ---------- More menu ---------- */
-// One menu (⋯): in Edit it holds the editing tools too.
-function moreSheet() { if (mode !== 'practice') editToolsSheet(); else practiceMenu(); }
 function pieceItems() {
   const del = h('button', { class: 'btn danger', onclick: () => {
     del.replaceWith(h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Delete this piece?')), h('span', { class: 'muted' }, tx('Its audio, score and timings are removed from this device.'))),
@@ -4043,20 +4047,14 @@ function pieceItems() {
   } }, tx('Delete piece'));
   return [del, h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Share or back up')), h('span', { class: 'muted' }, tx('Save the piece as a file to send or keep.'))), h('button', { class: 'btn', onclick: shareSheet }, tx('Share'))), h('button', { class: 'btn', onclick: settingsSheet }, tx('Settings'))];
 }
-function practiceMenu() {
-  const [del] = pieceItems();
-  openSheet(tx('Piece'),
-    h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Share or back up')), h('span', { class: 'muted' }, tx('Save the piece as a file to send or keep.'))), h('button', { class: 'btn', onclick: shareSheet }, tx('Share'))),
-    h('button', { class: 'btn', onclick: async () => { const c = await duplicatePiece(piece.id); if (!c) return; closeSheet(); toast(tx('Made “{title}”.', { title: c.title })); goLibrary(); await openPiece(c.id); } }, tx('Duplicate this piece')),
-    sources().length > 1 ? h('button', { class: 'btn', onclick: sourceSheet }, videoOnly() ? tx('Choose a video (voice part)') : tx('Choose a track (voice part)')) : null,
+// Copies and playlists: in the Info sheet under "Edit details".
+function copyItems() {
+  return [h('button', { class: 'btn', onclick: async () => { const c = await duplicatePiece(piece.id); if (!c) return; closeSheet(); toast(tx('Made “{title}”.', { title: c.title })); goLibrary(); await openPiece(c.id); } }, tx('Duplicate this piece')),
     (() => { const s = playlistOrigin(piece); if (!s) return null;
       const b = h('button', { class: 'btn', onclick: () => b.replaceWith(h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Replace the playlist’s version?')),
         h('span', { class: 'muted' }, tx('“{title}” on this device gets this copy’s content, and this copy is removed.', { title: s.title || tx('Untitled') }))),
         h('button', { class: 'btn primary', onclick: () => replaceOrigin(s) }, tx('Replace')))) }, tx('Use this copy as the playlist’s version'));
-      return b; })(),
-    piece.src?.files && window.PPX?.offlineSheet ? h('button', { class: 'btn', onclick: () => window.PPX.offlineSheet(piece.id) }, tx('Available offline (voice parts)')) : null,
-    h('button', { class: 'btn', onclick: () => { closeSheet(); $('#editBtn').click(); } }, tx('Edit this piece (timings, text, files)')),
-    h('button', { class: 'btn', onclick: settingsSheet }, tx('Settings')), del);
+      return b; })()];
 }
 // Track settings › Audio: the track's files in play order, one row each (track.segments, see trackList). A row can be
 // trimmed (start/end in its file), duplicated to play again, moved, or removed. Timings follow the joined order.
@@ -4204,7 +4202,16 @@ function editToolsSheet(isNew) {
   const vc = verses(), vn = vc ? vc.vi.count : 0, vOpen = openTr.has('#verses');
   const sel = vn > 1 ? chosenVerses(vn) : [];
   const [del, share, set] = pieceItems();
-  openSheet(isNew ? tx('New piece') : tx('Info'), isNew ? null : share,
+  // Practice: tap the title for the light form (voice part, track, verses, view); the editing parts stay folded
+  // under "Edit details" so nothing gets removed by accident. Edit: everything open.
+  const light = mode === 'practice' && !isNew, eOpen = !light || openTr.has('#edit');
+  const top = light ? (() => { const pp = playbackParts(true);
+    return [myPartField(() => editToolsSheet(), false), ...pp.trackC, pp.verseCtl, pp.followC, pp.navC, pp.offBtn,
+      h('section', { class: 'info-sect' }, h('button', { class: 'sect-tog', type: 'button', 'aria-expanded': eOpen ? 'true' : 'false', onclick: () => toggle('#edit') }, sheetCaret(eOpen), h('h3', null, tx('Edit details')),
+        h('span', { class: 'muted small' }, tx('Title, tracks, files, share')))),
+    ]; })() : [];
+  if (light && !eOpen) { openSheet(piece.title || tx('Info'), ...top); if (keepY) panel.scrollTop = keepY; return; }
+  openSheet(isNew ? tx('New piece') : light ? piece.title || tx('Info') : tx('Info'), ...top, isNew ? null : share, ...(light ? copyItems() : []),
     sect(tx('Piece'),
       h('div', { class: 'field' }, h('label', { for: 'rnTitle' }, tx('Title')), title),
       h('div', { class: 'field' }, h('label', { for: 'rnPart' }, tx('Subtitle')), part)),
@@ -4479,7 +4486,8 @@ function trackPartsPicker(t, onChange) {
   };
   paint(); return box;
 }
-function settingsSheet() {
+// "My voice part" (and divisi): in Settings and at the top of a piece's Info sheet.
+function myPartField(after, note = true) {
   const my = ls.get('myPart', '');
   const ctl = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': tx('My voice part') });
   for (const [k, l] of [['', tx('Not set')], ['S', tx('Soprano')], ['A', tx('Alto')], ['T', tx('Tenor')], ['B', tx('Bass')], ['F', tx('All parts')]])
@@ -4488,6 +4496,7 @@ function settingsSheet() {
       paintDiv();
       if (piece && !videoOnly() && !piece.userTrack) { const t = initialTrack(); if (t && t.id !== activeTrack) await loadTrack(t.id); }
       if (piece) { renderTracks(); if (videoOnly()) setYtLink(ytMs, ytLabel); }
+      after?.();
     } }, l));
   // Divisi: a singer in Tenor 1 gets Tenor 1 tracks first, then Tenor.
   const divBox = h('div', { class: 'row', style: 'gap:8px;align-items:center' });
@@ -4499,16 +4508,20 @@ function settingsSheet() {
       ls.set('myDiv', k); paintDiv();
       if (piece && !videoOnly() && !piece.userTrack) { const t = initialTrack(); if (t && t.id !== activeTrack) await loadTrack(t.id); }
       if (piece) renderTracks();
+      after?.();
     } }, l));
     divBox.replaceChildren(h('span', { class: 'muted small' }, tx('Divisi')), seg);
   };
   paintDiv();
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('My voice part')), ctl, divBox, note ? h('span', { class: 'muted small' }, tx('When a piece has a track or video named for your part (for example “Alto”, “Alt” or “A”), it opens with that one. You can still pick another from the title of the piece.')) : null);
+}
+function settingsSheet() {
   const off = h('input', { type: 'range', id: 'offRange', min: 0, max: 400, step: 10, value: offsetMs });
   const offVal = h('span', { class: 'small', style: 'min-width:4.5em;text-align:right' }, tx('{offsetMs} ms', { offsetMs }));
   off.oninput = () => { offsetMs = +off.value; offVal.textContent = tx('{offsetMs} ms', { offsetMs }); ls.set('offset', offsetMs); };
   openSheet(tx('Settings'),
     langCtl(),
-    h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('My voice part')), ctl, divBox, h('span', { class: 'muted small' }, tx('When a piece has a track or video named for your part (for example “Alto”, “Alt” or “A”), it opens with that one. You can still pick another from the title of the piece.'))),
+    myPartField(),
     lookCtl(), followCtl(), repeatCtl(),
     ls.get('layoutDefault', '') ? h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Score and text layout')), h('span', { class: 'muted' }, tx('New pieces open as: {layout}.', { layout: LAYOUTS.find(l => l[0] === ls.get('layoutDefault', ''))?.[1] || '' }))),
       h('button', { class: 'btn', onclick: e => { localStorage.removeItem('pp.layoutDefault'); e.currentTarget.closest('.opt').remove(); toast(tx('Pieces with a score and text will ask again.')); } }, tx('Ask again'))) : null,
@@ -4856,8 +4869,7 @@ function goLibrary() { if (dead.has(piece)) piece = null; commitLyricEdits(); st
 $('#backBtn').onclick = goLibrary;
 $('#newBtn').onclick = newPieceSheet;
 $('#importBtn').onclick = () => pickFile('.zip,.ppro,.json,application/zip,application/json', importFile);
-$('#moreBtn').onclick = moreSheet;
-$('#ttlBtn').onclick = () => sourceSheet();
+$('#ttlBtn').onclick = () => { openTr.delete('#edit'); editToolsSheet(); };   // Edit details starts folded each time
 $('#voiceBtn').onclick = () => sourceSheet(true);
 $('#trackBtn').onclick = () => sourceSheet('track');
 $('#rwBtn').onclick = () => skip(-5);
