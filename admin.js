@@ -837,8 +837,17 @@ async function editPl(code) {
       ['entry', tx('Playlist entry'), () => ({ ...s, k: s.k ? '(key)' : undefined })],
       ['map-online', tx('map.json online'), () => getMap(s.key, s.k)],
       ...(lp ? [['map-here', tx('map.json on this device'), () => P.mapJSON(lp)], ['record', tx('Stored record on this device'), () => lp]] : [])], () => editPl(code))) }, '{ }');
-    songs.append(P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: s.title }),
-      P.h('span', { class: 'muted' }, [s.part, s.size ? P.fmtSize(s.size) : null, ent.lock && !s.k && /\.json$/.test(s.key) ? tx('Not encrypted') : null, changed ? tx('Upload needed: changed on this device') : fill ? null : own ? tx('Uploaded') : !lp ? tx('Not on this device') : null, onDev.length ? tx('Upload needed: audio only on this device: {tracks}', { tracks: onDev.join(', ') }) : null, notHere.length ? tx('No audio online or on this device: {tracks}', { tracks: notHere.join(', ') }) : null].filter(Boolean).join(' · '))), up, enc, js, rm));
+    // Song card: title and facts on top, status lines below (warnings in red), then a row of actions,
+    // so a long status or a wide button never squeezes the title on a phone.
+    const facts = [s.part, s.size ? P.fmtSize(s.size) : null, ent.lock && !s.k && /\.json$/.test(s.key) ? tx('Not encrypted') : null].filter(Boolean).join(' · ');
+    const status = [
+      changed ? [tx('Upload needed: changed on this device'), true] : fill ? null : own ? [tx('Uploaded')] : !lp ? [tx('Not on this device')] : null,
+      onDev.length ? [tx('Upload needed: audio only on this device: {tracks}', { tracks: onDev.join(', ') }), true] : null,
+      notHere.length ? [tx('No audio online or on this device: {tracks}', { tracks: notHere.join(', ') }), true] : null].filter(Boolean);
+    songs.append(P.h('div', { class: 'opt song-card' },
+      P.h('div', { class: 'song-info' }, P.h('b', { text: s.title }), facts ? P.h('span', { class: 'muted' }, facts) : null,
+        ...status.map(([t, warn]) => P.h('span', { class: 'muted song-st' + (warn ? ' warn' : '') }, t))),
+      P.h('div', { class: 'song-acts' }, up, enc, js, rm)));
   }
   const add = P.h('button', { class: 'btn primary' }, tx('Add pieces'));
   add.onclick = sub(code, () => addSheet(code));

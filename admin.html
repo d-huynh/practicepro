@@ -24,6 +24,13 @@ body { overflow: auto; min-height: 100vh; }
 .admin-head a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 #panel { max-width: 640px; margin: 0 auto; padding-block: 16px calc(40px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px; }
 .admin-title { margin: 0; font-size: 1.3rem; }
+/* Song cards on a playlist's page: info on top, actions in their own row on narrow screens. */
+.opt.song-card { flex-wrap: wrap; align-items: flex-start; }
+.song-card .song-info { flex: 1 1 260px; display: flex; flex-direction: column; gap: 2px; }
+.song-card .song-st { display: block; }
+.song-card .song-st.warn { color: var(--danger); }
+.song-card .song-acts { flex: none; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: auto; }
+@media (max-width: 520px) { .song-card .song-acts { flex-basis: 100%; justify-content: flex-end; } .song-card .song-acts .btn.primary { flex: 1 1 100%; } }
 #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
 </style>
 </head>
