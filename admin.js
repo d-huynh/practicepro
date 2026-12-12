@@ -296,14 +296,18 @@ async function publishPiece(id, onProgress, opt = {}) {
   await P.idb.put('pieces', p);
   const cur = P.current(); if (cur && cur.id === id) cur.pub = p.pub;
   const size = Object.values(j.sizes).reduce((a, b) => a + b, 0);
-  return { key, k: pk || undefined, id: p.id, title: p.title, part: p.part || '', size, v: rand(6), updated: p.updated || Date.now(),
+  return { key, k: pk || undefined, id: p.id, title: p.title, part: p.part || '', size, v: rand(6), rev: j.rev, updated: p.updated || Date.now(),
     tracks: p.tracks.map(t => ({ id: t.id, label: P.trackLabel(t), parts: Array.isArray(t.parts) ? t.parts : undefined, size: j.sizes[t.id] || 0 })), was: old.key && old.key !== key ? old.key : undefined };
 }
 
 // A piece was re-uploaded: tell every playlist that has it about the new version.
 // An older one-zip upload is replaced everywhere and then deleted.
+// Password-protected playlists this browser can't open are skipped: they may list the song too, so the
+// caller says so (skippedLocked) instead of reporting a full success. Opening one later catches it up (catchUp).
+let skippedLocked = [];
 async function propagate(n, skip) {
   const { was, ...entry } = n;
+  skippedLocked = plCache.filter(p => p.sealed && p.code !== skip).map(p => p.code);
   for (const p of plCache) {
     if (p.code === skip || p.sealed) continue;
     let hit = false; for (const x of p.j.songs || []) if (x.key === entry.key || (was && x.key === was)) { Object.assign(x, entry); hit = true; }
@@ -315,6 +319,26 @@ async function propagate(n, skip) {
   return entry;
 }
 
+// A playlist that missed uploads (it was locked in the browser that uploaded): give each song entry whose
+// map online is a newer version a new version mark, file list and track list, so singers see "Update".
+async function catchUp(code, j) {
+  let n = 0;
+  await Promise.all((j.songs || []).map(async s => {
+    if (!/\.json$/.test(s.key || '')) return;
+    const m = await getMap(s.key, s.k).catch(() => null); if (!m) return;
+    const at = Date.parse(m.updated) || 0, was = typeof s.updated === 'number' ? s.updated : Date.parse(s.updated) || 0;
+    if (m.rev ? m.rev === s.rev || (!s.rev && at <= was) : at <= was) return;
+    const sizes = m.sizes || {};
+    Object.assign(s, { title: m.title || s.title, part: m.part || '', v: rand(6), rev: m.rev || undefined, updated: at || Date.now(),
+      size: Object.values(sizes).reduce((a, b) => a + b, 0),
+      tracks: (m.tracks || []).map(t => ({ id: t.id, label: t.label || P.trackLabel(t), parts: Array.isArray(t.parts) ? t.parts : undefined, size: sizes[t.id] || 0 })) });
+    n++;
+  }));
+  if (n) await savePl(code, j);
+  return n;
+}
+
+const lockedNote = n => txn('Uploaded. This browser can’t open {n} password-protected playlists, so they still list the old version. Open them here with their password to update them.', n);
 function busy(btn, label) { const old = btn.textContent; btn.disabled = true; btn.textContent = label; return () => { btn.disabled = false; btn.textContent = old; }; }
 
 function keysSheet() {
@@ -634,7 +658,9 @@ function openLockedSheet(code) {
     try {
       const env = ent.sealed, key = await C.passKey(pw.value, env.lock.salt, env.lock.iter);
       ent.j = await C.openPlaylist(env, key); ent.lock = { salt: env.lock.salt, iter: env.lock.iter, key }; delete ent.sealed;
-      await setPlKey(code, ent.lock); editPl(code);
+      await setPlKey(code, ent.lock);
+      go.textContent = tx('Checking the songs…');
+      await catchUp(code, ent.j).catch(() => {}); editPl(code);
     } catch (e) { err.textContent = e.wrongKey ? tx('Wrong password.') : e.message; done(); pw.select(); }
   };
   go.onclick = run; pw.onkeydown = e => { if (e.key === 'Enter') run(); };
@@ -664,7 +690,7 @@ async function editPl(code) {
       const done = busy(up, tx('Uploading…'));
       try {
         await propagate(await publishPiece(s.id, (a, b) => { up.textContent = tx('File {a} of {b}…', { a: a + 1, b }); }));
-        P.toast(tx('Uploaded. Singers see “Update” next time they open the playlist.')); editPl(code);
+        P.toast(skippedLocked.length ? lockedNote(skippedLocked.length) : tx('Uploaded. Singers see “Update” next time they open the playlist.'), skippedLocked.length ? 9000 : undefined); editPl(code);
       } catch (e) { P.toast(e.message, 6000); done(); }
     };
     const rm = P.h('button', { class: 'btn icon', 'aria-label': tx('Remove {title}', { title: s.title }) }, '✕');
@@ -798,7 +824,7 @@ async function uploadPending() {
   const list = P.h('div', { class: 'alist' });
   const back = P.h('button', { class: 'btn', type: 'button', onclick: () => location.replace(appUrl()) }, tx('Back to the app'));
   P.openSheet(tx('Uploading changes'), list, back);
-  let ok = 0, failed = 0;
+  let ok = 0, failed = 0; const missed = new Set();
   try { await loadAll(); } catch (e) { list.append(P.h('p', { class: 'small', style: 'color:var(--danger)', text: e.message })); return; }
   for (const id of ids) {
     const p = await P.idb.get('pieces', id);
@@ -808,11 +834,17 @@ async function uploadPending() {
     try {
       st.textContent = tx('Uploading…');
       await propagate(await publishPiece(id, (a, b) => { st.textContent = tx('File {a} of {b}…', { a: a + 1, b }); }, { force: forceUp }));
-      st.textContent = tx('Uploaded'); ok++;
+      st.textContent = tx('Uploaded'); ok++; skippedLocked.forEach(c => missed.add(c));
     } catch (e) { st.textContent = e.message; st.style.color = 'var(--danger)'; failed++; }
   }
   // The app shows its saved copy of each playlist until it fetches again: give it the new versions now.
   for (const { code, j, lock, sealed } of plCache) if (!sealed && P.ls.get('plCache.' + code, null)) P.ls.set('plCache.' + code, { ...j, _code: code, _lock: lock ? true : undefined });
+  // Locked playlists were not updated: stay here so they can be opened (which brings them up to date).
+  if (missed.size) {
+    list.append(P.h('p', { class: 'small', style: 'color:var(--danger);margin:0', text: lockedNote(missed.size) }),
+      ...[...missed].map(code => P.h('button', { class: 'btn', type: 'button', onclick: () => openLockedSheet(code) }, tx('Open locked playlist {pretty}', { pretty: pretty(code) }))));
+    return;
+  }
   if (ok && !failed) { P.toast(tx('Uploaded. Singers see “Update” next time they open the playlist.')); setTimeout(() => location.replace(appUrl()), 1500); }
 }
 

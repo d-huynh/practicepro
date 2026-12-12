@@ -135,7 +135,7 @@ function askPassword(code, env, then) {
       const key = await C.passKey(pw.value, env.lock.salt, env.lock.iter);
       const j = await C.openPlaylist(env, key);
       saveKey(code, { salt: env.lock.salt, key }, keep.checked);
-      j._code = code; j._lock = true; j._at = Date.now(); P.ls.set('plCache.' + code, j); fresh.add(code); locked.delete(code);
+      j._code = code; j._lock = true; j._at = Date.now(); P.ls.set('plCache.' + code, j); fresh.set(code, Date.now()); locked.delete(code);
       P.closeSheet(); then?.(j);
     } catch (e) {
       err.textContent = e.wrongKey ? tx('Wrong password. Check it with the person who gave you the code.') : e.message;
@@ -429,8 +429,11 @@ async function openPlaylist(code) {
 // Which playlists are unfolded in the library (kept per device).
 const openSet = () => new Set(P.ls.get('plOpen', []));
 function setOpen(code, on) { const s = openSet(); on ? s.add(code) : s.delete(code); P.ls.set('plOpen', [...s]); }
-// Fresh lists are fetched once per visit; the cached copy shows meanwhile (and when offline).
-const fresh = new Set();
+// A list fetched in the last minute counts as fresh; older ones are fetched again when the library shows them
+// (unfold, back to the library, back to the app). The cached copy shows meanwhile (and when offline).
+// Once per visit was not enough: an installed app stays open for days, so another device's upload never showed.
+const fresh = new Map(), FRESH_MS = 60e3;
+const isFresh = code => fresh.has(code) && Date.now() - fresh.get(code) < FRESH_MS;
 // A playlist checked more than 15 minutes ago gets a ↻ button on its title row to check again by hand.
 const CHECK_AFTER = 15 * 60e3;
 function paintChecks() {
@@ -440,7 +443,12 @@ function paintChecks() {
   }
 }
 setInterval(paintChecks, 60e3);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) paintChecks(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  paintChecks();
+  // Back in the app with the library showing: fetch unfolded lists again (quietly) when they are not fresh.
+  if (P && !P.isOpen() && P.$('#plBox')) for (const code of openSet()) if (!isFresh(code) && !locked.has(code)) refreshList(code).then(paintChecks);
+});
 // Fetches the list again now and says what came of it (up to date / N songs to update / offline).
 async function checkNow(code, btn) {
   if (locked.has(code)) return unlockList(code);
@@ -590,8 +598,8 @@ function unlockList(code) {
 async function refreshList(code, loud) {
   const ul = () => P.$('#pl-' + code + ' .pl-songs');
   let res;
-  if (!fresh.has(code)) {
-    fresh.add(code);
+  if (!isFresh(code)) {
+    fresh.set(code, Date.now());
     if (!P.ls.get('plCache.' + code, null) && ul()) await fillSongs(code, ul());
     try {
       const was = P.ls.get('plCache.' + code, null)?._lock, j = await fetchPlaylist(code);

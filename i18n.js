@@ -1031,6 +1031,12 @@ const S = {
     en: { one: '{n} piece is not on this device.' },
     de: { one: '{n} Stück ist nicht auf diesem Gerät.', other: '{n} Stücke sind nicht auf diesem Gerät.' },
     uk: { one: '{n} твору немає на цьому пристрої.', few: '{n} творів немає на цьому пристрої.', many: '{n} творів немає на цьому пристрої.', other: '{n} творів немає на цьому пристрої.' } },
+  'Uploaded. This browser can’t open {n} password-protected playlists, so they still list the old version. Open them here with their password to update them.': {
+    en: { one: 'Uploaded. This browser can’t open 1 password-protected playlist, so it may still list the old version. Open it here with its password to update it.' },
+    de: { one: 'Hochgeladen. Dieser Browser kann 1 passwortgeschützte Playlist nicht öffnen, sie zeigt vielleicht noch die alte Version. Öffne sie hier mit ihrem Passwort, um sie zu aktualisieren.', other: 'Hochgeladen. Dieser Browser kann {n} passwortgeschützte Playlists nicht öffnen, sie zeigen vielleicht noch die alte Version. Öffne sie hier mit ihrem Passwort, um sie zu aktualisieren.' },
+    uk: { one: 'Вивантажено. Цей браузер не може відкрити {n} захищений паролем плейлист, тож там може бути стара версія. Відкрийте його тут із паролем, щоб оновити.', few: 'Вивантажено. Цей браузер не може відкрити {n} захищені паролем плейлисти, тож там може бути стара версія. Відкрийте їх тут із паролем, щоб оновити.', many: 'Вивантажено. Цей браузер не може відкрити {n} захищених паролем плейлистів, тож там може бути стара версія. Відкрийте їх тут із паролем, щоб оновити.', other: 'Вивантажено. Цей браузер не може відкрити {n} захищених паролем плейлистів, тож там може бути стара версія. Відкрийте їх тут із паролем, щоб оновити.' } },
+  'Open locked playlist {pretty}': { de: 'Geschützte Playlist {pretty} öffnen', uk: 'Відкрити захищений плейлист {pretty}' },
+  'Checking the songs…': { de: 'Lieder werden geprüft…', uk: 'Перевіряю пісні…' },
   'Rename': { de: 'Umbenennen', uk: 'Перейменувати' },
   'Delete playlist': { de: 'Playlist löschen', uk: 'Видалити плейлист' },
   'Delete “{title}”? People with the code won’t be able to open it any more. Pieces not used in another playlist are deleted from R2 too.': { de: '„{title}“ löschen? Wer den Code hat, kann sie dann nicht mehr öffnen. Stücke, die in keiner anderen Playlist sind, werden auch aus R2 gelöscht.', uk: 'Видалити «{title}»? Люди з кодом більше не зможуть його відкрити. Твори, яких немає в інших плейлистах, теж буде видалено з R2.' },
