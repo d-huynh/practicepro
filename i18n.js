@@ -71,6 +71,15 @@ const S = {
   'Done': { de: 'Fertig', uk: 'Готово' },
   'Section': { de: 'Abschnitt', uk: 'Розділ' },
   'Breath': { de: 'Atmen', uk: 'Вдих' },
+  'A section name with no words under it (“[Chorus]” again) repeats the words of the one before. Give its first line a time and the other lines take the same gaps. “[Chorus] [=]” keeps the same times, so Next skips its lines; “[Chorus] [= Chorus 1]” says which one it repeats.': {
+    de: 'Ein Abschnittsname ohne Text darunter („[Refrain]“ noch einmal) wiederholt den Text des früheren. Gib seiner ersten Zeile eine Zeit, dann übernehmen die anderen Zeilen dieselben Abstände. „[Refrain] [=]“ behält dieselben Zeiten, Weiter überspringt seine Zeilen; „[Refrain] [= Refrain 1]“ sagt, welcher wiederholt wird.',
+    uk: 'Назва розділу без слів під нею («[Приспів]» ще раз) повторює слова попереднього. Дайте його першому рядку мітку, і інші рядки візьмуть ті самі проміжки. «[Приспів] [=]» зберігає ті самі мітки, тож «Далі» пропускає його рядки; «[Приспів] [= Приспів 1]» каже, який саме повторюється.' },
+  'Same times as {name}': { de: 'Gleiche Zeiten wie {name}', uk: 'Ті самі мітки, що й {name}' },
+  'the first one': { de: 'der erste', uk: 'перший' },
+  'The other {n} lines of this repeat took the gaps of the section it copies.': {
+    en: { one: 'The other line of this repeat took the gap of the section it copies.' },
+    de: { one: 'Die andere Zeile dieser Wiederholung hat den Abstand des kopierten Abschnitts übernommen.', other: 'Die anderen {n} Zeilen dieser Wiederholung haben die Abstände des kopierten Abschnitts übernommen.' },
+    uk: { one: 'Інший рядок цього повтору взяв проміжок розділу, який він повторює.', few: 'Інші {n} рядки цього повтору взяли проміжки розділу, який він повторює.', many: 'Інші {n} рядків цього повтору взяли проміжки розділу, який він повторює.', other: 'Інші {n} рядка цього повтору взяли проміжки розділу, який він повторює.' } },
   'Rehearsal mark {name}': { de: 'Studierbuchstabe {name}', uk: 'Репетиційна позначка {name}' },
   '“[#A]” on its own line is a rehearsal section A (a boxed letter, “A” on the tabs). “[Pitch: D]” (or [Ton: D], [Тон: D]) gives the starting note or chord; add “| Bass, Tenor” for some tracks only.': { de: '„[#A]“ in einer eigenen Zeile ist der Studierbuchstabe A (eingerahmt, „A“ in den Tabs). „[Ton: D]“ (oder [Pitch: D], [Тон: D]) gibt den Anfangston oder Akkord an; mit „| Bass, Tenor“ nur für diese Spuren.', uk: '«[#A]» в окремому рядку — репетиційний розділ A (літера в рамці, «A» на вкладках). «[Тон: D]» (або [Pitch: D], [Ton: D]) задає початковий тон чи акорд; додайте «| Bass, Tenor» лише для деяких доріжок.' },
   'A section line can carry marks after the name: “[Verse 2] [! Goes up a tone] [m.33] [#B]”.': { de: 'Eine Abschnittszeile kann nach dem Namen Zeichen tragen: „[Strophe 2] [! Einen Ton höher] [m.33] [#B]“.', uk: 'Рядок розділу може мати позначки після назви: «[Куплет 2] [! На тон вище] [m.33] [#B]».' },

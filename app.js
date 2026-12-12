@@ -560,11 +560,18 @@ function lyricModel(sc) {
   const sects = []; let cs = null;
   lines.forEach((line, li) => { if (labels[li]) { cs = { name: labels[li], li, body: [] }; sects.push(cs); } else if (cs) cs.body.push(li); });
   const hasText = sc_ => sc_.body.some(l => /\S/.test(lines[l]) && !marks[l]);
+  const sameOf = li => { const t = lblMarks[li]; if (!t) return null; for (const x of t.matchAll(MARK_RE)) { const d = markOf(x[1]); if (d?.k === 'same') return d; } return null; };
   const srcFor = me => { const prev = sects.filter(x => x.li < me.li && hasText(x)), nm = secInfo(me.name);
+    const sm = sameOf(me.li);
+    if (sm?.from) {   // "[= Chorus 1]": that section by name, or the n-th one of that kind
+      const f = sm.from.toLowerCase(), byName = prev.find(x => x.name.toLowerCase() === f || secInfo(x.name).disp.toLowerCase() === f);
+      if (byName) return byName;
+      const mm = sm.from.match(/^(.*?)\s*(\d+)$/); if (mm) { const st = secStem(mm[1] || me.name), same = prev.filter(x => secStem(x.name) === st); if (same[+mm[2] - 1]) return same[+mm[2] - 1]; }
+    }
     return prev.find(x => x.name.toLowerCase() === me.name.toLowerCase()) || prev.find(x => secInfo(x.name).disp.toLowerCase() === nm.disp.toLowerCase()) || prev.find(x => secStem(x.name) === nm.stem); };
   // A section with no words that repeats nothing ([Intro], [Interlude], [Outro]) gets one empty line, on its label line,
   // so it can be timed like any other line. Shown as a dash under the label.
-  const emptySec = new Set();
+  const emptySec = new Set(), copies = [];
   for (const me of sects) if (!me.body.some(l => /\S/.test(lines[l]) && partLbl[l] == null && !marks[l]) && !(!hasText(me) && srcFor(me))) emptySec.add(me.li);
   const placed = new Set();
   lines.forEach((line, li) => {
@@ -574,10 +581,11 @@ function lyricModel(sc) {
     const me = sects.find(x => x.li === li); if (!me || hasText(me)) return;
     const src = srcFor(me);
     if (!src) return;
+    const cp = { li, src: src.li, same: !!sameOf(li), lines: [] }; copies.push(cp);
     // The repeat's own marks and notes ("[! Softer this time]") come before the copied words.
     for (const l of me.body) if (marks[l]) { order.push(l); placed.add(l); }
     let body = src.body.filter(l => !marks[l]); while (body.length && !/\S/.test(lines[body[body.length - 1]])) body.pop();
-    for (const sl of body) { const vl = lines.length; lines.push(lines[sl]); if (br.has(sl)) br.set(vl, br.get(sl)); if (partLbl[sl] != null) partLbl[vl] = partLbl[sl]; lineParts[vl] = lineParts[sl]; if (prefixEnd[sl]) prefixEnd[vl] = prefixEnd[sl]; virt.add(vl); srcOf.set(vl, sl); order.push(vl); }
+    for (const sl of body) { const vl = lines.length; cp.lines.push(vl); lines.push(lines[sl]); if (br.has(sl)) br.set(vl, br.get(sl)); if (partLbl[sl] != null) partLbl[vl] = partLbl[sl]; lineParts[vl] = lineParts[sl]; if (prefixEnd[sl]) prefixEnd[vl] = prefixEnd[sl]; virt.add(vl); srcOf.set(vl, sl); order.push(vl); }
   });
   order.forEach(li => {
     lineSegs[li] = [];
@@ -592,7 +600,7 @@ function lyricModel(sc) {
   const alts = new Map();
   for (const [vl, sl] of srcOf) (lineSegs[vl] || []).forEach(sg => { const k = byKey.get(sl + ':' + sg.ch); if (k == null) return; const g = alts.get(k) || [k]; g.push(sg.index); alts.set(k, g); alts.set(sg.index, g); });
   for (const g of new Set(alts.values())) g.sort((a, b) => a - b);
-  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks, emptySec, marks, lblMarks };
+  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, srcOf, copies, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks, emptySec, marks, lblMarks };
 }
 // Sections for some tracks only: does this track belong to the list? Names match the track's label, or one of its
 // voice parts ("B", "Bass" and "Basses" all match a bass or Bass 1 track; "Tutti" the full mix). No track: show it.
@@ -709,6 +717,8 @@ function markOf(inner) {
   if (s === ',' || /^(?:breath|atmen|вдих)$/iu.test(s)) return { k: 'dir', text: '’', strong: true, title: tx('Breath') };
   if (/^(?:cresc|decresc|dim|rit|ritard|rall|accel|riten|allarg|morendo|div|unis)\.$|^(?:a tempo|crescendo|decrescendo|diminuendo|ritardando|rallentando|accelerando|fermata|poco a poco|subito)$/i.test(s)) return { k: 'dir', text: s, strong: true };
   if (DIR_WORDS.has(s.toLowerCase())) return { k: 'dir', text: s, strong: false };
+  // "[Chorus] [=]": this repeat keeps the times of the section it copies; "[= Chorus 1]" names which one.
+  if ((m = s.match(/^=\s*(.{0,60})$/))) return { k: 'same', text: '', from: m[1].trim(), strong: false, title: tx('Same times as {name}', { name: m[1].trim() || tx('the first one') }) };
   return null;
 }
 function isMarkLine(line) {
@@ -724,6 +734,7 @@ function markChip(d, raw) {
   if (d.k === 'note') return h('span', { class: 'mk mk-note', title: tx('Note') }, d.text);
   if (d.k === 'bar') return h('span', { class: 'mk mk-bar', title: tx('Bar {n}', { n: d.text }), 'aria-label': tx('Bar {n}', { n: d.text }) }, d.text);
   if (d.k === 'reh') return h('span', { class: 'reh', title: d.title }, d.text);
+  if (d.k === 'same') return h('span', { class: 'mk-same', hidden: true });
   return h('span', { class: 'mk mk-' + d.k, title: d.title || raw }, d.text);
 }
 // Fill a line's span with its text: words (tappable in practice), marks as small chips, or in Edit the raw
@@ -1387,6 +1398,7 @@ function powerSheet(existing, lyricsOnly) {
         h('li', null, tx('“## Tracks”: the audio files of the piece, with the voice part before each (“Alto: alto.mp3”). “Play order: 0:00–2:10 ×2, 0:00–1:05” under a track repeats parts of its audio one after another (above all the tracks: every track the same way); timings follow that joined order.')),
         h('li', null, tx('“## Videos”: one YouTube link per line, with the voice part before it. A link named like a track goes with that track.')),
         h('li', null, tx('“## Lyrics”: the words. Empty lines only add space. “[Verse 2]” or “[Chorus]” on its own line names a section.')),
+        h('li', null, tx('A section name with no words under it (“[Chorus]” again) repeats the words of the one before. Give its first line a time and the other lines take the same gaps. “[Chorus] [=]” keeps the same times, so Next skips its lines; “[Chorus] [= Chorus 1]” says which one it repeats.')),
         h('li', null, tx('Section names show in each singer’s language: [Verse 2], [Strophe 2] and [Куплет 2] are the same. “[Gloria = G]” gives a section its own short name on the section tabs.')),
         h('li', null, tx('“[#A]” on its own line is a rehearsal section A (a boxed letter, “A” on the tabs). “[Pitch: D]” (or [Ton: D], [Тон: D]) gives the starting note or chord; add “| Bass, Tenor” for some tracks only.')),
         h('li', null, tx('A section line can carry marks after the name: “[Verse 2] [! Goes up a tone] [m.33] [#B]”.')),
@@ -2043,8 +2055,23 @@ function timingPos() {
 }
 // Timings that belong to the part being edited (explicit part timings, or line timings on lines of that part).
 function editsTiming(a) { return a.parts ? a.parts === editFor : !editFor || (model?.lineParts[a.line] || '') === editFor; }
-function lineTimings(seg) { return piece.anchors.filter(x => x.line != null && segOf(x) === seg); }
-function lineTiming(seg) { const c = piece.anchors.filter(x => x.line != null && segOf(x) === seg); return c.find(x => forPart(x, editFor, model) && editsTiming(x)) || c.find(x => forPart(x, editFor, model)) || c[0]; }
+let edSegC = null;
+function edSeg(a) {
+  const an = piece.anchors; let sig = an.length; for (const x of an) sig += x.t * 1e-6 + (x.line || 0) + x.ch * 1e-3;
+  if (!edSegC || edSegC.an !== an || edSegC.sig !== sig || edSegC.md !== model) {
+    const m = new Map(), rank = new Map(), prev = new Map(); let k = 0;
+    for (const li of model.order) for (const sg of model.lineSegs[li] || []) rank.set(sg.index, k++);
+    for (const x of [...an].sort(byT)) {
+      if (x.line == null) continue; let sgi = segOf(x); const g = model.alts?.get(sgi);
+      if (g) { const key = x.parts || '', pv = prev.get(key) ?? -1; sgi = g.find(y => (rank.get(y) ?? -1) > pv) ?? g[0]; }
+      m.set(x, sgi); prev.set(x.parts || '', Math.max(prev.get(x.parts || '') ?? -1, rank.get(sgi) ?? -1));
+    }
+    edSegC = { an, sig, md: model, m };
+  }
+  return edSegC.m.get(a) ?? segOf(a);
+}
+function lineTimings(seg) { return piece.anchors.filter(x => x.line != null && edSeg(x) === seg); }
+function lineTiming(seg) { const c = lineTimings(seg); return c.find(x => forPart(x, editFor, model) && editsTiming(x)) || c.find(x => forPart(x, editFor, model)) || c[0]; }
 // One-verse tracks: a line after the first pass gets its time from the matching line of the first pass.
 function autoTiming(seg) {
   if (onePassEnd() >= model.segs.length || seg < onePassEnd()) return null;
@@ -2064,7 +2091,6 @@ function refreshGutter() {
   if (!lyricEditable() || !model) return;
   const bad = badTimes(), lim = onePassEnd();
   scoreEl.querySelectorAll('.gtimes').forEach(box => {
-    if (box.dataset.vl) return;
     const seg = +box.dataset.seg, all = lineTimings(seg), au = all.length ? null : autoTiming(seg);
     const multi = all.length > 1 && all.some(x => x.parts);
     const list = multi ? [...all].sort((x, y) => x.t - y.t) : [lineTiming(seg)].filter(Boolean);
@@ -2172,6 +2198,32 @@ function copyTimings(src, tgt, start) {
   toast(txn('Copied {n} timings to {name}, starting at {time}.', add.length, { name: tgt.name, time: fmt(add[0].t, true) }) + (nb ? ' ' + txn('{n} are out of order with the lines around them (shown red).', nb) : '') + ' ' + tx('Undo brings back the times before.'), 5000);
   return true;
 }
+// A repeated section ("[Chorus]" again, words copied): its segs, and the matching segs of the section it copies.
+function copyOfSeg(seg) {
+  const li = model.segs[seg]?.line; if (li == null || !model.virt.has(li)) return null;
+  const cp = (model.copies || []).find(c => c.lines.includes(li)); if (!cp) return null;
+  const segs = [], srcSegs = [];
+  for (const vl of cp.lines) { const sl = model.srcOf.get(vl); (model.lineSegs[vl] || []).forEach(sg => { const k = model.byKey.get(sl + ':' + sg.ch); if (k == null) return; segs.push(sg.index); srcSegs.push(k); }); }
+  return { ...cp, segs, srcSegs };
+}
+// Once the first line of a repeat has a time, its other lines take the gaps of the section it copies: only lines
+// without a time of their own, or all of them for "[=]" (same times). Called right after a time is set.
+function fillCopy(seg) {
+  const cp = copyOfSeg(seg); if (!cp || cp.segs[0] !== +seg) return 0;
+  const first = lineTimings(seg).find(x => editsTiming(x)), s0 = lineTimings(cp.srcSegs[0]).find(x => forPart(x, editFor, model));
+  if (!first || !s0) return 0;
+  const add = [];
+  cp.segs.forEach((sg, j) => {
+    if (j === 0) return;
+    const own = lineTimings(sg).filter(x => editsTiming(x)); if (own.length && !cp.same) return;
+    const st = lineTimings(cp.srcSegs[j]).find(x => forPart(x, editFor, model)); if (!st) return;
+    const g = model.segs[sg], lp = model.lineParts[g.line] || '';
+    piece.anchors = piece.anchors.filter(x => !own.includes(x));
+    add.push({ t: Math.max(0, Math.round(first.t + st.t - s0.t)), line: g.line, ch: g.ch, parts: editFor && editFor !== lp ? editFor : undefined });
+  });
+  if (add.length) { piece.anchors = [...piece.anchors, ...add].sort(byT); edSegC = null; }
+  return add.length;
+}
 function closeTimePop() { document.querySelector('.tpop')?.remove(); }
 function timePop(seg, anchor) {
   closeTimePop();
@@ -2201,7 +2253,9 @@ function timePop(seg, anchor) {
     const a = { t, line: sg.line, ch: sg.ch, parts: editFor && editFor !== lp ? editFor : undefined };
     piece.anchors = [...piece.anchors.filter(x => x !== old), a].sort(byT);
     if (!piece.mapTrack && activeTrack !== SILENT) piece.mapTrack = activeTrack;
+    const nf = fillCopy(seg);
     done(); renderDots(); timePop(seg, a);
+    if (nf) toast(txn('The other {n} lines of this repeat took the gaps of the section it copies.', nf));
     if (badTimes().has(a)) toast(tx('This time is out of order with the lines around it (shown red).'));
   };
   const nowB = h('button', { type: 'button', class: 'btn' + (cur() ? '' : ' primary'), 'aria-label': tx('Set this line’s time to the playing position'), onclick: setNow }, tx('Now'));
@@ -2358,7 +2412,7 @@ function gutterFor(li, segs, lp, vl, noTag) {
   const chip = h('button', { type: 'button', class: 'pchip' + (own ? '' : lp ? ' inh' : ' none'), 'data-p': lp || 'all', 'aria-label': (lp ? tx('For {parts}. Change', { parts: partsLabel(lp) }) : tx('For everyone. Change')) }, lp ? partsLabel(lp) : own ? tx('All') : '');   // no part set: an empty, still tappable spot
   if (vl) chip.disabled = true; else chip.onclick = e => { e.preventDefault(); e.stopPropagation(); lineTagSheet(li, g, lp, own); };
   const seg = segs[0].index;
-  const tm = h('span', { class: 'gtimes', 'data-seg': seg, 'data-vl': vl ? '1' : null }, vl ? h('button', { type: 'button', class: 'gtime', 'data-seg': seg, disabled: true }, '–') : null);
+  const tm = h('span', { class: 'gtimes', 'data-seg': seg });
   if (gptMap) g.append(ptCell(segs, vl));   // dual view with the PDF: the score point of each line, leftmost
   g.append(tm); if (!noTag) g.append(chip);   // time first, so the times line up in one column
   return g;
@@ -3510,7 +3564,7 @@ function onePassCalc() {
 }
 // Timing for some parts (e.g. T+B or S+A+T): Next goes only to lines tagged with exactly those parts. All: every line.
 const linePartsOf = line => { const x = model?.lineParts[line] || ''; return x === 'SATB' ? '' : x; };
-function nextSegFor(cs) { let n = cs + 1; const p = editFor; while (p && n < model.segs.length && linePartsOf(model.segs[n].line) !== p) n++; return n >= onePassEnd() ? model.segs.length : n; }
+function nextSegFor(cs) { const cpy = cs >= 0 && copyOfSeg(cs); if (cpy?.same && cpy.segs[0] === cs) cs = cpy.segs[cpy.segs.length - 1]; let n = cs + 1; const p = editFor; while (p && n < model.segs.length && linePartsOf(model.segs[n].line) !== p) n++; return n >= onePassEnd() ? model.segs.length : n; }
 function nextSeg() {
   commitLyricEdits();
   if (!model) return;
@@ -3569,6 +3623,7 @@ function rerecNext() {
   piece.anchors = [...piece.anchors.filter(x => x !== old), a].sort(byT);
   if (!piece.mapTrack && activeTrack !== SILENT) piece.mapTrack = activeTrack;
   rerec.last = a;
+  fillCopy(seg);
   const n = nextSegFor(seg);
   deriveLinked(); savePiece(); curIdx = -2; renderDots();
   if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
