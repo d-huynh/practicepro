@@ -262,7 +262,7 @@ async function offlineSheet(pid) {
   const p = await P.idb.get('pieces', pid); if (!p?.src?.files) return;
   const list = P.h('div', { class: 'alist' });
   const usedElsewhere = async id => (await P.idb.all('pieces')).some(x => x.id !== pid && [...(x.tracks || []).map(t => t.id), ...P.allScoreIds(x)].includes(id));
-  for (const t of p.tracks) {
+  for (const t of P.byVoice(p.tracks)) {
     const key = p.src.files[t.id]; if (!key) continue;
     const cb = P.h('input', { type: 'checkbox', id: 'off-' + t.id });
     cb.checked = !!(await P.idb.get('media', t.id));
@@ -302,7 +302,7 @@ function dlCodes() {
 }
 const wants = (codes, sel) => !!codes.length && (codes.some(c => sel.includes(c)) || P.partScore(codes, sel.filter(c => c !== 'F')) > 0);
 // Audio files of a piece (a saved piece or a piece map): one entry per track, with all its files.
-const trackFiles = (tracks, sizes) => (tracks || []).map(t => { const ids = [t.id, ...(t.more || []).map(m => m.id)]; return { id: t.id, label: P.trackLabel(t), codes: P.trackParts(t), ids, bytes: ids.reduce((a, id) => a + (sizes?.[id] || 0), 0) }; });
+const trackFiles = (tracks, sizes) => P.byVoice(tracks || []).map(t => { const ids = [t.id, ...(t.more || []).map(m => m.id)]; return { id: t.id, label: P.trackLabel(t), codes: P.trackParts(t), ids, bytes: ids.reduce((a, id) => a + (sizes?.[id] || 0), 0) }; });
 // A song's manifest (its piece map): tracks with voice parts and file sizes. Falls back to the playlist row.
 async function songManifest(s) {
   if (isZip(s)) return null;
@@ -310,7 +310,7 @@ async function songManifest(s) {
     const j = await fetchMap(s.key, s.v, s.k);
     return { tracks: trackFiles(j.tracks, j.sizes), score: scoreIds(j).reduce((a, id) => a + (j.sizes?.[id] || 0), 0) };
   } catch {
-    const tracks = (s.tracks || []).map(t => ({ id: t.id, label: t.label || '', codes: Array.isArray(t.parts) ? P.sortParts(t.parts) : P.nameParts(t.label), ids: [t.id], bytes: t.size || 0 }));
+    const tracks = P.byVoice((s.tracks || []).map(t => ({ id: t.id, label: t.label || '', codes: Array.isArray(t.parts) ? P.sortParts(t.parts) : P.nameParts(t.label), ids: [t.id], bytes: t.size || 0 })), x => x.codes);
     return { tracks, score: scoreBytes(s) };
   }
 }
