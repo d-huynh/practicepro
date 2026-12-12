@@ -43,6 +43,25 @@ function openSheet(title, ...content) {
   panel.append(h('h2', { class: 'admin-title', text: title }), ...content.filter(c => c != null && c !== false));
   scrollTo(0, 0);
 }
+// Back button (phones): one history entry per level. Playlist list (this page's own entry) › a playlist
+// ({a:'pl'}) › a sheet of that playlist ({a:'sub'}). Back from the first level returns to the app.
+let navSkip = 0;
+const navD = () => history.state?.d || 0;
+const navPush = st => history.pushState({ ...st, d: navD() + 1 }, '');
+const sub = (code, fn) => (...a) => { if (history.state?.a !== 'sub') navPush({ a: 'sub', code }); return fn(...a); };
+window.addEventListener('popstate', () => {
+  if (navSkip) { navSkip--; return; }
+  const st = history.state;
+  if (st?.a === 'pl') editPl(st.code); else if (st?.a !== 'sub') adminSheet();
+});
+// To the app: step back through this page's entries to the app when that is where we came from (keeps the
+// app's own back history clean); otherwise open it.
+function toApp() {
+  const app = location.origin + location.pathname.replace(/admin\.html$/, '');
+  if (document.referrer && document.referrer.startsWith(app) && !/admin\.html/.test(document.referrer) && history.length > 1) history.go(-(navD() + 1));
+  else location.href = app;
+}
+document.addEventListener('click', e => { const a = e.target.closest('a[href="./"]'); if (a && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); toApp(); } });
 const P = { $, h, ls, idb, toast, openSheet, closeSheet: () => adminSheet(), fmtSize, trackLabel, mapJSON: p => PPF.mapJSON(p, ls.get('offset', 150)), current: () => null };
 
 function base() {
@@ -546,10 +565,10 @@ async function adminSheet() {
   try {
     await loadAll(); list.textContent = '';
     if (!plCache.length) list.append(P.h('p', { class: 'muted' }, tx('No playlists yet.')));
-    for (const { code, j } of plCache) list.append(P.h('button', { class: 'piece-item', onclick: () => editPl(code) },
+    for (const { code, j } of plCache) list.append(P.h('button', { class: 'piece-item', onclick: () => { navPush({ a: 'pl', code }); editPl(code); } },
       P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: j.title || tx('Untitled') }), P.h('div', { class: 'pi-meta' }, (plCache.find(p => p.code === code)?.lock ? '🔒 ' : '') + (plCache.find(p => p.code === code)?.sealed ? tx('Enter the password to open it') + ' · ' + tx('Code {pretty}', { pretty: pretty(code) }) : txn('{n} pieces · code {code}', (j.songs || []).length, { code: pretty(code) }))))));
     // From the app's playlist menu ("Sync with the cloud…"): go straight to that playlist.
-    if (openPl) { const c = openPl; openPl = null; const hit = plCache.find(p => p.code === c || (p.j.aliases || []).includes(c)); if (hit) return editPl(hit.code); P.toast(tx('That playlist isn’t in this bucket.')); }
+    if (openPl) { const c = openPl; openPl = null; const hit = plCache.find(p => p.code === c || (p.j.aliases || []).includes(c)); if (hit) { history.replaceState({ a: 'pl', code: hit.code, d: 0 }, ''); return editPl(hit.code); } P.toast(tx('That playlist isn’t in this bucket.')); }
   } catch (e) { list.textContent = ''; list.append(P.h('p', { class: 'small', style: 'color:var(--danger)', text: e.message })); }
 }
 
@@ -755,6 +774,7 @@ function openLockedSheet(code) {
 }
 
 async function editPl(code) {
+  if (history.state?.a === 'sub') { navSkip++; history.back(); }   // left a sheet of this playlist: drop its entry
   const ent = plCache.find(p => p.code === code); if (!ent) return adminSheet();
   if (ent.sealed) return openLockedSheet(code);
   const j = ent.j; j.songs = j.songs || [];
@@ -813,15 +833,15 @@ async function editPl(code) {
       };
       enc = P.h('label', { class: 'enc-sw', for: 'enc-' + i, title: tx('Encrypted songs download in full before they play. Plain songs stream, and anyone who knows their file address can download them.'), style: 'display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer' }, cb, lbl);
     }
-    const js = P.h('button', { class: 'btn icon', type: 'button', title: tx('View JSON'), 'aria-label': tx('View JSON') + ': ' + s.title, onclick: () => jsonSheet(s.title, [
+    const js = P.h('button', { class: 'btn icon', type: 'button', title: tx('View JSON'), 'aria-label': tx('View JSON') + ': ' + s.title, onclick: sub(code, () => jsonSheet(s.title, [
       ['entry', tx('Playlist entry'), () => ({ ...s, k: s.k ? '(key)' : undefined })],
       ['map-online', tx('map.json online'), () => getMap(s.key, s.k)],
-      ...(lp ? [['map-here', tx('map.json on this device'), () => P.mapJSON(lp)], ['record', tx('Stored record on this device'), () => lp]] : [])], () => editPl(code)) }, '{ }');
+      ...(lp ? [['map-here', tx('map.json on this device'), () => P.mapJSON(lp)], ['record', tx('Stored record on this device'), () => lp]] : [])], () => editPl(code))) }, '{ }');
     songs.append(P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: s.title }),
       P.h('span', { class: 'muted' }, [s.part, s.size ? P.fmtSize(s.size) : null, ent.lock && !s.k && /\.json$/.test(s.key) ? tx('Not encrypted') : null, changed ? tx('Upload needed: changed on this device') : fill ? null : own ? tx('Uploaded') : !lp ? tx('Not on this device') : null, onDev.length ? tx('Upload needed: audio only on this device: {tracks}', { tracks: onDev.join(', ') }) : null, notHere.length ? tx('No audio online or on this device: {tracks}', { tracks: notHere.join(', ') }) : null].filter(Boolean).join(' · '))), up, enc, js, rm));
   }
   const add = P.h('button', { class: 'btn primary' }, tx('Add pieces'));
-  add.onclick = () => addSheet(code);
+  add.onclick = sub(code, () => addSheet(code));
   // This playlist, or some of its songs, are not in the app on this device: open it there with the Download songs sheet.
   const inApp = P.ls.get('playlists', []).some(x => x.code === code || (j.aliases || []).includes(x.code));
   const missingHere = j.songs.filter(s => !local.has(s.id)).length;
@@ -841,7 +861,7 @@ async function editPl(code) {
   note.onchange = async () => { j.note = note.value.trim() || undefined; try { await savePl(code, j); P.toast(tx('Note saved.')); } catch (e) { P.toast(e.message, 6000); } };
   P.openSheet(j.title || tx('Playlist'),
     P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Code {pretty}', { pretty: pretty(code) })), P.h('span', { class: 'muted', text: link }),
-        P.h('button', { class: 'linkbtn', type: 'button', style: 'padding:0;align-self:flex-start', onclick: () => changeCodeSheet(code) }, tx('Change code'))),
+        P.h('button', { class: 'linkbtn', type: 'button', style: 'padding:0;align-self:flex-start', onclick: sub(code, () => changeCodeSheet(code)) }, tx('Change code'))),
       P.h('div', { class: 'col', style: 'display:flex;flex-direction:column;gap:6px' },
         P.h('button', { class: 'btn primary', onclick: () => copy(link, tx('Link copied. Send it to your singers.')) }, tx('Copy link')),
         // Same link with the password's key after #k= (the part after # never reaches a server). Opens without asking.
@@ -849,19 +869,19 @@ async function editPl(code) {
           onclick: () => copy(link + '&k=' + ent.lock.key.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), tx('Link with password copied. Anyone with this link can open the playlist.')) }, tx('Copy link with password')) : null)),
     P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, ent.lock ? '🔒 ' + tx('Password protected') : tx('No password')),
         P.h('span', { class: 'muted' }, ent.lock ? (() => { const n = j.songs.filter(x => !x.k && /\.json$/.test(x.key)).length; return n ? tx('Singers need the code and the password.') + ' ' + txn('{n} songs are not encrypted.', n) : tx('Singers need the code and the password. Everything is encrypted in the bucket.'); })() : tx('Anyone with the code can open it.'))),
-      P.h('button', { class: 'btn', onclick: () => passwordSheet(code) }, ent.lock ? tx('Change…') : tx('Add password…'))),
+      P.h('button', { class: 'btn', onclick: sub(code, () => passwordSheet(code)) }, ent.lock ? tx('Change…') : tx('Add password…'))),
     ent.lock ? P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Untick “Encrypted” for songs that don’t need protection, such as public-domain pieces: they stream right away. They stay unlisted, but anyone who once got a file’s address can download it without the password. The setting belongs to the song, so it applies in every playlist that has it.')) : null,
     P.h('div', { class: 'field' }, P.h('label', { for: 'plNote' }, tx('Note')), note),
     onlineRow(code, ent),
     P.h('span', { class: 'lbl2' }, tx('Pieces ({n})', { n: j.songs.length })),
     j.songs.length ? songs : P.h('p', { class: 'muted', style: 'margin:0' }, tx('No pieces yet.')),
     add, j.songs.length ? P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Update from songs')), P.h('span', { class: 'muted' }, tx('Reads every song’s map online and saves this playlist with their current dates, tracks and sizes.'))),
-      P.h('button', { class: 'btn', type: 'button', onclick: e => refreshNow(code, e.currentTarget) }, tx('Update'))) : null,
+      P.h('button', { class: 'btn', type: 'button', onclick: e => sub(code, () => refreshNow(code, e.currentTarget))() }, tx('Update'))) : null,
     j.songs.length ? getHere : null,
-    P.h('button', { class: 'btn', type: 'button', onclick: () => jsonSheet(j.title || code, [
+    P.h('button', { class: 'btn', type: 'button', onclick: sub(code, () => jsonSheet(j.title || code, [
       ['page', tx('Playlist on this page'), () => j],
       ['online', tx('Playlist online'), async () => { const raw = await getJSON(`pl/${code}.json`); return ent.lock && C.isLocked(raw) ? C.openPlaylist(raw, ent.lock.key) : raw; }],
-      ['app', tx('Playlist in the app on this device'), () => ls.get('plCache.' + code, null)]], () => editPl(code)) }, tx('View JSON')),
+      ['app', tx('Playlist in the app on this device'), () => ls.get('plCache.' + code, null)]], () => editPl(code))) }, tx('View JSON')),
     P.h('div', { class: 'row', style: 'justify-content:space-between' }, P.h('button', { class: 'linkbtn', type: 'button', onclick: adminSheet }, tx('‹ All playlists')), ren, del));
 }
 
@@ -977,7 +997,7 @@ if (pending) history.replaceState(null, '', location.pathname);
 async function uploadPending() {
   const ids = pending; pending = null;
   const list = P.h('div', { class: 'alist' });
-  const back = P.h('button', { class: 'btn', type: 'button', onclick: () => location.replace(appUrl()) }, tx('Back to the app'));
+  const back = P.h('button', { class: 'btn', type: 'button', onclick: toApp }, tx('Back to the app'));
   P.openSheet(tx('Uploading changes'), list, back);
   let ok = 0, failed = 0; const missed = new Set();
   try { await loadAll(); } catch (e) { list.append(P.h('p', { class: 'small', style: 'color:var(--danger)', text: e.message })); return; }
@@ -1000,12 +1020,12 @@ async function uploadPending() {
       ...[...missed].map(code => P.h('button', { class: 'btn', type: 'button', onclick: () => openLockedSheet(code) }, tx('Open locked playlist {pretty}', { pretty: pretty(code) }))));
     return;
   }
-  if (ok && !failed) { P.toast(tx('Uploaded. Singers see “Update” next time they open the playlist.')); setTimeout(() => location.replace(appUrl()), 1500); }
+  if (ok && !failed) { P.toast(tx('Uploaded. Singers see “Update” next time they open the playlist.')); setTimeout(toApp, 1500); }
 }
 
 /* ---------------- Start ---------------- */
 // For the old "Remove keys" link: go back to the app afterwards.
-P.closeSheet = () => { location.href = appUrl(); };
+P.closeSheet = toApp;
 window.PPA = { _sign: sign, idb };
 adminSheet();
 })();

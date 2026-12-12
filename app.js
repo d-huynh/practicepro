@@ -1644,9 +1644,26 @@ function scoreMediaIds(sc) { if (!sc) return []; if (sc.kind === 'pdf') return [
 function openSheet(title, ...content) {
   const panel = $('#sheetPanel'); panel.textContent = '';
   panel.append(h('div', { class: 'sheet-head' }, h('h2', { text: title }), h('button', { class: 'btn icon', 'aria-label': tx('Close'), onclick: closeSheet }, '✕')), ...content.filter(c => c != null && c !== false));
+  if ($('#sheet').hidden && history.state?.pp !== 'sheet') navPush('sheet');
   $('#sheet').hidden = false; panel.scrollTop = 0;
 }
-function closeSheet() { $('#sheet').hidden = true; if (piece?.fresh) { delete piece.fresh; savePiece(); } }
+function closeSheetNow() { $('#sheet').hidden = true; if (piece?.fresh) { delete piece.fresh; savePiece(); } }
+// Closed by a button: also drop its back-button entry, unless another sheet opened right away (it reuses the entry).
+function closeSheet() { closeSheetNow(); setTimeout(() => { if ($('#sheet').hidden && history.state?.pp === 'sheet' && !histSkip) navBackTo(navD() - 1); }, 0); }
+// Back button (phones): one history entry for an open piece, one for an open sheet, so back steps out one level
+// (sheet › piece › library) instead of leaving the app. state = { pp: kind, ppd: depth, piece: a piece was open }.
+let histSkip = 0;
+const navD = () => history.state?.ppd || 0;
+function navPush(kind) { history.pushState({ pp: kind, ppd: navD() + 1, piece: !!piece }, ''); }
+function navBackTo(d) { const n = navD() - Math.max(0, d); if (n > 0) { histSkip++; history.go(-n); } }
+window.addEventListener('popstate', () => {
+  if (histSkip) { histSkip--; return; }
+  const st = history.state;
+  if (!$('#sheet').hidden && st?.pp !== 'sheet') closeSheetNow();
+  if (piece && !st?.piece) goLibraryNow();
+});
+// Back from Online storage can show this page from the browser's cache: show what changed there meanwhile.
+window.addEventListener('pageshow', e => { if (e.persisted && !piece) renderLibrary(); });
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 
 function scoreFields(allowNone) {
@@ -1696,6 +1713,7 @@ async function openPiece(id) {
   if (migrateSegs(piece)) idb.put('pieces', piece);
   rerec = null; editFor = ''; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; zoom = piece.vstate?.[orient()]?.z || piece.zoom || 1; selPoint = null; pointsUndo = [];
   $('#libView').hidden = true; $('#pieceView').hidden = false;
+  if (!history.state?.piece) { if (history.state?.pp === 'sheet') history.replaceState({ pp: 'piece', ppd: navD(), piece: true }, ''); else navPush('piece'); }
   $('#pTitle').textContent = piece.title || tx('Untitled');
   setMode('practice', true);
   await checkMissing();
@@ -5226,7 +5244,8 @@ async function updateExample(keys) {
 }
 
 /* ---------- Navigation and wiring ---------- */
-function goLibrary() { if (dead.has(piece)) piece = null; commitLyricEdits(); stopAudio(); if (isEmptyPiece(piece)) idb.del('pieces', piece.id); else if (piece) { delete piece.fresh; savePiece(true); } piece = null; closeSheet(); $('#pieceView').hidden = true; $('#libView').hidden = false; renderLibrary(); }
+function goLibrary() { goLibraryNow(); navBackTo(0); }
+function goLibraryNow() { if (dead.has(piece)) piece = null; commitLyricEdits(); stopAudio(); if (isEmptyPiece(piece)) idb.del('pieces', piece.id); else if (piece) { delete piece.fresh; savePiece(true); } piece = null; closeSheetNow(); $('#pieceView').hidden = true; $('#libView').hidden = false; renderLibrary(); }
 $('#backBtn').onclick = goLibrary;
 $('#newBtn').onclick = newPieceSheet;
 $('#importBtn').onclick = () => pickFile('.zip,.ppro,.json,application/zip,application/json', importFile);
