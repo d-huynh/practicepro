@@ -743,6 +743,8 @@ function markOf(inner) {
   if (s === ',' || /^(?:breath|atmen|вдих)$/iu.test(s)) return { k: 'dir', text: '’', strong: true, title: tx('Breath') };
   if (/^(?:cresc|decresc|dim|rit|ritard|rall|accel|riten|allarg|morendo|div|unis)\.$|^(?:a tempo|crescendo|decrescendo|diminuendo|ritardando|rallentando|accelerando|fermata|poco a poco|subito)$/i.test(s)) return { k: 'dir', text: s, strong: true };
   if (DIR_WORDS.has(s.toLowerCase())) return { k: 'dir', text: s, strong: false };
+  // "[Intro] [last 8s]": the play-the-end button of this section without words starts 8 s before it ends; "[last off]" hides it.
+  if ((m = s.match(/^(?:last|letzte|останні)\s*(?:(\d{1,3}(?:[.,]\d)?)\s*(?:s|sec|sek|с)?|(off|aus|ні|0))$/iu))) { const n = m[2] ? 0 : parseFloat(m[1].replace(',', '.')); return { k: 'last', sec: n, text: '', strong: false, title: n ? tx('Play the last {n} s', { n }) : '' }; }
   // "[Chorus] [=]": this repeat keeps the times of the section it copies; "[= Chorus 1]" names which one.
   if ((m = s.match(/^=\s*(.{0,60})$/))) return { k: 'same', text: '', from: m[1].trim(), strong: false, title: tx('Same times as {name}', { name: m[1].trim() || tx('the first one') }) };
   return null;
@@ -760,7 +762,7 @@ function markChip(d, raw) {
   if (d.k === 'note') return h('span', { class: 'mk mk-note', title: tx('Note') }, d.text);
   if (d.k === 'bar') return h('span', { class: 'mk mk-bar', title: tx('Bar {n}', { n: d.text }), 'aria-label': tx('Bar {n}', { n: d.text }) }, d.text);
   if (d.k === 'reh') return h('span', { class: 'reh', title: d.title }, d.text);
-  if (d.k === 'same') return h('span', { class: 'mk-same', hidden: true });
+  if (d.k === 'same' || d.k === 'last') return h('span', { class: 'mk-same', hidden: true });
   return h('span', { class: 'mk mk-' + d.k, title: d.title || raw }, d.text);
 }
 // Fill a line's span with its text: words (tappable in practice), marks as small chips, or in Edit the raw
@@ -1445,6 +1447,7 @@ function powerSheet(existing, lyricsOnly) {
         h('li', null, tx('Section names show in each singer’s language: [Verse 2], [Strophe 2] and [Куплет 2] are the same. “[Gloria = G]” gives a section its own short name on the section tabs.')),
         h('li', null, tx('“[#A]” on its own line is a rehearsal section A (a boxed letter, “A” on the tabs). “[Pitch: D]” (or [Ton: D], [Тон: D]) gives the starting note or chord; add “| Bass, Tenor” for some tracks only.')),
         h('li', null, tx('A section line can carry marks after the name: “[Verse 2] [! Goes up a tone] [m.33] [#B]”.')),
+        h('li', null, tx('“[Interlude] [last 8s]”: in practice, the section without words gets a button that plays its last 8 seconds (Settings › Advanced sets the default, 5 s). “[last off]” hides the button.')),
         h('li', null, tx('Marks change no timing: [#17] or [m.17] bar number (shown in the left margin), [mf] [p] dynamics, [cresc.] [rit.] [a tempo], [↑] [↓], [~ any direction] in italics. Words like [hum] or [slower] work inside a line.')),
         h('li', null, tx('“[! Verse 2 goes up]” (or “[Note: …]”) shows a note to the singers. On its own line it is a note box; inside a line a small note.')),
         h('li', null, tx('“[Starting pitches | Bass, Tenor]”: a section only for those tracks (track names or voice parts). Singers on other tracks don’t see it. In Edit, the ♪ chip next to a section picks the tracks.')),
@@ -2608,7 +2611,39 @@ function emptyRow(md, li, ed, els) {
   const div = h('div', { class: 'line erow', 'data-p': 'all', 'data-seg': sg.index });
   if (ed) { div.contentEditable = 'false'; div.append(gutterFor(li, [sg], '', false, true)); }
   div.append(sp); els[sg.index] = sp;
+  if (!ed) { const b = lastBtn(md, li, sg.index); if (b) div.append(b); }
   return div;
+}
+/* ---------- Play the end of a long section without words ---------- */
+// Practice: a long [Intro] or [Interlude] gets a button that plays from X s before the words start.
+// X: "[Interlude] [last 8s]" on the label line ("[last off]" hides it), else Settings › Advanced (5 s; 0 = off).
+const lastDefault = () => { const v = +ls.get('lastSec', 5); return v >= 0 && v <= 120 ? v : 5; };
+function lastSecOf(md, li) {
+  const tr = md.lblMarks?.[li];
+  if (tr) for (const x of tr.matchAll(MARK_RE)) { const d = markOf(x[1]); if (d?.k === 'last') return d.sec; }
+  return lastDefault();
+}
+function lastBtn(md, li, i) {
+  if (mode !== 'practice' || noAudio() || videoOnly()) return null;
+  const sec = lastSecOf(md, li); if (!sec) return null;
+  // Show it only when the section is clearly longer than that (its first timing to the next one for this part).
+  const an = md === model ? piece.anchors : compAnchors(), k = an.findIndex(a => segOf(a, md) === i);
+  if (k < 0) return null;
+  const nx = nextFor(an, k, md), end = nx < an.length ? an[nx].t : (audio.duration || 0) * 1000;
+  if (end && end - an[k].t < (sec + 3) * 1000) return null;
+  const lbl = tx('Last {n} s', { n: sec });
+  return h('button', { type: 'button', class: 'lastbtn', title: tx('Play from {n} s before the words start', { n: sec }), 'aria-label': tx('Play from {n} s before the words start', { n: sec }),
+    onclick: e => { e.preventDefault(); e.stopPropagation(); playLast(md, i, sec, e.currentTarget.closest('.erow')?.querySelector('.eseg')); } }, '⏭ ' + lbl);
+}
+function playLast(md, i, sec, sp) {
+  const isMain = md === model;
+  // Go to the section first the usual way (picks the right verse and timing), then on to its end.
+  if (isMain) { lastUserScroll = 0; seekToSeg(i); } else if (sp) sp.click();
+  const an = isMain ? piece.anchors : compAnchors(), idx = isMain ? curIdx : compIdx;
+  if (idx < 0 || !an[idx]) return;
+  const nx = nextFor(an, idx, md), end = nx < an.length ? an[nx].t : (audio.duration || 0) * 1000;
+  if (!end) return;
+  seekPlay(Math.max(an[idx].t + 5, end - sec * 1000));
 }
 function gutterFor(li, segs, lp, vl, noTag) {
   const own = !!model.prefixEnd[li];
@@ -4481,7 +4516,7 @@ function settingsSheet() {
     h('details', { class: 'adv' }, h('summary', null, tx('Advanced')),
       ...(window.PPX?.settingsItems?.() || []),
       h('div', { class: 'field' }, h('label', { for: 'offRange' }, tx('Tap delay correction')), h('div', { class: 'range-row' }, off, offVal), h('span', { class: 'muted small' }, tx('Each tap or Next is saved this much earlier, to make up for reaction time.'))),
-      updatedCtl(), notesCtl()));
+      updatedCtl(), notesCtl(), lastCtl()));
 }
 // Advanced: notes in the text ("[! Verse 2 goes up]"), shown by default.
 function notesCtl() {
@@ -4490,6 +4525,14 @@ function notesCtl() {
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Notes in the text')),
     h('label', { for: 'showNotes', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, tx('Show notes')),
     h('span', { class: 'muted small' }, tx('Notes like “[! Verse 2 goes up]” that the editor wrote into the text. Edit always shows them.')));
+}
+// Advanced: how far before the end the "Last 5 s" button of a section without words starts (0 hides it).
+function lastCtl() {
+  const inp = h('input', { type: 'number', id: 'lastSec', min: 0, max: 120, step: 1, value: lastDefault(), style: 'width:5em' });
+  inp.onchange = () => { const v = Math.round(+inp.value); if (!(v >= 0 && v <= 120)) { inp.value = lastDefault(); return; } ls.set('lastSec', v); if (piece?.score?.kind === 'lyrics') renderLyrics(); if (piece) renderComp(); };
+  return h('div', { class: 'field' }, h('label', { class: 'lbl2', for: 'lastSec' }, tx('Sections without words')),
+    h('label', { class: 'small', style: 'display:flex;gap:8px;align-items:center' }, tx('Play the end from'), inp, tx('seconds before the words')),
+    h('span', { class: 'muted small' }, tx('A long [Intro] or [Interlude] gets a button that skips to its last seconds. 0 hides it. “[Interlude] [last 8s]” in the text sets it for one section.')));
 }
 // Advanced: show when each piece was last changed, in the library and in playlists (off by default).
 function updatedCtl() {

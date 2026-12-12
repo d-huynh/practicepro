@@ -140,6 +140,8 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 /* Countdown to the words while such a section plays; big for the last five seconds. */
 .lyrics .erow .cd { font-family: var(--f-ui); font-size: .75em; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; margin-left: .3em; }
 .lyrics .erow .cd.soon { font-size: 1.3em; color: var(--hl-ink); animation: cdpulse 1s ease-out infinite; }
+.lyrics .erow .lastbtn { font-family: var(--f-ui); font-size: .62em; font-weight: 600; color: var(--muted); background: none; border: 1px solid currentColor; border-radius: 999px; padding: .15em .7em; margin-left: .6em; min-height: 32px; cursor: pointer; vertical-align: middle; white-space: nowrap; }
+.lyrics .erow .lastbtn:hover { color: var(--hl-ink); }
 @keyframes cdpulse { from { opacity: 1; } to { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .lyrics .erow .cd.soon { animation: none; } }
 .pw-lines .eline { color: var(--muted); }
