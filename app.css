@@ -215,6 +215,7 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .stgrip::after { content: ""; position: absolute; left: 8px; right: 8px; top: 5px; height: 6px; border-radius: 3px; background: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 #ptStaffBtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 /* Current position: a soft see-through glow with a blurred edge and no border (CSS only). */
+.staffhl { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; box-sizing: border-box; border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .marker { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; border: 0; background: radial-gradient(circle, rgba(255,196,0,.34) 0%, rgba(255,196,0,.26) 38%, rgba(255,196,0,.1) 60%, rgba(255,196,0,0) 72%); pointer-events: none; z-index: 2; }
 @media (prefers-reduced-motion: no-preference) { .marker { transition: left .25s, top .25s; } .marker.pulse { animation: pulse 1.6s ease-in-out infinite; } }
 @keyframes pulse { 50% { opacity: .55; transform: scale(1.12); } }

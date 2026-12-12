@@ -3286,6 +3286,20 @@ function staffBand(q, part) {
   const s = st.find(x => x.p && part && overlaps(x.p, part)) || null; if (!s) return null;
   return { page: q.page, top: r3(q.pt[1] + s.y), bottom: r3(q.pt[1] + s.y + s.h) };
 }
+// Experiment (Settings › Advanced, off by default): in practice, follow scrolls so the singer's own staff of the
+// current point is in view and gets a thin highlight. Points without staves, or without a staff for the part, follow as before.
+const staffFollowOn = () => ls.get('staffFollow', false) && mode === 'practice';
+function curStaff(cur, pts) {
+  if (!staffFollowOn() || !cur?.pt || cur.page == null) return null;
+  const q = (cur.pid && pts.find(x => x.id === cur.pid)) || pts.find(x => x.page === cur.page && Math.abs(x.pt[0] - cur.pt[0]) < 0.005 && Math.abs(x.pt[1] - cur.pt[1]) < 0.005);
+  return staffBand(q, practicePart());
+}
+function showStaffHl(el, pg, band) {
+  if (!band || !pg) { el.remove(); return; }
+  if (el.parentNode !== pg) pg.append(el);
+  el.style.top = band.top * 100 + '%'; el.style.height = (band.bottom - band.top) * 100 + '%';
+}
+let staffHlEl = null, compStaffHlEl = null;
 let staffEdit = false;
 const staffOn = () => staffEdit && (mode === 'points' || mode === 'sync') && isPages();
 const prevStaves = i => { const pts = points(); for (let k = i - 1; k >= 0; k--) if (pts[k].staves?.length) return pts[k].staves; return null; };
@@ -3502,12 +3516,14 @@ function compTick(t, force) {
   }
   if (!compMarker) compMarker = h('div', { class: 'marker' });
   markSoon(compEl, nextFor(a, i, null));
-  if (!cur || cur.page == null) { compMarker.remove(); return; }
+  if (!compStaffHlEl) compStaffHlEl = h('div', { class: 'staffhl' });
+  if (!cur || cur.page == null) { compMarker.remove(); compStaffHlEl.remove(); return; }
   const pg = compEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
   if (compMarker.parentNode !== pg) pg.append(compMarker);
   compMarker.style.left = cur.pt[0] * 100 + '%'; compMarker.style.top = cur.pt[1] * 100 + '%';
-  const end = phraseEnd(a, i);
-  requestAnimationFrame(() => follow(pg, true, cur.pt, compMain, end));
+  const end = phraseEnd(a, i), band = curStaff(cur, piece.alt?.score?.points || []);
+  showStaffHl(compStaffHlEl, pg, band);
+  requestAnimationFrame(() => follow(pg, true, cur.pt, compMain, end, band));
 }
 // Edit with two views: the view you edit is the main pane. A tap on the other view makes it the one you edit;
 // the views stay where they are on screen (the swap flag and the divider share are flipped with them).
@@ -3603,15 +3619,17 @@ function highlight(force) {
       $('#nextLbl').textContent = n < pts.length ? tx('Point {n} · page {page}', { n: n + 1, page: pts[n].page + 1 }) : tx('End of points');
       if (!cur && pts[n]) { const pgEl = scoreEl.querySelector(`.page[data-p="${pts[n].page}"]`); if (pgEl) requestAnimationFrame(() => follow(pgEl, true, pts[n].pt)); }
     }
-    if (mode === 'points') { markerEl.remove(); return; }
-    if (!cur || cur.page == null) { markerEl.remove(); markSoon(scoreEl, nextFor(a, curIdx, null)); return; }
+    if (!staffHlEl) staffHlEl = h('div', { class: 'staffhl' });
+    if (mode === 'points') { markerEl.remove(); staffHlEl.remove(); return; }
+    if (!cur || cur.page == null) { markerEl.remove(); staffHlEl.remove(); markSoon(scoreEl, nextFor(a, curIdx, null)); return; }
     const pg = scoreEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
     if (markerEl.parentNode !== pg) pg.append(markerEl);
     markerEl.style.left = cur.pt[0] * 100 + '%'; markerEl.style.top = cur.pt[1] * 100 + '%';
     markerEl.classList.toggle('pulse', !audio.paused);
     markSoon(scoreEl, curIdx + 1);
-    const end = phraseEnd(a, curIdx);
-    requestAnimationFrame(() => follow(pg, true, cur.pt, main, end));
+    const end = phraseEnd(a, curIdx), band = curStaff(cur, points());
+    showStaffHl(staffHlEl, pg, band);
+    requestAnimationFrame(() => follow(pg, true, cur.pt, main, end, band));
   }
 }
 // Where the current phrase on the score ends: the next point when it is later on the same system,
@@ -3622,7 +3640,7 @@ function phraseEnd(a, i) {
   if (n?.pt && n.page === c.page && Math.abs(n.pt[1] - c.pt[1]) < 0.04 && n.pt[0] > c.pt[0]) return n.pt[0];
   return 1;
 }
-function follow(el, horiz, pt, box = main, endX = null) {
+function follow(el, horiz, pt, box = main, endX = null, band = null) {
   if (ls.get('follow', 'needed') === 'off') return;
   if (box === main && scoreEl.isContentEditable && scoreEl.contains(document.activeElement)) return;
   if (Date.now() - (box === main ? lastUserScroll : compUserScroll) < 2500 || !el.isConnected || box.hidden) return;
@@ -3633,8 +3651,11 @@ function follow(el, horiz, pt, box = main, endX = null) {
     // A point on a score page: scroll up/down, and sideways too when the page is zoomed wider than the view.
     const fm = ls.get('follow', 'needed'), stop = ls.get('pageStop', true);
     const y = r.top + pt[1] * r.height - mr.top;
-    if (fm !== 'needed' || y < mr.height * 0.12 || y > mr.height * 0.82) {
-      top = box.scrollTop + y - mr.height * (fm === 'center' ? 0.5 : 0.3);
+    // Experiment: with the singer's staff known, keep that band in view instead of the point.
+    const yT = band ? r.top + band.top * r.height - mr.top : y, yB = band ? r.top + band.bottom * r.height - mr.top : y;
+    const yM = (yT + yB) / 2;
+    if (fm !== 'needed' || yT < mr.height * 0.12 || yB > mr.height * 0.82) {
+      top = box.scrollTop + yM - mr.height * (fm === 'center' ? 0.5 : 0.3);
       if (stop) { const pTop = box.scrollTop + r.top - mr.top, pBot = box.scrollTop + r.bottom - mr.top; top = Math.max(Math.min(top, pBot - mr.height + 6), pTop - 6); }
     }
     if (box.scrollWidth > box.clientWidth + 4) {
@@ -4624,7 +4645,15 @@ function settingsSheet() {
     h('details', { class: 'adv' }, h('summary', null, tx('Advanced')),
       ...(window.PPX?.settingsItems?.() || []),
       h('div', { class: 'field' }, h('label', { for: 'offRange' }, tx('Tap delay correction')), h('div', { class: 'range-row' }, off, offVal), h('span', { class: 'muted small' }, tx('Each tap or Next is saved this much earlier, to make up for reaction time.'))),
-      updatedCtl(), notesCtl(), lastCtl()));
+      updatedCtl(), notesCtl(), lastCtl(), staffFollowCtl()));
+}
+// Advanced, experimental (off by default): follow the singer's own staff on PDF points that have staves.
+function staffFollowCtl() {
+  const c = h('input', { type: 'checkbox', id: 'staffFollow' }); c.checked = ls.get('staffFollow', false);
+  c.onchange = () => { ls.set('staffFollow', c.checked); if (piece) { highlight(true); compTick(nowMs(), true); } };
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Follow my staff (experimental)')),
+    h('label', { for: 'staffFollow', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, tx('Scroll to my voice’s staff in the score')),
+    h('span', { class: 'muted small' }, tx('Works on score points whose staves were set in Edit. The staff of your voice part gets a thin outline. Other points follow as usual.')));
 }
 // Advanced: notes in the text ("[! Verse 2 goes up]"), shown by default.
 function notesCtl() {
