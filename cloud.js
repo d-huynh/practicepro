@@ -497,6 +497,7 @@ function plMenu(btn, code, title) {
       dlSheet(code, jj, await Promise.all((jj.songs || []).map(songState)));
     }),
     item(tx('Check for updates'), () => checkNow(code, P.$('#pl-' + code + ' .pl-check'))),
+    canUpload() ? item(tx('Sync with the cloud…'), () => { location.href = 'admin.html#pl=' + encodeURIComponent(j()?._code || code); }) : null,
     item(tx('View JSON'), () => P.inspectSheet?.('k:pp.plCache.' + code)),
     item(tx('Copy code'), async () => { try { await navigator.clipboard.writeText(code); P.toast(tx('Copied “{code}”.', { code })); } catch { P.toast(tx('Code: {code}', { code }), 6000); } }),
     item(tx('Remove from this device'), () => {
@@ -745,7 +746,7 @@ async function onlinePlaylist(code) {
 window.PPX = {
   offlineSheet, onlineMap, onlinePlaylist, isAdmin: () => isAdmin(),
   mediaUrl: k => base() + '/' + k, streamBlob,
-  settingsItems: () => [...(isAdmin() ? [P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Publishing')), P.h('span', { class: 'muted' }, tx('Upload pieces to your R2 bucket and share playlists by code.'))), P.h('a', { class: 'btn', href: 'admin.html', style: 'text-decoration:none' }, tx('Open')))] : []), checkCtl()],
+  settingsItems: () => [...(isAdmin() ? [P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Online storage')), P.h('span', { class: 'muted' }, tx('Upload pieces to your R2 bucket and share playlists by code.'))), P.h('a', { class: 'btn', href: 'admin.html', style: 'text-decoration:none' }, tx('Open')))] : []), checkCtl()],
   start() {
     P = window.PP;
     const orig = P.renderLibrary;

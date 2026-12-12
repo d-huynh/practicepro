@@ -5074,7 +5074,7 @@ async function replaceOrigin(s) {
   dead.add(cp); stopAudio(); closeSheet();
   await idb.put('pieces', c); await idb.del('pieces', cp.id);
   if (orig) await gcMedia(pieceMediaIds(orig));
-  toast(window.PPX?.isAdmin?.() ? tx('“{title}” now has your copy’s content. Upload it on the Publishing page (Upload changes) so singers get it.', { title: c.title }) : tx('“{title}” now has your copy’s content.', { title: c.title }), 6000);
+  toast(window.PPX?.isAdmin?.() ? tx('“{title}” now has your copy’s content. Upload it in Online storage (Upload changes) so singers get it.', { title: c.title }) : tx('“{title}” now has your copy’s content.', { title: c.title }), 6000);
   goLibrary(); await openPiece(c.id);
 }
 async function setSync(id, s) {

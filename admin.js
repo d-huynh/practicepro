@@ -520,13 +520,16 @@ function unlockSheet() {
     catch (e) { err.textContent = e.message; pw.select(); done(); }
   };
   go.onclick = run; pw.onkeydown = e => { if (e.key === 'Enter') run(); };
-  P.openSheet(tx('Unlock publishing'),
+  P.openSheet(tx('Unlock online storage'),
     P.h('div', { class: 'field' }, P.h('label', { for: 'uPw' }, tx('Password')), pw), err, go,
     P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Your keys stay unlocked until you close this tab or tap Lock.')),
     P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, tx('Forgot the password? Enter the keys again')));
   setTimeout(() => pw.focus(), 50);
 }
 
+// admin.html#pl=<code> opens that playlist's page (after the keys are unlocked).
+let openPl = (location.hash.match(/[#&]pl=([a-z0-9-]+)/) || [])[1] || null;
+if (openPl) history.replaceState(null, '', location.pathname);
 async function adminSheet() {
   const st = stored();
   if (!st || !st.enc || !st.enc.ct) return keysSheet();
@@ -535,16 +538,18 @@ async function adminSheet() {
   const list = P.h('div', { class: 'alist' }, P.h('p', { class: 'muted' }, tx('Loading…')));
   const newBtn = P.h('button', { class: 'btn primary' }, tx('New playlist'));
   newBtn.onclick = () => newPlSheet();
-  P.openSheet(tx('Publishing'), newBtn, list,
+  P.openSheet(tx('Online storage'), newBtn, list,
     P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Playlists and pieces are stored in your R2 bucket. Pieces have random names, and each playlist code ends in random characters. There is no public list: people need the code.')),
     P.h('div', { class: 'row', style: 'justify-content:space-between' },
       P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, tx('R2 keys')),
-      P.h('button', { class: 'linkbtn', type: 'button', onclick: () => { lock(); P.closeSheet(); P.toast(tx('Publishing locked.')); } }, tx('Lock'))));
+      P.h('button', { class: 'linkbtn', type: 'button', onclick: () => { lock(); P.closeSheet(); P.toast(tx('Online storage locked.')); } }, tx('Lock'))));
   try {
     await loadAll(); list.textContent = '';
     if (!plCache.length) list.append(P.h('p', { class: 'muted' }, tx('No playlists yet.')));
     for (const { code, j } of plCache) list.append(P.h('button', { class: 'piece-item', onclick: () => editPl(code) },
       P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: j.title || tx('Untitled') }), P.h('div', { class: 'pi-meta' }, (plCache.find(p => p.code === code)?.lock ? '🔒 ' : '') + (plCache.find(p => p.code === code)?.sealed ? tx('Enter the password to open it') + ' · ' + tx('Code {pretty}', { pretty: pretty(code) }) : txn('{n} pieces · code {code}', (j.songs || []).length, { code: pretty(code) }))))));
+    // From the app's playlist menu ("Sync with the cloud…"): go straight to that playlist.
+    if (openPl) { const c = openPl; openPl = null; const hit = plCache.find(p => p.code === c || (p.j.aliases || []).includes(c)); if (hit) return editPl(hit.code); P.toast(tx('That playlist isn’t in this bucket.')); }
   } catch (e) { list.textContent = ''; list.append(P.h('p', { class: 'small', style: 'color:var(--danger)', text: e.message })); }
 }
 
