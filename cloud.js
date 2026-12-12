@@ -433,14 +433,39 @@ function setOpen(code, on) { const s = openSet(); on ? s.add(code) : s.delete(co
 const fresh = new Set();
 // A playlist checked more than 15 minutes ago gets a ↻ button on its title row to check again by hand.
 const CHECK_AFTER = 15 * 60e3;
+// Settings › Advanced › "Check playlists for updates" (ls pp.plCheck). A check fetches only the small playlist
+// file; songs are never downloaded or uploaded by it (Dan: no automatic cloud transfers).
+//   'tap'    – only by hand (↻ button, always shown; ⋮ Check for updates). A playlist with no saved copy is still fetched once.
+//   'open'   – once when the app opens (default; unfolded playlists).
+//   'return' – also when coming back to the app after CHECK_AFTER (unfolded playlists, library showing).
+const CHECK_MODES = ['tap', 'open', 'return'];
+const checkMode = () => { const m = P.ls.get('plCheck', 'open'); return CHECK_MODES.includes(m) ? m : 'open'; };
 function paintChecks() {
+  const always = checkMode() === 'tap';
   for (const b of document.querySelectorAll('.pl-check')) {
     const code = b.dataset.code, at = P.ls.get('plCache.' + code, null)?._at || 0;
-    b.hidden = b.disabled ? false : Date.now() - at < CHECK_AFTER;
+    b.hidden = b.disabled || always ? false : Date.now() - at < CHECK_AFTER;
   }
 }
 setInterval(paintChecks, 60e3);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) paintChecks(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  paintChecks();
+  if (checkMode() !== 'return' || !P || P.isOpen() || !P.$('#plBox')) return;
+  for (const code of openSet()) {
+    const at = P.ls.get('plCache.' + code, null)?._at || 0;
+    if (Date.now() - at >= CHECK_AFTER && !locked.has(code)) { fresh.delete(code); refreshList(code).then(paintChecks); }
+  }
+});
+function checkCtl() {
+  const sel = P.h('select', { id: 'plCheckSel' },
+    [['tap', tx('Only when I tap')], ['open', tx('When the app opens')], ['return', tx('When the app opens and when I come back after 15 min')]]
+      .map(([v, l]) => P.h('option', { value: v }, l)));
+  sel.value = checkMode();
+  sel.onchange = () => { P.ls.set('plCheck', sel.value); paintChecks(); };
+  return P.h('div', { class: 'field' }, P.h('label', { class: 'lbl2', for: 'plCheckSel' }, tx('Check playlists for updates')), sel,
+    P.h('span', { class: 'muted small' }, tx('A check only loads the playlist’s song list and shows which songs have a newer version. Songs are downloaded only when you tap. ↻ and ⋮ › Check for updates always work.')));
+}
 // Fetches the list again now and says what came of it (up to date / N songs to update / offline).
 async function checkNow(code, btn) {
   if (locked.has(code)) return unlockList(code);
@@ -590,6 +615,8 @@ function unlockList(code) {
 async function refreshList(code, loud) {
   const ul = () => P.$('#pl-' + code + ' .pl-songs');
   let res;
+  // "Only when I tap": automatic calls (start, unfold) use the saved copy; a playlist never fetched is still loaded once.
+  if (!loud && checkMode() === 'tap' && P.ls.get('plCache.' + code, null)) fresh.add(code);
   if (!fresh.has(code)) {
     fresh.add(code);
     if (!P.ls.get('plCache.' + code, null) && ul()) await fillSongs(code, ul());
@@ -681,7 +708,7 @@ function fromHash() {
 window.PPX = {
   offlineSheet, isAdmin: () => isAdmin(),
   mediaUrl: k => base() + '/' + k, streamBlob,
-  settingsItems: () => isAdmin() ? [P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Publishing')), P.h('span', { class: 'muted' }, tx('Upload pieces to your R2 bucket and share playlists by code.'))), P.h('a', { class: 'btn', href: 'admin.html', style: 'text-decoration:none' }, tx('Open')))] : [],
+  settingsItems: () => [...(isAdmin() ? [P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Publishing')), P.h('span', { class: 'muted' }, tx('Upload pieces to your R2 bucket and share playlists by code.'))), P.h('a', { class: 'btn', href: 'admin.html', style: 'text-decoration:none' }, tx('Open')))] : []), checkCtl()],
   start() {
     P = window.PP;
     const orig = P.renderLibrary;

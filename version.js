@@ -1,3 +1,3 @@
 // Set by tools/stamp-version.sh before each push. Shown at the bottom of the library; also names the offline cache.
-self.PP_VERSION = '2026.12.12-1614';
-self.PP_BUILT = '2026-12-12T16:14:08Z';
+self.PP_VERSION = '2026.12.12-1620';
+self.PP_BUILT = '2026-12-12T16:20:47Z';
