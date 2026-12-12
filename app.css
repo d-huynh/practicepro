@@ -267,8 +267,8 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .editbar { display: flex; align-items: center; gap: 8px; padding-block: 5px; background: var(--raise); border-bottom: 1px solid var(--line); }
 .editbar[hidden] { display: none; }
 .timesbtn[hidden], .rawbtn[hidden] { display: none; }
-/* Raw text toggle: floats at the bottom right of the text editor, above the size pill (left of the section map when it shows). */
-.rawfab { position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); bottom: 60px; z-index: 6; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); box-shadow: 0 2px 10px rgba(0,0,0,.2); cursor: pointer; }
+/* Raw text toggle: fixed top-right corner of the text pane (left of the section map when it shows), independent of the zoom pill. */
+.rawfab { position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); top: 8px; z-index: 6; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); box-shadow: 0 2px 10px rgba(0,0,0,.2); cursor: pointer; }
 .pane.hasmap .rawfab { right: 72px; }
 .rawfab[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .timesbtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -654,7 +654,7 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .lyrics.editing.haspts .gap { padding-left: 9.6rem; }
 .lyrics.editing.haspts:not(.hasparts) .gap { padding-left: 7.3rem; }
 /* Short panes (phone landscape): tighter edges and gaps so more of the map fits without scrolling. */
-@media (max-height: 500px) { .navmap { top: 4px; bottom: 4px; gap: 2px; } }
+@media (max-height: 500px) { .navmap { top: 4px; bottom: 4px; gap: 2px; } .rawfab { top: 4px; } }
 /* In the second view the map starts below the swap/layout buttons. */
 .splitctl:not([hidden]) ~ .navmap { top: 48px; }
 /* Track/timing row at the top of the text editor (scrolls with the text) */
