@@ -274,7 +274,7 @@ async function offlineSheet(pid) {
         if (cb.checked) { meta.textContent = tx('Saving…'); for (const mid of [t.id, ...(t.more || []).map(m => m.id)]) await fetchMedia({ files: p.src.files, tracks: p.tracks, k: p.src.k }, mid); }
         else for (const mid of [t.id, ...(t.more || []).map(m => m.id)]) if (!(await usedElsewhere(mid))) await P.idb.del('media', mid);
       } catch (e) { cb.checked = !cb.checked; P.toast(tx('Could not save: {message}', { message: e.message }), 5000); }
-      cb.disabled = false; paint(); P.checkMissing();
+      cb.disabled = false; paint(); P.checkMissing(); if (!P.isOpen()) P.renderPieceList?.();
     };
     paint();
     list.append(P.h('label', { class: 'opt', for: 'off-' + t.id, style: 'cursor:pointer' }, P.h('div', null, P.h('b', { text: P.trackLabel(t) }), meta), cb));
@@ -495,7 +495,7 @@ async function fillSongs(code, ul) {
       try { if (states[i] === 'new' ? await getSong(s, 'new', dlCodes(), prog) : await pullSong(s, prog, true)) P.toast(tx('“{title}” is ready.', { title: s.title })); }
       catch (e) { P.toast(tx('Could not download: {message}', { message: e.message }), 5000); }
       btn.disabled = sync.disabled = false; label.textContent = '';
-      [states[i]] = (await songActions([s])).states; acts[i] = await syncAction(s, states[i]); paint(); paintHead(code); P.checkMissing();
+      [states[i]] = (await songActions([s])).states; acts[i] = await syncAction(s, states[i]); paint(); paintHead(code); P.checkMissing(); P.renderPieceList?.();
     };
     btn.onclick = () => states[i] === 'new' ? get(st) : P.openPiece(s.id);
     sync.onclick = () => acts[i] === 'upload' ? uploadHere([s.id]) : get(sync);
@@ -535,7 +535,7 @@ async function runAll(code, todo, a, b) {
 async function afterSync(code) {
   const ul = P.$('#pl-' + code + ' .pl-songs');
   if (ul && !ul.hidden) await fillSongs(code, ul); else await paintHead(code);
-  P.checkMissing();
+  P.checkMissing(); P.renderPieceList?.();
 }
 // Mixed actions: each song with its own button; uploads can go together.
 function syncSheet(code, todo) {
