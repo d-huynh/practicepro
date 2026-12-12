@@ -808,6 +808,7 @@ const S = {
     de: { one: '{n} Lied', other: '{n} Lieder' },
     uk: { one: '{n} пісня', few: '{n} пісні', many: '{n} пісень', other: '{n} пісні' } },
   'Playlist menu': { de: 'Playlist-Menü', uk: 'Меню плейлиста' },
+  'Song menu': { de: 'Lied-Menü', uk: 'Меню пісні' },
   'Upload changes to “{title}”': { de: 'Änderungen an „{title}“ hochladen', uk: 'Вивантажити зміни до «{title}»' },
   'Upload {n} changed songs': {
     en: { one: 'Upload {n} changed song' },

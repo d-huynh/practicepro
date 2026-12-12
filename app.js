@@ -1482,10 +1482,14 @@ function setYtLink(ms, label) {
 }
 
 /* ---------- Library ---------- */
+// Several redraws can overlap (a download finishing while the library redraws): only the latest one fills the list.
+let libGen = 0;
 async function renderLibrary() {
-  const list = $('#pieceList'); list.textContent = '';
+  const gen = ++libGen, list = $('#pieceList');
   const pieces = (await idb.all('pieces')).sort((a, b) => (b.updated || 0) - (a.updated || 0));
   const media = new Map((await idb.all('media')).map(m => [m.id, m]));
+  if (gen !== libGen) return;
+  list.textContent = '';
   if (!pieces.length) list.append(h('li', { class: 'empty' }, tx('No pieces yet. Tap New piece to add a practice track and its lyrics or score.')));
   for (const p of pieces) {
     const ids = [...p.tracks.map(t => t.id), ...allScoreIds(p)];
@@ -1498,11 +1502,41 @@ async function renderLibrary() {
     const codes = sortParts(p.tracks.length ? p.tracks.flatMap(trackParts) : getVideos(p).flatMap(v => nameParts(v.name)));
     const parts = codes.length ? codes.map(partName) : srcs.length > 1 ? srcs : [];
     const meta = [p.part, dur ? fmt(dur) : null, parts.length ? parts.join(', ') : null, size ? fmtSize(size) : null, p.anchors.length ? null : tx('Not synced yet')].filter(Boolean).join(' · ');
-    list.append(h('li', null, h('button', { class: 'piece-item', onclick: () => openPiece(p.id) },
+    const more = h('button', { class: 'pl-ib pl-more', type: 'button', title: tx('Song menu'), 'aria-label': tx('Song menu'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { if ($('#libMenu')) return closeLibMenu(); libMenu(e.currentTarget, p); } }, '⋮');
+    list.append(h('li', null, h('div', { class: 'piece-item pl-head lib-head' }, h('button', { class: 'pl-title', onclick: () => openPiece(p.id) },
       h('div', { class: 'pi-main' }, h('div', { class: 'pi-title' }, p.title, p.demo ? h('span', { class: 'tag-demo' }, tx('Example')) : null), h('div', { class: 'pi-meta' }, meta), updLine(p.updated)),
-      h('span', { class: 'kind' }, kind))));
+      h('span', { class: 'kind' }, kind)), more)));
   }
   try { const est = await navigator.storage?.estimate?.(); if (est?.quota) $('#storageInfo').textContent = tx('Using {fmtSize} of about {fmtSize2} available on this device.', { fmtSize: fmtSize(est.usage || 0), fmtSize2: fmtSize(est.quota) }); } catch {}
+}
+// ⋮ menu of a song in the library: a small list under the button (same look as the playlist menu).
+function libMenu(btn, p) {
+  closeLibMenu();
+  const item = (label, fn, cls) => h('button', { class: 'pl-mi' + (cls ? ' ' + cls : ''), role: 'menuitem', onclick: () => { closeLibMenu(); fn(); } }, label);
+  const m = h('div', { class: 'pl-menu', role: 'menu', id: 'libMenu' },
+    item(tx('Open'), () => openPiece(p.id)),
+    item(tx('Duplicate this piece'), async () => { const c = await duplicatePiece(p.id); if (!c) return; toast(tx('Made “{title}”.', { title: c.title })); await renderLibrary(); }),
+    item(tx('Delete piece'), () => {
+      openSheet(p.title || tx('Untitled'), h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Delete this piece?')), h('span', { class: 'muted' }, tx('Its audio, score and timings are removed from this device.'))),
+        h('button', { class: 'btn danger', onclick: async () => {
+          closeSheet();
+          try { await removePieces([p.id]); toast(tx('Deleted “{title}”.', { title: p.title })); } catch (e) { toast(tx('Could not delete: {message}', { message: e.message }), 5000); }
+          window.PP.renderLibrary();
+        } }, tx('Delete'))));
+    }, 'danger'));
+  document.body.append(m);
+  const r = btn.getBoundingClientRect(), w = m.offsetWidth, hgt = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
+  m.style.top = (r.bottom + hgt + 8 > innerHeight ? Math.max(8, r.top - hgt - 4) : r.bottom + 4) + 'px';
+  btn.setAttribute('aria-expanded', 'true');
+  setTimeout(() => { document.addEventListener('pointerdown', libOutside, true); document.addEventListener('keydown', libEsc); window.addEventListener('scroll', closeLibMenu, { once: true, capture: true }); }, 0);
+  m.querySelector('button').focus({ preventScroll: true });
+}
+function libOutside(e) { if (!e.target.closest('#libMenu, .lib-head .pl-more')) closeLibMenu(); }
+function libEsc(e) { if (e.key === 'Escape') closeLibMenu(); }
+function closeLibMenu() {
+  $('#libMenu')?.remove(); document.querySelectorAll('.lib-head .pl-more[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  document.removeEventListener('pointerdown', libOutside, true); document.removeEventListener('keydown', libEsc);
 }
 const viewName = sc => !sc ? '' : sc.kind === 'lyrics' ? tx('Text') : tx('Score');
 const isSheet = sc => !!sc && sc.kind !== 'lyrics';
@@ -4887,5 +4921,5 @@ function voicePrompt() {
   window.PPX?.start?.();
 })();
 // Internals shared with cloud.js (playlists and publishing).
-window.PP = { updLine, mapJSON, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
+window.PP = { updLine, mapJSON, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
 })();
