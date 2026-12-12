@@ -238,10 +238,9 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 /* Track name takes the free space in the button row (the spacer steps aside). */
 .trackbtn { font-weight: 700; white-space: nowrap; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; justify-content: flex-start; }
 .prog .btn.icon.trackbtn:not([hidden]) { display: block; text-align: left; line-height: 40px; }
-/* Track name and loop: no frame (Dan). The track name reads as a link in the theme's accent colour. */
+/* Track name and loop: no frame (Dan). The track name is plain text in the theme's accent colour (no underline). */
 #trackBtn, #loopBtn { border: 0; background: transparent; box-shadow: none; transform: none; }
-#trackBtn { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; padding: 0 4px; }
-#trackBtn:hover { text-decoration-thickness: 2px; }
+#trackBtn { color: var(--accent); text-decoration: none; padding: 0 4px; }
 #trackBtn:active, #loopBtn:active { background: var(--raise); }
 .ctlrow:has(#trackBtn:not([hidden])) .ctlgap { display: none; }
 .trackbtn[hidden] { display: none; }
