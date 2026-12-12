@@ -199,6 +199,21 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .mhandle.dragging::before { width: 3px; }
 .mtag { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); z-index: 3; font: 600 .75rem/1.2 var(--f-ui); padding: 4px 10px; border-radius: 999px; border: 0; background: rgba(255,255,255,.92); color: #222; box-shadow: 0 1px 3px rgba(0,0,0,.25); white-space: nowrap; }
 button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
+/* Voice staves of the selected point (Edit › Staves): one band per staff; label drags/changes voice, bottom edge resizes. */
+/* The band itself lets taps through (they add points); its label, ✕ and grip take them. Points stay on top. */
+.staff { position: absolute; z-index: 1; pointer-events: none; box-sizing: border-box; border: 2px solid var(--men, #6f97e8); border-radius: 4px; background: rgba(111,151,232,.16); }
+.staff[data-p="S"], .staff[data-p="A"], .staff[data-p="SA"] { border-color: var(--women, #e57aa3); background: rgba(229,122,163,.16); }
+.staff[data-p="SATB"] { border-color: var(--accent); background: rgba(120,120,120,.12); }
+.staff[data-p="acc"] { border-style: dashed; border-color: #8a8a8a; background: rgba(140,140,140,.1); }
+.staff.dragging { box-shadow: 0 2px 10px rgba(0,0,0,.3); }
+.stlbl, .stdel, .stgrip { pointer-events: auto; }
+.stlbl { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); min-width: 34px; min-height: 28px; padding: 2px 8px; border: 0; border-radius: 999px; font: 700 .75rem/1 var(--f-ui); background: var(--men-bg, #dbe8ff); color: var(--men-ink, #1d4aa8); box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: grab; touch-action: none; white-space: nowrap; }
+.staff[data-p="S"] .stlbl, .staff[data-p="A"] .stlbl, .staff[data-p="SA"] .stlbl { background: var(--women-bg, #ffe1ec); color: var(--women-ink, #a3285a); }
+.staff[data-p="SATB"] .stlbl, .staff[data-p="acc"] .stlbl { background: rgba(255,255,255,.95); color: #222; }
+.stdel { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.92); color: #a33; font: 700 .8rem/26px var(--f-ui); box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: pointer; }
+.stgrip { position: absolute; left: 50%; bottom: -9px; width: 44px; height: 16px; margin-left: -22px; padding: 0; border: 0; background: transparent; cursor: ns-resize; touch-action: none; }
+.stgrip::after { content: ""; position: absolute; left: 8px; right: 8px; top: 5px; height: 6px; border-radius: 3px; background: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+#ptStaffBtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 /* Current position: a soft see-through glow with a blurred edge and no border (CSS only). */
 .marker { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; border: 0; background: radial-gradient(circle, rgba(255,196,0,.34) 0%, rgba(255,196,0,.26) 38%, rgba(255,196,0,.1) 60%, rgba(255,196,0,0) 72%); pointer-events: none; z-index: 2; }
 @media (prefers-reduced-motion: no-preference) { .marker { transition: left .25s, top .25s; } .marker.pulse { animation: pulse 1.6s ease-in-out infinite; } }

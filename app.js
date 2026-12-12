@@ -3194,7 +3194,7 @@ const points = () => (isPages() && piece.score.points) || [];
 let selPoint = null, pointsUndo = [];
 function updatePointsHint() {
   const n = points().length;
-  if (mode === 'points') $('#hint').textContent = selPoint != null && selPoint < n - 1
+  if (mode === 'points' && !staffOn()) $('#hint').textContent = selPoint != null && selPoint < n - 1
     ? tx('Tap the page to insert a point after {n}.', { n: selPoint + 1 })
     : tx('Tap the page to add point {n}. Tap a number to select it, drag it to move it.', { n: n + 1 });
   $('#ptDelBtn').textContent = selPoint != null && n ? tx('Remove point {n}', { n: selPoint + 1 }) : tx('Remove point');
@@ -3273,6 +3273,99 @@ scoreEl.addEventListener('pointerup', mgDrop); scoreEl.addEventListener('pointer
 $('#ptMarginBtn').onclick = () => setMode('margins');
 $('#mgDoneBtn').onclick = () => setMode('points');
 $('#mgAllBtn').onclick = () => { const sc = piece.score; if (!sc.pageCrop) return toast(tx('All pages already use page 1’s margins.')); delete sc.pageCrop; savePiece(); renderMargins(); toast(tx('Every page now uses page 1’s margins.')); };
+// Voice staves of a point (to-do 26, visual only for now): q.staves = [{ p, y, h }], one band per staff of the system
+// at that point, top to bottom. p = voice letters ('S', 'TB', 'SATB'; '' = piano / no voice), y = top of the band
+// below the point's y and h = its height, both fractions of the page height. Relative to the point, so a layout
+// copied to a point on another system lands on that system. New points take the previous point's layout.
+// Hook for later (follow mode, highlighting): staffBand(q, part) gives where a singer's staff is on the page.
+const STAFF_PARTS = ['S', 'A', 'T', 'B', 'SA', 'TB', 'SATB', ''];
+const staffLabel = p => p === '' ? tx('Piano') : partsLabel(p);
+const r3 = v => Math.round(v * 1000) / 1000;
+function staffBand(q, part) {
+  const st = q?.staves; if (!st?.length) return null;
+  const s = st.find(x => x.p && part && overlaps(x.p, part)) || null; if (!s) return null;
+  return { page: q.page, top: r3(q.pt[1] + s.y), bottom: r3(q.pt[1] + s.y + s.h) };
+}
+let staffEdit = false;
+const staffOn = () => staffEdit && (mode === 'points' || mode === 'sync') && isPages();
+const prevStaves = i => { const pts = points(); for (let k = i - 1; k >= 0; k--) if (pts[k].staves?.length) return pts[k].staves; return null; };
+const cloneStaves = st => st ? st.map(s => ({ ...s })) : undefined;
+function defaultStaves(q) {
+  const h = 0.03, gap = 0.022, n = 4, tot = n * h + (n - 1) * gap;
+  const top = Math.min(Math.max(q.pt[1] - tot / 2, 0.01), 0.99 - tot) - q.pt[1];
+  return ['S', 'A', 'T', 'B'].map((p, i) => ({ p, y: r3(top + i * (h + gap)), h }));
+}
+function renderStaves() {
+  if (mode === 'practice') staffEdit = false;
+  scoreEl.querySelectorAll('.staff').forEach(e => e.remove());
+  $('#staffRow').hidden = !staffOn();
+  $('#ptStaffBtn').setAttribute('aria-pressed', staffOn() ? 'true' : 'false');
+  if (!staffOn()) return;
+  const pts = points(), q = pts[selPoint];
+  const has = !!q?.staves?.length;
+  $('#stAddBtn').textContent = has ? tx('+ Staff') : tx('Add staves');
+  $('#stPrevBtn').disabled = !q || selPoint < 1 || !prevStaves(selPoint);
+  $('#stLaterBtn').disabled = !has || selPoint >= pts.length - 1;
+  $('#stAddBtn').disabled = !q;
+  if (!q) { $('#hint').textContent = tx('Add a point first, then set the staves of its system.'); return; }
+  $('#hint').textContent = has ? tx('Staves of point {n}: drag a label to move its staff, drag the bottom edge to resize, tap a label to change the voice.', { n: selPoint + 1 })
+    : tx('Point {n} has no staves yet. Add them, or copy the previous layout.', { n: selPoint + 1 });
+  if (!has) return;
+  const pg = scoreEl.querySelector(`.page[data-p="${q.page}"]`); if (!pg) return;
+  const c = cropOf(piece.score, q.page);
+  q.staves.forEach((s, k) => {
+    const band = h('div', { class: 'staff', 'data-k': k, 'data-p': s.p || 'acc', style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${(q.pt[1] + s.y) * 100}%;height:${s.h * 100}%` },
+      h('button', { type: 'button', class: 'stlbl', 'data-k': k, 'aria-label': tx('Staff {n}: {part}. Drag to move, tap to change the voice.', { n: k + 1, part: staffLabel(s.p) }) }, staffLabel(s.p)),
+      h('button', { type: 'button', class: 'stdel', 'data-k': k, 'aria-label': tx('Remove staff {n}', { n: k + 1 }) }, '✕'),
+      h('button', { type: 'button', class: 'stgrip', 'data-k': k, 'aria-label': tx('Resize staff {n}', { n: k + 1 }) }));
+    pg.append(band);
+  });
+}
+function editStaves(fn) { const i = selPoint; if (points()[i]) editPoints(list => fn(list[i], list, i)); }
+let stDrag = null;
+scoreEl.addEventListener('pointerdown', e => {
+  const b = e.target.closest('.stlbl, .stgrip'); if (!b || !staffOn() || e.button > 0) return;
+  const q = points()[selPoint], k = +b.dataset.k, s = q?.staves?.[k]; if (!s) return;
+  const pg = b.closest('.page');
+  stDrag = { b, band: b.closest('.staff'), pg, k, grip: b.classList.contains('stgrip'), y0: e.clientY, s: { ...s }, py: q.pt[1], id: e.pointerId, moved: false };
+  e.preventDefault(); e.stopPropagation();
+  try { b.setPointerCapture(e.pointerId); } catch {}
+});
+scoreEl.addEventListener('pointermove', e => {
+  const d = stDrag; if (!d || e.pointerId !== d.id) return;
+  if (!d.moved && Math.abs(e.clientY - d.y0) < 5) return;
+  d.moved = true; e.preventDefault();
+  const dy = (e.clientY - d.y0) / d.pg.getBoundingClientRect().height, s0 = points()[selPoint].staves[d.k];
+  if (d.grip) d.s.h = r3(Math.min(0.3, Math.max(0.008, s0.h + dy)));
+  else d.s.y = r3(Math.min(1 - d.py - s0.h, Math.max(-d.py, s0.y + dy)));
+  d.band.style.top = (d.py + d.s.y) * 100 + '%'; d.band.style.height = d.s.h * 100 + '%';
+  d.band.classList.add('dragging');
+});
+const stDrop = e => {
+  const d = stDrag; if (!d || e.pointerId !== d.id) return;
+  stDrag = null; ptDragEnd = Date.now();
+  if (d.moved) { editStaves(q => { q.staves[d.k] = { ...q.staves[d.k], y: d.s.y, h: d.s.h }; }); return; }
+  if (!d.grip) editStaves(q => { const s = q.staves[d.k]; s.p = STAFF_PARTS[(STAFF_PARTS.indexOf(s.p) + 1) % STAFF_PARTS.length]; });
+};
+scoreEl.addEventListener('pointerup', stDrop); scoreEl.addEventListener('pointercancel', stDrop);
+scoreEl.addEventListener('click', e => {
+  const del = e.target.closest('.stdel');
+  if (del && staffOn()) editStaves(q => { q.staves.splice(+del.dataset.k, 1); if (!q.staves.length) delete q.staves; });
+}, true);
+$('#ptStaffBtn').onclick = () => { staffEdit = !staffEdit; if (staffEdit && selPoint == null) selPoint = points().length - 1; renderStaves(); if (!staffEdit) setMode(mode, true); };
+$('#stDoneBtn').onclick = () => { staffEdit = false; setMode(mode, true); };
+$('#stAddBtn').onclick = () => editStaves(q => {
+  if (!q.staves?.length) { q.staves = cloneStaves(prevStaves(selPoint)) || defaultStaves(q); return; }
+  const last = q.staves[q.staves.length - 1], gap = q.staves.length > 1 ? q.staves[q.staves.length - 1].y - q.staves[q.staves.length - 2].y - q.staves[q.staves.length - 2].h : 0.022;
+  const y = r3(Math.min(last.y + last.h + Math.max(gap, 0.005), 0.99 - q.pt[1] - last.h));
+  q.staves.push({ p: '', y, h: last.h });
+});
+$('#stPrevBtn').onclick = () => { const st = prevStaves(selPoint); if (!st) return; editStaves(q => { q.staves = cloneStaves(st); }); toast(tx('Copied the previous layout to point {n}.', { n: selPoint + 1 })); };
+$('#stLaterBtn').onclick = () => {
+  const n = points().length - 1 - selPoint;
+  editStaves((q, list, i) => { for (let k = i + 1; k < list.length; k++) list[k].staves = cloneStaves(q.staves); });
+  toast(txn('Layout copied to {n} later points.', n));
+};
 function nextPointIndex(t) {
   const pts = points(), i = findIdx(t);
   for (let k = i; k >= 0; k--) { const pid = piece.anchors[k].pid; if (pid) { const ix = pts.findIndex(p => p.id === pid); if (ix >= 0) return ix + 1; } }
@@ -3288,6 +3381,7 @@ function nextPoint() {
 function renderDots() {
   if (!piece.score || piece.score.kind === 'lyrics') return;
   scoreEl.querySelectorAll('.dot, .pnum').forEach(d => d.remove());
+  renderStaves();
   const pts = points();
   if ((mode === 'points' || mode === 'sync') && pts.length) {
     const timed = new Set(piece.anchors.map(a => a.pid).filter(Boolean));
@@ -3993,7 +4087,7 @@ scoreEl.addEventListener('click', e => {
     else if (mode === 'practice' && sg) seekToSeg(+sg.dataset.i);
     return;
   }
-  if (mode === 'margins') return;
+  if (mode === 'margins' || e.target.closest('.staff')) return;
   const pg = e.target.closest('.page');
   const pn = e.target.closest('.pnum');
   if (mode === 'points' || mode === 'sync') {
@@ -4001,7 +4095,7 @@ scoreEl.addEventListener('click', e => {
     if (!pg) return;
     const r = pg.getBoundingClientRect();
     const pt = [Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 1000) / 1000, Math.round(Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) * 1000) / 1000];
-    editPoints(list => { const at = selPoint == null ? list.length : selPoint + 1; list.splice(at, 0, { id: 'q' + Math.random().toString(36).slice(2, 9), page: +pg.dataset.p, pt }); selPoint = at; });
+    editPoints(list => { const at = selPoint == null ? list.length : selPoint + 1; const st = cloneStaves(prevStaves(at)); list.splice(at, 0, { id: 'q' + Math.random().toString(36).slice(2, 9), page: +pg.dataset.p, pt, ...(st ? { staves: st } : {}) }); selPoint = at; });
     return;
   }
   if (mode === 'sync' && points().length) {
@@ -5110,5 +5204,5 @@ function voicePrompt() {
   window.PPX?.start?.();
 })();
 // Internals shared with cloud.js (playlists and publishing).
-window.PP = { updLine, mapJSON, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, byVoice, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
+window.PP = { updLine, mapJSON, staffBand, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, byVoice, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
 })();
