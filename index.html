@@ -49,7 +49,6 @@
       <button class="btn icon" id="backBtn" aria-label="Back to library"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7"/></svg></button>
       <button class="ttl" id="ttlBtn" type="button"><div id="pTitle"></div><div id="pPart" class="muted small"></div></button>
       <div class="segctl views" id="viewCtl" role="group" aria-label="Show" hidden></div>
-      <button class="btn icon rawbtn" id="rawBtn" type="button" aria-pressed="false" aria-label="Text with timings" title="Text with timings" hidden><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6 3 12l5 6M16 6l5 6-5 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button class="btn icon timesbtn" id="timesBtn" type="button" aria-pressed="false" aria-label="Timings" title="Timings" hidden><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 9v4.5l3 2M9.5 2.5h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
       <button class="btn icon infobtn" id="moreBtn" type="button" aria-label="Info" title="Info" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="M12 11v6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.4" fill="currentColor"/></svg></button>
       <button class="btn editbtn" id="editBtn" type="button" aria-pressed="false"></button>
@@ -64,6 +63,7 @@
     <div id="banner" class="gut" hidden></div>
     <div class="scorewrap" id="scoreWrap">
       <div class="pane"><main id="scoreMain" class="mode-practice"><div id="score" class="gut"></div></main>
+      <button class="rawbtn rawfab" id="rawBtn" type="button" aria-pressed="false" aria-label="Text with timings" title="Text with timings" hidden><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6 3 12l5 6M16 6l5 6-5 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="zoompill" id="zoomPill" hidden><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomLbl" aria-label="Fit to width">100%</button><button id="zoomIn" aria-label="Zoom in">+</button></div></div>
       <div class="divider" id="divider" hidden role="separator" aria-label="Drag to resize the views" tabindex="0"><span></span></div>
       <div class="cpane" id="cpane" hidden><aside id="compMain" class="mode-practice" hidden aria-label="Second view"><div id="comp" class="gut"></div></aside><div class="zoompill" id="compZoomPill" hidden><button id="cZoomOut" aria-label="Zoom out">−</button><button id="cZoomLbl" aria-label="Fit to width">100%</button><button id="cZoomIn" aria-label="Zoom in">+</button></div>
