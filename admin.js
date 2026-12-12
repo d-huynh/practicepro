@@ -225,20 +225,37 @@ const updAtOf = s => typeof s.updated === 'number' ? s.updated : Date.parse(s.up
 // Re-read every song's map online and copy its data into the entry. An entry whose map is a newer version
 // (other rev, or a later date when there is no rev) gets a new version mark, so singers see "Update".
 // Returns how many entries changed. A map that can't be read leaves its entry as it is.
-async function refreshSongs(songs) {
+async function refreshSongs(songs, report) {
   let n = 0;
   await Promise.all(songs.map(async s => {
     if (!/\.json$/.test(s.key || '')) return;
-    const m = await getMap(s.key, s.k).catch(() => null); if (!m || m.format === 'practicepro-sealed') return;
+    const m = await getMap(s.key, s.k).catch(e => { report?.push({ s, err: e.message }); return null; }); if (!m) return;
+    if (m.format === 'practicepro-sealed') { report?.push({ s, err: tx('encrypted, and this playlist has no key for it') }); return; }
     const { sizes, ...e } = await entryFromMap(m);
+    // Tracks the map lists without an audio file online (their audio was never uploaded).
+    report?.push({ s, noFile: (m.tracks || []).filter(t => !m.files?.[t.id]).map(t => t.label || P.trackLabel(t)) });
     const newer = e.rev ? e.rev !== s.rev : (e.updated || 0) > updAtOf(s);
     const before = JSON.stringify(s);
     Object.assign(s, { ...e, title: e.title || s.title, updated: e.updated || s.updated });
     if (!e.rev) delete s.rev;
     if (newer && s.v) s.v = rand(6);
-    if (JSON.stringify(s) !== before) n++;
+    if (JSON.stringify(s) !== before) { n++; if (report) report[report.length - 1].changed = true; }
   }));
   return n;
+}
+// "Update from songs" on a playlist's page: re-read every song's map, always save the playlist, and say what was found.
+async function refreshNow(code, btn) {
+  const ent = plCache.find(p => p.code === code), j = ent.j, done = busy(btn, tx('Reading the songs…')), rep = [];
+  try {
+    const n = dedupe(j) + await refreshSongs(j.songs, rep);
+    await savePl(code, j, undefined, { noRefresh: true });
+    const lines = rep.map(r => P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: r.s.title }),
+      P.h('span', { class: 'muted', style: r.err || r.noFile?.length ? 'color:var(--danger)' : '' },
+        r.err ? tx('Could not read its map: {message}', { message: r.err })
+          : [r.changed ? tx('Updated from its map') : tx('Already matched its map'), r.noFile?.length ? tx('No audio file online for: {tracks}', { tracks: r.noFile.join(', ') }) : null].filter(Boolean).join(' · ')))));
+    P.openSheet(tx('Update from songs'), P.h('p', { class: 'muted', style: 'margin:0' }, n ? txn('Saved. {n} entries changed.', n) : tx('Saved. Every entry already matched its song.')), ...lines,
+      P.h('button', { class: 'btn', type: 'button', onclick: () => editPl(code) }, tx('‹ Back to the playlist')));
+  } catch (e) { P.toast(e.message, 6000); done(); }
 }
 // Deletes pieces no playlist uses any more (the map and every file it points to).
 // songs: playlist entries ({key, k}). Pieces in a playlist this browser can't open count as used.
@@ -787,7 +804,9 @@ async function editPl(code) {
     P.h('div', { class: 'field' }, P.h('label', { for: 'plNote' }, tx('Note')), note),
     P.h('span', { class: 'lbl2' }, tx('Pieces ({n})', { n: j.songs.length })),
     j.songs.length ? songs : P.h('p', { class: 'muted', style: 'margin:0' }, tx('No pieces yet.')),
-    add, j.songs.length ? getHere : null,
+    add, j.songs.length ? P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Update from songs')), P.h('span', { class: 'muted' }, tx('Reads every song’s map online and saves this playlist with their current dates, tracks and sizes.'))),
+      P.h('button', { class: 'btn', type: 'button', onclick: e => refreshNow(code, e.currentTarget) }, tx('Update'))) : null,
+    j.songs.length ? getHere : null,
     P.h('div', { class: 'row', style: 'justify-content:space-between' }, P.h('button', { class: 'linkbtn', type: 'button', onclick: adminSheet }, tx('‹ All playlists')), ren, del));
 }
 
