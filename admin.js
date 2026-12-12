@@ -813,8 +813,12 @@ async function editPl(code) {
       };
       enc = P.h('label', { class: 'enc-sw', for: 'enc-' + i, title: tx('Encrypted songs download in full before they play. Plain songs stream, and anyone who knows their file address can download them.'), style: 'display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer' }, cb, lbl);
     }
+    const js = P.h('button', { class: 'btn icon', type: 'button', title: tx('View JSON'), 'aria-label': tx('View JSON') + ': ' + s.title, onclick: () => jsonSheet(s.title, [
+      ['entry', tx('Playlist entry'), () => ({ ...s, k: s.k ? '(key)' : undefined })],
+      ['map-online', tx('map.json online'), () => getMap(s.key, s.k)],
+      ...(lp ? [['map-here', tx('map.json on this device'), () => P.mapJSON(lp)], ['record', tx('Stored record on this device'), () => lp]] : [])], () => editPl(code)) }, '{ }');
     songs.append(P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: s.title }),
-      P.h('span', { class: 'muted' }, [s.part, s.size ? P.fmtSize(s.size) : null, ent.lock && !s.k && /\.json$/.test(s.key) ? tx('Not encrypted') : null, changed ? tx('Upload needed: changed on this device') : fill ? null : own ? tx('Uploaded') : !lp ? tx('Not on this device') : null, onDev.length ? tx('Upload needed: audio only on this device: {tracks}', { tracks: onDev.join(', ') }) : null, notHere.length ? tx('No audio online or on this device: {tracks}', { tracks: notHere.join(', ') }) : null].filter(Boolean).join(' · '))), up, enc, rm));
+      P.h('span', { class: 'muted' }, [s.part, s.size ? P.fmtSize(s.size) : null, ent.lock && !s.k && /\.json$/.test(s.key) ? tx('Not encrypted') : null, changed ? tx('Upload needed: changed on this device') : fill ? null : own ? tx('Uploaded') : !lp ? tx('Not on this device') : null, onDev.length ? tx('Upload needed: audio only on this device: {tracks}', { tracks: onDev.join(', ') }) : null, notHere.length ? tx('No audio online or on this device: {tracks}', { tracks: notHere.join(', ') }) : null].filter(Boolean).join(' · '))), up, enc, js, rm));
   }
   const add = P.h('button', { class: 'btn primary' }, tx('Add pieces'));
   add.onclick = () => addSheet(code);
@@ -854,7 +858,36 @@ async function editPl(code) {
     add, j.songs.length ? P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Update from songs')), P.h('span', { class: 'muted' }, tx('Reads every song’s map online and saves this playlist with their current dates, tracks and sizes.'))),
       P.h('button', { class: 'btn', type: 'button', onclick: e => refreshNow(code, e.currentTarget) }, tx('Update'))) : null,
     j.songs.length ? getHere : null,
+    P.h('button', { class: 'btn', type: 'button', onclick: () => jsonSheet(j.title || code, [
+      ['page', tx('Playlist on this page'), () => j],
+      ['online', tx('Playlist online'), async () => { const raw = await getJSON(`pl/${code}.json`); return ent.lock && C.isLocked(raw) ? C.openPlaylist(raw, ent.lock.key) : raw; }],
+      ['app', tx('Playlist in the app on this device'), () => ls.get('plCache.' + code, null)]], () => editPl(code)) }, tx('View JSON')),
     P.h('div', { class: 'row', style: 'justify-content:space-between' }, P.h('button', { class: 'linkbtn', type: 'button', onclick: adminSheet }, tx('‹ All playlists')), ren, del));
+}
+
+// Read-only JSON of a playlist or song. views: [id, label, load]; nothing is loaded until its view is picked
+// (the first view is shown on open: keep a local one first). Song keys are left out.
+function jsonSheet(title, views, back) {
+  const sel = P.h('select', { 'aria-label': tx('View') }, views.map(([v, l]) => P.h('option', { value: v }, l)));
+  const pre = P.h('pre', { style: 'font-size:.75rem;line-height:1.35;max-height:60vh;overflow:auto;white-space:pre-wrap;word-break:break-all;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px;margin:0;user-select:text' });
+  const got = new Map(); let text = '', run = 0;
+  const hide = o => JSON.parse(JSON.stringify(o ?? null, (k, v) => k === 'k' && typeof v === 'string' ? '(key)' : v));
+  const show = async () => {
+    const [id, , load] = views.find(x => x[0] === sel.value), my = ++run;
+    pre.textContent = tx('Loading…');
+    try {
+      if (!got.has(id)) got.set(id, Promise.resolve().then(load));
+      const o = await got.get(id).catch(e => { got.delete(id); throw e; });
+      text = JSON.stringify(hide(o), null, 2);
+    } catch (e) { text = ''; if (my === run) pre.textContent = tx('Could not load it: {message}', { message: e.message }); return; }
+    if (my === run) pre.textContent = text;
+  };
+  sel.onchange = show;
+  const copy = P.h('button', { class: 'btn', type: 'button', onclick: async () => { if (!text) return; try { await navigator.clipboard.writeText(text); P.toast(tx('Copied.')); } catch { P.toast(tx('Could not copy.')); } } }, tx('Copy'));
+  const dl = P.h('button', { class: 'btn', type: 'button', onclick: () => { if (!text) return; const a = P.h('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: codeName(title) + '-' + sel.value + '.json' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } }, tx('Download'));
+  P.openSheet(tx('View JSON'), P.h('p', { class: 'muted', style: 'margin:0', text: title }), sel, pre, P.h('div', { class: 'row', style: 'gap:6px' }, copy, dl),
+    P.h('button', { class: 'linkbtn', type: 'button', onclick: back }, tx('‹ Back to the playlist')));
+  show();
 }
 
 // "In the cloud": what the public URL serves for this playlist (checked after each save and on tap),
