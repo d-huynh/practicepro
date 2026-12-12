@@ -185,7 +185,29 @@ async function savePl(code, j, lock = lockOf(code), opt = {}) {
   j.format = 'practicepro-playlist'; j.version = 1; j.updated = new Date().toISOString();
   dedupe(j);
   if (!opt.noRefresh) await refreshSongs(j.songs || []);
-  await putJSON(`pl/${code}.json`, lock ? await C.lockPlaylist(lock, j) : j);
+  const body = lock ? await C.lockPlaylist(lock, j) : j;
+  await putJSON(`pl/${code}.json`, body);
+  // This browser's app shows its saved copy of the playlist until it fetches again: give it this version now
+  // (same device, nothing is transferred).
+  if (P.ls.get('plCache.' + code, null)) P.ls.set('plCache.' + code, { ...j, _code: code, _lock: lock ? true : undefined, _at: Date.now() });
+  // Read it back the way singers do (public URL), so the page can show that the cloud really has it.
+  const ent = plCache?.find(p => p.code === code);
+  const v = await checkOnline(code, body);
+  if (ent) ent.online = v;
+  return v;
+}
+// What singers get from the public bucket URL right now: { ok: same as just written, at: its `updated` or null, err }.
+async function checkOnline(code, expect) {
+  const b = base(); if (!b) return { ok: null, err: tx('no public bucket URL set') };
+  try {
+    const r = await fetch(`${b}/pl/${code}.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!r.ok) return { ok: false, err: tx('the server answered {status}', { status: r.status }) };
+    const raw = await r.json();
+    const same = expect ? JSON.stringify(raw) === JSON.stringify(JSON.parse(JSON.stringify(expect))) : null;
+    let at = raw.updated || null;
+    if (!at && raw.ct) { const k = lockOf(code)?.key; if (k) at = (await C.openPlaylist(raw, k).catch(() => null))?.updated || null; }
+    return { ok: same, at, checked: Date.now() };
+  } catch (e) { return { ok: false, err: e.message }; }
 }
 // One entry per song (same map key): earlier "Add pieces" runs could list a song twice. The first place is kept,
 // with the newest entry's data. Returns how many were dropped.
@@ -802,12 +824,32 @@ async function editPl(code) {
       P.h('button', { class: 'btn', onclick: () => passwordSheet(code) }, ent.lock ? tx('Change…') : tx('Add password…'))),
     ent.lock ? P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Untick “Encrypted” for songs that don’t need protection, such as public-domain pieces: they stream right away. They stay unlisted, but anyone who once got a file’s address can download it without the password. The setting belongs to the song, so it applies in every playlist that has it.')) : null,
     P.h('div', { class: 'field' }, P.h('label', { for: 'plNote' }, tx('Note')), note),
+    onlineRow(code, ent),
     P.h('span', { class: 'lbl2' }, tx('Pieces ({n})', { n: j.songs.length })),
     j.songs.length ? songs : P.h('p', { class: 'muted', style: 'margin:0' }, tx('No pieces yet.')),
     add, j.songs.length ? P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Update from songs')), P.h('span', { class: 'muted' }, tx('Reads every song’s map online and saves this playlist with their current dates, tracks and sizes.'))),
       P.h('button', { class: 'btn', type: 'button', onclick: e => refreshNow(code, e.currentTarget) }, tx('Update'))) : null,
     j.songs.length ? getHere : null,
     P.h('div', { class: 'row', style: 'justify-content:space-between' }, P.h('button', { class: 'linkbtn', type: 'button', onclick: adminSheet }, tx('‹ All playlists')), ren, del));
+}
+
+// "In the cloud": what the public URL serves for this playlist (checked after each save and on tap),
+// with a button that writes this page's version to the cloud again.
+function onlineRow(code, ent) {
+  const st = P.h('span', { class: 'muted' });
+  const paint = () => {
+    const o = ent.online;
+    st.style.color = o && o.ok === false ? 'var(--danger)' : '';
+    st.textContent = !o ? tx('Not checked yet.')
+      : o.err ? tx('Could not check: {message}', { message: o.err })
+      : (o.ok === false ? tx('Singers still get an older version.') + ' ' : o.ok ? tx('Singers get this version.') + ' ' : '') + (o.at ? tx('Saved {date}.', { date: PPI.date(Date.parse(o.at)) }) : '');
+  };
+  const chk = P.h('button', { class: 'btn', type: 'button' }, tx('Check'));
+  chk.onclick = async () => { const done = busy(chk, tx('Checking…')); const o = await checkOnline(code); ent.online = { ...o, ok: o.at && o.at === ent.j.updated ? true : o.at ? false : o.ok }; done(); paint(); };
+  const up = P.h('button', { class: 'btn primary', type: 'button' }, tx('Save to cloud'));
+  up.onclick = async () => { const done = busy(up, tx('Saving…')); try { await savePl(code, ent.j, undefined, { noRefresh: true }); P.toast(tx('Saved to the cloud.')); } catch (e) { P.toast(e.message, 6000); } done(); paint(); };
+  paint();
+  return P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('In the cloud')), st), chk, up);
 }
 
 async function addSheet(code) {
