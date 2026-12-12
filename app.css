@@ -621,3 +621,5 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 @media (max-height: 500px) { .navmap { top: 4px; bottom: 4px; gap: 2px; } }
 /* In the second view the map starts below the swap/layout buttons. */
 .splitctl:not([hidden]) ~ .navmap { top: 48px; }
+/* Track/timing row at the top of the text editor (scrolls with the text) */
+#score > .trackrow { margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-family: var(--f-ui); font-size: 1rem; user-select: none; -webkit-user-select: none; }

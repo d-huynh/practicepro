@@ -451,10 +451,13 @@ function timingState(t, short) {
   const what = !n ? tx('no timing yet') : mates.length ? tx('timing shared with {join}', { join: mates.join(', ') }) : tx('own timing');
   return short ? what : `${trackLabel(t)}: ${what}` + (n ? ' (' + txn('{n} times', n) + ')' : '') + '.';
 }
+// The track/timing row sits at the top of the text editor and scrolls away with it (Dan: it took too much room
+// under the player). Editing a PDF it is not shown: Info › Tracks has the same choices.
+const trackRowEl = $('#trackRow');
 function renderTrackRow() {
-  const r = $('#trackRow'); if (!r) return;
+  const r = trackRowEl; if (!r) return;
   const t = piece?.tracks.find(x => x.id === activeTrack);
-  r.hidden = !t || mode === 'practice' || piece.tracks.length < 2 || videoOnly();
+  r.hidden = !t || !lyricEditable() || !scoreEl.contains(r) || piece.tracks.length < 2 || videoOnly();
   if (r.hidden) return;
   const n = setsCount(setsOf(ownerOf(t))), others = piece.tracks.some(x => x !== t && ownerOf(x) !== ownerOf(t) && setsCount(setsOf(ownerOf(x))));
   r.replaceChildren(...[
@@ -2571,6 +2574,7 @@ function renderLyrics() {
   if (rawTa?.isConnected) applyRaw();   // pending raw text edits first
   const ed = lyricEditable();
   scoreEl.className = 'gut lyrics' + (ed ? ' editing' : ''); scoreEl.textContent = ''; segEls = [];
+  if (ed && trackRowEl) { trackRowEl.classList.add('virt'); trackRowEl.contentEditable = 'false'; scoreEl.append(trackRowEl); renderTrackRow(); }
   scoreEl.contentEditable = ed ? 'true' : 'false'; scoreEl.spellcheck = false; lyrDirty = false;
   if (ed) scoreEl.setAttribute('aria-label', tx('Text editor')); else scoreEl.removeAttribute('aria-label');
   model = lyricModel(piece.score);
