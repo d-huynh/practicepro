@@ -434,35 +434,33 @@ const fresh = new Set();
 // A playlist checked more than 15 minutes ago gets a ↻ button on its title row to check again by hand.
 const CHECK_AFTER = 15 * 60e3;
 // Settings › Advanced › "Check playlists for updates" (ls pp.plCheck). A check fetches only the small playlist
-// file; songs are never downloaded or uploaded by it (Dan: no automatic cloud transfers).
-//   'tap'    – only by hand (↻ button, always shown; ⋮ Check for updates). A playlist with no saved copy is still fetched once.
-//   'open'   – once when the app opens (default; unfolded playlists).
-//   'return' – also when coming back to the app after CHECK_AFTER (unfolded playlists, library showing).
-const CHECK_MODES = ['tap', 'open', 'return'];
-const checkMode = () => { const m = P.ls.get('plCheck', 'open'); return CHECK_MODES.includes(m) ? m : 'open'; };
+// file and shows the sync buttons; it never downloads or uploads songs (Dan: no automatic song transfers).
+//   'never' – only by hand: ↻ button (always shown) and ⋮ Check for updates. A playlist never loaded is still fetched once.
+//   'auto'  – default: every saved playlist when the app opens, then again every CHECK_AFTER while the app is
+//             open and showing (also right away when coming back to the app after that long).
+const checkMode = () => { const m = P.ls.get('plCheck', 'auto'); return m === 'never' || m === 'tap' ? 'never' : 'auto'; };
 function paintChecks() {
-  const always = checkMode() === 'tap';
+  const always = checkMode() === 'never';
   for (const b of document.querySelectorAll('.pl-check')) {
     const code = b.dataset.code, at = P.ls.get('plCache.' + code, null)?._at || 0;
     b.hidden = b.disabled || always ? false : Date.now() - at < CHECK_AFTER;
   }
 }
-setInterval(paintChecks, 60e3);
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) return;
-  paintChecks();
-  if (checkMode() !== 'return' || !P || P.isOpen() || !P.$('#plBox')) return;
-  for (const code of openSet()) {
+// "Every 15 minutes": check the saved playlists whose last check is that old (not while the app is in the background).
+function autoCheck() {
+  if (!P || document.hidden || checkMode() !== 'auto' || !navigator.onLine) return;
+  for (const { code } of saved()) {
     const at = P.ls.get('plCache.' + code, null)?._at || 0;
     if (Date.now() - at >= CHECK_AFTER && !locked.has(code)) { fresh.delete(code); refreshList(code).then(paintChecks); }
   }
-});
+}
+setInterval(() => { paintChecks(); autoCheck(); }, 60e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { paintChecks(); autoCheck(); } });
 function checkCtl() {
   const sel = P.h('select', { id: 'plCheckSel' },
-    [['tap', tx('Only when I tap')], ['open', tx('When the app opens')], ['return', tx('When the app opens and when I come back after 15 min')]]
-      .map(([v, l]) => P.h('option', { value: v }, l)));
+    [['auto', tx('Every 15 minutes')], ['never', tx('Never (I check by hand)')]].map(([v, l]) => P.h('option', { value: v }, l)));
   sel.value = checkMode();
-  sel.onchange = () => { P.ls.set('plCheck', sel.value); paintChecks(); };
+  sel.onchange = () => { P.ls.set('plCheck', sel.value); paintChecks(); autoCheck(); };
   return P.h('div', { class: 'field' }, P.h('label', { class: 'lbl2', for: 'plCheckSel' }, tx('Check playlists for updates')), sel,
     P.h('span', { class: 'muted small' }, tx('A check only loads the playlist’s song list and shows which songs have a newer version. Songs are downloaded only when you tap. ↻ and ⋮ › Check for updates always work.')));
 }
@@ -615,8 +613,8 @@ function unlockList(code) {
 async function refreshList(code, loud) {
   const ul = () => P.$('#pl-' + code + ' .pl-songs');
   let res;
-  // "Only when I tap": automatic calls (start, unfold) use the saved copy; a playlist never fetched is still loaded once.
-  if (!loud && checkMode() === 'tap' && P.ls.get('plCache.' + code, null)) fresh.add(code);
+  // "Never": automatic calls (start, unfold) use the saved copy; a playlist never fetched is still loaded once.
+  if (!loud && checkMode() === 'never' && P.ls.get('plCache.' + code, null)) fresh.add(code);
   if (!fresh.has(code)) {
     fresh.add(code);
     if (!P.ls.get('plCache.' + code, null) && ul()) await fillSongs(code, ul());
@@ -689,7 +687,7 @@ function renderPlaylists() {
     P.h('h2', { class: 'lbl2', style: 'margin:4px 0 6px' }, tx('On this device')));
   // Only now are the rows in the page, so refreshList can find an unfolded playlist's song list
   // (calling it while building the rows found nothing, and the list stayed empty after a restart).
-  for (const x of list) open.has(x.code) ? refreshList(x.code).then(paintChecks) : paintHead(x.code);   // open playlists paint the head when their songs are listed
+  for (const x of list) open.has(x.code) || (checkMode() === 'auto' && !fresh.has(x.code)) ? refreshList(x.code).then(paintChecks) : paintHead(x.code);   // "Every 15 minutes" also checks folded playlists once on start   // open playlists paint the head when their songs are listed
   paintChecks();
 }
 
