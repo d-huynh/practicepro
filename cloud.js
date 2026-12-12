@@ -213,8 +213,14 @@ async function fetchMap(key, v, k) {
   if (!r.ok) throw new Error(r.status === 404 ? tx('the piece is gone from the server') : tx('download failed ({status})', { status: r.status }));
   const j = await C.readMap(await r.json(), k);
   if (k) j.k = k;
+  seen(key, j);
   return j;
 }
+// The map is the song's source of truth; a playlist entry is only a copy and can be behind. Each map this
+// device fetches anyway (update checks, Download songs, downloads) leaves its date here, and playlist rows
+// show the later of the two. (No extra fetching for this.)
+const seenMaps = () => P.ls.get('plMaps', {}) || {};
+function seen(key, j) { const at = Date.parse(j.updated) || 0; if (!at) return; const m = seenMaps(); if (m[key]?.at === at && m[key]?.rev === j.rev) return; m[key] = { at, rev: j.rev || undefined }; P.ls.set('plMaps', m); }
 // A file from the bucket, decrypted when its piece is sealed (k = the piece key).
 async function getFile(key, k) {
   const r = await fetch(`${base()}/${key}`);
@@ -536,7 +542,7 @@ async function fillRows(code, ul) {
   const upd = await Promise.all(songs.map(async s => {
     const lp = await P.idb.get('pieces', s.id).catch(() => null);
     const mine = lp && (lp.src?.key === s.key || lp.pub?.key === s.key) ? lp : null;
-    const on = typeof s.updated === 'number' ? s.updated : Date.parse(s.updated) || 0;
+    const on = Math.max(typeof s.updated === 'number' ? s.updated : Date.parse(s.updated) || 0, seenMaps()[s.key]?.at || 0);
     if (mine && (PPF.edited(mine, P.mapJSON(mine)) === true || changedHere(mine, s)) && (mine.updated || 0) > on) return mine.updated;
     return on || (mine ? (lp.src?.key === s.key ? lp.sync?.at : lp.pub.up) : null);
   }));

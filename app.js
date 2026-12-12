@@ -5035,6 +5035,8 @@ async function sweepOrphans() {
   for (const id of await idb.keys('media')) if (!used.has(id)) { const m = await idb.get('media', id); if (!(m?.added > recent)) { await idb.del('media', id); n++; } }
   const v = ls.get('plSongs', null);
   if (v) { const k0 = Object.keys(v).length; for (const k of Object.keys(v)) if (!keys.has(k)) delete v[k]; if (Object.keys(v).length !== k0) ls.set('plSongs', v); }
+  const mp = ls.get('plMaps', null);
+  if (mp) { const k0 = Object.keys(mp).length, inPl = new Set(ls.get('playlists', []).flatMap(x => (ls.get('plCache.' + x.code, null)?.songs || []).map(s => s.key))); for (const k of Object.keys(mp)) if (!keys.has(k) && !inPl.has(k)) delete mp[k]; if (Object.keys(mp).length !== k0) ls.set('plMaps', mp); }
   const codes = new Set(ls.get('playlists', []).map(x => x.code));
   try { for (const k of Object.keys(localStorage)) if (k.startsWith('pp.plCache.') && !codes.has(k.slice(11))) localStorage.removeItem(k); } catch {}
   return n;

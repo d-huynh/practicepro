@@ -180,11 +180,11 @@ async function loadAll() {
   return plCache;
 }
 const lockOf = code => plCache?.find(p => p.code === code)?.lock || null;
-async function savePl(code, j, lock = lockOf(code)) {
+async function savePl(code, j, lock = lockOf(code), opt = {}) {
   if (plCache?.find(p => p.code === code)?.sealed) throw new Error(tx('Enter this playlist’s password first.'));
   j.format = 'practicepro-playlist'; j.version = 1; j.updated = new Date().toISOString();
   dedupe(j);
-  await upgradeSongs(j.songs || []);
+  if (!opt.noRefresh) await refreshSongs(j.songs || []);
   await putJSON(`pl/${code}.json`, lock ? await C.lockPlaylist(lock, j) : j);
 }
 // One entry per song (same map key): earlier "Add pieces" runs could list a song twice. The first place is kept,
@@ -204,15 +204,41 @@ function dedupe(j) {
 function upsert(j, e) { const i = j.songs.findIndex(x => x.key === e.key); if (i < 0) { j.songs.push(e); return e; } return Object.assign(j.songs[i], e); }
 // A piece map from the bucket, opened with its key when it is sealed.
 const getMap = async (key, k) => C.readMap(await getJSON(key), k);
-// Song entries written by older versions lack the last-change date (and per-track info). Whenever a playlist
-// is saved, fill them in from each song's map online, so "Last updated" shows without re-uploading the song.
-async function upgradeSongs(songs) {
+// The song's map online is the one source of truth: a playlist entry is only a copy of its title, date,
+// version, track list and sizes (so the app can list songs without fetching every map). entryFromMap builds
+// that copy; uploads and every playlist save write it, so entries can't drift from their maps.
+const fileSize = async (m, rid) => {
+  if (m.sizes?.[rid]) return m.sizes[rid];
+  const mk = m.files?.[rid]; if (!mk) return 0;
+  const r = await s3('HEAD', mk).catch(() => null);   // older uploads stored no size for files reused from another copy
+  return +(r?.headers?.get('content-length') || 0);
+};
+async function entryFromMap(m) {
+  const ids = [...new Set(Object.keys(m.files || {}))], sz = {};
+  await Promise.all(ids.map(async rid => { sz[rid] = await fileSize(m, rid); }));
+  const tracks = (m.tracks || []).map(t => ({ id: t.id, label: t.label || P.trackLabel(t), parts: Array.isArray(t.parts) ? t.parts : undefined,
+    size: [t.id, ...(t.more || []).map(x => x.id)].reduce((a, rid) => a + (sz[rid] || 0), 0) }));
+  return { title: m.title, part: m.part || '', rev: m.rev || undefined, updated: Date.parse(m.updated) || undefined,
+    size: Object.values(sz).reduce((a, b) => a + b, 0), tracks, sizes: sz };
+}
+const updAtOf = s => typeof s.updated === 'number' ? s.updated : Date.parse(s.updated) || 0;
+// Re-read every song's map online and copy its data into the entry. An entry whose map is a newer version
+// (other rev, or a later date when there is no rev) gets a new version mark, so singers see "Update".
+// Returns how many entries changed. A map that can't be read leaves its entry as it is.
+async function refreshSongs(songs) {
+  let n = 0;
   await Promise.all(songs.map(async s => {
-    if ((s.updated && s.tracks) || !/\.json$/.test(s.key || '')) return;
-    const m = await getMap(s.key, s.k).catch(() => null); if (!m) return;
-    if (!s.updated) { const at = Date.parse(m.updated); if (at) s.updated = at; }
-    if (!s.tracks && Array.isArray(m.tracks)) s.tracks = m.tracks.map(t => ({ id: t.id, label: t.label || P.trackLabel(t), parts: Array.isArray(t.parts) ? t.parts : undefined, size: m.sizes?.[t.id] || 0 }));
+    if (!/\.json$/.test(s.key || '')) return;
+    const m = await getMap(s.key, s.k).catch(() => null); if (!m || m.format === 'practicepro-sealed') return;
+    const { sizes, ...e } = await entryFromMap(m);
+    const newer = e.rev ? e.rev !== s.rev : (e.updated || 0) > updAtOf(s);
+    const before = JSON.stringify(s);
+    Object.assign(s, { ...e, title: e.title || s.title, updated: e.updated || s.updated });
+    if (!e.rev) delete s.rev;
+    if (newer && s.v) s.v = rand(6);
+    if (JSON.stringify(s) !== before) n++;
   }));
+  return n;
 }
 // Deletes pieces no playlist uses any more (the map and every file it points to).
 // songs: playlist entries ({key, k}). Pieces in a playlist this browser can't open count as used.
@@ -301,6 +327,8 @@ async function publishPiece(id, onProgress, opt = {}) {
     }
     j.files[ref.id] = media[ref.id]; j.sizes[ref.id] = sizes[ref.id] || 0;
   }
+  // Files reused from the copy online without a known size (older uploads wrote 0): ask the bucket.
+  for (const rid of Object.keys(j.files)) if (!j.sizes[rid]) { const r = await s3('HEAD', j.files[rid]).catch(() => null); j.sizes[rid] = sizes[rid] = +(r?.headers?.get('content-length') || 0); }
   await putJSON(key, pk ? await C.sealMap(pk, j) : j);
   // Files the new version no longer uses. Only when this copy started from the version online (so a removed
   // part was really removed here); when another device's version was replaced, its files stay in the bucket.
@@ -312,8 +340,9 @@ async function publishPiece(id, onProgress, opt = {}) {
   await P.idb.put('pieces', p);
   const cur = P.current(); if (cur && cur.id === id) cur.pub = p.pub;
   const size = Object.values(j.sizes).reduce((a, b) => a + b, 0);
-  return { key, k: pk || undefined, id: p.id, title: p.title, part: p.part || '', size, v: rand(6), rev: j.rev, updated: p.updated || Date.now(),
-    tracks: p.tracks.map(t => ({ id: t.id, label: P.trackLabel(t), parts: Array.isArray(t.parts) ? t.parts : undefined, size: j.sizes[t.id] || 0 })), was: old.key && old.key !== key ? old.key : undefined };
+  // The playlist entry is a copy of the map just uploaded (entryFromMap), so the two always agree.
+  const { sizes: _s, ...e } = await entryFromMap(j);
+  return { key, k: pk || undefined, id: p.id, ...e, title: p.title, size, v: rand(6), updated: e.updated || p.updated || Date.now(), was: old.key && old.key !== key ? old.key : undefined };
 }
 
 // A piece was re-uploaded: tell every playlist that has it about the new version.
@@ -338,19 +367,8 @@ async function propagate(n, skip) {
 // A playlist that missed uploads (it was locked in the browser that uploaded): give each song entry whose
 // map online is a newer version a new version mark, file list and track list, so singers see "Update".
 async function catchUp(code, j) {
-  let n = 0;
-  await Promise.all((j.songs || []).map(async s => {
-    if (!/\.json$/.test(s.key || '')) return;
-    const m = await getMap(s.key, s.k).catch(() => null); if (!m) return;
-    const at = Date.parse(m.updated) || 0, was = typeof s.updated === 'number' ? s.updated : Date.parse(s.updated) || 0;
-    if (m.rev ? m.rev === s.rev || (!s.rev && at <= was) : at <= was) return;
-    const sizes = m.sizes || {};
-    Object.assign(s, { title: m.title || s.title, part: m.part || '', v: rand(6), rev: m.rev || undefined, updated: at || Date.now(),
-      size: Object.values(sizes).reduce((a, b) => a + b, 0),
-      tracks: (m.tracks || []).map(t => ({ id: t.id, label: t.label || P.trackLabel(t), parts: Array.isArray(t.parts) ? t.parts : undefined, size: sizes[t.id] || 0 })) });
-    n++;
-  }));
-  if (n) await savePl(code, j);
+  const n = await refreshSongs(j.songs || []);
+  if (n) await savePl(code, j, undefined, { noRefresh: true });
   return n;
 }
 
@@ -691,7 +709,9 @@ async function editPl(code) {
   if (ent.sealed) return openLockedSheet(code);
   const j = ent.j; j.songs = j.songs || [];
   // Bring entries from older uploads up to the current format once (dates for "Last updated"); song versions don't change.
-  if (j.songs.some(s => /\.json$/.test(s.key || '') && (!s.updated || !s.tracks)) || new Set(j.songs.map(s => s.key)).size < j.songs.length) await savePl(code, j).catch(() => {});
+  // Opening a playlist here re-reads its songs' maps: entries that drifted from their map (date, tracks, sizes,
+  // a version uploaded while this playlist was locked in that browser) or doubled entries are fixed and saved.
+  if (!ent.fresh) { ent.fresh = true; const n = dedupe(j) + await refreshSongs(j.songs).catch(() => 0); if (n) await savePl(code, j, undefined, { noRefresh: true }).catch(() => {}); }
   const local = new Map((await P.idb.all('pieces')).map(p => [p.id, p]));
   const link = shareLink(code);
   const songs = P.h('div', { class: 'alist' });
