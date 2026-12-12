@@ -95,7 +95,10 @@ function guessType(n) { n = (n || '').toLowerCase(); return n.endsWith('.mp3') ?
 const dead = new WeakSet();
 let persistAsked = false;
 function askPersist() { if (persistAsked) return; persistAsked = true; try { navigator.storage?.persist?.().catch(() => {}); } catch {} }
-const savePiece = (() => { let t; return (now) => { if (!piece || dead.has(piece)) return; try { copyTimes(); } catch (e) { console.warn(e); } piece.updated = Date.now(); if (window.tpDirty) tpDirty(); clearTimeout(t); const p = piece; const go = () => dead.has(p) ? Promise.resolve() : idb.get('pieces', p.id).then(cur => { if (dead.has(p)) return; if (cur?.pub) p.pub = cur.pub; if (cur?.src && !p.src) p.src = cur.src; if (cur?.sync) p.sync = cur.sync; return idb.put('pieces', storedPiece(p)); }).catch(e => toast(tx('Could not save: {message}', { message: e.message }))); if (now) return go(); t = setTimeout(go, 250); }; })();
+// "Updated" means the content changed (what map.json carries, minus a singer's own choices such as verses),
+// not that the piece was opened, zoomed or scrolled: those only set `used`, which sorts the library.
+const contentFp = p => { try { return PPF.fp(PPF.mapJSON(p)); } catch { return Math.random(); } };
+const savePiece = (() => { let t; return (now) => { if (!piece || dead.has(piece)) return; try { copyTimes(); } catch (e) { console.warn(e); } piece.used = Date.now(); if (window.tpDirty) tpDirty(); clearTimeout(t); const p = piece; const go = () => dead.has(p) ? Promise.resolve() : idb.get('pieces', p.id).then(cur => { if (dead.has(p)) return; if (cur?.pub) p.pub = cur.pub; if (cur?.src && !p.src) p.src = cur.src; if (cur?.sync) p.sync = cur.sync; const sp = storedPiece(p); if (!cur || contentFp(sp) !== contentFp(cur)) p.updated = sp.updated = Date.now(); return idb.put('pieces', sp); }).catch(e => toast(tx('Could not save: {message}', { message: e.message }))); if (now) return go(); t = setTimeout(go, 250); }; })();
 
 /* ---------- Saving files: Claude download prompt, Web Share, or a plain download ---------- */
 let dlCap;
@@ -1531,7 +1534,7 @@ function setYtLink(ms, label) {
 let libGen = 0;
 async function renderLibrary() {
   const gen = ++libGen, list = $('#pieceList');
-  const pieces = (await idb.all('pieces')).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  const pieces = (await idb.all('pieces')).sort((a, b) => Math.max(b.used || 0, b.updated || 0) - Math.max(a.used || 0, a.updated || 0));
   const media = new Map((await idb.all('media')).map(m => [m.id, m]));
   if (gen !== libGen) return;
   list.textContent = '';
@@ -1560,6 +1563,7 @@ function libMenu(btn, p) {
   const item = (label, fn, cls) => h('button', { class: 'pl-mi' + (cls ? ' ' + cls : ''), role: 'menuitem', onclick: () => { closeLibMenu(); fn(); } }, label);
   const m = h('div', { class: 'pl-menu', role: 'menu', id: 'libMenu' },
     item(tx('Open'), () => openPiece(p.id)),
+    item(tx('View JSON'), () => inspectSheet('p:' + p.id)),
     item(tx('Duplicate this piece'), async () => { const c = await duplicatePiece(p.id); if (!c) return; toast(tx('Made “{title}”.', { title: c.title })); await renderLibrary(); }),
     item(tx('Delete piece'), () => {
       openSheet(p.title || tx('Untitled'), h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Delete this piece?')), h('span', { class: 'muted' }, tx('Its audio, score and timings are removed from this device.'))),
@@ -4803,7 +4807,7 @@ function settingsSheet() {
     h('details', { class: 'adv' }, h('summary', null, tx('Advanced')),
       ...(window.PPX?.settingsItems?.() || []),
       h('div', { class: 'field' }, h('label', { for: 'offRange' }, tx('Tap delay correction')), h('div', { class: 'range-row' }, off, offVal), h('span', { class: 'muted small' }, tx('Each tap or Next is saved this much earlier, to make up for reaction time.'))),
-      updatedCtl(), notesCtl(), lastCtl(), staffFollowCtl()));
+      updatedCtl(), notesCtl(), lastCtl(), staffFollowCtl(), inspectCtl()));
 }
 // Advanced, experimental (off by default): follow the singer's own staff on PDF points that have staves.
 function staffFollowCtl() {
@@ -4828,6 +4832,79 @@ function lastCtl() {
   return h('div', { class: 'field' }, h('label', { class: 'lbl2', for: 'lastSec' }, tx('Sections without words')),
     h('label', { class: 'small', style: 'display:flex;gap:8px;align-items:center' }, tx('Play the end from'), inp, tx('seconds before the words')),
     h('span', { class: 'muted small' }, tx('A long [Intro] or [Interlude] gets a button that skips to its last seconds. 0 hides it. “[Interlude] [last 8s]” in the text sets it for one section.')));
+}
+// Advanced: a read-only look at what this device has stored (pieces, their map.json, playlists, settings),
+// for tracking down problems. Secrets (R2 keys, playlist passwords) are never shown.
+function inspectCtl() {
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Inspect data')),
+    h('button', { class: 'btn', type: 'button', onclick: inspectSheet }, tx('Show stored data…')),
+    h('span', { class: 'muted small' }, tx('Read only. Shows the pieces, playlists and settings stored on this device as JSON, to copy into a bug report.')));
+}
+const isoOf = ms => { const v = typeof ms === 'number' ? ms : Date.parse(ms); return v ? new Date(v).toISOString() + ' (' + PPI.date(v) + ')' : null; };
+const SECRET = /^pp\.(r2|r2s|plKey\..*)$/;
+// start: 'p:<piece id>' or 'k:<localStorage key>' to open on that item (piece ⋮ / playlist ⋮ › View JSON).
+async function inspectSheet(start) {
+  const pieces = (await idb.all('pieces')).sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+  const lsKeys = Object.keys(localStorage).filter(k => k.startsWith('pp.')).sort();
+  const lsVal = k => { if (SECRET.test(k)) return tx('(secret, not shown)'); const v = localStorage.getItem(k); try { return JSON.parse(v); } catch { return v; } };
+  const caches = lsKeys.filter(k => k.startsWith('pp.plCache.'));
+  if (start?.startsWith('k:pp.plCache.') && !caches.includes(start.slice(2))) caches.push(start.slice(2));
+  const rec = p => piece && piece.id === p.id ? storedPiece(piece) : p;
+  const entriesOf = r => { const keys = new Set([r.src?.key, r.pub?.key].filter(Boolean)); return caches.flatMap(k => (lsVal(k)?.songs || []).map((s, i) => ({ s, i, code: k.slice(11) })).filter(({ s }) => s.id === r.id || keys.has(s.key))); };
+  // Everything about one piece that decides its dates and playlist state, in one place.
+  const summary = p => {
+    const r = rec(p), keys = new Set([r.src?.key, r.pub?.key].filter(Boolean)), j = mapJSON(r);
+    return { id: r.id, title: r.title, created: isoOf(r.created), updated: isoOf(r.updated), used: isoOf(r.used),
+      edited: PPF.edited(r, j), fingerprint: PPF.fp(j), rev: j.rev || null,
+      sync: r.sync ? { ...r.sync, atTime: isoOf(r.sync.at) } : null,
+      src: r.src ? { ...r.src, files: undefined, sizes: undefined, k: r.src.k ? '(key)' : undefined, nFiles: Object.keys(r.src.files || {}).length } : null,
+      pub: r.pub ? { ...r.pub, media: undefined, sizes: undefined, k: r.pub.k ? '(key)' : undefined, atTime: isoOf(r.pub.at), upTime: isoOf(r.pub.up), nFiles: Object.keys(r.pub.media || {}).length } : null,
+      lastKnownPlaylistVersion: keys.size ? Object.fromEntries([...keys].map(k => [k, (ls.get('plSongs', {}) || {})[k] ?? null])) : undefined,
+      playlistEntries: entriesOf(r).map(({ s, i, code }) => ({ playlist: code, index: i, sameId: s.id === r.id, ...s, k: s.k ? '(key)' : undefined, updatedAt: isoOf(s.updated) })) };
+  };
+  // Where the piece's map lives online: its own download or upload, else a playlist entry with its id.
+  const onlineRef = p => { const r = rec(p), e = entriesOf(r)[0]?.s; const key = [r.src?.key, r.pub?.key, e?.key].find(k => /\.json$/.test(k || '')); return key ? { key, k: key === r.src?.key ? r.src.k : key === r.pub?.key ? r.pub.k : e?.k } : null; };
+  const opts = [
+    ['g', tx('Pieces on this device')], ...pieces.map(p => ['p:' + p.id, p.title || tx('Untitled')]),
+    ['g', tx('Playlists')], ['k:pp.playlists', tx('Saved playlists')], ...caches.map(k => ['k:' + k, tx('Playlist {code}', { code: k.slice(11) })]), ['k:pp.plSongs', tx('Last known song versions')],
+    ['g', tx('Settings')], ['all', tx('All settings (localStorage)')]];
+  const sel = h('select', { id: 'inspSel', 'aria-label': tx('Show') });
+  let grp = null;
+  for (const [v, l] of opts) { if (v === 'g') { grp = h('optgroup', { label: l }); sel.append(grp); } else grp.append(h('option', { value: v }, l)); }
+  const where = h('select', { id: 'inspWhere', 'aria-label': tx('Version') }, h('option', { value: 'local' }, tx('On this device')), h('option', { value: 'online' }, tx('Online')));
+  const view = h('select', { id: 'inspView', 'aria-label': tx('View') }, [['sum', tx('Summary')], ['rec', tx('Stored record')], ['map', tx('map.json')]].map(([v, l]) => h('option', { value: v }, l)));
+  const pre = h('pre', { class: 'insp', style: 'font-size:.75rem;line-height:1.35;max-height:55vh;overflow:auto;white-space:pre-wrap;word-break:break-all;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px;margin:0;user-select:text' });
+  const got = new Map();   // online versions fetched while this sheet is open (only after choosing Online)
+  let text = '', name = '', run = 0;
+  const show = async () => {
+    const v = sel.value, my = ++run, isP = v.startsWith('p:'), code = v.startsWith('k:pp.plCache.') ? v.slice(13) : null;
+    const p = isP ? pieces.find(x => x.id === v.slice(2)) : null, ref = p ? onlineRef(p) : null;
+    const canOnline = !!(ref || code) && !!window.PPX?.onlineMap;
+    where.hidden = !canOnline; if (!canOnline) where.value = 'local';
+    const online = where.value === 'online';
+    view.hidden = !isP || online;
+    let o;
+    try {
+      if (online) {
+        const id = ref ? 'm:' + ref.key : 'pl:' + code;
+        if (!got.has(id)) { pre.textContent = tx('Loading…'); got.set(id, ref ? window.PPX.onlineMap(ref.key, ref.k) : window.PPX.onlinePlaylist(code)); }
+        o = await got.get(id).catch(e => { got.delete(id); throw e; });
+        if (o?.songs) o = { ...o, songs: o.songs.map(s => ({ ...s, k: s.k ? '(key)' : undefined, updatedAt: isoOf(s.updated) })) };
+        name = (ref ? ref.key.replace(/^s\//, '').replace(/\.json$/, '') : 'playlist-' + code) + '-online';
+      } else if (isP) { o = view.value === 'map' ? mapJSON(rec(p)) : view.value === 'rec' ? rec(p) : summary(p); name = slug(p.title || 'piece') + '-' + view.value; }
+      else if (v === 'all') { o = Object.fromEntries(lsKeys.map(k => [k, lsVal(k)])); name = 'settings'; }
+      else { const k = v.slice(2); o = lsVal(k); if (code && o?.songs) o = { ...o, _atTime: isoOf(o._at), songs: o.songs.map(s => ({ ...s, k: s.k ? '(key)' : undefined, updatedAt: isoOf(s.updated) })) }; name = code ? 'playlist-' + code + '-local' : k.replace(/^pp\./, ''); }
+      text = JSON.stringify(o ?? null, null, 2);
+    } catch (e) { text = ''; if (my === run) pre.textContent = tx('Could not load the version online: {message}', { message: e.message }); return; }
+    if (my === run) pre.textContent = text;
+  };
+  sel.onchange = () => { where.value = 'local'; show(); }; view.onchange = where.onchange = show;
+  const copy = h('button', { class: 'btn', type: 'button', onclick: async () => { if (!text) return; try { await navigator.clipboard.writeText(text); toast(tx('Copied.')); } catch { const r = document.createRange(); r.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(r); toast(tx('Selected. Copy it with your keyboard or menu.')); } } }, tx('Copy'));
+  const save = h('button', { class: 'btn', type: 'button', onclick: () => { if (!text) return; const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: name + '.json' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } }, tx('Download'));
+  openSheet(tx('Inspect data'), h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' }, sel, where, view), pre, h('div', { class: 'row', style: 'gap:6px' }, copy, save),
+    h('span', { class: 'muted small' }, tx('Online versions are loaded only when you pick Online. Dates have their local time next to them. R2 keys, playlist passwords and song keys are left out.')));
+  sel.value = start && [...sel.options].some(o => o.value === start) ? start : piece ? 'p:' + piece.id : sel.value;
+  show();
 }
 // Advanced: show when each piece was last changed, in the library and in playlists (off by default).
 function updatedCtl() {
@@ -5391,5 +5468,5 @@ function voicePrompt() {
   window.PPX?.start?.();
 })();
 // Internals shared with cloud.js (playlists and publishing).
-window.PP = { updLine, mapJSON, staffBand, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, byVoice, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
+window.PP = { updLine, inspectSheet, mapJSON, staffBand, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, byVoice, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
 })();

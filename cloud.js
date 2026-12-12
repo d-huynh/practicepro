@@ -491,6 +491,7 @@ function plMenu(btn, code, title) {
       dlSheet(code, jj, await Promise.all((jj.songs || []).map(songState)));
     }),
     item(tx('Check for updates'), () => checkNow(code, P.$('#pl-' + code + ' .pl-check'))),
+    item(tx('View JSON'), () => P.inspectSheet?.('k:pp.plCache.' + code)),
     item(tx('Copy code'), async () => { try { await navigator.clipboard.writeText(code); P.toast(tx('Copied “{code}”.', { code })); } catch { P.toast(tx('Code: {code}', { code }), 6000); } }),
     item(tx('Remove from this device'), () => {
       const btn2 = P.h('button', { class: 'btn danger' }, tx('Remove…'));
@@ -512,9 +513,17 @@ function closeMenu() {
 }
 
 // Song titles of an unfolded playlist, under its title. Tap: open, or download (score + your part) when not on the device.
+// Two fills of the same list can overlap (start, a check, a sync finishing): each fill builds its rows apart and
+// only the latest one goes on the page. (Both used to add their rows to the list, so songs showed twice.)
+const fillGen = new WeakMap();
 async function fillSongs(code, ul) {
+  const gen = (fillGen.get(ul) || 0) + 1; fillGen.set(ul, gen);
+  const out = P.h('ul');
+  try { await fillRows(code, out); } finally { if (fillGen.get(ul) === gen) ul.replaceChildren(...out.childNodes); }
+  if (fillGen.get(ul) === gen && out.dataset.head) paintHead(code, JSON.parse(out.dataset.head));
+}
+async function fillRows(code, ul) {
   const j = P.ls.get('plCache.' + code, null);
-  ul.textContent = '';
   if (locked.has(code)) ul.append(P.h('li', { class: 'pl-row' }, P.h('button', { class: 'pl-song', onclick: () => unlockList(code) }, P.h('span', { class: 'pl-st-t' }, '🔒 ' + tx('Enter the password to see what’s new')))));
   if (!j) { ul.append(P.h('li', { class: 'pl-empty muted small' }, tx('Loading…'))); return; }
   const songs = j.songs || [];
@@ -522,7 +531,15 @@ async function fillSongs(code, ul) {
   if (!songs.length) { ul.append(P.h('li', { class: 'pl-empty muted small' }, tx('This playlist is empty for now.'))); return; }
   const { states, acts } = await songActions(songs);
   // Entries from older uploads have no date: use the one of this device's copy of that version, when it has one.
-  const upd = await Promise.all(songs.map(async s => s.updated || await P.idb.get('pieces', s.id).then(lp => lp?.src?.key === s.key ? lp.sync?.at : lp?.pub?.key === s.key ? lp.pub.up : null, () => null)));
+  // The date shown is the playlist version's, except when this device's copy of it was changed since: then the copy's,
+  // which is what opens on a tap (it was showing the older online date after an edit here).
+  const upd = await Promise.all(songs.map(async s => {
+    const lp = await P.idb.get('pieces', s.id).catch(() => null);
+    const mine = lp && (lp.src?.key === s.key || lp.pub?.key === s.key) ? lp : null;
+    const on = typeof s.updated === 'number' ? s.updated : Date.parse(s.updated) || 0;
+    if (mine && (PPF.edited(mine, P.mapJSON(mine)) === true || changedHere(mine, s)) && (mine.updated || 0) > on) return mine.updated;
+    return on || (mine ? (lp.src?.key === s.key ? lp.sync?.at : lp.pub.up) : null);
+  }));
   songs.forEach((s, i) => {
     const t = s.title || tx('Untitled');
     const st = P.h('span', { class: 'pl-st' });
@@ -549,7 +566,7 @@ async function fillSongs(code, ul) {
     paint();
     ul.append(P.h('li', { class: 'pl-row' }, btn, sync));
   });
-  paintHead(code, { states, acts });
+  ul.dataset.head = JSON.stringify({ states, acts });
 }
 // The playlist title's sync button: one action for all songs that need the same one; mixed -> a sheet listing them.
 async function paintHead(code, known) {
@@ -703,8 +720,24 @@ function fromHash() {
   if (m) { history.replaceState(null, '', location.pathname); openPlaylist(m[1]).then(async r => { if (dl && r?.j && !r.j.offline) dlSheet(r.code, r.j, await Promise.all((r.j.songs || []).map(songState))); }); }
 }
 
+// "View JSON" (Inspect data): the version online, fetched only when asked. Nothing is saved.
+async function onlineMap(key, k) {
+  const r = await fetch(`${base()}/${key}?t=${Date.now()}`, { cache: 'no-store' });
+  if (!r.ok) throw new Error(r.status === 404 ? tx('the piece is gone from the server') : tx('download failed ({status})', { status: r.status }));
+  const raw = await r.json();
+  return C.isSealed(raw) && !k ? raw : C.readMap(raw, k);   // sealed and no key here: the encrypted file as it is
+}
+async function onlinePlaylist(code) {
+  const r = await fetch(`${base()}/pl/${code}.json?t=${Date.now()}`, { cache: 'no-store' });
+  if (!r.ok) throw new Error(r.status === 404 || r.status === 403 ? tx('no playlist has that code') : tx('the server answered {status}', { status: r.status }));
+  const raw = await r.json();
+  if (!C.isLocked(raw)) return raw;
+  const k = plKey(code, raw.lock.salt); if (!k) return raw;   // no password here: the encrypted file as it is
+  return { ...await C.openPlaylist(raw, k.key), _note: tx('Encrypted online; shown opened with the password saved on this device.') };
+}
+
 window.PPX = {
-  offlineSheet, isAdmin: () => isAdmin(),
+  offlineSheet, onlineMap, onlinePlaylist, isAdmin: () => isAdmin(),
   mediaUrl: k => base() + '/' + k, streamBlob,
   settingsItems: () => [...(isAdmin() ? [P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Publishing')), P.h('span', { class: 'muted' }, tx('Upload pieces to your R2 bucket and share playlists by code.'))), P.h('a', { class: 'btn', href: 'admin.html', style: 'text-decoration:none' }, tx('Open')))] : []), checkCtl()],
   start() {

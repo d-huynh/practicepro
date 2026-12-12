@@ -183,9 +183,25 @@ const lockOf = code => plCache?.find(p => p.code === code)?.lock || null;
 async function savePl(code, j, lock = lockOf(code)) {
   if (plCache?.find(p => p.code === code)?.sealed) throw new Error(tx('Enter this playlist’s password first.'));
   j.format = 'practicepro-playlist'; j.version = 1; j.updated = new Date().toISOString();
+  dedupe(j);
   await upgradeSongs(j.songs || []);
   await putJSON(`pl/${code}.json`, lock ? await C.lockPlaylist(lock, j) : j);
 }
+// One entry per song (same map key): earlier "Add pieces" runs could list a song twice. The first place is kept,
+// with the newest entry's data. Returns how many were dropped.
+const updAt = s => typeof s.updated === 'number' ? s.updated : Date.parse(s.updated) || 0;
+function dedupe(j) {
+  const at = new Map(), out = [];
+  for (const s of j.songs || []) {
+    const i = s.key ? at.get(s.key) : undefined;
+    if (i == null) { if (s.key) at.set(s.key, out.length); out.push(s); }
+    else if (updAt(s) > updAt(out[i])) out[i] = s;
+  }
+  const n = (j.songs || []).length - out.length; if (n) j.songs = out;
+  return n;
+}
+// Add or refresh a song in a playlist: an entry with the same map key is replaced, not added again.
+function upsert(j, e) { const i = j.songs.findIndex(x => x.key === e.key); if (i < 0) { j.songs.push(e); return e; } return Object.assign(j.songs[i], e); }
 // A piece map from the bucket, opened with its key when it is sealed.
 const getMap = async (key, k) => C.readMap(await getJSON(key), k);
 // Song entries written by older versions lack the last-change date (and per-track info). Whenever a playlist
@@ -675,7 +691,7 @@ async function editPl(code) {
   if (ent.sealed) return openLockedSheet(code);
   const j = ent.j; j.songs = j.songs || [];
   // Bring entries from older uploads up to the current format once (dates for "Last updated"); song versions don't change.
-  if (j.songs.some(s => /\.json$/.test(s.key || '') && (!s.updated || !s.tracks))) await savePl(code, j).catch(() => {});
+  if (j.songs.some(s => /\.json$/.test(s.key || '') && (!s.updated || !s.tracks)) || new Set(j.songs.map(s => s.key)).size < j.songs.length) await savePl(code, j).catch(() => {});
   const local = new Map((await P.idb.all('pieces')).map(p => [p.id, p]));
   const link = shareLink(code);
   const songs = P.h('div', { class: 'alist' });
@@ -757,8 +773,9 @@ async function editPl(code) {
 
 async function addSheet(code) {
   const ent = plCache.find(p => p.code === code); const j = ent.j;
-  const inList = new Set(j.songs.map(s => s.id));
-  const pieces = (await P.idb.all('pieces')).filter(p => !p.demo && !inList.has(p.id)).sort((a, b) => a.title.localeCompare(b.title));
+  // In the list already: by piece id, or by its map online (a local copy can have another id, e.g. after Keep both).
+  const inList = new Set(j.songs.map(s => s.id)), inKeys = new Set(j.songs.map(s => s.key));
+  const pieces = (await P.idb.all('pieces')).filter(p => !p.demo && !inList.has(p.id) && !inKeys.has(p.pub?.key) && !inKeys.has(p.src?.key)).sort((a, b) => a.title.localeCompare(b.title));
   const box = P.h('div', { class: 'alist' });
   const picks = new Set();
   for (const p of pieces) {
@@ -795,11 +812,11 @@ async function addSheet(code) {
         const same = ed === false || (ed === null && p.pub && (p.updated || 0) <= (p.pub.up || 0));
         const reuse = pkey && /\.json$/.test(pkey) && same && plCache.flatMap(x => x.j.songs || []).find(s => s.key === pkey);
         if (reuse) {
-          const e = { ...reuse }; j.songs.push(e);
+          const e = upsert(j, { ...reuse });
           if (ent.lock && !!e.k !== want(id)) await setSongEnc(code, e, want(id), (a, b) => { go.textContent = tx('Uploading {k} of {n} (file {a} of {b})…', { k, n: picks.size, a: a + 1, b }); }, code);
           continue;
         }
-        const n = await publishPiece(id, (a, b) => { go.textContent = tx('Uploading {k} of {n} (file {a} of {b})…', { k, n: picks.size, a: a + 1, b }); }, { seal: want(id) }); j.songs.push(await propagate(n, code));
+        const n = await publishPiece(id, (a, b) => { go.textContent = tx('Uploading {k} of {n} (file {a} of {b})…', { k, n: picks.size, a: a + 1, b }); }, { seal: want(id) }); upsert(j, await propagate(n, code));
       }
       await savePl(code, j);
       P.toast(tx('Added. Singers see the new pieces next time they open the playlist.')); editPl(code);
