@@ -38,6 +38,7 @@ const S = {
   'A save prompt is already open.': { de: 'Ein Speichern-Dialog ist schon offen.', uk: 'Вікно збереження вже відкрите.' },
   'Saving files is not available here.': { de: 'Dateien speichern ist hier nicht möglich.', uk: 'Збереження файлів тут недоступне.' },
   'Voice parts': { de: 'Stimmen', uk: 'Партії' },
+  'Words start in {n} s': { de: 'Text beginnt in {n} s', uk: 'Слова почнуться через {n} с' },
   '{name}: no words. This line marks when it starts.': { de: '{name}: ohne Text. Diese Zeile markiert, wann der Abschnitt beginnt.', uk: '{name}: без слів. Цей рядок позначає, коли розділ починається.' },
   'No words': { de: 'Ohne Text', uk: 'Без слів' },
   'Quick picks': { de: 'Schnellauswahl', uk: 'Швидкий вибір' },
@@ -829,6 +830,7 @@ const S = {
     de: { one: '{n} Lied', other: '{n} Lieder' },
     uk: { one: '{n} пісня', few: '{n} пісні', many: '{n} пісень', other: '{n} пісні' } },
   'Playlist menu': { de: 'Playlist-Menü', uk: 'Меню плейлиста' },
+  'Song menu': { de: 'Lied-Menü', uk: 'Меню пісні' },
   'Upload changes to “{title}”': { de: 'Änderungen an „{title}“ hochladen', uk: 'Вивантажити зміни до «{title}»' },
   'Upload {n} changed songs': {
     en: { one: 'Upload {n} changed song' },

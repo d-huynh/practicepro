@@ -137,6 +137,11 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 /* A section with no words ([Intro], [Outro]): one dash line that takes a time. */
 .lyrics .erow .eseg { color: var(--muted); padding: 0 .45em; font-weight: 700; cursor: pointer; }
 .lyrics .erow .eseg.cur { color: var(--hl-ink); }
+/* Countdown to the words while such a section plays; big for the last five seconds. */
+.lyrics .erow .cd { font-family: var(--f-ui); font-size: .75em; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; margin-left: .3em; }
+.lyrics .erow .cd.soon { font-size: 1.3em; color: var(--hl-ink); animation: cdpulse 1s ease-out infinite; }
+@keyframes cdpulse { from { opacity: 1; } to { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .lyrics .erow .cd.soon { animation: none; } }
 .pw-lines .eline { color: var(--muted); }
 .pw-lines .pl.virt { opacity: .6; }
 .seg { border-radius: .2em; padding: .04em 0; transition: background-color .15s, color .15s; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
@@ -623,3 +628,5 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .splitctl:not([hidden]) ~ .navmap { top: 48px; }
 /* Track/timing row at the top of the text editor (scrolls with the text) */
 #score > .trackrow { margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-family: var(--f-ui); font-size: 1rem; user-select: none; -webkit-user-select: none; }
+/* Library songs: the row opens the song; ⋮ opens its menu (Duplicate, Delete). */
+.lib-head .pl-title { padding: 14px 6px 14px 14px; }

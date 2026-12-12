@@ -380,7 +380,7 @@ let stretchFrom = null, undoStack = [], takeActive = false, takeDepth = 0, loopA
 let offsetMs = ls.get('offset', 150), speed = 100, lyricRem = ls.get('lyricRem', SIZES[ls.get('lyricSize', 2)] || 1.5), zoom = 1, missing = [];
 let pdfDoc = null, renderToken = 0;
 const compMain = $('#compMain'), compEl = $('#comp');
-let compModel = null, compSegEls = [], compPdf = null, compToken = 0, compIdx = -2, compURLs = [], compMarker = null, compUserScroll = 0, altMd = null;
+let compModel = null, compSegEls = [], compPdf = null, compToken = 0, compIdx = -2, compCs = -1, compURLs = [], compMarker = null, compUserScroll = 0, altMd = null;
 
 /* ---------- Lyrics model ---------- */
 /* ---------- Voice-specific timings ----------
@@ -1498,10 +1498,14 @@ function setYtLink(ms, label) {
 }
 
 /* ---------- Library ---------- */
+// Several redraws can overlap (a download finishing while the library redraws): only the latest one fills the list.
+let libGen = 0;
 async function renderLibrary() {
-  const list = $('#pieceList'); list.textContent = '';
+  const gen = ++libGen, list = $('#pieceList');
   const pieces = (await idb.all('pieces')).sort((a, b) => (b.updated || 0) - (a.updated || 0));
   const media = new Map((await idb.all('media')).map(m => [m.id, m]));
+  if (gen !== libGen) return;
+  list.textContent = '';
   if (!pieces.length) list.append(h('li', { class: 'empty' }, tx('No pieces yet. Tap New piece to add a practice track and its lyrics or score.')));
   for (const p of pieces) {
     const ids = [...p.tracks.map(t => t.id), ...allScoreIds(p)];
@@ -1514,11 +1518,41 @@ async function renderLibrary() {
     const codes = sortParts(p.tracks.length ? p.tracks.flatMap(trackParts) : getVideos(p).flatMap(v => nameParts(v.name)));
     const parts = codes.length ? codes.map(partName) : srcs.length > 1 ? srcs : [];
     const meta = [p.part, dur ? fmt(dur) : null, parts.length ? parts.join(', ') : null, size ? fmtSize(size) : null, p.anchors.length ? null : tx('Not synced yet')].filter(Boolean).join(' · ');
-    list.append(h('li', null, h('button', { class: 'piece-item', onclick: () => openPiece(p.id) },
+    const more = h('button', { class: 'pl-ib pl-more', type: 'button', title: tx('Song menu'), 'aria-label': tx('Song menu'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { if ($('#libMenu')) return closeLibMenu(); libMenu(e.currentTarget, p); } }, '⋮');
+    list.append(h('li', null, h('div', { class: 'piece-item pl-head lib-head' }, h('button', { class: 'pl-title', onclick: () => openPiece(p.id) },
       h('div', { class: 'pi-main' }, h('div', { class: 'pi-title' }, p.title, p.demo ? h('span', { class: 'tag-demo' }, tx('Example')) : null), h('div', { class: 'pi-meta' }, meta), updLine(p.updated)),
-      h('span', { class: 'kind' }, kind))));
+      h('span', { class: 'kind' }, kind)), more)));
   }
   try { const est = await navigator.storage?.estimate?.(); if (est?.quota) $('#storageInfo').textContent = tx('Using {fmtSize} of about {fmtSize2} available on this device.', { fmtSize: fmtSize(est.usage || 0), fmtSize2: fmtSize(est.quota) }); } catch {}
+}
+// ⋮ menu of a song in the library: a small list under the button (same look as the playlist menu).
+function libMenu(btn, p) {
+  closeLibMenu();
+  const item = (label, fn, cls) => h('button', { class: 'pl-mi' + (cls ? ' ' + cls : ''), role: 'menuitem', onclick: () => { closeLibMenu(); fn(); } }, label);
+  const m = h('div', { class: 'pl-menu', role: 'menu', id: 'libMenu' },
+    item(tx('Open'), () => openPiece(p.id)),
+    item(tx('Duplicate this piece'), async () => { const c = await duplicatePiece(p.id); if (!c) return; toast(tx('Made “{title}”.', { title: c.title })); await renderLibrary(); }),
+    item(tx('Delete piece'), () => {
+      openSheet(p.title || tx('Untitled'), h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Delete this piece?')), h('span', { class: 'muted' }, tx('Its audio, score and timings are removed from this device.'))),
+        h('button', { class: 'btn danger', onclick: async () => {
+          closeSheet();
+          try { await removePieces([p.id]); toast(tx('Deleted “{title}”.', { title: p.title })); } catch (e) { toast(tx('Could not delete: {message}', { message: e.message }), 5000); }
+          window.PP.renderLibrary();
+        } }, tx('Delete'))));
+    }, 'danger'));
+  document.body.append(m);
+  const r = btn.getBoundingClientRect(), w = m.offsetWidth, hgt = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
+  m.style.top = (r.bottom + hgt + 8 > innerHeight ? Math.max(8, r.top - hgt - 4) : r.bottom + 4) + 'px';
+  btn.setAttribute('aria-expanded', 'true');
+  setTimeout(() => { document.addEventListener('pointerdown', libOutside, true); document.addEventListener('keydown', libEsc); window.addEventListener('scroll', closeLibMenu, { once: true, capture: true }); }, 0);
+  m.querySelector('button').focus({ preventScroll: true });
+}
+function libOutside(e) { if (!e.target.closest('#libMenu, .lib-head .pl-more')) closeLibMenu(); }
+function libEsc(e) { if (e.key === 'Escape') closeLibMenu(); }
+function closeLibMenu() {
+  $('#libMenu')?.remove(); document.querySelectorAll('.lib-head .pl-more[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  document.removeEventListener('pointerdown', libOutside, true); document.removeEventListener('keydown', libEsc);
 }
 const viewName = sc => !sc ? '' : sc.kind === 'lyrics' ? tx('Text') : tx('Score');
 const isSheet = sc => !!sc && sc.kind !== 'lyrics';
@@ -2455,6 +2489,32 @@ function tick() {
   tpFollow();
   compTick(t);
   navTick(t);
+  cdTick(t);
+}
+// A section without words ([Intro], [Interlude]): count down the seconds to the next line while it plays,
+// shown beside its dash; the last five seconds are big. Main pane and the second pane, practice only.
+let cdEls = [];
+function cdTick(t) {
+  const want = [];
+  if (piece && mode === 'practice') {
+    const rate = audio.playbackRate || 1;
+    const add = (md, els, idx, cs, a) => {
+      if (!md || cs < 0 || idx < 0 || !md.segs[cs]?.empty) return;
+      const k = nextFor(a, idx, md); if (k >= a.length) return;
+      const left = (a[k].t - t) / 1000 / rate; if (!(left > 0)) return;
+      const row = els[cs]?.parentNode; if (row) want.push([row, Math.ceil(left)]);
+    };
+    if (model && !manualOn()) add(model, segEls, curIdx, lastCs, piece.anchors);
+    if (compModel && splitOn() && !compMain.hidden && compIdx >= 0) add(compModel, compSegEls, compIdx, compCs, compAnchors());
+  }
+  cdEls = cdEls.filter(el => { if (want.some(w => w[0] === el.parentNode)) return true; el.remove(); return false; });
+  for (const [row, n] of want) {
+    let el = cdEls.find(e => e.parentNode === row);
+    if (!el) { el = h('span', { class: 'cd', 'aria-live': 'off' }); row.append(el); cdEls.push(el); }
+    const txt = n > 5 ? fmt(n * 1000) : String(n);
+    if (el.textContent !== txt) { el.textContent = txt; el.title = tx('Words start in {n} s', { n }); }
+    el.classList.toggle('soon', n <= 5);
+  }
 }
 function updateTimes() {
   const d = (audio.duration || 0) * 1000;
@@ -2467,9 +2527,10 @@ function seekPlay(ms) { if (!audio.src) return; seekTo(ms); if (audio.paused) au
 function skip(s) { seekTo(nowMs() + s * 1000); }
 
 /* ---------- Score rendering ---------- */
+let compReady = Promise.resolve();
 async function renderScore() {
   const tok = ++renderToken;
-  renderComp(); renderViewCtl();
+  compReady = renderComp(); renderViewCtl();
   imgURLs.forEach(u => URL.revokeObjectURL(u)); imgURLs = []; pdfDoc = null;
   scoreEl.textContent = ''; scoreEl.className = 'gut'; scoreEl.contentEditable = 'false'; segEls = []; model = null;
   const sc = piece.score;
@@ -3264,7 +3325,7 @@ function compTick(t, force) {
   compIdx = i; const cur = i >= 0 ? a[i] : null;
   if (compModel) {
     const vc = verses(), fwd = vc && vc.md === compModel && vc.v > 0 ? vc.map.fwd : null;
-    const cs = cur ? routeSegs(a, compModel, fwd)[i] : -1;
+    const cs = cur ? routeSegs(a, compModel, fwd)[i] : -1; compCs = cs;
     compEl.querySelectorAll('.seg.cur').forEach(e => e.classList.remove('cur'));
     if (cs >= 0) { compSegEls[cs]?.classList.add('cur'); follow(compSegEls[cs], false, null, compMain); }
     return;
@@ -3290,17 +3351,24 @@ function editOtherView() {
   if (!editSplit()) return;
   const toLyrics = piece.alt.score.kind === 'lyrics';
   const fr = el => el.scrollHeight ? el.scrollTop / el.scrollHeight : 0, mainY = fr(main), compY = fr(compMain);
+  // The PDF keeps its page, zoom and scroll when it moves between the panes (they stay where they are on screen).
+  const pdfAt = (box, z) => ({ z, x: box.scrollWidth ? box.scrollLeft / box.scrollWidth : 0, y: box.scrollHeight ? box.scrollTop / box.scrollHeight : 0 });
+  const pdf = isPages() ? pdfAt(main, zoom) : compPages() ? pdfAt(compMain, compZoom) : null;
   if (toLyrics && mode === 'points') mode = 'sync';
   if (!toLyrics && mode === 'breaks') mode = 'sync';
   ls.set('splitSwap', !ls.get('splitSwap', false)); ls.set('splitPos', 1 - ls.get('splitPos', 0.5));
   switchView(true);
+  if (pdf) { clearTimeout(vsT); piece.vstate = piece.vstate || {}; piece.vstate[orient()] = pdf; compZoom = piece.compZoom = pdf.z; }
   setMode(mode, true); updateLoopBtn();
   (async () => {
+    lastUserScroll = compUserScroll = Date.now();
     await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); tick(); highlight(true);
     if (isPages()) restoreVState();
+    await compReady;
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (!isPages()) main.scrollTop = compY * main.scrollHeight;
       if (piece.alt?.score?.kind === 'lyrics') compMain.scrollTop = mainY * compMain.scrollHeight;
+      else if (pdf && compPages()) { compMain.scrollLeft = pdf.x * compMain.scrollWidth; compMain.scrollTop = pdf.y * compMain.scrollHeight; }
       lastUserScroll = Date.now(); compUserScroll = Date.now();
     }));
     navSoon();
@@ -4946,5 +5014,5 @@ function voicePrompt() {
   window.PPX?.start?.();
 })();
 // Internals shared with cloud.js (playlists and publishing).
-window.PP = { updLine, mapJSON, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
+window.PP = { updLine, mapJSON, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
 })();
