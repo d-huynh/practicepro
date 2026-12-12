@@ -674,3 +674,6 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 #score > .trackrow { margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-family: var(--f-ui); font-size: 1rem; user-select: none; -webkit-user-select: none; }
 /* Library songs: the row opens the song; ⋮ opens its menu (Duplicate, Delete). */
 .lib-head .pl-title { padding: 14px 6px 14px 14px; }
+
+/* Library footer: storage note, storage size, cloud link and version, centred (version last). */
+.libfoot { text-align: center; }
