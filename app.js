@@ -2027,10 +2027,11 @@ function renderVoiceBtn() {
 function renderTracks() {
   renderVoiceBtn();
   const src = sources(), cur = src.find(s => s.cur), btn = $('#ttlBtn'), sub = $('#pPart');
-  const many = src.length > 1, vc = verses(), vn = vc ? vc.vi.count : 1, views = vn > 1;
-  btn.classList.toggle('pick', many || views); btn.disabled = false;
+  const many = src.length > 1;
+  btn.classList.toggle('pick', many); btn.disabled = false;
   btn.setAttribute('aria-label', tx('{title}. Info, tracks and verses', { title: piece.title || tx('Untitled') }));
-  sub.textContent = many || views ? [vn > 1 ? tx('Verse {verse}', { verse: (piece.verse || 0) % vn + 1 }) + (piece.verseRow ? '+' : '') : '', many ? '♪ ' + (cur?.label || '') : ''].filter(Boolean).join(' · ') + ' ▾' : (piece.part || '');
+  // The verse playing is not shown here (Dan): the subtitle names the track, or the piece's subtitle.
+  sub.textContent = many ? '♪ ' + (cur?.label || '') + ' ▾' : (piece.part || '');
   sub.hidden = !sub.textContent;
 }
 async function loadTrack(id) {
