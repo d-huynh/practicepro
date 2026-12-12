@@ -95,7 +95,7 @@ function guessType(n) { n = (n || '').toLowerCase(); return n.endsWith('.mp3') ?
 const dead = new WeakSet();
 let persistAsked = false;
 function askPersist() { if (persistAsked) return; persistAsked = true; try { navigator.storage?.persist?.().catch(() => {}); } catch {} }
-const savePiece = (() => { let t; return (now) => { if (!piece || dead.has(piece)) return; piece.updated = Date.now(); if (window.tpDirty) tpDirty(); clearTimeout(t); const p = piece; const go = () => dead.has(p) ? Promise.resolve() : idb.get('pieces', p.id).then(cur => { if (dead.has(p)) return; if (cur?.pub) p.pub = cur.pub; if (cur?.src && !p.src) p.src = cur.src; if (cur?.sync) p.sync = cur.sync; return idb.put('pieces', storedPiece(p)); }).catch(e => toast(tx('Could not save: {message}', { message: e.message }))); if (now) return go(); t = setTimeout(go, 250); }; })();
+const savePiece = (() => { let t; return (now) => { if (!piece || dead.has(piece)) return; try { copyTimes(); } catch (e) { console.warn(e); } piece.updated = Date.now(); if (window.tpDirty) tpDirty(); clearTimeout(t); const p = piece; const go = () => dead.has(p) ? Promise.resolve() : idb.get('pieces', p.id).then(cur => { if (dead.has(p)) return; if (cur?.pub) p.pub = cur.pub; if (cur?.src && !p.src) p.src = cur.src; if (cur?.sync) p.sync = cur.sync; return idb.put('pieces', storedPiece(p)); }).catch(e => toast(tx('Could not save: {message}', { message: e.message }))); if (now) return go(); t = setTimeout(go, 250); }; })();
 
 /* ---------- Saving files: Claude download prompt, Web Share, or a plain download ---------- */
 let dlCap;
@@ -572,11 +572,13 @@ function lyricModel(sc) {
       const mm = sm.from.match(/^(.*?)\s*(\d+)$/); if (mm) { const st = secStem(mm[1] || me.name), same = prev.filter(x => secStem(x.name) === st); if (same[+mm[2] - 1]) return same[+mm[2] - 1]; }
     }
     return prev.find(x => x.name.toLowerCase() === me.name.toLowerCase()) || prev.find(x => secInfo(x.name).disp.toLowerCase() === nm.disp.toLowerCase()) || prev.find(x => secStem(x.name) === nm.stem); };
+  const sameSec = new Map();   // label line → "[=]" mark: this repeat keeps the times of the section it copies
+  for (const me of sects) { const sm = sameOf(me.li); if (sm) sameSec.set(me.li, sm.from || ''); }
   // A section with no words that repeats nothing ([Intro], [Interlude], [Outro]) gets one empty line, on its label line,
   // so it can be timed like any other line. Shown as a dash under the label.
   const emptySec = new Set(), copies = [];
   for (const me of sects) if (!me.body.some(l => /\S/.test(lines[l]) && partLbl[l] == null && !marks[l]) && !(!hasText(me) && srcFor(me))) emptySec.add(me.li);
-  const placed = new Set();
+  const placed = new Set(), cpOf = new Map(), repOf = new Map(), repSec = new Map();
   lines.forEach((line, li) => {
     if (placed.has(li)) return;
     order.push(li);
@@ -588,7 +590,8 @@ function lyricModel(sc) {
     // The repeat's own marks and notes ("[! Softer this time]") come before the copied words.
     for (const l of me.body) if (marks[l]) { order.push(l); placed.add(l); }
     let body = src.body.filter(l => !marks[l]); while (body.length && !/\S/.test(lines[body[body.length - 1]])) body.pop();
-    for (const sl of body) { const vl = lines.length; cp.lines.push(vl); lines.push(lines[sl]); if (br.has(sl)) br.set(vl, br.get(sl)); if (partLbl[sl] != null) partLbl[vl] = partLbl[sl]; lineParts[vl] = lineParts[sl]; if (prefixEnd[sl]) prefixEnd[vl] = prefixEnd[sl]; virt.add(vl); srcOf.set(vl, sl); order.push(vl); }
+    repSec.set(li, { src: src.li, lines: [] });
+    for (const sl of body) { const vl = lines.length; if (!cpOf.has(sl)) cpOf.set(sl, []); repOf.set(vl, { src: sl, rep: cpOf.get(sl).length, sec: li }); cpOf.get(sl).push(vl); repSec.get(li).lines.push(vl); cp.lines.push(vl); lines.push(lines[sl]); if (br.has(sl)) br.set(vl, br.get(sl)); if (partLbl[sl] != null) partLbl[vl] = partLbl[sl]; lineParts[vl] = lineParts[sl]; if (prefixEnd[sl]) prefixEnd[vl] = prefixEnd[sl]; virt.add(vl); srcOf.set(vl, sl); order.push(vl); }
   });
   order.forEach(li => {
     lineSegs[li] = [];
@@ -603,7 +606,7 @@ function lyricModel(sc) {
   const alts = new Map();
   for (const [vl, sl] of srcOf) (lineSegs[vl] || []).forEach(sg => { const k = byKey.get(sl + ':' + sg.ch); if (k == null) return; const g = alts.get(k) || [k]; g.push(sg.index); alts.set(k, g); alts.set(sg.index, g); });
   for (const g of new Set(alts.values())) g.sort((a, b) => a - b);
-  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, srcOf, copies, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks, emptySec, marks, lblMarks };
+  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, srcOf, copies, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks, emptySec, marks, lblMarks, repOf, repSec, sameSec };
 }
 // Sections for some tracks only: does this track belong to the list? Names match the track's label, or one of its
 // voice parts ("B", "Bass" and "Basses" all match a bass or Bass 1 track; "Tutti" the full mix). No track: show it.
@@ -642,7 +645,7 @@ function routeSegs(an, md, fwd) {
     });
   }
   const r = []; let prev = -1;
-  for (const a of an) { let k = segOf(a, md); const f = fwd?.get(k); if (f != null) k = f; else { const g = groups.get(k); if (g) k = g.find(x => x > prev) ?? g[0]; } r.push(k); if (k >= 0) prev = k; }
+  for (const a of an) { let k = segOf(a, md); const f = fwd?.get(k); if (f != null) k = f; else if (!md.virt.has(a.line)) { const g = groups.get(k); if (g) k = g.find(x => x > prev) ?? g[0]; } r.push(k); if (k >= 0) prev = k; }
   md._rt = { an, sig, fwd, r }; return r;
 }
 // "[Verse 1]", "[Chorus]" on a line of their own name the section below (not timed). "[1:02]" is a time, not a label.
@@ -1020,6 +1023,9 @@ function linkMaps(sv, lsc, md) {
   md.segs.forEach((sg, k) => {
     const j = jumps.get(k);
     if (j === -1 || (j == null && sg.empty)) { segPt[k] = -1; return; }
+    // A repeated section's copied line uses the point of the line it copies, unless "@N" sets its own.
+    const rp = j == null && md.repOf?.get(sg.line);
+    if (rp) { const sl = md.lineSegs[rp.src] || [], i = (md.lineSegs[sg.line] || []).indexOf(sg), ss = sl[Math.min(i, sl.length - 1)]; const q = ss ? segPt[ss.index] : -1; segPt[k] = q ?? -1; if (q >= 0) ptSegs[q].push(k); return; }
     if (j != null) p = j;
     segPt[k] = p < n ? p : -1; if (p < n) { if (ptSeg[p] < 0) ptSeg[p] = k; ptSegs[p].push(k); } p++;
   });
@@ -2050,7 +2056,7 @@ function timingPos() {
   const m = new Map(); let prev = -1;
   for (const a of [...piece.anchors].sort((x, y) => x.t - y.t)) {
     const k = segOf(a); if (k < 0) continue;
-    const g = model.alts?.get(k); let r = rank.get(k) ?? -1;
+    const g = model.virt.has(a.line) ? null : model.alts?.get(k); let r = rank.get(k) ?? -1;
     if (g) { const rs = g.map(x => rank.get(x) ?? -1).sort((x, y) => x - y); r = rs.find(x => x > prev) ?? rs[0]; }
     m.set(a, r); if (r > prev && !g) prev = r; else if (g) prev = Math.max(prev, r);
   }
@@ -2065,7 +2071,7 @@ function edSeg(a) {
     const m = new Map(), rank = new Map(), prev = new Map(); let k = 0;
     for (const li of model.order) for (const sg of model.lineSegs[li] || []) rank.set(sg.index, k++);
     for (const x of [...an].sort(byT)) {
-      if (x.line == null) continue; let sgi = segOf(x); const g = model.alts?.get(sgi);
+      if (x.line == null) continue; let sgi = segOf(x); const g = model.virt.has(x.line) ? null : model.alts?.get(sgi);
       if (g) { const key = x.parts || '', pv = prev.get(key) ?? -1; sgi = g.find(y => (rank.get(y) ?? -1) > pv) ?? g[0]; }
       m.set(x, sgi); prev.set(x.parts || '', Math.max(prev.get(x.parts || '') ?? -1, rank.get(sgi) ?? -1));
     }
@@ -2075,6 +2081,56 @@ function edSeg(a) {
 }
 function lineTimings(seg) { return piece.anchors.filter(x => x.line != null && edSeg(x) === seg); }
 function lineTiming(seg) { const c = lineTimings(seg); return c.find(x => forPart(x, editFor, model) && editsTiming(x)) || c.find(x => forPart(x, editFor, model)) || c[0]; }
+/* ---------- Repeated sections ---------- */
+// A label with no words of its own ("[Chorus]" again) shows the earlier section's lines as copies. Each copy has its own
+// times, kept on its copied lines. A copy that gets a time on its first line and has none on the others takes the gaps of
+// the section it copies, shifted to that start. "[Chorus] [=]" keeps those gaps for good: its later lines follow along.
+function copyPairs(md, li) {
+  const rs = md.repSec?.get(li); if (!rs) return [];
+  const out = [];
+  for (const vl of rs.lines) {
+    const sl = md.repOf.get(vl)?.src, a = md.lineSegs[vl] || [], b = md.lineSegs[sl] || [];
+    a.forEach((sg, i) => { if (b[i]) out.push([b[i], sg]); });
+  }
+  return out;
+}
+function sameCopySeg(seg) {
+  const sg = model?.segs[seg], rp = sg && model.repOf?.get(sg.line); if (!rp || !model.sameSec?.has(rp.sec)) return null;
+  const pr = copyPairs(model, rp.sec); if (!pr.length || pr[0][1] === sg) return null;
+  return { name: labelDisp(model.labels[model.repSec.get(rp.sec).src]) };
+}
+function copyTimes() {
+  const v = piece?.score && viewsOf(piece).lv; if (!v) return false;
+  const md = lyricModel(v.score); if (!md.repSec?.size) return false;
+  let an = viewAnchors(piece, v), changed = false;
+  const key = a => a.parts || '', lim = v.active && model ? onePassEnd() : Infinity;
+  for (const [li, rs] of md.repSec) {
+    const pr = copyPairs(md, li); if (!pr.length) continue;
+    if (pr[0][1].index >= lim) continue;   // one-verse track: later passes reuse the first pass's times
+    // "0:45 [Chorus]": a time typed on a repeat's label goes to its first copied line
+    if (an.some(a => a.line === li)) { const f = pr[0][1]; an = an.map(a => a.line === li ? { ...a, line: f.line, ch: f.ch } : a); changed = true; }
+    const on = sg => an.filter(a => a.line != null && segOf(a, md) === sg.index);
+    const keys = new Set(on(pr[0][1]).map(key));
+    for (const P of keys) {
+      const srcT = sg => on(sg).filter(a => key(a) === P).sort(byT)[0]?.t;
+      const c0 = on(pr[0][1]).find(a => key(a) === P), t0 = srcT(pr[0][0]); if (!c0 || t0 == null) continue;
+      const same = md.sameSec.has(li), rest = pr.slice(1);
+      if (!same && rest.some(([, c]) => on(c).some(a => key(a) === P))) continue;   // the copy already has its own times
+      for (const [s_, c] of rest) {
+        const ts = srcT(s_), want = ts == null ? null : Math.max(0, c0.t + ts - t0), have = on(c).filter(a => key(a) === P);
+        if (have.length === (want == null ? 0 : 1) && (want == null || have[0].t === want)) continue;
+        an = an.filter(a => !have.includes(a));
+        if (want != null) an.push({ t: want, line: c.line, ch: c.ch, ...(P ? { parts: P } : {}) });
+        changed = true;
+      }
+    }
+  }
+  if (!changed) return false;
+  setViewAnchors(piece, v, an.sort(byT));
+  if (typeof curIdx !== 'undefined') curIdx = -2;
+  requestAnimationFrame(() => refreshGutter());
+  return true;
+}
 // One-verse tracks: a line after the first pass gets its time from the matching line of the first pass.
 function autoTiming(seg) {
   if (onePassEnd() >= model.segs.length || seg < onePassEnd()) return null;
@@ -2094,7 +2150,14 @@ function refreshGutter() {
   if (!lyricEditable() || !model) return;
   const bad = badTimes(), lim = onePassEnd();
   scoreEl.querySelectorAll('.gtimes').forEach(box => {
-    const seg = +box.dataset.seg, all = lineTimings(seg), au = all.length ? null : autoTiming(seg);
+    const seg = +box.dataset.seg, cs = sameCopySeg(seg);
+    if (cs) {   // "[Chorus] [=]": the copy's lines after its first follow the section it copies
+      const a = lineTiming(seg); box.textContent = '';
+      const b = h('button', { type: 'button', class: 'gtime auto', 'data-seg': seg, title: tx('Same times as “{name}”, from this section’s first line', { name: cs.name }) }, a ? fmt(a.t) : '–');
+      b.onclick = e => { e.preventDefault(); e.stopPropagation(); toast(tx('This section keeps the times of “{name}” ([=] on its label). Set its first line, or remove [=] to time each line.', { name: cs.name }), 4200); };
+      box.append(h('span', { class: 'grow' }, a ? playBtn(a.t) : h('span', { class: 'gplay none', 'aria-hidden': 'true' }), b)); return;
+    }
+    const all = lineTimings(seg), au = all.length ? null : autoTiming(seg);
     const multi = all.length > 1 && all.some(x => x.parts);
     const list = multi ? [...all].sort((x, y) => x.t - y.t) : [lineTiming(seg)].filter(Boolean);
     box.textContent = ''; box.classList.toggle('multi', multi);
@@ -2426,7 +2489,6 @@ let gptMap = null;
 const ptsColOn = () => { if (!lyricEditable() || !splitOn() || !isLinked(piece)) return false; const v = viewsOf(piece); return !!(v.sv && !v.sv.active); };
 function ptCell(segs, vl) {
   const box = h('span', { class: 'gpts' });
-  if (vl) return box;
   const sv = viewsOf(piece).sv, pts = sv.score.points || [], timed = new Set((piece.alt.anchors || []).map(a => a.pid).filter(Boolean));
   for (const s_ of segs) {
     const k = gptMap.segPt[s_.index], j = gptMap.jumps.get(s_.index), start = k >= 0 && gptMap.isStart(s_.index);
@@ -2789,36 +2851,52 @@ function readEditedLines() {
 }
 // Raw text (Edit): the whole text with its codes in front of each line or "|" part: times, "T+B=0:12" (a time for
 // some parts only), "@3"/"@-" (score point links). Times show to 0.1 s; lines left as they were keep their exact data, and
-// a changed line keeps a time's exact value while it still reads the same.
+// a changed line keeps a time's exact value while it still reads the same. Under a repeated section's label, one "="
+// row per copied line holds that copy's codes ("0:47.2 ="), so the words are not written twice.
 let rawOn = false, rawTa = null, rawBase = '';
 function rawLyricLines(sc, anchors) {
-  const lines = (sc.text || '').split('\n'), brk = new Map(), codes = new Map();
+  const md = lyricModel(sc), lines = (sc.text || '').split('\n'), brk = new Map(), codes = new Map();
   for (const [l, c] of sc.breaks || []) { if (!brk.has(l)) brk.set(l, []); brk.get(l).push(c); }
   for (const b of brk.values()) b.sort((x, y) => x - y);
-  const pieceOf = (li, ch) => (brk.get(li) || []).filter(b => b <= ch).length;
-  const add = (li, ch, ord, s) => { if (li >= lines.length) return; const k = li + ':' + pieceOf(li, ch); if (!codes.has(k)) codes.set(k, []); codes.get(k).push([ord, s]); };
+  const pieceOf = (li, ch) => li >= md.realCount ? Math.max(0, (md.lineSegs[li] || []).findIndex(sg => sg.ch === ch)) : (brk.get(li) || []).filter(b => b <= ch).length;
+  const add = (li, ch, ord, s) => { if (li >= md.lines.length) return; const k = li + ':' + pieceOf(li, ch); if (!codes.has(k)) codes.set(k, []); codes.get(k).push([ord, s]); };
   for (const a of [...anchors || []].sort((x, y) => x.t - y.t)) if (a.line != null) add(a.line, a.ch, a.parts ? 1 : 0, (a.parts ? a.parts.split('').join('+') + '=' : '') + fmtTs(a.t));
   for (const l of sc.links || []) add(l.line, l.ch, 2, l.point > 0 ? '@' + l.point : '@-');
-  return lines.map((line, li) => {
-    const cuts = [0, ...(brk.get(li) || []), line.length], out = [];
+  const cs = k => codes.get(k)?.sort((x, y) => x[0] - y[0]).map(x => x[1]).join(' ');
+  const out = [];
+  lines.forEach((line, li) => {
+    const cuts = [0, ...(brk.get(li) || []), line.length], row = [];
     for (let k = 0; k < cuts.length - 1; k++) {
-      const p = line.slice(cuts[k], cuts[k + 1]), c = codes.get(li + ':' + k);
+      const p = line.slice(cuts[k], cuts[k + 1]), c = cs(li + ':' + k);
       const body = c ? p.trim() : k === 0 ? p.replace(/\s+$/, '') : p.trim();
-      out.push(c ? c.sort((x, y) => x[0] - y[0]).map(x => x[1]).join(' ') + (body ? ' ' + body : '') : body);
+      row.push(c ? c + (body ? ' ' + body : '') : body);
     }
-    return out.join(' | ');
+    out.push(row.join(' | '));
+    for (const vl of md.repSec?.get(li)?.lines || []) out.push((md.lineSegs[vl] || [null]).map((_, k) => { const c = cs(vl + ':' + k); return c ? c + ' =' : '='; }).join(' | '));
   });
+  return out;
 }
 const rawTextNow = () => rawLyricLines(piece.score, piece.anchors).join('\n').replace(/\s+$/, '');
+// A row of a copied line: only codes and "=".
+const rawCopyRow = row => { if (!row.includes('=')) return null; const r = parseLyricLines([row]); return /^=(?: =)*$/.test(r.text.trim()) ? r : null; };
+const rawSplit = rows => { const text = [], eq = []; rows.forEach(row => { const r = rawCopyRow(row); if (r && text.length) eq[text.length - 1] = [...(eq[text.length - 1] || []), r]; else if (!r) text.push(row); }); return { text, eq }; };
+// Copied lines' times and links sit on the model's extra lines; text edits move them by section label and position.
+function moveVirt(a, om, nm, lm) {
+  const k = om.repOf?.get(a.line); if (!k) return null;
+  const ns = lm[k.sec]; if (ns == null || ns < 0) return null;
+  const pos = om.repSec.get(k.sec).lines.indexOf(a.line), vl = nm.repSec?.get(ns)?.lines[pos]; if (vl == null) return null;
+  const j = Math.max(0, (om.lineSegs[a.line] || []).findIndex(sg => sg.ch === a.ch)), segs = nm.lineSegs[vl] || [], sg = segs[Math.min(j, segs.length - 1)];
+  return sg ? { ...a, line: vl, ch: sg.ch } : null;
+}
 // Reads the raw text back. Unchanged lines keep their text, breaks, timings and links exactly; changed lines are parsed.
 function applyRaw() {
   if (!rawTa || !piece?.score || piece.score.kind !== 'lyrics') return false;
   const val = rawTa.value.replace(/\r\n?/g, '\n').replace(/\s+$/, ''), base = rawBase;
   if (val === base) return false;
   rawBase = val;
-  const sc = piece.score, newL = val.split('\n'), r = parseLyricLines(newL);
+  const sc = piece.score, nw = rawSplit(val.split('\n')), newL = nw.text, r = parseLyricLines(newL);
   if (!r.text.trim()) { toast(tx('To remove the lyrics, use ✕ next to Save text.')); return false; }
-  const oldL = base.split('\n'), oldT = sc.text.split('\n'), map = lineMap(oldL, newL), same = new Map();
+  const oldL = rawSplit(base.split('\n')).text, oldT = sc.text.split('\n'), map = lineMap(oldL, newL), same = new Map();
   map.forEach((j, i) => { if (j >= 0 && oldL[i] === newL[j]) same.set(j, i); });
   const newT = r.text.split('\n').map((l, j) => same.has(j) ? oldT[same.get(j)] : l);
   const onLine = (list, j) => list.filter(x => x[0] === j || x.line === j);
@@ -2829,15 +2907,15 @@ function applyRaw() {
   // other tracks' timings: kept on unchanged lines; a changed line keeps the time of its first part
   const mvOther = a => {
     if (a.line == null) return a;
-    if (a.line >= oldMd.realCount) return { ...a, line: a.line - oldMd.realCount + newMd.realCount };
+    if (a.line >= oldMd.realCount) return moveVirt(a, oldMd, newMd, map);
     const j = map[a.line]; if (j == null || j < 0) return null;
     if (same.get(j) === a.line) return { ...a, line: j };
     if (a.ch === first(oldMd, a.line) && first(newMd, j) != null) return { ...a, line: j, ch: first(newMd, j) };
     return null;
   };
-  const fromOld = (list, keepVirt) => (list || []).flatMap(a => {
+  const fromOld = list => (list || []).flatMap(a => {
     if (a.line == null) return [a];
-    if (a.line >= oldMd.realCount) return keepVirt ? [{ ...a, line: a.line - oldMd.realCount + newMd.realCount }] : [];
+    if (a.line >= oldMd.realCount) return [];
     const j = map[a.line]; return j >= 0 && same.get(j) === a.line ? [{ ...a, line: j }] : [];
   });
   const typed = (list, isA) => list.filter(x => !same.has(x.line)).map(x => {
@@ -2845,16 +2923,31 @@ function applyRaw() {
     if (isA && o.parts && o.parts === (newMd.lineParts[o.line] || '')) delete o.parts;
     return o;
   });
+  // "=" rows: the codes of each copied line, in order under its repeat's label
+  const vA = [], vL = [];
+  nw.eq.forEach((rows, j) => {
+    const vls = newMd.repSec?.get(j)?.lines || [];
+    (rows || []).forEach((rr, n) => {
+      const vl = vls[n], segs = vl == null ? [] : newMd.lineSegs[vl] || []; if (!segs.length) return;
+      const at = ch => segs[Math.min(rr.breaks.filter(b => b[1] <= ch).length, segs.length - 1)];
+      for (const a of rr.anchors) { const sg = at(a.ch), o = { t: a.t, line: vl, ch: sg.ch }; if (a.parts && a.parts !== (newMd.lineParts[vl] || '')) o.parts = a.parts; vA.push(o); }
+      for (const l of rr.links) { const sg = at(l.ch); vL.push({ point: l.point, line: vl, ch: sg.ch }); }
+    });
+  });
   const inv = new Map(); map.forEach((j, i) => { if (j >= 0) inv.set(j, i); });
-  const tA = typed(r.anchors, true).map(a => {
-    const i = inv.get(a.line), o = i == null ? null : piece.anchors.find(x => x.line === i && (x.parts || '') === (a.parts || '') && fmtTs(x.t) === fmtTs(a.t));
+  const oldV = (piece.anchors || []).filter(a => a.line != null && a.line >= oldMd.realCount).map(a => ({ a, m: moveVirt(a, oldMd, newMd, map) })).filter(x => x.m);
+  const exact = list => list.map(a => {
+    let o;
+    if (a.line >= newMd.realCount) { const x = oldV.find(x => x.m.line === a.line && x.m.ch === a.ch && (x.a.parts || '') === (a.parts || '') && fmtTs(x.a.t) === fmtTs(a.t)); o = x?.a; }
+    else { const i = inv.get(a.line); o = i == null ? null : piece.anchors.find(x => x.line === i && (x.parts || '') === (a.parts || '') && fmtTs(x.t) === fmtTs(a.t)); }
     return o ? { ...a, t: o.t } : a;
   });
+  const tA = exact([...typed(r.anchors, true), ...vA]);
   pushUndo();
-  piece.anchors = [...fromOld(piece.anchors, true), ...tA].sort((a, b) => a.t - b.t);
+  piece.anchors = [...fromOld(piece.anchors), ...tA].sort((a, b) => a.t - b.t);
   for (const st of storedSets()) if (st.lyrics) st.lyrics = st.lyrics.map(mvOther).filter(Boolean);
-  piece.score = { ...sc, text: newT.join('\n'), breaks, links: [...fromOld(sc.links, true), ...typed(r.links)] };
-  vCache = null; altMd = null; opCache = {};
+  piece.score = { ...sc, text: newT.join('\n'), breaks, links: [...fromOld(sc.links), ...typed(r.links), ...vL] };
+  vCache = null; altMd = null; opCache = {}; model = lyricModel(piece.score);
   if (isLinked(piece)) deriveLinked(tA.length ? 'lyrics' : 'sheet');
   savePiece(); dropLateVerseTimings(); autoFirstTime(); curIdx = -2; tick(); renderComp();
   return true;
@@ -2873,7 +2966,7 @@ function renderRaw() {
   rawTa.value = rawBase;
   const fit = () => { rawTa.style.height = 'auto'; rawTa.style.height = rawTa.scrollHeight + 4 + 'px'; };
   rawTa.addEventListener('input', fit);
-  scoreEl.append(h('p', { class: 'muted small rawhint' }, tx('Times in front of a line are its timings. “T+B=0:12” is a time for some parts only, “@3” links the line to point 3, “|” splits a line.')), rawTa);
+  scoreEl.append(h('p', { class: 'muted small rawhint' }, tx('Times in front of a line are its timings. “T+B=0:12” is a time for some parts only, “@3” links the line to point 3, “|” splits a line. A “=” row under a repeated section is one of its copied lines.')), rawTa);
   requestAnimationFrame(fit);
 }
 function commitLyricEdits() {
@@ -2899,15 +2992,17 @@ function commitLyricEdits() {
     if (!sg) { const nx = newModel.segs.find(x => x.line > k && x.line < newModel.realCount); if (nx && !newModel.labels.slice(k + 1, nx.line).some(Boolean)) sg = nx; }
     if (sg && !taken.has(sg.index)) { oldToNew.set(L.emark, sg.index); taken.add(sg.index); }
   });
+  const lm = lineMap(oldModel.lines.slice(0, oldModel.realCount), r.text.split('\n'));
   const mv = list => list.map(a => {
-    if (a.line >= oldModel.realCount) return { t: a.t, line: a.line - oldModel.realCount + newModel.realCount, ch: a.ch, parts: a.parts };
+    if (a.line >= oldModel.realCount) { const m = moveVirt(a, oldModel, newModel, lm); return m && { t: m.t, line: m.line, ch: m.ch, parts: a.parts }; }
     const n = oldToNew.get(segOf(a, oldModel)); return n != null ? { t: a.t, line: newModel.segs[n].line, ch: newModel.segs[n].ch, parts: a.parts } : null;
   }).filter(Boolean).map(a => { if (!a.parts) delete a.parts; return a; });
   const moved = mv(piece.anchors);
   for (const st of storedSets()) if (st.lyrics) st.lyrics = mv(st.lyrics);   // other tracks' timings follow the lines too
   const typed = new Set(r.anchors.map(a => a.line + ':' + a.ch));
   pushUndo();
-  piece.score = { ...piece.score, text: r.text, breaks: r.breaks, links: r.links };
+  const vLinks = (piece.score.links || []).filter(l => l.line >= oldModel.realCount).map(l => moveVirt(l, oldModel, newModel, lm)).filter(Boolean);
+  piece.score = { ...piece.score, text: r.text, breaks: r.breaks, links: [...r.links, ...vLinks] };
   piece.anchors = [...moved.filter(a => !typed.has(a.line + ':' + a.ch)), ...r.anchors].sort((a, b) => a.t - b.t);
   vCache = null;
   if (isLinked(piece)) deriveLinked(r.anchors.length ? 'lyrics' : 'sheet');
@@ -4087,7 +4182,7 @@ async function saveLyricsText(raw) {
     const newMd = lyricModel({ text: r.text, breaks });
     const first = (md, li) => md.lineSegs[li]?.[0]?.ch;
     const mvOne = a => {
-      if (a.line >= oldMd.realCount) return { ...a, line: a.line - oldMd.realCount + newMd.realCount };
+      if (a.line >= oldMd.realCount) return moveVirt(a, oldMd, newMd, map);
       const nl = map[a.line]; if (nl == null || nl < 0) return null;
       if (oldL[a.line] === newL[nl]) return { ...a, line: nl };
       if (a.ch === first(oldMd, a.line) && first(newMd, nl) != null) return { ...a, line: nl, ch: first(newMd, nl) };
