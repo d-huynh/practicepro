@@ -65,8 +65,6 @@ details.adv[open] { display: flex; flex-direction: column; gap: 14px; }
 .note { background: var(--raise); border-radius: 10px; padding: 10px 12px; font-size: .9rem; }
 #storeNote span { display: block; }
 #storeNote span + span { margin-top: .55em; }
-/* Library footer (storage note, size on this device, cloud link, version last): centred. */
-.libfoot { text-align: center; }
 
 /* Piece view */
 .subbar { display: flex; align-items: center; gap: 8px; padding-block: 8px; background: var(--surface); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
