@@ -574,7 +574,10 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .pl-sync:hover, .pl-sync-all:hover { color: var(--accent); }
 /* Conflict: its own colour, so it never looks like a plain update or upload. */
 .pl-sync.conflict, .pl-sync-all.conflict, .pl-sync.conflict:hover, .pl-sync-all.conflict:hover { color: var(--danger); }
-.pl-sync[hidden], .pl-sync-all[hidden] { display: none; }
+.pl-sync[hidden], .pl-sync-all[hidden], .pl-check[hidden] { display: none; }
+.pl-check .up-ic { display: inline-flex; }
+.pl-check.busy .up-ic { animation: plspin .8s linear infinite; }
+@keyframes plspin { to { transform: rotate(360deg); } }
 .sync-n { font-weight: 800; font-size: .9rem; }
 .up-ic svg { display: block; }
 .pl-note, .pl-empty { padding: 6px 8px; white-space: pre-wrap; }

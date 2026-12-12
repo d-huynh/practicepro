@@ -32,6 +32,7 @@ const ICONS = {
   update: '<path d="M12 4v11M7 10l5 5 5-5M5 15v4h14v-4"/>',
   upload: '<path d="M12 15V4M7 9l5-5 5 5M5 15v4h14v-4"/>',
   conflict: '<path d="M8 20V6M4 10l4-4 4 4M16 4v14M12 14l4 4 4-4"/>',
+  check: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
 };
 const syncIcon = a => { const d = document.createElement('span'); d.className = 'up-ic'; d.setAttribute('aria-hidden', 'true'); d.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + ICONS[a] + '</svg>'; return d; };
 const SYNC_LABEL = {
@@ -112,7 +113,7 @@ async function fetchPlaylist(code, hops = 0, first = code) {
       if (!plKey(code, salt) || !k.salt) saveKey(code, { ...k, salt }, !!(localStorage.getItem('pp.plKey.' + first) || localStorage.getItem('pp.plKey.' + code)));
       j._lock = true;
     }
-    j._code = code;
+    j._code = code; j._at = Date.now();   // when the list was last fetched (the check button shows after CHECK_AFTER)
     P.ls.set('plCache.' + code, j);
     return j;
   } catch (e) {
@@ -134,7 +135,7 @@ function askPassword(code, env, then) {
       const key = await C.passKey(pw.value, env.lock.salt, env.lock.iter);
       const j = await C.openPlaylist(env, key);
       saveKey(code, { salt: env.lock.salt, key }, keep.checked);
-      j._code = code; j._lock = true; P.ls.set('plCache.' + code, j); fresh.add(code); locked.delete(code);
+      j._code = code; j._lock = true; j._at = Date.now(); P.ls.set('plCache.' + code, j); fresh.add(code); locked.delete(code);
       P.closeSheet(); then?.(j);
     } catch (e) {
       err.textContent = e.wrongKey ? tx('Wrong password. Check it with the person who gave you the code.') : e.message;
@@ -430,6 +431,29 @@ const openSet = () => new Set(P.ls.get('plOpen', []));
 function setOpen(code, on) { const s = openSet(); on ? s.add(code) : s.delete(code); P.ls.set('plOpen', [...s]); }
 // Fresh lists are fetched once per visit; the cached copy shows meanwhile (and when offline).
 const fresh = new Set();
+// A playlist checked more than 15 minutes ago gets a ↻ button on its title row to check again by hand.
+const CHECK_AFTER = 15 * 60e3;
+function paintChecks() {
+  for (const b of document.querySelectorAll('.pl-check')) {
+    const code = b.dataset.code, at = P.ls.get('plCache.' + code, null)?._at || 0;
+    b.hidden = b.disabled ? false : Date.now() - at < CHECK_AFTER;
+  }
+}
+setInterval(paintChecks, 60e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) paintChecks(); });
+// Fetches the list again now and says what came of it (up to date / N songs to update / offline).
+async function checkNow(code, btn) {
+  if (locked.has(code)) return unlockList(code);
+  if (btn) { btn.disabled = true; btn.classList.add('busy'); }
+  fresh.delete(code);
+  const r = await refreshList(code, 'check');
+  if (btn) { btn.disabled = false; btn.classList.remove('busy'); }
+  paintChecks();
+  if (r !== 'ok') return;
+  const { acts } = await songActions(P.ls.get('plCache.' + code, null)?.songs || []);
+  const n = acts.filter(a => a === 'update' || a === 'conflict').length;
+  P.toast(n ? txn('{n} songs have a newer version.', n) : tx('The playlist is up to date.'));
+}
 
 // ⋯ menu of a playlist: a small list under the button.
 function plMenu(btn, code, title) {
@@ -443,7 +467,7 @@ function plMenu(btn, code, title) {
       if (!jj) return; if (jj.offline) return P.toast(tx('You are offline.'));
       dlSheet(code, jj, await Promise.all((jj.songs || []).map(songState)));
     }),
-    item(tx('Check for updates'), async () => { fresh.delete(code); setOpen(code, true); await refreshList(code, true); }),
+    item(tx('Check for updates'), () => checkNow(code, P.$('#pl-' + code + ' .pl-check'))),
     item(tx('Copy code'), async () => { try { await navigator.clipboard.writeText(code); P.toast(tx('Copied “{code}”.', { code })); } catch { P.toast(tx('Code: {code}', { code }), 6000); } }),
     item(tx('Remove from this device'), () => {
       const btn2 = P.h('button', { class: 'btn danger' }, tx('Remove…'));
@@ -565,6 +589,7 @@ function unlockList(code) {
 }
 async function refreshList(code, loud) {
   const ul = () => P.$('#pl-' + code + ' .pl-songs');
+  let res;
   if (!fresh.has(code)) {
     fresh.add(code);
     if (!P.ls.get('plCache.' + code, null) && ul()) await fillSongs(code, ul());
@@ -572,13 +597,17 @@ async function refreshList(code, loud) {
       const was = P.ls.get('plCache.' + code, null)?._lock, j = await fetchPlaylist(code);
       if (!j.offline && !!was !== !!j._lock) setTimeout(() => P.renderLibrary(), 0);   // the password was added or removed: redraw the 🔒
       if (j.title) { const l = saved(), x = l.find(y => y.code === code); if (x && x.title !== j.title) { x.title = j.title; P.ls.set('playlists', l); const t = P.$('#pl-' + code + ' .pi-title'); if (t) t.textContent = j.title; } }
-      if (loud) P.toast(j.offline ? tx('You are offline. This is the list from your last visit.') : tx('The playlist is up to date.'));
+      if (j.offline) fresh.delete(code);   // try again on the next unfold or check
+      if (loud && (j.offline || loud !== 'check')) P.toast(j.offline ? tx('You are offline. This is the list from your last visit.') : tx('The playlist is up to date.'));
+      res = j.offline ? 'offline' : 'ok';
     } catch (e) {
-      if (e.locked) { locked.set(code, e.locked); if (loud) return unlockList(code); }
+      if (e.locked) { locked.set(code, e.locked); if (loud) { unlockList(code); return 'locked'; } }
       else { fresh.delete(code); if (loud) P.toast(tx('Could not load the playlist: {message}', { message: e.message }), 5000); }
+      res = 'error';
     }
   }
   if (ul()) await fillSongs(code, ul());
+  return res;
 }
 
 function codeSheet() {
@@ -620,19 +649,21 @@ function renderPlaylists() {
       const ul = P.h('ul', { class: 'pl-songs', hidden: !on });
       const head = P.h('button', { class: 'pl-title', 'aria-expanded': String(on), onclick: () => {
         const now = ul.hidden; ul.hidden = !now; head.setAttribute('aria-expanded', String(now)); setOpen(x.code, now);
-        if (now) refreshList(x.code);
+        if (now) refreshList(x.code).then(paintChecks);
       } },
         P.h('span', { class: 'pl-chev', 'aria-hidden': 'true' }, '›'),
         P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: x.title }), n != null ? P.h('div', { class: 'pi-meta' }, (c._lock ? '🔒 ' : '') + txn('{n} songs', n)) : null));
       const more = P.h('button', { class: 'pl-ib pl-more', type: 'button', title: tx('Playlist menu'), 'aria-label': tx('Playlist menu'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { if (P.$('#plMenu')) return closeMenu(); plMenu(e.currentTarget, x.code, x.title); } }, '⋮');
       // One sync button for the whole playlist (hidden when nothing needs syncing).
       const sync = P.h('button', { class: 'pl-ib pl-sync-all', type: 'button', hidden: true });
-      return P.h('li', { class: 'pl-item', id: 'pl-' + x.code }, P.h('div', { class: 'piece-item pl-head' }, head, sync, more), ul);
+      const check = P.h('button', { class: 'pl-ib pl-check', type: 'button', 'data-code': x.code, hidden: true, title: tx('Check for updates'), 'aria-label': tx('Check for updates'), onclick: e => checkNow(x.code, e.currentTarget) }, syncIcon('check'));
+      return P.h('li', { class: 'pl-item', id: 'pl-' + x.code }, P.h('div', { class: 'piece-item pl-head' }, head, check, sync, more), ul);
     })),
     P.h('h2', { class: 'lbl2', style: 'margin:4px 0 6px' }, tx('On this device')));
   // Only now are the rows in the page, so refreshList can find an unfolded playlist's song list
   // (calling it while building the rows found nothing, and the list stayed empty after a restart).
-  for (const x of list) open.has(x.code) ? refreshList(x.code) : paintHead(x.code);   // open playlists paint the head when their songs are listed
+  for (const x of list) open.has(x.code) ? refreshList(x.code).then(paintChecks) : paintHead(x.code);   // open playlists paint the head when their songs are listed
+  paintChecks();
 }
 
 /* ---------------- Wiring ---------------- */

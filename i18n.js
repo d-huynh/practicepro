@@ -845,6 +845,7 @@ const S = {
   'Could not download: {message}': { de: 'Download fehlgeschlagen: {message}', uk: 'Не вдалося завантажити: {message}' },
   'You are offline. This is the list from your last visit.': { de: 'Du bist offline. Das ist die Liste von deinem letzten Besuch.', uk: 'Ви офлайн. Це список з вашого останнього відвідування.' },
   'The playlist is up to date.': { de: 'Die Playlist ist aktuell.', uk: 'Плейлист актуальний.' },
+  '{n} songs have a newer version.': { en: { one: '{n} song has a newer version.', other: '{n} songs have a newer version.' }, de: { one: '{n} Lied hat eine neuere Version.', other: '{n} Lieder haben eine neuere Version.' }, uk: { one: '{n} пісня має новішу версію.', few: '{n} пісні мають новішу версію.', many: '{n} пісень мають новішу версію.', other: '{n} пісні мають новішу версію.' } },
   'e.g. advent-choir-k7f3qm, or a link': { de: 'z. B. advent-chor-k7f3qm, oder ein Link', uk: 'напр. advent-choir-k7f3qm або посилання' },
   'That code doesn’t look right. Check it with the person who gave it to you.': { de: 'Dieser Code sieht nicht richtig aus. Prüfe ihn mit der Person, die ihn dir gegeben hat.', uk: 'Цей код виглядає неправильно. Перевірте його в людини, яка його дала.' },
   'Open a playlist': { de: 'Playlist öffnen', uk: 'Відкрити плейлист' },
