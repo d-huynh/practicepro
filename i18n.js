@@ -749,6 +749,7 @@ const S = {
   'Playlist in the app on this device': { de: 'Playlist in der App auf diesem Gerät', uk: 'Плейлист у застосунку на цьому пристрої' },
   'Could not load it: {message}': { de: 'Konnte nicht geladen werden: {message}', uk: 'Не вдалося завантажити: {message}' },
   'Could not copy.': { de: 'Kopieren nicht möglich.', uk: 'Не вдалося скопіювати.' },
+  'Sync “{title}” with the cloud': { de: '„{title}“ mit der Cloud abgleichen', uk: 'Синхронізувати «{title}» з хмарою' },
   'View JSON': { de: 'JSON ansehen', uk: 'Переглянути JSON' },
   'Version': { de: 'Version', uk: 'Версія' },
   'View': { de: 'Ansicht', uk: 'Вигляд' },
@@ -947,6 +948,10 @@ const S = {
   'Playlist menu': { de: 'Playlist-Menü', uk: 'Меню плейлиста' },
   'Song menu': { de: 'Lied-Menü', uk: 'Меню пісні' },
   'Upload changes to “{title}”': { de: 'Änderungen an „{title}“ hochladen', uk: 'Вивантажити зміни до «{title}»' },
+  'Sync {n} changed songs with the cloud': {
+    en: { one: 'Sync {n} changed song with the cloud' },
+    de: { one: '{n} geändertes Lied mit der Cloud abgleichen', other: '{n} geänderte Lieder mit der Cloud abgleichen' },
+    uk: { one: 'Синхронізувати {n} змінену пісню з хмарою', few: 'Синхронізувати {n} змінені пісні з хмарою', many: 'Синхронізувати {n} змінених пісень з хмарою', other: 'Синхронізувати {n} зміненої пісні з хмарою' } },
   'Upload {n} changed songs': {
     en: { one: 'Upload {n} changed song' },
     de: { one: '{n} geändertes Lied hochladen', other: '{n} geänderte Lieder hochladen' },

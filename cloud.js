@@ -30,14 +30,14 @@ function uploadMine(s, title) {
 // One sync button per song (and per playlist): newer online -> download, changed here -> upload, both -> conflict.
 const ICONS = {
   update: '<path d="M12 4v11M7 10l5 5 5-5M5 15v4h14v-4"/>',
-  upload: '<path d="M12 15V4M7 9l5-5 5 5M5 15v4h14v-4"/>',
+  upload: '<path d="M4 12a8 8 0 0 1 13.7-5.7L20 8M20 3v5h-5M20 12a8 8 0 0 1-13.7 5.7L4 16M4 21v-5h5"/>',   // sync arrows (Dan: a sync button, not an upload one)
   conflict: '<path d="M8 20V6M4 10l4-4 4 4M16 4v14M12 14l4 4 4-4"/>',
   check: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
 };
 const syncIcon = a => { const d = document.createElement('span'); d.className = 'up-ic'; d.setAttribute('aria-hidden', 'true'); d.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + ICONS[a] + '</svg>'; return d; };
 const SYNC_LABEL = {
   update: t => tx('Update “{title}”', { title: t }),
-  upload: t => tx('Upload changes to “{title}”', { title: t }),
+  upload: t => tx('Sync “{title}” with the cloud', { title: t }),
   conflict: t => tx('“{title}” changed here and in the playlist: choose a version', { title: t }),
 };
 // What a song row's sync button does: 'update', 'upload', 'conflict' or null (none, or not on this device).
@@ -584,7 +584,7 @@ async function paintHead(code, known) {
   const kinds = [...new Set(todo.map(x => x.a))];
   b.hidden = !todo.length; if (!todo.length) return;
   const a = kinds.length === 1 ? kinds[0] : 'mixed';
-  const label = a === 'update' ? txn('Update {n} songs', todo.length) : a === 'upload' ? txn('Upload {n} changed songs', todo.length)
+  const label = a === 'update' ? txn('Update {n} songs', todo.length) : a === 'upload' ? txn('Sync {n} changed songs with the cloud', todo.length)
     : a === 'conflict' ? txn('{n} songs changed here and in the playlist', todo.length) : txn('{n} songs to sync', todo.length);
   b.className = 'pl-ib pl-sync-all ' + a; b.title = label; b.setAttribute('aria-label', label);
   b.replaceChildren(a === 'mixed' ? P.h('span', { class: 'sync-n', 'aria-hidden': 'true' }, String(todo.length)) : syncIcon(a));
