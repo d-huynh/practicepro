@@ -127,7 +127,9 @@ function cleanSegments(list) {
   if (!Array.isArray(list)) return undefined;
   const out = list.filter(s => s && typeof s === 'object').slice(0, 100).map(s => {
     const from = Math.max(0, Math.round(+s.from || 0)), to = s.to == null || s.to === '' ? undefined : Math.round(+s.to);
-    return to != null && isFinite(to) && to > from ? { from, to } : { from };
+    const o = to != null && isFinite(to) && to > from ? { from, to } : { from };
+    if (typeof s.file === 'string' && s.file) o.file = s.file;
+    return o;
   });
   return out.length ? out : undefined;
 }
@@ -154,6 +156,23 @@ function migrateSegs(p) {
   delete p.segments; return true;
 }
 const joinedMs = (list, fileMs) => { if (!list?.length) return fileMs; const l = segLayout(list, fileMs), s = l[l.length - 1]; return s.at + s.to - s.from; };
+// A track's audio as one list, in play order: each row is a range of the track's own file, or (file: id) of an
+// appended file in t.more. Older pieces kept appended files apart (played whole after the own file's rows): a list
+// with no `file` rows and t.more set still means that. The track editor writes the explicit list.
+const hasFileRows = t => !!t?.segments?.some(s => s.file);
+function trackList(t) {
+  if (!t) return [];
+  const own = t.segments?.length ? t.segments : [{ from: 0 }];
+  if (!t.more?.length || hasFileRows(t)) return own;
+  return [...own, ...t.more.map(m => ({ from: 0, file: m.id }))];
+}
+const rowFile = (t, s) => s.file ? (t.more || []).find(m => m.id === s.file) : t;
+// The track's whole length (play order and appended files); undefined while a file's length is unknown.
+function trackLen(t) {
+  const l = trackList(t);
+  if (l.some(s => !rowFile(t, s)?.durationMs)) return t?.more?.length || hasFileRows(t) ? undefined : joinedMs(t?.segments, t?.durationMs);
+  return joinedMs(l.map(s => ({ ...s, src: s.file, dur: rowFile(t, s).durationMs })), NaN);
+}
 /* ---------- Per-track timings ----------
    Tracks can be different recordings of different lengths. By default every track shares the piece's timing
    (piece.anchors and piece.alt.anchors). A track with t.times = { lyrics: [...], sheet: [...] } has its own.
@@ -361,9 +380,10 @@ const audio = makeSegAudio($('#audio'));
 let extraURLs = new Map();
 function trackSegs() {
   const t = piece?.tracks.find(x => x.id === activeTrack);
-  if (!t?.more?.length) return t?.segments;
-  const base = (t.segments?.length ? t.segments : [{ from: 0 }]).map(s => ({ ...s, dur: t.durationMs }));
-  return [...base, ...t.more.filter(m => extraURLs.has(m.id)).map(m => ({ from: 0, src: extraURLs.get(m.id), dur: m.durationMs }))];
+  if (!t?.more?.length && !hasFileRows(t)) return t?.segments;
+  return trackList(t).filter(s => !s.file || extraURLs.has(s.file)).map(({ from, to, file }) => {
+    const o = { from, dur: rowFile(t, { file })?.durationMs }; if (to != null) o.to = to; if (file) o.src = extraURLs.get(file); return o;
+  });
 }
 const applySegs = () => audio.setSegments(trackSegs());
 async function prepExtras(t) {
@@ -858,7 +878,7 @@ function verses() {
   else if (piece?.alt?.score?.kind === 'lyrics') { md = altModel(); an = piece.alt.anchors || []; sc = piece.alt.score; }
   if (!md) return null;
   const tr = piece.tracks?.find(t => t.id === activeTrack);
-  if (tr?.oneVerse && tr.durationMs) an = an.filter(a => a.t <= joinedMs(tr.segments, tr.durationMs) + 500);
+  if (tr?.oneVerse && tr.durationMs) an = an.filter(a => a.t <= (trackLen(tr) ?? joinedMs(tr.segments, tr.durationMs)) + 500);
   const key = (tr?.oneVerse ? 'one|' : '') + md.lines.length + '|' + an.length + '|' + (piece.verse || 0) + '|' + sc.text.length + '|' + (an[0]?.t ?? '') + '|' + (piece.verseCount || '');
   if (vCache?.key === key && vCache.md === md) return vCache;
   const vi = verseInfo(md, an); const v = Math.min(piece.verse || 0, vi.count - 1);
@@ -1265,7 +1285,7 @@ function pieceToPower(p) {
   if (p.part) out.push('subtitle: ' + p.part);
   if (p.tracks.length) {
     out.push('', '## Tracks');
-    const po = t => realSegs(t.segments) ? playOrderText(t.segments) : '', same = p.tracks.length > 1 && p.tracks.every(t => po(t) === po(p.tracks[0]));
+    const po = t => realSegs(t.segments) && !hasFileRows(t) ? playOrderText(t.segments) : '', same = p.tracks.length > 1 && p.tracks.every(t => po(t) === po(p.tracks[0]));
     if (same && po(p.tracks[0])) out.push('Play order: ' + po(p.tracks[0]));
     for (const t of p.tracks) { out.push(`${trackLabel(t)}: ${t.name}${t.oneVerse ? ' (one verse)' : ''}`); if (!same && po(t)) out.push('Play order: ' + po(t)); }
   }
@@ -1375,7 +1395,8 @@ function powerSheet(existing, lyricsOnly) {
     for (const t of r.tracks) { const x = piece.tracks.find(y => y.name === t.file || stripExt(y.name) === stripExt(t.file)); if (x) { t.x = x; if (t.label && t.label !== stripExt(x.name)) x.label = t.label; else delete x.label; if (t.oneVerse) x.oneVerse = true; else delete x.oneVerse; } }
     if (r.tracksSec) for (const x of piece.tracks) {
       const l = r.tracks.find(t => t.x === x)?.segments || r.segments;
-      if (realSegs(l)) x.segments = l; else delete x.segments;
+      // A play order with appended files isn't written in the text: it stays as set in the track.
+      if (realSegs(l)) x.segments = l; else if (!hasFileRows(x)) delete x.segments;
     }
     // A video keeps its track; a new one goes with the track of the same voice part.
     for (const v of r.videos) { const o = oldV.find(y => y.id === v.id), tr = piece.tracks.find(t => trackLabel(t).toLowerCase() === (v.name || '').toLowerCase()); if (tr) v.track = tr.id; else if (o?.track && piece.tracks.some(t => t.id === o.track)) v.track = o.track; }
@@ -1510,7 +1531,7 @@ async function renderLibrary() {
   for (const p of pieces) {
     const ids = [...p.tracks.map(t => t.id), ...allScoreIds(p)];
     const size = ids.reduce((s, id) => s + (media.get(id)?.size || 0), 0);
-    const dur = joinedMs(p.tracks[0]?.segments || p.segments, p.tracks[0]?.durationMs);
+    const dur = p.tracks[0] ? trackLen(p.tracks[0]) : undefined;
     const kn = sc => ({ lyrics: tx('Text'), pdf: 'PDF', images: tx('Images') })[sc.kind];
     const kind = (getVideos(p).length && !p.tracks.length ? tx('YouTube · ') : '') + (p.score ? [p.score, p.alt?.score].filter(Boolean).map(kn).join(' + ') : tx('No score'));
     // Which voice parts the piece has (from its track or video names), instead of counts.
@@ -1782,16 +1803,24 @@ async function appendAudio(t, f) {
   await appendRef(t, { id: m.id, name: m.name, type: m.type, durationMs: d });
 }
 async function appendRef(t, ref) {
-  if (ref.id === t.id || (t.more || []).some(x => x.id === ref.id)) return toast(tx('That file is already in this track.'));
-  let d = ref.durationMs;
-  if (!d) { const md = await idb.get('media', ref.id); d = md ? await audioDur(md.blob) : 0; }
-  (t.more = t.more || []).push({ id: ref.id, name: ref.name, type: ref.type, durationMs: d || undefined });
+  const l = trackList(t).map(x => ({ ...x }));
+  if (ref.id === t.id) l.push({ from: 0 });
+  else {
+    if (!(t.more || []).some(x => x.id === ref.id)) {
+      let d = ref.durationMs;
+      if (!d) { const md = await idb.get('media', ref.id); d = md ? await audioDur(md.blob) : 0; }
+      (t.more = t.more || []).push({ id: ref.id, name: ref.name, type: ref.type, durationMs: d || undefined });
+    }
+    l.push({ from: 0, file: ref.id });
+  }
+  t.segments = l;
   await savePiece(true); await checkMissing();
   if (t.id === activeTrack) { await prepExtras(t); applySegs(); updateTimes(); navSoon(); }
   openTr.add(t.id); editToolsSheet(); toast(tx('“{stripExt}” now plays after {trackLabel}’s audio.', { stripExt: stripExt(ref.name), trackLabel: trackLabel(t) }));
 }
 async function removeExtra(t, id, quiet) {
   t.more = (t.more || []).filter(x => x.id !== id); if (!t.more.length) delete t.more;
+  if (t.segments) { t.segments = t.segments.filter(s => s.file !== id); if (!t.segments.length || !t.more && !realSegs(t.segments)) delete t.segments; }
   await savePiece(true); await gcMedia([id]); await checkMissing();
   if (t.id === activeTrack) { await prepExtras(t); applySegs(); updateTimes(); navSoon(); }
   if (!quiet) editToolsSheet();
@@ -3989,30 +4018,35 @@ function practiceMenu() {
     h('button', { class: 'btn', onclick: () => { closeSheet(); $('#editBtn').click(); } }, tx('Edit this piece (timings, text, files)')),
     h('button', { class: 'btn', onclick: settingsSheet }, tx('Settings')), del);
 }
-// Track settings › Repeat: play the track's audio, or parts of it, several times as one timeline (track.segments).
-function playOrderBox(t) {
+// Track settings › Audio: the track's files in play order, one row each (track.segments, see trackList). A row can be
+// trimmed (start/end in its file), duplicated to play again, moved, or removed. Timings follow the joined order.
+function trackAudioBox(t) {
   const box = h('div', { class: 'seg-box' });
-  const fileMs = () => (t.id === activeTrack && Math.round((audio.fileDuration || 0) * 1000)) || t.durationMs || NaN;
-  const changed = () => {
-    t.segments = cleanSegments(t.segments); if (!t.segments) delete t.segments;
-    if (t.id === activeTrack) applySegs();
+  let l = [];
+  const changed = async () => {
+    l = (cleanSegments(l) || []).filter(s => !s.file || t.more?.some(m => m.id === s.file));
+    // Appended files with no row left drop out of the track.
+    const gone = (t.more || []).filter(m => !l.some(s => s.file === m.id)).map(m => m.id);
+    if (gone.length) { t.more = t.more.filter(m => !gone.includes(m.id)); if (!t.more.length) delete t.more; }
+    if (l.length === 1 && !l[0].file && !l[0].from && l[0].to == null && !t.more) delete t.segments; else t.segments = l;
+    if (t.id === activeTrack) { if (gone.length) await prepExtras(t); applySegs(); }
     vCache = null; opCache = {};
-    savePiece(); updateTimes(); navSoon(); renderDots(); renderTracks(); curIdx = -2; compIdx = -2; tick(); highlight(true); draw();
+    await savePiece(gone.length > 0); if (gone.length) { await gcMedia(gone); await checkMissing(); }
+    updateTimes(); navSoon(); renderDots(); renderTracks(); curIdx = -2; compIdx = -2; tick(); highlight(true); draw();
+    const len = trackLen(t), ls_ = box.closest('.tr-card')?.querySelector('.tr-main b .muted'); if (ls_ && len) ls_.textContent = ' · ' + fmt(len);
   };
   const playAt = async ms => { if (t.id !== activeTrack) { piece.userTrack = t.id; savePiece(); await loadTrack(t.id); } seekPlay(ms); };
   const draw = () => {
-    const l = t.segments || [], fm = fileMs(), end = isFinite(fm) ? fm : Infinity;
+    // A copy of the list in play order; any change writes it back as the explicit list.
+    l = trackList(t).map(x => ({ ...x }));
     box.replaceChildren();
-    if (!l.length) {
-      box.append(h('div', { class: 'row tr-line' }, h('span', { class: 'muted small', style: 'flex:1' }, tx('Plays once, start to end.')),
-        h('button', { class: 'btn', type: 'button', onclick: () => { t.segments = [{ from: 0 }, { from: 0 }]; changed(); } }, tx('Repeat'))));
-      return;
-    }
+    const ownRows = l.filter(s => !s.file).length;
     let at = 0;
     l.forEach((sg, i) => {
+      const f = rowFile(t, sg), fm = (!sg.file && t.id === activeTrack && Math.round((audio.fileDuration || 0) * 1000)) || f?.durationMs || NaN, end = isFinite(fm) ? fm : Infinity;
       const start = at; at += Math.max(0, Math.min(sg.to ?? end, end) - Math.min(sg.from, end));
       const inp = key => {
-        const x = h('input', { type: 'text', class: 'seg-t', autocomplete: 'off', value: sg[key] != null ? fmtTs(sg[key]) : '', placeholder: key === 'to' ? 'end' : '0:00', 'aria-label': (key === 'from' ? tx('Start of {n}', { n: i + 1 }) : tx('End of {n}', { n: i + 1 })) });
+        const x = h('input', { type: 'text', class: 'seg-t', autocomplete: 'off', value: sg[key] != null ? fmtTs(sg[key]) : '', placeholder: key === 'to' ? (isFinite(fm) ? fmtTs(fm) : 'end') : '0:00', 'aria-label': (key === 'from' ? tx('Start of {n}', { n: i + 1 }) : tx('End of {n}', { n: i + 1 })) });
         x.onchange = () => {
           const v = x.value.trim();
           if (!v || /^end$/i.test(v)) { if (key === 'to') delete sg.to; else sg.from = 0; }
@@ -4024,18 +4058,22 @@ function playOrderBox(t) {
         return x;
       };
       const mv = d => { const j = i + d; [l[i], l[j]] = [l[j], l[i]]; changed(); };
-      box.append(h('div', { class: 'tr-row seg-row' },
-        h('button', { class: 'btn seg-n', type: 'button', 'aria-label': tx('Play from {n} ({time} in the track)', { n: i + 1, time: fmt(start) }), title: tx('{time} in the track', { time: fmt(start) }), onclick: () => playAt(start) }, '▶ ' + (i + 1)), inp('from'), h('span', { class: 'muted' }, '–'), inp('to'),
-        h('span', { class: 'seg-btns' },
-          h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Repeat {n}', { n: i + 1 }), title: tx('Repeat'), onclick: () => { l.splice(i + 1, 0, { ...sg }); changed(); } }, '⧉'),
-          h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Move up'), disabled: i === 0 || undefined, onclick: () => mv(-1) }, '↑'),
-          h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Move down'), disabled: i === l.length - 1 || undefined, onclick: () => mv(1) }, '↓'),
-          h('button', { class: 'btn icon danger', type: 'button', 'aria-label': tx('Remove {name}', { name: i + 1 }), onclick: () => { l.splice(i, 1); changed(); } }, '✕'))));
+      // The track's own file stays in it: its last row can't be removed (remove the track instead).
+      const lastOwn = !sg.file && ownRows === 1;
+      box.append(h('div', { class: 'seg-item' + (missing.includes(f?.id) ? ' missing' : '') },
+        h('div', { class: 'seg-file small' }, h('span', { class: 'fl-kind' }, String(i + 1)), h('span', { class: 'seg-fname' }, f?.name || '?'),
+          h('span', { class: 'muted' }, (isFinite(fm) ? ' · ' + fmt(fm) : '') + (missing.includes(f?.id) ? ' · ' + tx('missing') : ''))),
+        h('div', { class: 'tr-row seg-row' },
+          h('button', { class: 'btn seg-n', type: 'button', 'aria-label': tx('Play from {n} ({time} in the track)', { n: i + 1, time: fmt(start) }), title: tx('{time} in the track', { time: fmt(start) }), onclick: () => playAt(start) }, '▶'), inp('from'), h('span', { class: 'muted' }, '–'), inp('to'),
+          h('span', { class: 'seg-btns' },
+            h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Duplicate {n}', { n: i + 1 }), title: tx('Duplicate (plays again right after)'), onclick: () => { l.splice(i + 1, 0, { ...sg }); changed(); } }, '⧉'),
+            h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Move up'), disabled: i === 0 || undefined, onclick: () => mv(-1) }, '↑'),
+            h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Move down'), disabled: i === l.length - 1 || undefined, onclick: () => mv(1) }, '↓'),
+            h('button', { class: 'btn icon danger', type: 'button', 'aria-label': tx('Remove {name}', { name: i + 1 }), title: lastOwn ? tx('The track’s own audio stays in it. Remove the track instead.') : undefined, disabled: lastOwn || undefined, onclick: () => { l.splice(i, 1); changed(); } }, '✕')))));
     });
-    box.append(h('span', { class: 'muted small' }, (isFinite(at) ? tx('Positions in the audio file, played one after another, {time} in all.', { time: fmt(at) }) : tx('Positions in the audio file, played one after another.')) + ' ' + tx('Leave the end empty for the end of the file. The track’s timings follow this joined order.')),
+    box.append(h('span', { class: 'muted small' }, (isFinite(at) ? tx('Played one after another, {time} in all.', { time: fmt(at) }) : tx('Played one after another.')) + ' ' + tx('Start and end trim each one (empty end = end of the file); ⧉ plays it again. The track’s timings follow this order.')),
       h('div', { class: 'seg-foot' },
-        h('button', { class: 'btn', type: 'button', onclick: () => { l.push({ from: 0 }); changed(); } }, tx('+ Add')),
-        h('button', { class: 'btn', type: 'button', onclick: () => { delete t.segments; changed(); } }, tx('Play once'))));
+        h('button', { class: 'btn', type: 'button', onclick: () => appendSheet(t) }, tx('+ Append audio'))));
   };
   draw();
   return box;
@@ -4075,8 +4113,8 @@ function editToolsSheet(isNew) {
   // Tracks: each one is an audio file (or several, played in a row), with its voice part, timing, verses, repeat and video.
   const trackCards = piece.tracks.map(t => {
     const open = openTr.has(t.id), n = setsCount(setsOf(ownerOf(t))), tv = vids.filter(v => v.track === t.id);
-    const files = [t, ...(t.more || [])], len = joinedMs(t.segments, t.durationMs) + (t.more || []).reduce((s, m) => s + (m.durationMs || 0), 0);
-    const tags = [timingState(t, true).replace(/^./, c => c.toUpperCase()) + (n ? ` (${n})` : ''), files.length > 1 ? txn('{n} files', files.length) : '', realSegs(t.segments) ? tx('repeats') : '', t.oneVerse ? tx('one verse') : '', tv.length ? 'YouTube' : ''].filter(Boolean);
+    const files = [t, ...(t.more || [])], len = trackLen(t), rows = trackList(t);
+    const tags = [timingState(t, true).replace(/^./, c => c.toUpperCase()) + (n ? ` (${n})` : ''), files.length > 1 ? txn('{n} files', files.length) : '', rows.length > files.length ? tx('repeats') : rows.some(r => r.from || r.to != null) ? tx('trimmed') : '', t.oneVerse ? tx('one verse') : '', tv.length ? 'YouTube' : ''].filter(Boolean);
     const head = h('div', { class: 'tr-head' },
       h('button', { class: 'tr-tog', type: 'button', 'aria-expanded': open ? 'true' : 'false', onclick: () => toggle(t.id) }, sheetCaret(open),
         h('span', { class: 'tr-main' }, h('b', null, h('span', { class: 'tr-title' }, trackLabel(t)), len ? h('span', { class: 'muted small' }, ' · ' + fmt(len)) : null),
@@ -4098,12 +4136,8 @@ function editToolsSheet(isNew) {
     return h('div', { class: 'tr-card open' + (t.id === activeTrack ? ' cur' : '') }, head,
       h('div', { class: 'tr-body' },
         sub(tx('Voice parts'), picker, h('span', { class: 'lbl2', style: 'margin-top:4px' }, tx('Name')), lab),
-        sub(tx('Audio'), ...files.map((f, i) => h('div', { class: 'fl-row' }, h('span', { class: 'fl-kind' }, i ? '+ ' + (i + 1) : '1'),
-          h('span', { class: 'fl-name' }, h('span', null, f.name), h('span', { class: 'muted small' }, (f.durationMs ? ' · ' + fmt(f.durationMs) : '') + (missing.includes(f.id) ? ' · ' + tx('missing') : ''))),
-          i ? twoTapBtn(tx('Remove {name} from this track', { name: f.name }), () => removeExtra(t, f.id)) : null)),
-          h('button', { class: 'btn', type: 'button', onclick: () => appendSheet(t) }, tx('+ Append audio'))),
+        sub(tx('Audio'), trackAudioBox(t)),
         sub(tx('Verses in this audio'), vSeg, t.oneVerse ? h('span', { class: 'muted small' }, tx('Every verse uses the first verse’s timings.')) : null),
-        sub(tx('Repeat'), playOrderBox(t)),
         sub('YouTube', ...tv.map(ytRow), h('button', { class: 'btn', type: 'button', onclick: () => ytSheet(t.id) }, tx('+ YouTube link'))),
         h('div', { class: 'row', style: 'justify-content:flex-end' }, twoTapBtn(tx('Remove the track {trackLabel}', { trackLabel: trackLabel(t) }), () => removeTrack(t.id), tx('Remove track'), tx('Remove the track?')))));
   });
@@ -4147,7 +4181,7 @@ function editToolsSheet(isNew) {
         h('span', { class: 'muted small' }, vn > 1 ? (sel.length === vn ? txn('{n} verses · choir sings all', vn) : txn('{n} verses · choir sings {list}', vn, { list: sel.map(k => k + 1).join(', ') })) : vn === 1 ? tx('1 verse') : '')),
       vOpen ? (vc ? verseCountRow(vc.vi) : h('span', { class: 'muted small' }, tx('Add the text to count the verses.'))) : null,
       vOpen && vn > 1 ? versesCtl(vn, tx('Verses the choir sings'), tx('Saved with the piece and shared with it. Singers can still change it for themselves.')) : null,
-      vOpen ? h('span', { class: 'muted small' }, tx('How many verses each audio holds, and whether it repeats, is set per track: open a track above.')) : null),
+      vOpen ? h('span', { class: 'muted small' }, tx('How many verses each audio holds, and its play order (trims, repeats), is set per track: open a track above.')) : null),
     h('button', { class: 'btn', type: 'button', onclick: () => powerSheet(piece) }, tx('Edit everything as text')),
     isNew ? null : set, isNew ? null : del,
     isNew ? h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'button', onclick: () => { saveNames(); if (!piece.title) { title.focus(); return toast(tx('Give the piece a title.')); } closeSheet(); } }, tx('Done'))) : null);
@@ -4202,14 +4236,15 @@ function textSheet(preset, name) {
 // Append audio to a track: one of the piece's audio files, or a new one.
 function appendSheet(t) {
   const have = new Set([t.id, ...(t.more || []).map(m => m.id)]);
-  const avail = pieceAudio().map(e => e.f).filter(f => !have.has(f.id));
+  // Files already in this track first (to play one again), then the piece's other audio files.
+  const avail = [t, ...(t.more || []), ...pieceAudio().map(e => e.f).filter(f => !have.has(f.id))];
   openSheet(tx('Append audio to “{trackLabel}”', { trackLabel: trackLabel(t) }),
-    h('span', { class: 'muted small' }, tx('It plays after this track’s own audio (and its repeats), as one timeline. To play the same audio again, use Repeat in the track.')),
-    avail.length ? h('span', { class: 'lbl2' }, tx('Files in this piece')) : null,
-    ...avail.map(f => h('button', { class: 'btn fl-pick', type: 'button', onclick: () => appendRef(t, f) }, h('span', { class: 'fl-name' }, h('span', null, f.name), h('span', { class: 'muted small' }, f.durationMs ? ' · ' + fmt(f.durationMs) : '')))),
+    h('span', { class: 'muted small' }, tx('It plays after the end of this track’s audio, as one timeline. Trim it in the track afterwards.')),
+    h('span', { class: 'lbl2' }, tx('Files in this piece')),
+    ...avail.map(f => h('button', { class: 'btn fl-pick', type: 'button', onclick: () => appendRef(t, f) }, h('span', { class: 'fl-name' }, h('span', null, f.name), h('span', { class: 'muted small' }, (f.durationMs ? ' · ' + fmt(f.durationMs) : '') + (have.has(f.id) ? ' · ' + tx('in this track') : ''))))),
     h('div', { class: 'actions' },
       h('button', { class: 'btn', type: 'button', onclick: () => editToolsSheet() }, tx('Back')),
-      h('button', { class: avail.length ? 'btn' : 'btn primary', type: 'button', onclick: () => pickFile('audio/*,.mp3,.m4a,.wav', f => appendAudio(t, f)) }, tx('Upload a file…'))));
+      h('button', { class: 'btn', type: 'button', onclick: () => pickFile('audio/*,.mp3,.m4a,.wav', f => appendAudio(t, f)) }, tx('Upload a file…'))));
 }
 // Add or change a YouTube link, and pick the track it goes with (or none: the piece plays from YouTube).
 function ytSheet(trackId, v) {

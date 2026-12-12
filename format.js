@@ -5,7 +5,7 @@ const getVideos = p => p ? (p.videos || (p.video ? [p.video] : [])) : [];
 // Page margins of a score: crop = { l, r } (fractions of the page width) for every page, pageCrop = { page: { l, r } }
 // for pages with their own. Room for t / b later.
 const cropOut = sc => ({ crop: sc.crop || undefined, pageCrop: sc.pageCrop && Object.keys(sc.pageCrop).length ? sc.pageCrop : undefined });
-const segOut = l => l?.length ? l.map(({ from, to }) => (to != null ? { from, to } : { from })) : undefined;
+const segOut = l => l?.length ? l.map(({ from, to, file }) => ({ from, ...(to != null ? { to } : {}), ...(file ? { file } : {}) })) : undefined;
 function mapJSON(p, offsetMs) {
   const scoreRef = sc => !sc ? null : sc.kind === 'lyrics' ? { kind: 'lyrics', text: sc.text, breaks: sc.breaks || [], links: sc.links || undefined, name: sc.name || undefined } : sc.kind === 'pdf' ? { kind: 'pdf', id: sc.id, name: sc.name, type: sc.type, points: sc.points || [], ...cropOut(sc) } : { kind: 'images', items: sc.items.map(({ id, name, type, pages }) => ({ id, name, type, pages })), points: sc.points || [], ...cropOut(sc) };
   const anchorsOut = list => (list || []).map(a => ({ ...(a.page != null ? { t: a.t, page: a.page, pt: a.pt, pid: a.pid } : { t: a.t, line: a.line, ch: a.ch }), parts: a.parts || undefined }));
@@ -16,7 +16,7 @@ function mapJSON(p, offsetMs) {
     mapTrack: p.mapTrack || p.tracks[0]?.id || null,
     // Play order (repeat) per track: ranges of its audio file, played back to back. Timings are on that joined timeline.
     // The piece-wide list is still written when every track has the same one, for older app versions.
-    segments: p.tracks.length && p.tracks.every(t => JSON.stringify(segOut(t.segments)) === JSON.stringify(segOut(p.tracks[0].segments))) ? segOut(p.tracks[0].segments) : segOut(p.segments),
+    segments: p.tracks.length && !p.tracks.some(t => t.segments?.some(x => x.file)) && p.tracks.every(t => JSON.stringify(segOut(t.segments)) === JSON.stringify(segOut(p.tracks[0].segments))) ? segOut(p.tracks[0].segments) : segOut(p.segments),
     score: scoreRef(p.score),
     alt: p.alt?.score ? { score: scoreRef(p.alt.score), anchors: anchorsOut(p.alt.anchors) } : undefined,
     videos: getVideos(p).length ? getVideos(p).map(({ id, url, name, track }) => ({ kind: 'youtube', id, url, name, track })) : undefined,
