@@ -46,8 +46,11 @@ async function syncAction(s, state) {
   const lp = await P.idb.get('pieces', s.id);
   const mine = changedHere(lp, s);
   if (state === 'update') return mine || (lp && PPF.edited(lp, P.mapJSON(lp)) === true) ? 'conflict' : 'update';
-  return mine ? 'upload' : null;
+  return mine || noAudioOnline(lp, s) ? 'upload' : null;
 }
+// The admin's own song lists audio with no file online (its entry gives that track no size): the sync
+// button opens Online storage, which uploads this device's audio or asks for the files.
+const noAudioOnline = (lp, s) => ownCopy(lp, s) && (s.tracks || []).some(t => t.size === 0);
 const songActions = async songs => { const states = await Promise.all(songs.map(songState)); return { states, acts: await Promise.all(songs.map((s, i) => syncAction(s, states[i]))) }; };
 // Downloads the playlist's version; for a conflict the two-versions sheet asks first (Keep mine / Use other / Keep both).
 // ask: one song at a time. On a device that can upload, the playlist's version can also be replaced with mine.

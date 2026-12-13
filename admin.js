@@ -794,6 +794,7 @@ async function editPl(code) {
     const om = seenMap.get(s.key), differs = ed === null && om ? PPF.fp(P.mapJSON(lp)) !== PPF.fp(om) : false;
     const changed = own && (legacy || ed === true || differs || (ed === null && lp.pub?.key === s.key && (lp.updated || 0) > (lp.pub.up || 0)));
     const noFile = om ? (om.tracks || []).filter(t => !om.files?.[t.id]).map(t => t.label || P.trackLabel(t)) : [];
+    const gaps = om && /\.json$/.test(s.key) ? missingOnline(om) : [];
     // Audio this device has that the song online lacks (a track without a file online, or not online at all).
     const onDev = [], notHere = [];
     if (lp && om && /\.json$/.test(s.key)) {
@@ -805,6 +806,9 @@ async function editPl(code) {
     }
     const fill = !legacy && onDev.length > 0;
     const up = changed || fill ? P.h('button', { class: 'btn primary' }, legacy ? tx('Split into parts') : fill && !changed ? tx('Upload missing files') : tx('Upload changes')) : null;
+    // Audio the song online lacks and this device's copy can't supply: choose the files here and upload them.
+    const pick = !legacy && gaps.length && (!up || notHere.length) ? P.h('button', { class: 'btn' + (up ? '' : ' primary') }, up ? tx('Choose audio files…') : tx('Upload missing files')) : null;
+    if (pick) pick.onclick = sub(code, () => fillSheet(code, s, om));
     if (up) up.onclick = async () => {
       const done = busy(up, tx('Uploading…'));
       try {
@@ -843,11 +847,12 @@ async function editPl(code) {
     const status = [
       changed ? [tx('Upload needed: changed on this device'), true] : fill ? null : own ? [tx('Uploaded')] : !lp ? [tx('Not on this device')] : null,
       onDev.length ? [tx('Upload needed: audio only on this device: {tracks}', { tracks: onDev.join(', ') }), true] : null,
-      notHere.length ? [tx('No audio online or on this device: {tracks}', { tracks: notHere.join(', ') }), true] : null].filter(Boolean);
+      notHere.length ? [tx('No audio online or on this device: {tracks}', { tracks: notHere.join(', ') }), true]
+        : !lp && noFile.length ? [tx('No audio file online for: {tracks}', { tracks: noFile.join(', ') }), true] : null].filter(Boolean);
     songs.append(P.h('div', { class: 'opt song-card' },
       P.h('div', { class: 'song-info' }, P.h('b', { text: s.title }), facts ? P.h('span', { class: 'muted' }, facts) : null,
         ...status.map(([t, warn]) => P.h('span', { class: 'muted song-st' + (warn ? ' warn' : '') }, t))),
-      P.h('div', { class: 'song-acts' }, up, enc, js, rm)));
+      P.h('div', { class: 'song-acts' }, up, pick, enc, js, rm)));
   }
   const add = P.h('button', { class: 'btn primary' }, tx('Add pieces'));
   add.onclick = sub(code, () => addSheet(code));
@@ -996,6 +1001,79 @@ async function addSheet(code) {
     P.h('button', { class: 'linkbtn', type: 'button', onclick: () => editPl(code) }, tx('‹ Back')));
 }
 
+/* ---------------- Missing audio online ---------------- */
+// Files a song's map lists without a file online: every track's own audio and its extra files (play order).
+function missingOnline(m) {
+  const out = [];
+  for (const t of m.tracks || []) {
+    const lbl = t.label || P.trackLabel(t), more = t.more || [];
+    if (!m.files?.[t.id]) out.push({ id: t.id, label: lbl, name: t.name });
+    more.forEach((x, n) => { if (!m.files?.[x.id]) out.push({ id: x.id, label: tx('{track}, file {n}', { track: lbl, n: n + 2 }), name: x.name }); });
+  }
+  return out;
+}
+// Upload chosen (or on-device) audio into a song's map online. Only the file list changes, so the song
+// keeps its version: singers' copies start streaming the new files after their next playlist check.
+async function fillSheet(code, s, om, after) {
+  after = after || (() => editPl(code));
+  const gaps = missingOnline(om);
+  const picks = new Map();   // file id -> {blob, name, type, size}
+  for (const g of gaps) { const m = await P.idb.get('media', g.id); if (m) picks.set(g.id, { ...m, here: true }); }
+  const go = P.h('button', { class: 'btn primary', type: 'button' });
+  const paint = () => { go.textContent = txn('Upload {n} files', picks.size); go.disabled = !picks.size; };
+  const rows = gaps.map(g => {
+    const st = P.h('span', { class: 'muted' });
+    const inp = P.h('input', { type: 'file', accept: 'audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac', style: 'display:none' });
+    const btn = P.h('button', { class: 'btn', type: 'button', onclick: () => inp.click() });
+    const show = () => { const f = picks.get(g.id); st.textContent = !f ? tx('Not online and not on this device') : f.here ? tx('On this device') : f.name; btn.textContent = f ? tx('Change…') : tx('Choose file…'); paint(); };
+    inp.onchange = () => { const f = inp.files?.[0]; if (f) picks.set(g.id, { blob: f, name: f.name, type: f.type, size: f.size }); show(); };
+    show();
+    return P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: g.label }), st), btn, inp);
+  });
+  go.onclick = async () => {
+    const done = busy(go, tx('Uploading…'));
+    try {
+      await fillMissing(s, picks, (a, b) => { go.textContent = tx('File {a} of {b}…', { a: a + 1, b }); });
+      P.toast(skippedLocked.length ? lockedNote(skippedLocked.length) : tx('Uploaded. Singers get the audio next time they open the playlist.'), skippedLocked.length ? 9000 : undefined);
+      after();
+    } catch (e) { P.toast(e.message, 6000); done(); }
+  };
+  paint();
+  P.openSheet(tx('Upload missing audio'), P.h('p', { class: 'muted', style: 'margin:0' }, tx('“{title}” lists these audio files, but they are not online. Choose a file for each one you have.', { title: s.title })),
+    P.h('div', { class: 'alist' }, ...rows), go,
+    P.h('button', { class: 'linkbtn', type: 'button', onclick: after.toApp ? toApp : after }, after.toApp ? tx('Back to the app') : tx('‹ Back to the playlist')));
+}
+async function fillMissing(s, picks, onProgress) {
+  const m = await getMap(s.key, s.k);
+  if (m.format === 'practicepro-sealed') throw new Error(tx('Not uploaded: could not read the version online.'));
+  m.files = m.files || {}; m.sizes = m.sizes || {};
+  const slug = codeName(m.title || s.title || '').slice(0, 30).replace(/-+$/, ''), pre = slug ? slug + '-' : '';
+  const label = id => { for (const t of m.tracks || []) if (t.id === id || (t.more || []).some(x => x.id === id)) return t.label || P.trackLabel(t); return ''; };
+  const todo = [...picks].filter(([id]) => !m.files[id]);
+  const linked = (await P.idb.all('pieces')).filter(lp => lp.id === s.id || lp.src?.key === s.key || lp.pub?.key === s.key);
+  const hasTrack = id => linked.some(lp => (lp.tracks || []).some(t => t.id === id || (t.more || []).some(x => x.id === id)));
+  for (const [n, [id, f]] of todo.entries()) {
+    onProgress?.(n, todo.length);
+    const tl = codeName(label(id)).slice(0, 20).replace(/-+$/, '');
+    const mk = `m/${pre}${rand(12)}${tl ? '-' + tl : ''}${s.k ? '.enc' : extOf(f.name) || '.mp3'}`;
+    await s3('PUT', mk, { body: s.k ? await C.sealBytes(s.k, f.blob) : f.blob, type: s.k ? 'application/octet-stream' : f.type || 'audio/mpeg', cache: 'public, max-age=31536000, immutable' });
+    m.files[id] = mk; m.sizes[id] = f.size;
+    // Keep the chosen file on this device too, for the copy that has this track.
+    if (!f.here && hasTrack(id) && !(await P.idb.get('media', id))) await P.idb.put('media', { id, name: f.name || id, type: f.type || 'audio/mpeg', size: f.size, added: Date.now(), blob: new Blob([f.blob], { type: f.type || 'audio/mpeg' }) });
+  }
+  await putJSON(s.key, s.k ? await C.sealMap(s.k, m) : m);
+  // Copies on this device linked to this song now know the new files.
+  for (const lp of await P.idb.all('pieces')) {
+    let ch = false;
+    if (lp.src?.key === s.key) { lp.src = { ...lp.src, files: { ...m.files }, sizes: { ...m.sizes } }; ch = true; }
+    if (lp.pub?.key === s.key) { lp.pub = { ...lp.pub, media: { ...(lp.pub.media || {}), ...m.files }, sizes: { ...(lp.pub.sizes || {}), ...m.sizes } }; ch = true; }
+    if (ch) await P.idb.put('pieces', lp);
+  }
+  seenMap.set(s.key, m);
+  const { sizes: _s, ...e } = await entryFromMap(m);
+  return propagate({ key: s.key, k: s.k, id: s.id, ...e, title: e.title || s.title, v: rand(6), updated: e.updated || s.updated });
+}
+
 /* ---------------- Upload from the app ---------------- */
 // The app's ⬆ buttons open admin.html#upload=<piece ids>: upload those songs' changes
 // (after unlocking, if needed), update every playlist that has them, then go back to the app.
@@ -1003,6 +1081,17 @@ let pending = (location.hash.match(/[#&]upload=([^&]+)/) || [])[1]?.split(',').m
 // &force=1: the singer already chose "Upload mine, replace online" in the app (and confirmed it).
 const forceUp = /[#&]force=1\b/.test(location.hash);
 if (pending) history.replaceState(null, '', location.pathname);
+// The app shows its saved copy of each playlist until it fetches again: give it the new versions now.
+function appCache() { for (const { code, j, lock, sealed } of plCache) if (!sealed && P.ls.get('plCache.' + code, null)) P.ls.set('plCache.' + code, { ...j, _code: code, _lock: lock ? true : undefined }); }
+// The playlist song a local piece belongs to (same id, or linked by its map's key).
+function songOf(p) {
+  for (const { code, j, sealed } of plCache) {
+    if (sealed) continue;
+    const s = (j.songs || []).find(x => /\.json$/.test(x.key || '') && (x.id === p.id || x.key === p.pub?.key || x.key === p.src?.key));
+    if (s) return { code, s };
+  }
+  return null;
+}
 async function uploadPending() {
   const ids = pending; pending = null;
   const list = P.h('div', { class: 'alist' });
@@ -1010,26 +1099,41 @@ async function uploadPending() {
   P.openSheet(tx('Uploading changes'), list, back);
   let ok = 0, failed = 0; const missed = new Set();
   try { await loadAll(); } catch (e) { list.append(P.h('p', { class: 'small', style: 'color:var(--danger)', text: e.message })); return; }
+  const toAppAfter = Object.assign(() => { appCache(); setTimeout(toApp, 1500); }, { toApp: true });
+  let fills = 0;
   for (const id of ids) {
     const p = await P.idb.get('pieces', id);
     const st = P.h('span', { class: 'muted' }, tx('Waiting…'));
-    list.append(P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: p?.title || tx('Untitled') }), st)));
+    const row = P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: p?.title || tx('Untitled') }), st));
+    list.append(row);
     if (!p) { st.textContent = tx('Not on this device'); failed++; continue; }
+    // The song online lists audio that isn't there. If this copy has no changes and can't supply that audio
+    // either, there is nothing to upload from it: ask for the files instead.
+    const song = songOf(p);
+    const om = song && !forceUp ? await getMap(song.s.key, song.s.k).catch(() => null) : null;
+    const gaps = om && om.format !== 'practicepro-sealed' ? missingOnline(om) : [];
+    const lacking = [];
+    for (const g of gaps) if (!(await P.idb.get('media', g.id))) lacking.push(g);
+    const choose = () => P.h('button', { class: 'btn primary', type: 'button', onclick: () => fillSheet(song.code, song.s, om, toAppAfter) }, tx('Choose audio files…'));
+    if (lacking.length && PPF.edited(p, P.mapJSON(p)) !== true && lacking.length === gaps.length) {
+      if (ids.length === 1) return fillSheet(song.code, song.s, om, toAppAfter);
+      st.textContent = tx('No audio online or on this device: {tracks}', { tracks: lacking.map(g => g.label).join(', ') }); row.append(choose()); fills++; continue;
+    }
     try {
       st.textContent = tx('Uploading…');
       await propagate(await publishPiece(id, (a, b) => { st.textContent = tx('File {a} of {b}…', { a: a + 1, b }); }, { force: forceUp }));
       st.textContent = tx('Uploaded'); ok++; skippedLocked.forEach(c => missed.add(c));
+      if (lacking.length) { st.textContent += ' · ' + tx('No audio online or on this device: {tracks}', { tracks: lacking.map(g => g.label).join(', ') }); row.append(choose()); fills++; }
     } catch (e) { st.textContent = e.message; st.style.color = 'var(--danger)'; failed++; }
   }
-  // The app shows its saved copy of each playlist until it fetches again: give it the new versions now.
-  for (const { code, j, lock, sealed } of plCache) if (!sealed && P.ls.get('plCache.' + code, null)) P.ls.set('plCache.' + code, { ...j, _code: code, _lock: lock ? true : undefined });
+  appCache();
   // Locked playlists were not updated: stay here so they can be opened (which brings them up to date).
   if (missed.size) {
     list.append(P.h('p', { class: 'small', style: 'color:var(--danger);margin:0', text: lockedNote(missed.size) }),
       ...[...missed].map(code => P.h('button', { class: 'btn', type: 'button', onclick: () => openLockedSheet(code) }, tx('Open locked playlist {pretty}', { pretty: pretty(code) }))));
     return;
   }
-  if (ok && !failed) { P.toast(tx('Uploaded. Singers see “Update” next time they open the playlist.')); setTimeout(toApp, 1500); }
+  if (ok && !failed && !fills) { P.toast(tx('Uploaded. Singers see “Update” next time they open the playlist.')); setTimeout(toApp, 1500); }
 }
 
 /* ---------------- Start ---------------- */
