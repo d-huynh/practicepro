@@ -3531,7 +3531,7 @@ function stavesFor(q, systems, H) {
   for (const [c, p] of kinds) {
     const parts = c === 'pf' ? sys.slice(i, i + 2) : [sys[i]]; i += parts.length;
     const A = parts[0], B = parts[parts.length - 1], prev = sys[sys.indexOf(A) - 1], next = sys[sys.indexOf(B) + 1];
-    let t = A.t - A.sp * 1.2, b = B.b + B.sp * 1.2;
+    let t = A.t - A.sp * 3.5, b = B.b + B.sp * 3.5;   // room for notes and ledger lines above and below
     if (prev) t = Math.max(t, (prev.b + A.t) / 2); if (next) b = Math.min(b, (B.b + next.t) / 2);
     out.push({ c, p, y: r3(t / H - q.pt[1]), h: r3((b - t) / H) });
   }

@@ -220,7 +220,7 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .staff[data-p="S"] .stlbl, .staff[data-p="A"] .stlbl, .staff[data-p="SA"] .stlbl { background: var(--women-bg, #ffe1ec); color: var(--women-ink, #a3285a); }
 .staff[data-p="SATB"] .stlbl, .staff[data-p="acc"] .stlbl { background: rgba(255,255,255,.95); color: #222; }
 .stdel { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.92); color: #a33; font: 700 .8rem/26px var(--f-ui); box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: pointer; }
-.stgrip { position: absolute; left: 50%; bottom: -14px; width: 64px; height: 28px; margin-left: -32px; padding: 0; border: 0; background: transparent; cursor: ns-resize; touch-action: none; }
+.stgrip { position: absolute; left: 36px; bottom: -14px; width: 64px; height: 28px; margin-left: 0; padding: 0; border: 0; background: transparent; cursor: ns-resize; touch-action: none; }
 .stgrip::after { content: ""; position: absolute; left: 12px; right: 12px; top: 11px; height: 6px; border-radius: 3px; background: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 #ptStaffBtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 /* Current position: a soft see-through glow with a blurred edge and no border (CSS only). */
