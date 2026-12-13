@@ -757,6 +757,11 @@ const S = {
   'Could not load it: {message}': { de: 'Konnte nicht geladen werden: {message}', uk: 'Не вдалося завантажити: {message}' },
   'Could not copy.': { de: 'Kopieren nicht möglich.', uk: 'Не вдалося скопіювати.' },
   'Sync “{title}” with the cloud': { de: '„{title}“ mit der Cloud abgleichen', uk: 'Синхронізувати «{title}» з хмарою' },
+  '“{title}” changed here. Check online first': { de: '„{title}“ wurde hier geändert. Erst online prüfen', uk: '«{title}» змінено тут. Спершу перевірте онлайн' },
+  '{n} songs changed here. Check online first': {
+    en: { one: '{n} song changed here. Check online first' },
+    de: { one: '{n} Lied hier geändert. Erst online prüfen', other: '{n} Lieder hier geändert. Erst online prüfen' },
+    uk: { one: '{n} пісню змінено тут. Спершу перевірте онлайн', few: '{n} пісні змінено тут. Спершу перевірте онлайн', many: '{n} пісень змінено тут. Спершу перевірте онлайн', other: '{n} пісні змінено тут. Спершу перевірте онлайн' } },
   'View JSON': { de: 'JSON ansehen', uk: 'Переглянути JSON' },
   'Version': { de: 'Version', uk: 'Версія' },
   'View': { de: 'Ansicht', uk: 'Вигляд' },

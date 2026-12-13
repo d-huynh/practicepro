@@ -27,31 +27,36 @@ function uploadMine(s, title) {
   if (!confirm(tx('Replace the online version of “{title}” with the one on this device? Singers get this device’s version as an update.', { title: title || s.title || tx('Untitled') }))) return false;
   uploadHere([s.id], true); return true;
 }
-// One sync button per song (and per playlist): newer online -> download, changed here -> upload, both -> conflict.
+// One sync button per song (and per playlist), Dan 2026-12-13: newer online -> download arrow, changed here ->
+// upload arrow, both -> sync arrows, changed here but the list wasn't checked lately -> ⚠ (tap: check online first).
 const ICONS = {
   update: '<path d="M12 4v11M7 10l5 5 5-5M5 15v4h14v-4"/>',
-  upload: '<path d="M4 12a8 8 0 0 1 13.7-5.7L20 8M20 3v5h-5M20 12a8 8 0 0 1-13.7 5.7L4 16M4 21v-5h5"/>',   // sync arrows (Dan: a sync button, not an upload one)
-  conflict: '<path d="M8 20V6M4 10l4-4 4 4M16 4v14M12 14l4 4 4-4"/>',
+  upload: '<path d="M12 15V4M7 9l5-5 5 5M5 15v4h14v-4"/>',
+  conflict: '<path d="M4 12a8 8 0 0 1 13.7-5.7L20 8M20 3v5h-5M20 12a8 8 0 0 1-13.7 5.7L4 16M4 21v-5h5"/>',
+  unknown: '<path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.5h.01"/>',
   check: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
 };
 const syncIcon = a => { const d = document.createElement('span'); d.className = 'up-ic'; d.setAttribute('aria-hidden', 'true'); d.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + ICONS[a] + '</svg>'; return d; };
 const SYNC_LABEL = {
   update: t => tx('Update “{title}”', { title: t }),
-  upload: t => tx('Sync “{title}” with the cloud', { title: t }),
+  upload: t => tx('Upload changes to “{title}”', { title: t }),
   conflict: t => tx('“{title}” changed here and in the playlist: choose a version', { title: t }),
+  unknown: t => tx('“{title}” changed here. Check online first', { title: t }),
 };
+// The saved list may be behind the one online: not fetched within CHECK_AFTER (or only the offline copy).
+const staleList = code => { const j = P.ls.get('plCache.' + code, null); return !j?._at || !!j.offline || Date.now() - j._at >= CHECK_AFTER; };
 // What a song row's sync button does: 'update', 'upload', 'conflict' or null (none, or not on this device).
-async function syncAction(s, state) {
+async function syncAction(s, state, stale) {
   if (state === 'new') return null;
   const lp = await P.idb.get('pieces', s.id);
   const mine = changedHere(lp, s);
   if (state === 'update') return mine || (lp && PPF.edited(lp, P.mapJSON(lp)) === true) ? 'conflict' : 'update';
-  return mine || noAudioOnline(lp, s) ? 'upload' : null;
+  return mine || noAudioOnline(lp, s) ? (stale ? 'unknown' : 'upload') : null;
 }
 // The admin's own song lists audio with no file online (its entry gives that track no size): the sync
 // button opens Online storage, which uploads this device's audio or asks for the files.
 const noAudioOnline = (lp, s) => ownCopy(lp, s) && (s.tracks || []).some(t => t.size === 0);
-const songActions = async songs => { const states = await Promise.all(songs.map(songState)); return { states, acts: await Promise.all(songs.map((s, i) => syncAction(s, states[i]))) }; };
+const songActions = async (songs, stale) => { const states = await Promise.all(songs.map(songState)); return { states, acts: await Promise.all(songs.map((s, i) => syncAction(s, states[i], stale))) }; };
 // Downloads the playlist's version; for a conflict the two-versions sheet asks first (Keep mine / Use other / Keep both).
 // ask: one song at a time. On a device that can upload, the playlist's version can also be replaced with mine.
 async function pullSong(s, onProgress, ask) {
@@ -539,7 +544,7 @@ async function fillRows(code, ul) {
   const songs = j.songs || [];
   if (j.note) ul.append(P.h('li', { class: 'pl-note muted small', text: j.note }));
   if (!songs.length) { ul.append(P.h('li', { class: 'pl-empty muted small' }, tx('This playlist is empty for now.'))); return; }
-  const { states, acts } = await songActions(songs);
+  const { states, acts } = await songActions(songs, staleList(code));
   // Entries from older uploads have no date: use the one of this device's copy of that version, when it has one.
   // The date shown is the playlist version's, except when this device's copy of it was changed since: then the copy's,
   // which is what opens on a tap (it was showing the older online date after an edit here).
@@ -569,10 +574,10 @@ async function fillRows(code, ul) {
       try { if (states[i] === 'new' ? await getSong(s, 'new', dlCodes(), prog) : await pullSong(s, prog, true)) P.toast(tx('“{title}” is ready.', { title: s.title })); }
       catch (e) { P.toast(tx('Could not download: {message}', { message: e.message }), 5000); }
       btn.disabled = sync.disabled = false; label.textContent = '';
-      [states[i]] = (await songActions([s])).states; acts[i] = await syncAction(s, states[i]); paint(); paintHead(code); P.checkMissing(); P.renderPieceList?.();
+      [states[i]] = (await songActions([s])).states; acts[i] = await syncAction(s, states[i], staleList(code)); paint(); paintHead(code); P.checkMissing(); P.renderPieceList?.();
     };
     btn.onclick = () => states[i] === 'new' ? get(st) : P.openPiece(s.id);
-    sync.onclick = () => acts[i] === 'upload' ? uploadHere([s.id]) : get(sync);
+    sync.onclick = () => acts[i] === 'upload' ? uploadHere([s.id]) : acts[i] === 'unknown' ? checkNow(code, sync) : get(sync);
     paint();
     ul.append(P.h('li', { class: 'pl-row' }, btn, sync));
   });
@@ -582,18 +587,20 @@ async function fillRows(code, ul) {
 async function paintHead(code, known) {
   const b = P.$('#pl-' + code + ' .pl-sync-all'); if (!b) return;
   const j = P.ls.get('plCache.' + code, null), songs = j?.songs || [];
-  const { acts } = known || await songActions(songs);
+  const { acts } = known || await songActions(songs, staleList(code));
   const todo = songs.map((s, i) => ({ s, a: acts[i] })).filter(x => x.a);
   const kinds = [...new Set(todo.map(x => x.a))];
   b.hidden = !todo.length; if (!todo.length) return;
   const a = kinds.length === 1 ? kinds[0] : 'mixed';
-  const label = a === 'update' ? txn('Update {n} songs', todo.length) : a === 'upload' ? txn('Sync {n} changed songs with the cloud', todo.length)
-    : a === 'conflict' ? txn('{n} songs changed here and in the playlist', todo.length) : txn('{n} songs to sync', todo.length);
+  const label = a === 'update' ? txn('Update {n} songs', todo.length) : a === 'upload' ? txn('Upload {n} changed songs', todo.length)
+    : a === 'conflict' ? txn('{n} songs changed here and in the playlist', todo.length) : a === 'unknown' ? txn('{n} songs changed here. Check online first', todo.length) : txn('{n} songs to sync', todo.length);
   b.className = 'pl-ib pl-sync-all ' + a; b.title = label; b.setAttribute('aria-label', label);
   b.replaceChildren(a === 'mixed' ? P.h('span', { class: 'sync-n', 'aria-hidden': 'true' }, String(todo.length)) : syncIcon(a));
   b.onclick = () => runAll(code, todo, a, b);
 }
 async function runAll(code, todo, a, b) {
+  if (a === 'mixed' && todo.some(x => x.a === 'unknown')) return checkNow(code, b);   // first find out what changed online
+  if (a === 'unknown') return checkNow(code, b);
   if (a === 'mixed') return syncSheet(code, todo);
   if (a === 'upload') return uploadHere(todo.map(x => x.s.id));
   b.disabled = true;
@@ -650,11 +657,11 @@ async function refreshList(code, loud) {
       if (!j.offline && !!was !== !!j._lock) setTimeout(() => P.renderLibrary(), 0);   // the password was added or removed: redraw the 🔒
       if (j.title) { const l = saved(), x = l.find(y => y.code === code); if (x && x.title !== j.title) { x.title = j.title; P.ls.set('playlists', l); const t = P.$('#pl-' + code + ' .pi-title'); if (t) t.textContent = j.title; } }
       if (j.offline) fresh.delete(code);   // try again on the next unfold or check
-      if (loud && (j.offline || loud !== 'check')) P.toast(j.offline ? tx('You are offline. This is the list from your last visit.') : tx('The playlist is up to date.'));
+      if (loud && loud !== 'edit' && (j.offline || loud !== 'check')) P.toast(j.offline ? tx('You are offline. This is the list from your last visit.') : tx('The playlist is up to date.'));
       res = j.offline ? 'offline' : 'ok';
     } catch (e) {
-      if (e.locked) { locked.set(code, e.locked); if (loud) { unlockList(code); return 'locked'; } }
-      else { fresh.delete(code); if (loud) P.toast(tx('Could not load the playlist: {message}', { message: e.message }), 5000); }
+      if (e.locked) { locked.set(code, e.locked); if (loud && loud !== 'edit') { unlockList(code); return 'locked'; } }
+      else { fresh.delete(code); if (loud && loud !== 'edit') P.toast(tx('Could not load the playlist: {message}', { message: e.message }), 5000); }
       res = 'error';
     }
   }
@@ -746,8 +753,19 @@ async function onlinePlaylist(code) {
   return { ...await C.openPlaylist(raw, k.key), _note: tx('Encrypted online; shown opened with the password saved on this device.') };
 }
 
+// Dan 2026-12-13: after editing a playlist song, check its playlists online when going back to the library,
+// so the button can say upload (only changed here), sync (changed online too) or download. Only the small
+// playlist files are fetched (and song maps whose version changed); no song is downloaded or uploaded.
+function recheck(keys) {
+  if (!navigator.onLine || !keys.length) return;
+  for (const { code } of saved()) {
+    if (locked.has(code) || !(P.ls.get('plCache.' + code, null)?.songs || []).some(s => keys.includes(s.key))) continue;
+    fresh.delete(code); refreshList(code, 'edit').then(paintChecks);   // quiet: no toast when offline (the ⚠ shows instead)
+  }
+}
+
 window.PPX = {
-  offlineSheet, onlineMap, onlinePlaylist, isAdmin: () => isAdmin(),
+  recheck, offlineSheet, onlineMap, onlinePlaylist, isAdmin: () => isAdmin(),
   mediaUrl: k => base() + '/' + k, streamBlob,
   settingsItems: () => [...(isAdmin() ? [P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Online storage')), P.h('span', { class: 'muted' }, tx('Upload pieces to your R2 bucket and share playlists by code.'))), P.h('a', { class: 'btn', href: 'admin.html', style: 'text-decoration:none' }, tx('Open')))] : []), checkCtl()],
   start() {
