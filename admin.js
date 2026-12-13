@@ -439,17 +439,27 @@ async function catchUp(code, j) {
 const lockedNote = n => txn('Uploaded. This browser can’t open {n} password-protected playlists, so they still list the old version. Open them here with their password to update them.', n);
 function busy(btn, label) { const old = btn.textContent; btn.disabled = true; btn.textContent = label; return () => { btn.disabled = false; btn.textContent = old; }; }
 
+// The keys have a name of your choice (default: the bucket's). The prompt shows it, and the browser's password manager
+// saves the password under it as the user name, so passwords for several keys sit side by side on this page.
+// Storage: pp.r2 = one named entry { name, account, bucket, publicUrl, enc }. More keys later = a list of these.
+const pwUser = bucket => bucket || 'R2';
+const keyName = st => (st && (st.name || pwUser(st.bucket))) || 'R2';
+function userField(id, val, ac) {
+  return P.h('div', { class: 'field' }, P.h('label', { for: id }, tx('Name of these keys')),
+    P.h('input', { type: 'text', id, name: 'username', value: val || '', autocomplete: ac, autocapitalize: 'off', spellcheck: 'false', maxlength: 80 }),
+    P.h('span', { class: 'muted small' }, tx('Shown when you unlock them. Your password manager saves the password under this name.')));
+}
 function keysSheet() {
   const k = { ...(stored() || {}), ...(unlocked() || {}) };
   const f = (id, label, val, type = 'text', ph = '') => P.h('div', { class: 'field' }, P.h('label', { for: id }, label),
-    P.h('input', { type, id, value: val || '', placeholder: ph, autocomplete: type === 'password' ? 'new-password' : 'off', autocapitalize: 'off', spellcheck: 'false' }));
+    P.h('input', { type: type === 'secret' ? 'text' : type, class: type === 'secret' ? 'masked' : null, id, value: val || '', placeholder: ph, autocomplete: type === 'password' ? 'new-password' : 'off', autocapitalize: 'off', spellcheck: 'false' }));
   const err = P.h('p', { class: 'small', style: 'color:var(--danger);margin:0' });
-  const save = P.h('button', { class: 'btn primary' }, tx('Save and test'));
-  save.onclick = async () => {
+  const save = P.h('button', { class: 'btn primary', type: 'submit' }, tx('Save and test'));
+  const run = async () => {
     const v = id => P.$('#' + id).value.trim();
     const n = { account: v('rAcc'), bucket: v('rBucket'), publicUrl: v('rPub').replace(/\/+$/, '') };
     const sec = { keyId: v('rKey'), secret: v('rSecret'), vault: unlocked()?.vault || C.newKey() };
-    const pw = P.$('#rPw').value, pw2 = P.$('#rPw2').value;
+    const pw = P.$('#rPw').value, pw2 = P.$('#rPw2').value, user = v('rUser') || pwUser(n.bucket);
     if (!n.account || !n.bucket || !sec.keyId || !sec.secret) { err.textContent = tx('Fill in the account ID, bucket and both keys.'); return; }
     if (n.publicUrl && !/^https:\/\//.test(n.publicUrl)) { err.textContent = tx('The public URL starts with https://'); return; }
     if (pw.length < 8) { err.textContent = tx('Choose a password of at least 8 characters.'); return; }
@@ -458,10 +468,11 @@ function keysSheet() {
     const done = busy(save, tx('Testing…'));
     try {
       sessionStorage.setItem('pp.r2s', JSON.stringify(sec));
-      P.ls.set('r2', { ...n, enc: { v: 0 } });   // temporary, so the test request can run
+      P.ls.set('r2', { ...n, name: user, enc: { v: 0 } });   // temporary, so the test request can run
       await listKeys('pl/');
       save.textContent = tx('Encrypting…');
-      P.ls.set('r2', { ...n, enc: await seal(sec, pw) });
+      P.ls.set('r2', { ...n, name: user, enc: await seal(sec, pw) });
+      await PPF.pw.store(user, pw, user + ' · R2');
       P.toast(tx('Connected to R2. Keys saved, locked with your password.')); adminSheet();
     } catch (e) {
       err.textContent = e.message;
@@ -470,17 +481,27 @@ function keysSheet() {
     }
     done();
   };
-  P.openSheet(tx('R2 keys'),
-    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Use a key that can only read and write this one bucket. The keys are stored in this browser encrypted with your password. You unlock them once per visit.')),
+  // The secret key is a text field drawn as dots, so password managers don't take it for the password.
+  const userF = userField('rUser', keyName(k), 'username');
+  const form = PPF.pw.form([
+    userF,
     f('rAcc', tx('Account ID'), k.account, 'text', tx('32 letters and numbers')),
     f('rBucket', tx('Bucket name'), k.bucket, 'text', 'practicepro'),
     f('rKey', tx('Access key ID'), k.keyId),
-    f('rSecret', tx('Secret access key'), k.secret, 'password'),
+    f('rSecret', tx('Secret access key'), k.secret, 'secret'),
     f('rPub', tx('Public bucket URL'), k.publicUrl, 'text', 'https://pub-….r2.dev'),
     f('rPw', tx('Password to lock the keys'), '', 'password', tx('At least 8 characters')),
     f('rPw2', tx('Password again'), '', 'password'),
     P.h('p', { class: 'muted small', style: 'margin:0' }, tx('There is no way to recover this password. If you forget it, enter the keys again (you can make a new token in Cloudflare).')),
-    err, save,
+    err, save], run);
+  // The name follows the bucket until it's changed by hand.
+  const bIn = form.querySelector('#rBucket'), uIn = form.querySelector('#rUser');
+  bIn.oninput = () => { if (uIn.dataset.auto) uIn.value = pwUser(bIn.value.trim()); };
+  uIn.oninput = () => { delete uIn.dataset.auto; };
+  if (!k.name) uIn.dataset.auto = '1';
+  P.openSheet(tx('R2 keys'),
+    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Use a key that can only read and write this one bucket. The keys are stored in this browser encrypted with your password. You unlock them once per visit.')),
+    form,
     P.h('div', { class: 'row', style: 'gap:16px;flex-wrap:wrap' },
       stored()?.enc?.ct ? P.h('button', { class: 'linkbtn', type: 'button', onclick: exportSheet }, tx('Export to another browser')) : null,
       P.h('button', { class: 'linkbtn', type: 'button', onclick: importSheet }, tx('Import from another browser'))),
@@ -490,7 +511,7 @@ function keysSheet() {
 /* Moving the R2 settings to another browser: the file holds them exactly as stored here, keys still encrypted
    with the password (PBKDF2 + AES-GCM). Nothing is decrypted for the export. */
 const EXP_FMT = 'practicepro-r2-settings';
-function exportText() { const st = stored(); return JSON.stringify({ format: EXP_FMT, version: 1, exported: new Date().toISOString(), settings: { account: st.account, bucket: st.bucket, publicUrl: st.publicUrl, enc: st.enc, plKeys: P.ls.get('plKeys', null) || undefined } }, null, 1); }
+function exportText() { const st = stored(); return JSON.stringify({ format: EXP_FMT, version: 1, exported: new Date().toISOString(), settings: { account: st.account, bucket: st.bucket, publicUrl: st.publicUrl, name: st.name, enc: st.enc, plKeys: P.ls.get('plKeys', null) || undefined } }, null, 1); }
 function exportSheet() {
   const st = stored(); if (!st?.enc?.ct) return keysSheet();
   const dl = () => { const a = P.h('a', { href: URL.createObjectURL(new Blob([exportText()], { type: 'application/json' })), download: `practicepro-r2-${st.bucket || 'settings'}.json` }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); P.toast(tx('Saved. Open the admin page in the other browser and choose Import.')); };
@@ -513,7 +534,7 @@ function importSheet() {
     if (j?.format !== EXP_FMT || !st?.account || !st?.bucket || !e?.ct || !e?.iv || !e?.salt) { err.textContent = tx('That isn’t an exported settings file.'); return; }
     if (st.publicUrl && !/^https:\/\//.test(st.publicUrl)) { err.textContent = tx('The public URL in the file looks wrong.'); return; }
     if (stored()?.enc?.ct && !confirm(tx('Replace the R2 settings in this browser with the imported ones?'))) return;
-    P.ls.set('r2', { account: st.account, bucket: st.bucket, publicUrl: st.publicUrl || '', enc: e }); lock(); P.ls.set('admin', true);
+    P.ls.set('r2', { account: st.account, bucket: st.bucket, publicUrl: st.publicUrl || '', name: typeof st.name === 'string' ? st.name.slice(0, 80) : undefined, enc: e }); lock(); P.ls.set('admin', true);
     if (st.plKeys?.ct) P.ls.set('plKeys', st.plKeys); plKeysMem = null;
     P.toast(tx('Imported. Unlock with the password you set in the other browser.'), 4000); unlockSheet();
   };
@@ -524,9 +545,11 @@ function importSheet() {
     P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, tx('‹ R2 keys')));
 }
 function unlockSheet() {
-  const pw = P.h('input', { type: 'password', id: 'uPw', autocomplete: 'current-password' });
+  const st0 = stored();
+  const pw = P.h('input', { type: 'password', id: 'uPw', name: 'password', autocomplete: 'current-password' });
   const err = P.h('p', { class: 'small', style: 'color:var(--danger);margin:0' });
-  const go = P.h('button', { class: 'btn primary' }, tx('Unlock'));
+  const go = P.h('button', { class: 'btn primary', type: 'submit' }, tx('Unlock'));
+  const name = keyName(st0);
   const run = async () => {
     if (!pw.value) return;
     const done = busy(go, tx('Unlocking…'));
@@ -534,13 +557,18 @@ function unlockSheet() {
       const sec = await unseal(stored().enc, pw.value);
       // Older settings have no vault key yet: add one and lock them again with the same password.
       if (!sec.vault) { sec.vault = C.newKey(); P.ls.set('r2', { ...stored(), enc: await seal(sec, pw.value) }); }
+      if (!stored().name) P.ls.set('r2', { ...stored(), name });   // older settings: keep the default name
+      await PPF.pw.store(name, pw.value, name + ' · R2');
       sessionStorage.setItem('pp.r2s', JSON.stringify(sec)); plKeysMem = null; adminSheet();
     }
     catch (e) { err.textContent = e.message; pw.select(); done(); }
   };
-  go.onclick = run; pw.onkeydown = e => { if (e.key === 'Enter') run(); };
+  // Chrome and Edge: pick one of the passwords saved for this site, by name.
+  const pick = PPF.pw.canPick() ? P.h('button', { class: 'linkbtn', type: 'button' }, tx('Choose a saved password…')) : null;
+  if (pick) pick.onclick = async () => { const c = await PPF.pw.pick(); if (!c) return; pw.value = c.password; run(); };
   P.openSheet(tx('Unlock online storage'),
-    P.h('div', { class: 'field' }, P.h('label', { for: 'uPw' }, tx('Password')), pw), err, go,
+    P.h('p', { style: 'margin:0' }, tx('Keys: {name}', { name }), name !== st0.bucket ? P.h('span', { class: 'muted small' }, ' · ' + tx('bucket {bucket}', { bucket: st0.bucket || '' })) : null),
+    PPF.pw.form([PPF.pw.hiddenUser(name), P.h('div', { class: 'field' }, P.h('label', { for: 'uPw' }, tx('Password for “{name}”', { name })), pw), err, go], run), pick,
     P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Your keys stay unlocked until you close this tab or tap Lock.')),
     P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, tx('Forgot the password? Enter the keys again')));
   setTimeout(() => pw.focus(), 50);
@@ -560,7 +588,7 @@ async function adminSheet() {
   P.openSheet(tx('Online storage'), newBtn, list,
     P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Playlists and pieces are stored in your R2 bucket. Pieces have random names, and each playlist code ends in random characters. There is no public list: people need the code.')),
     P.h('div', { class: 'row', style: 'justify-content:space-between' },
-      P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, tx('R2 keys')),
+      P.h('button', { class: 'linkbtn', type: 'button', onclick: keysSheet }, tx('R2 keys') + ': ' + keyName(st)),
       P.h('button', { class: 'linkbtn', type: 'button', onclick: () => { lock(); P.closeSheet(); P.toast(tx('Online storage locked.')); } }, tx('Lock'))));
   try {
     await loadAll(); list.textContent = '';
@@ -709,16 +737,16 @@ async function setPassword(code, pw, onStep, want = new Map()) {
 function passwordSheet(code) {
   const ent = plCache.find(p => p.code === code); if (!ent) return adminSheet();
   const j = ent.j, had = !!ent.lock;
-  const pw = P.h('input', { type: 'password', id: 'plPw1', autocomplete: 'new-password', placeholder: had ? tx('Leave empty to keep the current one') : '' }), pw2 = P.h('input', { type: 'password', id: 'plPw2', autocomplete: 'new-password' });
+  const pw = P.h('input', { type: 'password', id: 'plPw1', name: 'password', autocomplete: 'new-password', placeholder: had ? tx('Leave empty to keep the current one') : '' }), pw2 = P.h('input', { type: 'password', id: 'plPw2', autocomplete: 'new-password' });
   const err = P.h('p', { class: 'small', style: 'color:var(--danger);margin:0', role: 'alert' });
   // Which songs get encrypted: all ticked when the password is new; untick e.g. public-domain pieces.
   const rows = j.songs.filter(s => /\.json$/.test(s.key)).map(s => {
     const n = othersWith(s.key, code).length;
     return { id: s.key.replace(/[^a-z0-9]/gi, ''), s, title: s.title, on: had ? !!s.k : true, note: n ? txn('Also in {n} other playlists', n) : null };
   });
-  const go = P.h('button', { class: 'btn primary' });
+  const go = P.h('button', { class: 'btn primary', type: 'submit' });
   const label = () => { const n = rows.filter(r => r.on).length; go.textContent = (had ? tx('Save') : tx('Protect with this password')) + (rows.length ? ' · ' + txn('{n} songs encrypted', n) : ''); };
-  go.onclick = async () => {
+  const run = async () => {
     const keep = had && !pw.value && !pw2.value;
     if (!keep && pw.value.length < 6) { err.textContent = tx('Choose a password of at least 6 characters.'); return; }
     if (!keep && pw.value !== pw2.value) { err.textContent = tx('The two passwords don’t match.'); return; }
@@ -727,6 +755,7 @@ function passwordSheet(code) {
     err.textContent = ''; go.disabled = true;
     try {
       await setPassword(code, keep ? true : pw.value, t => { go.textContent = t; }, new Map(rows.map(r => [r.s.key, r.on])));
+      if (!keep) await PPF.pw.store(code, pw.value, j.title ? j.title + ' · ' + pretty(code) : pretty(code));
       P.toast(keep ? tx('Saved.') : tx('Password saved. Send it to your singers separately from the link.'), 5000); editPl(code);
     } catch (e) { err.textContent = e.message; go.disabled = false; go.textContent = tx('Try again'); }
   };
@@ -739,12 +768,13 @@ function passwordSheet(code) {
   };
   P.openSheet(had ? tx('Password and encryption') : tx('Protect with a password'),
     P.h('p', { class: 'muted', style: 'margin:0' }, tx('The playlist is encrypted in this browser before it is uploaded. Singers need the code and this password; the app asks for it once.')),
-    P.h('div', { class: 'field' }, P.h('label', { for: 'plPw1' }, had ? tx('New password') : tx('Password')), pw),
-    P.h('div', { class: 'field' }, P.h('label', { for: 'plPw2' }, tx('Password again')), pw2),
-    rows.length ? P.h('span', { class: 'lbl2' }, tx('Encrypt these songs')) : null,
-    rows.length ? P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Encrypted songs download in full before they play. Untick songs that don’t need protection, such as public-domain pieces: they stream right away, and anyone who once got a file’s address can download it without the password.')) : null,
-    rows.length ? encList(rows, label) : null,
-    err, go,
+    PPF.pw.form([PPF.pw.hiddenUser(code),
+      P.h('div', { class: 'field' }, P.h('label', { for: 'plPw1' }, had ? tx('New password') : tx('Password')), pw),
+      P.h('div', { class: 'field' }, P.h('label', { for: 'plPw2' }, tx('Password again')), pw2),
+      rows.length ? P.h('span', { class: 'lbl2' }, tx('Encrypt these songs')) : null,
+      rows.length ? P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Encrypted songs download in full before they play. Untick songs that don’t need protection, such as public-domain pieces: they stream right away, and anyone who once got a file’s address can download it without the password.')) : null,
+      rows.length ? encList(rows, label) : null,
+      err, go], run),
     P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Nothing is encrypted or uploaded until you save. There is no way to recover the password, but you can always set a new one here. Singers who saved songs keep them on their device.')),
     off, P.h('button', { class: 'linkbtn', type: 'button', onclick: () => editPl(code) }, tx('‹ Back')));
   setTimeout(() => pw.focus(), 50);
@@ -752,9 +782,9 @@ function passwordSheet(code) {
 // A protected playlist this browser has no key for yet (made in another browser): ask for its password once.
 function openLockedSheet(code) {
   const ent = plCache.find(p => p.code === code); if (!ent?.sealed) return editPl(code);
-  const pw = P.h('input', { type: 'password', id: 'plPwO', autocomplete: 'off' });
+  const pw = P.h('input', { type: 'password', id: 'plPwO', name: 'password', autocomplete: 'current-password' });
   const err = P.h('p', { class: 'small', style: 'color:var(--danger);margin:0', role: 'alert' });
-  const go = P.h('button', { class: 'btn primary' }, tx('Open'));
+  const go = P.h('button', { class: 'btn primary', type: 'submit' }, tx('Open'));
   const run = async () => {
     if (!pw.value) return;
     const done = busy(go, tx('Checking…'));
@@ -762,13 +792,13 @@ function openLockedSheet(code) {
       const env = ent.sealed, key = await C.passKey(pw.value, env.lock.salt, env.lock.iter);
       ent.j = await C.openPlaylist(env, key); ent.lock = { salt: env.lock.salt, iter: env.lock.iter, key }; delete ent.sealed;
       await setPlKey(code, ent.lock);
+      await PPF.pw.store(code, pw.value, ent.j.title ? ent.j.title + ' · ' + pretty(code) : pretty(code));
       go.textContent = tx('Checking the songs…');
       await catchUp(code, ent.j).catch(() => {}); editPl(code);
     } catch (e) { err.textContent = e.wrongKey ? tx('Wrong password.') : e.message; done(); pw.select(); }
   };
-  go.onclick = run; pw.onkeydown = e => { if (e.key === 'Enter') run(); };
   P.openSheet(tx('Locked playlist'), P.h('p', { class: 'muted', style: 'margin:0' }, tx('Code {pretty}', { pretty: pretty(code) }) + '. ' + tx('This playlist has a password that this browser doesn’t know yet.')),
-    P.h('div', { class: 'field' }, P.h('label', { for: 'plPwO' }, tx('Password')), pw), err, go,
+    PPF.pw.form([PPF.pw.hiddenUser(code), P.h('div', { class: 'field' }, P.h('label', { for: 'plPwO' }, tx('Password')), pw), err, go], run),
     P.h('button', { class: 'linkbtn', type: 'button', onclick: adminSheet }, tx('‹ All playlists')));
   setTimeout(() => pw.focus(), 50);
 }

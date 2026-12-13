@@ -677,3 +677,7 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 
 /* Library footer: storage note, storage size, cloud link and version, centred (version last). */
 .libfoot { text-align: center; }
+/* Password prompts are forms (password managers); the form lays out like the sheet. */
+.pwform { display: flex; flex-direction: column; gap: 14px; }
+/* R2 secret key: a text field shown as dots, so password managers don't save it as the password. */
+input.masked { -webkit-text-security: disc; text-security: disc; }

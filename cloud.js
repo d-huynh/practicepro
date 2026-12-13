@@ -132,10 +132,10 @@ async function fetchPlaylist(code, hops = 0, first = code) {
 }
 // Asks for a playlist's password. then(j) runs with the opened playlist; closing the sheet cancels.
 function askPassword(code, env, then) {
-  const pw = P.h('input', { type: 'password', id: 'plPw', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+  const pw = P.h('input', { type: 'password', id: 'plPw', name: 'password', autocomplete: 'current-password', autocapitalize: 'off', spellcheck: 'false' });
   const keep = P.h('input', { type: 'checkbox', id: 'plPwKeep' });
   const err = P.h('p', { class: 'small', style: 'color:var(--danger);margin:0', role: 'alert' });
-  const go = P.h('button', { class: 'btn primary' }, tx('Open'));
+  const go = P.h('button', { class: 'btn primary', type: 'submit' }, tx('Open'));
   const run = async () => {
     if (!pw.value) { pw.focus(); return; }
     go.disabled = true; go.textContent = tx('Checking…'); err.textContent = '';
@@ -143,6 +143,7 @@ function askPassword(code, env, then) {
       const key = await C.passKey(pw.value, env.lock.salt, env.lock.iter);
       const j = await C.openPlaylist(env, key);
       saveKey(code, { salt: env.lock.salt, key }, keep.checked);
+      await PPF.pw.store(code, pw.value, j.title ? j.title + ' · ' + code : code);   // one entry per playlist in the password manager
       j._code = code; j._lock = true; j._at = Date.now(); P.ls.set('plCache.' + code, j); fresh.add(code); locked.delete(code);
       P.closeSheet(); then?.(j);
     } catch (e) {
@@ -150,12 +151,12 @@ function askPassword(code, env, then) {
       go.disabled = false; go.textContent = tx('Open'); pw.select();
     }
   };
-  go.onclick = run; pw.onkeydown = e => { if (e.key === 'Enter') run(); };
   P.openSheet(tx('Password needed'),
     P.h('p', { class: 'muted', style: 'margin:0' }, tx('This playlist is protected with a password. Your director or section leader gives it to you with the code.')),
-    P.h('div', { class: 'field' }, P.h('label', { for: 'plPw' }, tx('Password')), pw), err,
-    P.h('label', { class: 'opt', for: 'plPwKeep', style: 'cursor:pointer' }, P.h('div', null, P.h('b', null, tx('Remember on this device')), P.h('span', { class: 'muted' }, tx('Otherwise the app asks again after you close it, before it checks for updates.'))), keep),
-    go);
+    PPF.pw.form([PPF.pw.hiddenUser(code),
+      P.h('div', { class: 'field' }, P.h('label', { for: 'plPw' }, tx('Password')), pw), err,
+      P.h('label', { class: 'opt', for: 'plPwKeep', style: 'cursor:pointer' }, P.h('div', null, P.h('b', null, tx('Remember on this device')), P.h('span', { class: 'muted' }, tx('Otherwise the app asks again after you close it, before it checks for updates.'))), keep),
+      go], run));
   setTimeout(() => pw.focus(), 50);
 }
 // Playlists whose password is needed (locked.get(code) = the file from the server).

@@ -140,5 +140,31 @@ const crypt = {
   async lockPlaylist(lock, j) { return { format: 'practicepro-playlist', version: 1, lock: { kdf: 'PBKDF2-SHA256', iter: lock.iter || ITER, salt: lock.salt }, ...(await crypt.seal(lock.key, j)) }; },
   async openPlaylist(env, key) { const j = await crypt.open(key, env); if (j.format !== 'practicepro-playlist') throw wrong(); return j; },
 };
-window.PPF = { mapJSON, fp, edited, stamp, newer, copyName, when, twoVersions, crypt };
+// Password managers (Chrome, Safari, Firefox, Bitwarden …) keep one entry per user name on a site. Password prompts
+// are real forms with a user-name field, so several passwords on the same address (R2 keys, playlists) stay apart.
+const pw = {
+  // A <form> around kids: Enter or a submit button calls onSubmit, and the browser offers to save the password.
+  form(kids, onSubmit) {
+    const f = document.createElement('form'); f.noValidate = true; f.className = 'pwform';
+    f.addEventListener('submit', e => { e.preventDefault(); onSubmit(); });
+    f.append(...kids.filter(k => k != null && k !== false)); return f;
+  },
+  // User-name field the person doesn't see, for prompts whose name is fixed (a playlist's code).
+  hiddenUser(name) {
+    const i = document.createElement('input');
+    Object.assign(i, { type: 'text', name: 'username', value: name, tabIndex: -1, autocomplete: 'username' });
+    i.setAttribute('autocomplete', 'username'); i.setAttribute('aria-hidden', 'true'); i.style.display = 'none'; return i;
+  },
+  // Asks the browser to save (or update) this name + password, where it supports it (Chrome, Edge). Others save from the form.
+  async store(id, password, name) {
+    if (!id || !password || !window.PasswordCredential || !navigator.credentials?.store) return;
+    try { await navigator.credentials.store(new PasswordCredential({ id, password, name: name || id })); } catch {}
+  },
+  canPick: () => !!(window.PasswordCredential && navigator.credentials?.get),
+  // The browser's list of passwords saved for this site; the one the person picks, or null.
+  async pick() {
+    try { const c = await navigator.credentials.get({ password: true, mediation: 'required' }); return c && c.type === 'password' ? c : null; } catch { return null; }
+  },
+};
+window.PPF = { mapJSON, fp, edited, stamp, newer, copyName, when, twoVersions, crypt, pw };
 })();
