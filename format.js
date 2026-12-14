@@ -4,7 +4,8 @@
 const getVideos = p => p ? (p.videos || (p.video ? [p.video] : [])) : [];
 // Page margins of a score: crop = { l, r } (fractions of the page width) for every page, pageCrop = { page: { l, r } }
 // for pages with their own. Room for t / b later.
-const cropOut = sc => ({ crop: sc.crop || undefined, pageCrop: sc.pageCrop && Object.keys(sc.pageCrop).length ? sc.pageCrop : undefined });
+// Staff layout per page (systems of staves), see app.js migrateStaves; it travels with the margins.
+const cropOut = sc => ({ crop: sc.crop || undefined, pageCrop: sc.pageCrop && Object.keys(sc.pageCrop).length ? sc.pageCrop : undefined, systems: sc.systems && Object.keys(sc.systems).length ? sc.systems : undefined });
 const segOut = l => l?.length ? l.map(({ from, to, file }) => ({ from, ...(to != null ? { to } : {}), ...(file ? { file } : {}) })) : undefined;
 function mapJSON(p, offsetMs) {
   const scoreRef = sc => !sc ? null : sc.kind === 'lyrics' ? { kind: 'lyrics', text: sc.text, breaks: sc.breaks || [], links: sc.links || undefined, name: sc.name || undefined } : sc.kind === 'pdf' ? { kind: 'pdf', id: sc.id, name: sc.name, type: sc.type, points: sc.points || [], ...cropOut(sc) } : { kind: 'images', items: sc.items.map(({ id, name, type, pages }) => ({ id, name, type, pages })), points: sc.points || [], ...cropOut(sc) };
