@@ -1927,30 +1927,37 @@ async function replaceTrackAudio(t, f) {
   if (piece.tracks.some(x => x.id === m.id)) return toast(tx('That audio is already another track.'));
   const old = t.id, oldMs = t.durationMs, d = await audioDur(f), wasOn = activeTrack === old;
   renameTrack(t, m.id); t.name = m.name; t.type = m.type; if (d) t.durationMs = d; else delete t.durationMs;
+  // A copy made by Duplicate track takes its voice part and name from the new file, if the file name has one.
+  const pc = nameParts(stripExt(m.name)), base = (t.label || '').replace(/\s*\([^)]*\)$/, '');
+  if (pc.length && t.label && t.label !== base && t.label === tx('{name} (copy)', { name: base })) { t.parts = pc; t.label = partsName(pc); }
+  // Another length: the track gets its own copy of the timing to retime, so the tracks it shared with keep theirs.
+  const own = d && oldMs && Math.abs(d - oldMs) > 1500 && piece.tracks.some(x => x !== t && ownerOf(x) === ownerOf(t));
+  if (own) { const copy = cloneJ(setsOf(ownerOf(t))); releaseOwner(t); delete t.timingOf; t.times = copy; }
   // Trims past the end of the new file go back to "end of the file".
   if (d && t.segments) for (const s of t.segments) if (!s.file && s.to != null && s.to > d) delete s.to;
   vCache = null; opCache = {};
   await savePiece(true); await gcMedia([old]); await checkMissing(); renderTracks();
   if (wasOn) await loadTrack(t.id);
-  toast(d && oldMs && Math.abs(d - oldMs) > 1500 ? tx('Audio replaced. The new file is {time} {dir}, so check the timings (Stretch can fix them).', { time: fmt(Math.abs(d - oldMs)), dir: d > oldMs ? tx('longer') : tx('shorter') }) : tx('Audio replaced. Settings and timings are kept.'), 5000);
+  toast(d && oldMs && Math.abs(d - oldMs) > 1500 ? tx('Audio replaced. The new file is {time} {dir}, so check the timings (Stretch can fix them).', { time: fmt(Math.abs(d - oldMs)), dir: d > oldMs ? tx('longer') : tx('shorter') }) + (own ? ' ' + tx('This track now has its own copy of the timings; the other tracks keep theirs.') : '') : tx('Audio replaced. Settings and timings are kept.'), 6000);
   editToolsSheet();
 }
-// Track settings › Duplicate track: a copy of the track with another audio file (voice parts, verses, play order
-// and trims, appended files). It shares the original's timing; Info › Timings can give it its own later.
-async function duplicateTrack(t, f) {
-  const m = await addMedia(f);
-  if (piece.tracks.some(x => x.id === m.id)) return toast(tx('That audio is already a track. Pick another file for the copy.'));
-  const d = await audioDur(f), c = cloneJ({ ...t, times: undefined, timingOf: undefined });
-  c.id = m.id; c.name = m.name; c.type = m.type; if (d) c.durationMs = d; else delete c.durationMs;
+// Track settings › Duplicate track: a copy of the track right away, with the same audio (stored again under a new
+// id, since a track's id is its file's id) and the same voice parts, verses, play order, trims and appended files.
+// It shares the original's timing. Replace audio swaps in the other recording later.
+async function duplicateTrack(t) {
+  let m = await idb.get('media', t.id), blob = m?.blob;
+  if (!blob && piece.src?.k) blob = await sealedBlob(t.id);
+  if (!blob && remoteUrl(t.id)) try { const r = await fetch(remoteUrl(t.id)); if (r.ok) blob = await r.blob(); } catch {}
+  if (!blob) return toast(tx('The audio of this track isn’t on this device. Turn on “Available offline” for it first.'), 5000);
+  const id = 'c' + uid().slice(1), type = m?.type || t.type || blob.type;
+  await idb.put('media', { id, name: t.name, type, size: blob.size, added: Date.now(), blob: blob.type === type ? blob : new Blob([blob], { type }) });
+  const c = cloneJ({ ...t, times: undefined, timingOf: undefined }); c.id = id;
   const o = ownerOf(t); if (o) c.timingOf = o;
-  // The name: the voice part in the new file's name if it has one, else the original's name with "(copy)".
-  const pc = nameParts(stripExt(m.name));
-  if (pc.length) { c.parts = pc; c.label = partsName(pc); } else if (t.label || t.parts?.length) c.label = tx('{name} (copy)', { name: trackLabel(t) }); else delete c.label;
-  if (d && c.segments) for (const s of c.segments) if (!s.file && s.to != null && s.to > d) delete s.to;
+  c.label = tx('{name} (copy)', { name: trackLabel(t) });
   piece.tracks.splice(piece.tracks.indexOf(t) + 1, 0, c);
   openTr.delete(t.id); openTr.add(c.id);
   await savePiece(true); await checkMissing(); renderTracks();
-  toast(tx('Made “{trackLabel}”. It uses the same timings as “{from}”.', { trackLabel: trackLabel(c), from: trackLabel(t) }), 4000);
+  toast(tx('Made “{trackLabel}”. Replace its audio when you have the other recording.', { trackLabel: trackLabel(c) }), 4000);
   editToolsSheet();
 }
 async function fillScore(ref, f) {
@@ -4627,7 +4634,7 @@ function editToolsSheet(isNew) {
         sub(tx('Verses in this audio'), vSeg, t.oneVerse ? h('span', { class: 'muted small' }, tx('Every verse uses the first verse’s timings.')) : null),
         sub('YouTube', ...tv.map(ytRow), h('button', { class: 'btn', type: 'button', onclick: () => ytSheet(t.id) }, tx('+ YouTube link'))),
         h('div', { class: 'row', style: 'justify-content:flex-end;gap:8px;flex-wrap:wrap' },
-          h('button', { class: 'btn', type: 'button', title: tx('A copy of this track with another audio file, same settings and timings'), onclick: () => pickFile('audio/*,.mp3,.m4a,.wav', f => duplicateTrack(t, f)) }, tx('Duplicate track…')),
+          h('button', { class: 'btn', type: 'button', title: tx('A copy of this track with the same audio, settings and timings; replace its audio later'), onclick: () => duplicateTrack(t) }, tx('Duplicate track')),
           twoTapBtn(tx('Remove the track {trackLabel}', { trackLabel: trackLabel(t) }), () => removeTrack(t.id), tx('Remove track'), tx('Remove the track?')))));
   });
   const looseVids = vids.filter(v => !v.track || !piece.tracks.some(t => t.id === v.track));
