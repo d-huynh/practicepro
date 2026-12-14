@@ -3768,6 +3768,22 @@ function systemLayout(sys, H) {
   }
   return { staves: out };
 }
+// How tilted a page is: the angle (within ±3°) at which its dark pixels pile up into the sharpest rows, i.e. at
+// which staff lines run level. Returns the page sheared level (same size; rows read along that slope) and e, how far
+// (pixels) a level line on the straight page strays up or down on the real page across the width x0..x1.
+function straighten(g, x0, x1) {
+  const { gray, w, h: H } = g, cx = (x0 + x1) / 2, xs = [], ys = [];
+  for (let y = 0; y < H; y += 1) for (let x = x0; x < x1; x += 3) if (gray[y * w + x] < 150) { xs.push(x - cx); ys.push(y); }
+  if (xs.length < 500) return { g, e: 0 };
+  const score = t => { const rows = new Float64Array(H + 400); for (let i = 0; i < xs.length; i++) { const r = Math.round(ys[i] - xs[i] * t) + 200; if (r >= 0 && r < rows.length) rows[r]++; } let s = 0; for (const v of rows) s += v * v; return s; };
+  let best = 0, bs = score(0);
+  for (let d = -3; d <= 3.0001; d += 0.1) { const t = Math.tan(d * Math.PI / 180), v = score(t); if (v > bs * 1.0001) { bs = v; best = t; } }
+  for (let d = -0.08; d <= 0.0801; d += 0.02) { const t = best + Math.tan(d * Math.PI / 180), v = score(t); if (v > bs * 1.0001) { bs = v; best = t; } }
+  if (Math.abs(best) < Math.tan(0.05 * Math.PI / 180)) return { g, e: 0 };
+  const out = new Uint8Array(gray.length).fill(255);
+  for (let x = 0; x < w; x++) { const dy = Math.round((x - cx) * best); for (let y = 0; y < H; y++) { const sy = y + dy; if (sy >= 0 && sy < H) out[y * w + x] = gray[sy * w + x]; } }
+  return { g: { gray: out, w, h: H }, e: Math.ceil(Math.abs(best) * (x1 - x0) / 2), t: best };
+}
 const sysCache = new Map(), detectTry = new Map();
 let grayKeep = null;   // the last page read, for "Try again"
 async function systemsOf(n, level = 0) {
@@ -3775,10 +3791,14 @@ async function systemsOf(n, level = 0) {
   if (sysCache.has(key)) return sysCache.get(key);
   const g = grayKeep?.k === pk ? grayKeep.g : await pageGray(n); if (!g) return null;
   grayKeep = { k: pk, g };
+  const x0 = Math.round(c.l * g.w), x1 = Math.round(c.r * g.w);
+  // A tilted scan: detect on the page straightened, then make each staff tall enough to cover its slope.
+  if (!g.straight) g.straight = straighten(g, x0, x1);
+  const sg = g.straight.g, find = lv => findSystems(sg, x0, x1, lv).map(sy => sy.map(st => ({ ...st, t: Math.max(0, st.t - g.straight.e), b: Math.min(g.h - 1, st.b + g.straight.e) })));
   // Looser tries only add: systems found with stricter settings stay, looser ones fill the gaps between them.
-  let systems = findSystems(g, Math.round(c.l * g.w), Math.round(c.r * g.w), DETECT_LEVELS[0]);
+  let systems = find(DETECT_LEVELS[0]);
   for (let k = 1; k <= level; k++) {
-    const more = findSystems(g, Math.round(c.l * g.w), Math.round(c.r * g.w), DETECT_LEVELS[k]);
+    const more = find(DETECT_LEVELS[k]);
     const free = sy => systems.every(o => sy[sy.length - 1].b < o[0].t || sy[0].t > o[o.length - 1].b);
     systems = [...systems, ...more.filter(free)].sort((x, y) => x[0].t - y[0].t);
   }
