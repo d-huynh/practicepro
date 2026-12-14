@@ -729,6 +729,12 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 
 /* Library footer: storage note, storage size, cloud link and version, centred (version last). */
 .libfoot { text-align: center; }
+/* Cloud link + R2 key state (only when this browser has stored keys): lock icon and key name, opens Online storage. */
+.cloudfoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; }
+.keybtn { color: var(--ink); display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; font-size: .85rem; text-decoration: none; max-width: 100%; }
+.keybtn[hidden] { display: none; }
+.keybtn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 14em; }
+.keybtn.open svg { color: var(--accent); }
 /* Password prompts are forms (password managers); the form lays out like the sheet. */
 .pwform { display: flex; flex-direction: column; gap: 14px; }
 /* R2 secret key: a text field shown as dots, so password managers don't save it as the password. */

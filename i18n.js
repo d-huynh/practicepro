@@ -1196,6 +1196,8 @@ const S = {
   'Use Share on a piece to back it up or send it to your choir.': { de: 'Nutze Teilen bei einem Stück, um es zu sichern oder an deinen Chor zu schicken.', uk: 'Скористайтеся «Поділитися» у творі, щоб зберегти копію чи надіслати хору.' },
   'Sharing copyrighted music is prohibited in most countries, and is a known cause of hoarse voices.': { de: 'Urheberrechtlich geschützte Musik zu teilen ist in den meisten Ländern verboten und eine bekannte Ursache für heisere Stimmen.', uk: 'Поширювати музику, захищену авторським правом, заборонено в більшості країн, і це відома причина хриплих голосів.' },
   'Please support the musicians who bring you the joy of singing.': { de: 'Bitte unterstütze die Musiker, die dir die Freude am Singen schenken.', uk: 'Будь ласка, підтримуйте музикантів, які дарують вам радість співу.' },
+  'R2 keys “{name}” are unlocked in this tab. Open Online storage.': { de: 'R2-Schlüssel „{name}“ sind in diesem Tab entsperrt. Online-Speicher öffnen.', uk: 'Ключі R2 «{name}» розблоковані в цій вкладці. Відкрити онлайн-сховище.' },
+  'R2 keys “{name}” are locked. Open Online storage to unlock them.': { de: 'R2-Schlüssel „{name}“ sind gesperrt. Online-Speicher öffnen, um sie zu entsperren.', uk: 'Ключі R2 «{name}» заблоковані. Відкрийте онлайн-сховище, щоб розблокувати їх.' },
   'Upload to your cloud storage': { de: 'In deinen Cloud-Speicher hochladen', uk: 'Вивантажити у свою хмару' },
   'Sync': { de: 'Sync', uk: 'Синхр.' },
   'Breaks': { de: 'Umbrüche', uk: 'Розриви' },

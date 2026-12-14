@@ -1752,7 +1752,7 @@ window.addEventListener('popstate', () => {
   if (piece && !st?.piece) goLibraryNow();
 });
 // Back from Online storage can show this page from the browser's cache: show what changed there meanwhile.
-window.addEventListener('pageshow', e => { if (e.persisted && !piece) renderLibrary(); });
+window.addEventListener('pageshow', e => { if (e.persisted && !piece) { renderLibrary(); showKeyState(); } });
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 
 function scoreFields(allowNone) {
@@ -5632,6 +5632,23 @@ function showVersion() {
   el.textContent = tx('PracticePro {v}{when}', { v, when });
   navigator.serviceWorker?.getRegistration?.().then(r => { if (r?.waiting) el.textContent += ' · ' + tx('update ready, close and reopen the app'); }).catch(() => {});
 }
+// Library footer: when this browser has stored R2 keys, a button shows whether they are unlocked in this tab
+// (sessionStorage pp.r2s, set by the Online storage page) and opens that page, which asks for the password if locked.
+// Nothing is decrypted here.
+function showKeyState() {
+  const b = $('#keyBtn'); if (!b) return;
+  const st = ls.get('r2', null);
+  if (!st?.enc?.ct) { b.hidden = true; return; }
+  let open = false; try { open = !!sessionStorage.getItem('pp.r2s'); } catch {}
+  const name = st.name || st.bucket || 'R2';
+  const icon = open ? 'M8 11V7a4 4 0 0 1 7.9-.9' : 'M8 11V7a4 4 0 0 1 8 0v4';
+  b.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="${icon}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+  b.append(h('span', { text: name }));
+  b.classList.toggle('open', open);
+  const lbl = open ? tx('R2 keys “{name}” are unlocked in this tab. Open Online storage.', { name }) : tx('R2 keys “{name}” are locked. Open Online storage to unlock them.', { name });
+  b.title = lbl; b.setAttribute('aria-label', lbl);
+  b.hidden = false;
+}
 function voicePrompt() {
   if (ls.get('myPart', '') || ls.get('partAsked', false)) return;
   const box = h('div', { class: 'note voiceask', role: 'region', 'aria-label': tx('Your voice part') });
@@ -5645,7 +5662,7 @@ function voicePrompt() {
 }
 
 (async () => {
-  voicePrompt(); showVersion();
+  voicePrompt(); showVersion(); showKeyState();
   try {
     const keys = await idb.keys('pieces');
     if (!keys.length && !ls.get('exampleMade', false)) ls.set('exampleV', 0);
