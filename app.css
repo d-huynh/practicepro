@@ -279,7 +279,7 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .timesbtn[hidden], .rawbtn[hidden] { display: none; }
 /* Raw text toggle: fixed top-right corner of the text pane (left of the section map when it shows), independent of the zoom pill. */
 .rawfab { position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); top: 8px; z-index: 6; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); box-shadow: 0 2px 10px rgba(0,0,0,.2); cursor: pointer; }
-.pane.hasmap .rawfab { right: 72px; }
+.pane.hasmap .rawfab { right: calc(clamp(84px, 24%, 150px) + 8px); }
 .rawfab[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .timesbtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 #timesBtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -521,6 +521,7 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .navtabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 1px; }
 .navtabs::-webkit-scrollbar { display: none; }
 .navtabs[hidden] { display: none; }
+<<<<<<< Updated upstream
 .navtab, .navmap-b { min-height: 44px; min-width: 44px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--raise); color: var(--ink); font: 700 .78rem var(--f-ui); flex: none; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
 .navtab.on, .navmap-b.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .navmap { position: absolute; right: 6px; top: 8px; bottom: 8px; width: 52px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; z-index: 4; scrollbar-width: none; }
@@ -539,6 +540,20 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 .dock.navtouch svg.navlines path { opacity: .55; }
 .dock.navtouch svg.navlines path.on { opacity: 1; }
 .pane.hasmap #score.lyrics, .cpane.hasmap #comp.lyrics { padding-right: 64px; }
+=======
+.navtab, .navmap-b { min-height: 44px; min-width: 48px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--raise); color: var(--ink); font: 700 .95rem var(--f-ui); flex: none; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.navtab.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+/* Vertical section map: a quiet list that fades into the text view (no buttons).
+   Full section names in a small font, a thin line between sections, a soft gradient on its left edge. */
+.navmap { --mapw: clamp(84px, 24%, 150px); position: absolute; right: 0; top: 0; bottom: 0; width: var(--mapw); box-sizing: border-box; padding: 8px max(6px, env(safe-area-inset-right, 0px)) 8px 22px; display: flex; flex-direction: column; overflow-y: auto; z-index: 4; scrollbar-width: none;
+  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--raise) 55%, var(--bg)) 22px); }
+.navmap::-webkit-scrollbar { display: none; }
+.navmap .navmap-b { display: flex; align-items: flex-start; min-width: 0; width: 100%; min-height: 44px; flex: 1 0 44px; padding: 9px 4px 6px 8px; margin: 0; border: 0; border-top: 1px solid color-mix(in srgb, var(--muted) 35%, transparent); border-radius: 0; background: none; color: var(--muted); font: 600 .74rem/1.2 var(--f-ui); text-align: left; white-space: normal; overflow-wrap: anywhere; hyphens: auto; }
+.navmap .navmap-b:first-child { border-top-color: transparent; }
+.navmap .navmap-b.on { color: var(--accent); font-weight: 800; box-shadow: inset 3px 0 0 var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); border-color: color-mix(in srgb, var(--muted) 35%, transparent); }
+.navmap .navmap-b:first-child.on { border-top-color: transparent; }
+.pane.hasmap #score.lyrics, .cpane.hasmap #comp.lyrics { padding-right: clamp(70px, 22%, 136px); }
+>>>>>>> Stashed changes
 .navmarks { position: absolute; top: 0; bottom: 0; pointer-events: none; }
 .navmarks[hidden] { display: none; }
 .navmark { position: absolute; top: 50%; width: 2px; height: 16px; margin: -8px 0 0 -1px; background: var(--ink); opacity: .55; border-radius: 1px; }
@@ -682,9 +697,9 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 .lyrics.editing.haspts .gap { padding-left: 9.6rem; }
 .lyrics.editing.haspts:not(.hasparts) .gap { padding-left: 7.3rem; }
 /* Short panes (phone landscape): tighter edges and gaps so more of the map fits without scrolling. */
-@media (max-height: 500px) { .navmap { top: 4px; bottom: 4px; gap: 2px; } .rawfab { top: 4px; } }
+@media (max-height: 500px) { .navmap { padding-block: 4px; } .navmap .navmap-b { min-height: 40px; flex-basis: 40px; } .rawfab { top: 4px; } }
 /* In the second view the map starts below the swap/layout buttons. */
-.splitctl:not([hidden]) ~ .navmap { top: 48px; }
+.splitctl:not([hidden]) ~ .navmap { padding-top: 48px; }
 /* Track/timing row at the top of the text editor (scrolls with the text) */
 #score > .trackrow { margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-family: var(--f-ui); font-size: 1rem; user-select: none; -webkit-user-select: none; }
 /* Library songs: the row opens the song; ⋮ opens its menu (Duplicate, Delete). */

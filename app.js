@@ -1004,7 +1004,7 @@ function navRender() {
   const src = navSrc();
   if (show && navOn('map') && src) {
     const m = h('nav', { class: 'navmap', 'aria-label': tx('Sections') });
-    navSecs.forEach((x, k) => { const b = navBtn(k, 'navmap-b', x.short); b.style.flexGrow = String(x.lines.length); m.append(b); });
+    navSecs.forEach((x, k) => { const b = navBtn(k, 'navmap-b', x.name); b.style.flexGrow = String(x.lines.length); m.append(b); });
     src.pane.append(m); src.pane.classList.add('hasmap');
   }
   navMarks(); navLayout(); navCur = -2; navTick(nowMs());
