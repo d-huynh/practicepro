@@ -246,7 +246,7 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .prog { display: flex; flex-direction: column; gap: 0; font-variant-numeric: tabular-nums; font-size: .8rem; }
 .prog[hidden] { display: none; }
 .seekrow { position: relative; display: flex; align-items: center; gap: 6px; min-height: 22px; }
-.dock { --tick: color-mix(in srgb, var(--accent) 55%, var(--surface)); }   /* section tick colour: a lighter accent */
+.dock { --tick: color-mix(in srgb, var(--accent) 22%, var(--surface)); }   /* section tick colour: same as the unplayed part of the bar (Dan 2026-12-14) */
 .seekrow:has(.navmarks.labels:not([hidden])) { padding-top: 9px; }
 .seekrow .navmarks { top: 0; bottom: 0; }
 .seekrow:has(.navmarks.labels:not([hidden])) .navmarks { top: 9px; }
@@ -544,12 +544,11 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .navtabs[hidden] { display: none; }
 .navtab, .navmap-b { min-height: 44px; min-width: 44px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--raise); color: var(--ink); font: 700 .78rem var(--f-ui); flex: none; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
 .navtab.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-/* Section tabs are flat text with a thin line underneath (faint accent; the playing one in full accent), so the strip
-   reads as one element with the position bar and its ticks. Same on every Shapes setting. */
-.navtabs .navtab { min-height: 30px; padding: 0 8px; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--muted); font: 700 .76rem var(--f-ui);
-  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--accent) 28%, transparent); }
-.navtabs .navtab.on { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
-.navtabs .navtab.untimed:not(.on) { background: none; box-shadow: none; border-bottom: 2px dashed color-mix(in srgb, var(--muted) 40%, transparent); }
+/* Section tabs are flat text with no underline, so the position bar is the only line in the strip (Dan 2026-12-14).
+   Playing section: accent text on a faint tint; untimed sections: dimmed text. Same on every Shapes setting. */
+.navtabs .navtab { min-height: 30px; padding: 0 8px; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--muted); font: 700 .76rem var(--f-ui); }
+.navtabs .navtab.on { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); border-radius: 6px 6px 0 0; }
+.navtabs .navtab.untimed:not(.on) { background: none; box-shadow: none; border: 0; opacity: .5; }
 /* Lined up with the position bar: buttons placed by navLayout() inside a strip as wide as the bar (or wider: it scrolls). */
 .navtabs.aligned { display: block; padding-right: 8px; }
 .navstrip { position: relative; height: 30px; }
