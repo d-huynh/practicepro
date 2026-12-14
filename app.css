@@ -612,6 +612,7 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .mk-bar { border: 1px solid var(--line); border-radius: 4px; padding: 0 .3em; font-weight: 600; font-variant-numeric: tabular-nums; }
 .mk-dyn { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 700; font-size: .8em; vertical-align: .1em; color: var(--ink); opacity: .8; }
 .mk-dir { font-style: italic; font-size: .7em; vertical-align: .15em; }
+.mk-key { font-weight: 600; color: var(--ink); border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent); border-radius: 4px; padding: 0 .35em; }
 .mk-note { font-style: normal; white-space: normal; background: color-mix(in srgb, var(--hl) 22%, transparent); color: var(--ink); border-radius: 4px; padding: 0 .35em; vertical-align: .15em; }
 .mk-note::before { content: 'ⓘ '; opacity: .7; }
 .lyrics .mline { margin: .35em 0 .2em; line-height: 1.3; }
@@ -622,6 +623,7 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 /* Edit: marks stay as typed text, tinted so they stand out from the words */
 .mk-e { color: var(--muted); font-style: italic; }
 .mk-e-bar { font-style: normal; font-weight: 600; }
+.mk-e-key { font-style: normal; font-weight: 600; }
 .mk-e-note { color: var(--ink); background: color-mix(in srgb, var(--hl) 22%, transparent); border-radius: 3px; font-style: normal; }
 .lyrics.editing .mline { font-size: .85em; padding-left: 7.6rem; }
 @media (max-width: 420px) { .lyrics.editing .mline { padding-left: 7.4rem; } }

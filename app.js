@@ -748,10 +748,14 @@ function markOf(inner) {
   if (DIR_WORDS.has(s.toLowerCase())) return { k: 'dir', text: s, strong: false };
   // "[Intro] [last 8s]": the play-the-end button of this section without words starts 8 s before it ends; "[last off]" hides it.
   if ((m = s.match(/^(?:last|letzte|останні)\s*(?:(\d{1,3}(?:[.,]\d)?)\s*(?:s|sec|sek|с)?|(off|aus|ні|0))$/iu))) { const n = m[2] ? 0 : parseFloat(m[1].replace(',', '.')); return { k: 'last', sec: n, text: '', strong: false, title: n ? tx('Play the last {n} s', { n }) : '' }; }
+  // "[Key: G]", "[Key: D minor]", "[Tonart: Es-Dur]", "[Тональність: A]": the key, or a key change where it comes later.
+  if ((m = s.match(/^(?:key|tonart|тональність)\s*[:\-–—]?\s*(\S.{0,40})$/iu))) { const v = keyName(m[1]); return { k: 'key', text: tx('Key: {key}', { key: v }), key: v, strong: true, title: tx('Key: {key}', { key: v }) }; }
   // "[Chorus] [=]": this repeat keeps the times of the section it copies; "[= Chorus 1]" names which one.
   if ((m = s.match(/^=\s*(.{0,60})$/))) return { k: 'same', text: '', from: m[1].trim(), strong: false, title: tx('Same times as {name}', { name: m[1].trim() || tx('the first one') }) };
   return null;
 }
+// "Bb" → "B♭", "F#m" → "F♯m": accidentals right after the note letter.
+const keyName = v => v.trim().replace(/^([A-Ga-g])(?:(bb|b|♭)|(##|#|♯))(?=$|[\s\-m(,/])/, (a, l, fl, sh) => l + (fl ? '♭'.repeat(fl === 'bb' ? 2 : 1) : '♯'.repeat(sh === '##' ? 2 : 1)));
 function isMarkLine(line) {
   if (!line || !line.includes('[')) return false;
   let any = false;
@@ -1449,6 +1453,7 @@ function powerSheet(existing, lyricsOnly) {
         h('li', null, tx('A section name with no words under it (“[Chorus]” again) repeats the words of the one before. Give its first line a time and the other lines take the same gaps. “[Chorus] [=]” keeps the same times, so Next skips its lines; “[Chorus] [= Chorus 1]” says which one it repeats.')),
         h('li', null, tx('Section names show in each singer’s language: [Verse 2], [Strophe 2] and [Куплет 2] are the same. “[Gloria = G]” gives a section its own short name on the section tabs.')),
         h('li', null, tx('“[#A]” on its own line is a rehearsal section A (a boxed letter, “A” on the tabs). “[Pitch: D]” (or [Ton: D], [Тон: D]) gives the starting note or chord; add “| Bass, Tenor” for some tracks only.')),
+        h('li', null, tx('“[Key: G]” (or [Tonart: G], [Тональність: G]) shows the key; a later one marks a key change, on its own line, after a section name (“[Verse 3] [Key: A]”) or inside a line.')),
         h('li', null, tx('A section line can carry marks after the name: “[Verse 2] [! Goes up a tone] [m.33] [#B]”.')),
         h('li', null, tx('“[Interlude] [last 8s]”: in practice, the section without words gets a button that plays its last 8 seconds (Settings › Advanced sets the default, 5 s). “[last off]” hides the button.')),
         h('li', null, tx('Marks change no timing: [#17] or [m.17] bar number (shown in the left margin), [mf] [p] dynamics, [cresc.] [rit.] [a tempo], [↑] [↓], [~ any direction] in italics. Words like [hum] or [slower] work inside a line.')),
