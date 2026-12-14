@@ -3543,13 +3543,19 @@ function syncPdfBar() {
 }
 function renderStaves() {
   if (mode === 'practice') staffEdit = false;
-  scoreEl.querySelectorAll('.staff, .stplus').forEach(e => e.remove());
+  scoreEl.querySelectorAll('.staff, .stplus, .stpage').forEach(e => e.remove());
   syncPdfBar();
   $('#ptStaffBtn').setAttribute('aria-pressed', staffOn() ? 'true' : 'false');
   if (!staffOn()) return;
   const sc = piece.score, any = Object.values(sc.systems || {}).some(l => l.length);
   $('#hint').textContent = any ? tx('Staves of the pages: drag a label to move a staff, drag its bottom handle to change its height, tap the label for its kind and voices. + on the left adds a staff.')
-    : tx('No staves yet. Detect them on this page or on all pages, or add a treble and bass staff.');
+    : tx('No staves yet. Tap Detect on a page, or Detect all, or add a treble and bass staff.');
+  // Each page gets its own Detect button, so it is always clear which page is read. Pressed again on the same
+  // page it tries looser settings (for pages where it missed staves).
+  for (const pg of scoreEl.querySelectorAll('.page')) {
+    const n = +pg.dataset.p, again = detectTry.has(piece.id + ':' + n);
+    pg.append(h('button', { type: 'button', class: 'stpage', 'data-n': n, title: again ? tx('Detect the staves on this page again, with looser settings') : tx('Find the staves on this page') }, again ? tx('Try again') : tx('Detect')));
+  }
   for (const [key, list] of Object.entries(sc.systems || {})) {
     const n = +key, pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!pg) continue;
     const c = cropOf(sc, n);
@@ -3655,8 +3661,9 @@ const stDrop = e => {
 scoreEl.addEventListener('pointerup', stDrop, true); scoreEl.addEventListener('pointercancel', stDrop, true);
 scoreEl.addEventListener('click', e => {
   if (!staffOn()) return;
-  const del = e.target.closest('.stdel'), plus = e.target.closest('.stplus');
-  if (del) { e.stopPropagation(); delStaff(...stIdx(del)); }
+  const del = e.target.closest('.stdel'), plus = e.target.closest('.stplus'), pb = e.target.closest('.stpage');
+  if (pb) { e.stopPropagation(); detectStaves(false, +pb.dataset.n); }
+  else if (del) { e.stopPropagation(); delStaff(...stIdx(del)); }
   else if (plus) { e.stopPropagation(); const [n, si, k] = stIdx(plus); editStaff(n, si, st => insertStaff(st, k)); }
   else if (e.target.closest('.stlbl, .stgrip')) e.stopPropagation();
 }, true);
@@ -3690,22 +3697,31 @@ async function pageGray(n) {
     cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * sc); cv.height = Math.round(img.naturalHeight * sc);
     const cx = cv.getContext('2d', { willReadFrequently: true }); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
   }
-  const w = cv.width, hh = cv.height, px = cv.getContext('2d').getImageData(0, 0, w, hh).data, dark = new Uint8Array(w * hh);
-  for (let i = 0, j = 0; j < dark.length; i += 4, j++) dark[j] = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) < 150 ? 1 : 0;
-  return { dark, w, h: hh };
+  const w = cv.width, hh = cv.height, px = cv.getContext('2d').getImageData(0, 0, w, hh).data, gray = new Uint8Array(w * hh);
+  for (let i = 0, j = 0; j < gray.length; i += 4, j++) gray[j] = px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11;
+  return { gray, w, h: hh };
 }
-function findSystems(g, x0, x1) {
-  const { dark, w, h: H } = g, span = x1 - x0, at = (x, y) => y >= 0 && y < H && dark[y * w + x];
+// Detection settings, strict to loose. "Try again" on a page steps through them: looser settings find faint,
+// thin or slightly bent staff lines (scans), at the risk of taking other lines for staves. They only add systems.
+const DETECT_LEVELS = [
+  { ink: 150, row: 0.25, lo: 0.75, hi: 1.3, gap: 1 },
+  { ink: 185, row: 0.16, lo: 0.65, hi: 1.45, gap: 2 },
+  { ink: 215, row: 0.1, lo: 0.6, hi: 1.6, gap: 3 },
+];
+function findSystems(g, x0, x1, lv = DETECT_LEVELS[0]) {
+  const { w, h: H } = g, span = x1 - x0, dark = new Uint8Array(g.gray.length);
+  for (let j = 0; j < dark.length; j++) dark[j] = g.gray[j] < lv.ink ? 1 : 0;
+  const at = (x, y) => y >= 0 && y < H && dark[y * w + x];
   const lines = [];
   for (let y = 0; y < H; y++) {
     let c = 0; for (let x = x0; x < x1; x++) c += dark[y * w + x];
-    if (c > span * 0.25) { const l = lines[lines.length - 1]; if (l && l.e === y - 1) l.e = y; else lines.push({ a: y, e: y }); }
+    if (c > span * lv.row) { const l = lines[lines.length - 1]; if (l && l.e >= y - lv.gap) l.e = y; else lines.push({ a: y, e: y }); }
   }
   lines.forEach(l => { l.c = (l.a + l.e) / 2; });
   const staves = [];
   for (let i = 0; i + 4 < lines.length;) {
     const d = [1, 2, 3, 4].map(k => lines[i + k].c - lines[i + k - 1].c), md = [...d].sort((a, b) => a - b)[2];
-    if (md >= 3 && md < H * 0.03 && d.every(v => v > md * 0.75 && v < md * 1.3)) {
+    if (md >= 3 && md < H * 0.03 && d.every(v => v > md * lv.lo && v < md * lv.hi)) {
       const st = { t: lines[i].a, b: lines[i + 4].e, sp: md, rows: [0, 1, 2, 3, 4].map(k => Math.round(lines[i + k].c)) };
       // left end: the first column where at least four of the five lines are dark
       st.lx = x0; for (let x = x0; x < x1; x++) if (st.rows.filter(r => at(x, r) || at(x, r - 1) || at(x, r + 1)).length >= 4) { st.lx = x; break; }
@@ -3752,24 +3768,37 @@ function systemLayout(sys, H) {
   }
   return { staves: out };
 }
-const sysCache = new Map();
-async function systemsOf(n) {
-  const c = cropOf(piece.score, n), key = piece.id + ':' + n + ':' + c.l + ':' + c.r;
+const sysCache = new Map(), detectTry = new Map();
+let grayKeep = null;   // the last page read, for "Try again"
+async function systemsOf(n, level = 0) {
+  const c = cropOf(piece.score, n), pk = piece.id + ':' + n + ':' + c.l + ':' + c.r, key = pk + ':' + level;
   if (sysCache.has(key)) return sysCache.get(key);
-  const g = await pageGray(n); if (!g) return null;
-  const r = { systems: findSystems(g, Math.round(c.l * g.w), Math.round(c.r * g.w)), H: g.h };
+  const g = grayKeep?.k === pk ? grayKeep.g : await pageGray(n); if (!g) return null;
+  grayKeep = { k: pk, g };
+  // Looser tries only add: systems found with stricter settings stay, looser ones fill the gaps between them.
+  let systems = findSystems(g, Math.round(c.l * g.w), Math.round(c.r * g.w), DETECT_LEVELS[0]);
+  for (let k = 1; k <= level; k++) {
+    const more = findSystems(g, Math.round(c.l * g.w), Math.round(c.r * g.w), DETECT_LEVELS[k]);
+    const free = sy => systems.every(o => sy[sy.length - 1].b < o[0].t || sy[0].t > o[o.length - 1].b);
+    systems = [...systems, ...more.filter(free)].sort((x, y) => x[0].t - y[0].t);
+  }
+  const r = { systems, H: g.h };
   sysCache.set(key, r); return r;
 }
-// Detect: the page in view. Detect all: every page. A page's layout is replaced by what was found; a system that
-// was there before with as many staves keeps its kinds and voices (set by hand, or copied).
-async function detectStaves(all) {
-  const pages = all ? [...scoreEl.querySelectorAll('.page')].map(pg => +pg.dataset.p) : [pageInView()?.n].filter(n => n != null);
+// Detect all: every page. Each page's own button (Detect, then Try again with looser settings): that page only.
+// A page's layout is replaced by what was found; a system that was there before with as many staves keeps its
+// kinds and voices (set by hand, or copied). Pages where nothing is found keep their layout.
+async function detectStaves(all, page) {
+  const pages = all ? [...scoreEl.querySelectorAll('.page')].map(pg => +pg.dataset.p) : [page];
   if (!pages.length) return;
-  const btn = all ? $('#stDetectAllBtn') : $('#stDetectBtn'); btn.disabled = true;
+  const btn = all ? $('#stDetectAllBtn') : scoreEl.querySelector(`.stpage[data-n="${page}"]`); if (btn) btn.disabled = true;
+  const tk = piece.id + ':' + page, level = all ? 0 : detectTry.has(tk) ? (detectTry.get(tk) + 1) % DETECT_LEVELS.length : 0;
+  if (!all) detectTry.set(tk, level);
   try {
     const found = new Map();
-    for (const n of pages) { const r = await systemsOf(n); if (r?.systems.length) found.set(n, r.systems.map(sys => systemLayout(sys, r.H))); }
-    if (!found.size) { toast(all ? tx('No staves found on the pages.') : tx('No staves found on this page.'), 4000); return; }
+    for (const n of pages) { const r = await systemsOf(n, level); if (r?.systems.length) found.set(n, r.systems.map(sys => systemLayout(sys, r.H))); }
+    const how = level ? ' ' + tx('(looser settings, try {n} of {m})', { n: level + 1, m: DETECT_LEVELS.length }) : '';
+    if (!found.size) { toast((all ? tx('No staves found on the pages.') : tx('No staves found on this page.')) + how, 4000); renderStaves(); return; }
     let ns = 0;
     editSystems(sys => {
       for (const [n, list] of found) {
@@ -3782,11 +3811,10 @@ async function detectStaves(all) {
       }
     });
     toast(all ? tx('Staves found on {n} of {m} pages ({s} systems). Check them, then fix any by hand (Undo puts them back).', { n: found.size, m: pages.length, s: ns })
-      : txn('Found {n} systems on this page.', ns), 5000);
+      : txn('Found {n} systems on this page.', ns) + how, 5000);
   } catch (e) { toast(tx('Could not read the page: {error}', { error: e.message || e }), 5000); }
-  finally { btn.disabled = false; }
+  finally { if (btn?.isConnected) btn.disabled = false; }
 }
-$('#stDetectBtn').onclick = () => detectStaves(false);
 $('#stDetectAllBtn').onclick = () => detectStaves(true);
 function nextPointIndex(t) {
   const pts = points(), i = findIdx(t);

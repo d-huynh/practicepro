@@ -221,6 +221,8 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .pdfbar .btn { min-height: 36px; padding: 4px 12px; white-space: nowrap; font-size: .9rem; }
 .pdfbar .tsp { flex: 1; min-width: 4px; }
 .pdfbar .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.stpage { position: absolute; z-index: 3; top: 6px; right: 6px; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: 700 .8rem/1 var(--f-ui); box-shadow: 0 1px 4px rgba(0,0,0,.35); cursor: pointer; pointer-events: auto; }
+.stpage:disabled { opacity: .6; }
 .stplus { position: absolute; z-index: 3; width: 28px; height: 28px; margin: -14px 0 0 4px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 700 1.1rem/28px var(--f-ui); box-shadow: 0 1px 4px rgba(0,0,0,.35); cursor: pointer; pointer-events: auto; }
 .stlbl { position: absolute; left: 40px; top: 50%; transform: translateY(-50%); min-width: 34px; min-height: 28px; padding: 2px 8px; border: 0; border-radius: 999px; font: 700 .75rem/1 var(--f-ui); background: var(--men-bg, #dbe8ff); color: var(--men-ink, #1d4aa8); box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: grab; touch-action: none; white-space: nowrap; }
 .staff[data-p="S"] .stlbl, .staff[data-p="A"] .stlbl, .staff[data-p="SA"] .stlbl { background: var(--women-bg, #ffe1ec); color: var(--women-ink, #a3285a); }
