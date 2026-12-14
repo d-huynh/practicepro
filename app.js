@@ -924,12 +924,17 @@ function setVerse(v) { navSoon(); piece.verse = v; vCache = null; savePiece(); r
 /* ---------- Section navigation (experiment: each part can be turned on in the Playback sheet) ---------- */
 // Sections come from the lyric labels ([Verse 1], [Chorus] …). A jump taps the section's first line, so verses
 // sung to the same music switch the verse the same way a tap on the lyrics does.
-const NAV_DEF = { tabs: true, map: false, marks: true, skip: false, hold: true };
+const NAV_DEF = { tabs: true, map: false, marks: true, skip: false, hold: true, align: true, lines: false };
 const navOn = k => ls.get('nav.' + k, NAV_DEF[k]);
 let navSecs = [], navCur = -1, navHeld = 0;
 function navSrc() {
   if (piece?.score?.kind === 'lyrics' && model && !piece.noViews) return { md: model, els: segEls, an: piece.anchors, pane: main.parentNode };
   if (splitOn() && compModel && !compMain.hidden) return { md: compModel, els: compSegEls, an: compAnchors(), pane: $('#cpane') };
+  // Sheet music only on screen: the sections still come from the text, so the PDF view gets the same navigation.
+  // Jumps then go by time (no lines on screen to tap).
+  const am = piece?.score?.kind !== 'lyrics' ? altModel() : null;
+  if (am) return { md: am, els: [], an: compAnchors(), pane: main.parentNode };
+  if (piece?.score?.kind === 'lyrics' && model) return { md: model, els: [], an: piece.anchors, pane: main.parentNode };
   return null;
 }
 function navShort(n) { return secInfo(n).short; }
@@ -956,7 +961,16 @@ function navJump(k) {
   const x = navSecs[k], src = navSrc(); if (!x || !src) return;
   lastUserScroll = 0; compUserScroll = 0;
   const el = src.els[x.segs[0]];
-  if (el?.isConnected) el.click(); else if (x.t != null) seekPlay(x.t + 5);
+  if (el?.isConnected) el.click();
+  else {   // no text on screen (sheet music only): switch the verse the way a tap on its line would, then seek
+    const vc = verses();
+    if (vc && vc.md === src.md && vc.vi.count > 1) {
+      const b = vc.vi.blockOfLine.get(src.md.segs[x.segs[0]]?.line), cur = piece.verse || 0;
+      const want = b?.base ? b.verse : b?.timed ? 0 : cur;
+      if (want !== cur) { setVerse(want); navBuild(); }
+    }
+    const t = navSecs[k]?.t; if (t != null) seekPlay(t + 5); else toast(tx('This section has no timing in what is playing now.'));
+  }
   // Put the section's first line where the current line usually sits, not at the top of the pane.
   if (el?.isConnected) requestAnimationFrame(() => { lastUserScroll = 0; compUserScroll = 0; follow(el, false, null, src.pane === main.parentNode ? main : compMain); });
 }
@@ -984,7 +998,8 @@ function navRender() {
   navBuild();
   const show = navSecs.length > 0;
   const tabs = $('#navTabs'); tabs.textContent = ''; tabs.hidden = !(show && navOn('tabs'));
-  if (!tabs.hidden) navSecs.forEach((x, k) => tabs.append(navBtn(k, 'navtab', x.short)));
+  // A section with no timing in what is playing now (another verse of a one-verse track) is shown faded.
+  if (!tabs.hidden) navSecs.forEach((x, k) => tabs.append(navBtn(k, 'navtab' + (x.t == null ? ' untimed' : ''), x.short)));
   document.querySelectorAll('.navmap').forEach(e => e.remove()); document.querySelectorAll('.pane.hasmap, .cpane.hasmap').forEach(e => e.classList.remove('hasmap'));
   const src = navSrc();
   if (show && navOn('map') && src) {
@@ -992,7 +1007,72 @@ function navRender() {
     navSecs.forEach((x, k) => { const b = navBtn(k, 'navmap-b', x.short); b.style.flexGrow = String(x.lines.length); m.append(b); });
     src.pane.append(m); src.pane.classList.add('hasmap');
   }
-  navMarks(); navCur = -2; navTick(nowMs());
+  navMarks(); navLayout(); navCur = -2; navTick(nowMs());
+}
+// Section buttons lined up with the position bar: each button starts above its mark and reaches to the next
+// section, like a strip of the song. Short sections still get a full-size button (≥ 44 px); the long ones give
+// up the room. When even that doesn't fit, the row is wider than the bar and scrolls.
+function navLayout() {
+  const tabs = $('#navTabs'), dock = $('#dock');
+  tabs.classList.remove('aligned'); tabs.style.paddingLeft = ''; dock.classList.remove('navlines');
+  const inner0 = tabs.querySelector('.navstrip'); if (inner0) tabs.append(...inner0.children), inner0.remove();
+  const bs = [...tabs.children]; bs.forEach(b => { b.style.left = ''; b.style.width = ''; });
+  navLines();
+  const d = (audio.duration || 0) * 1000, seek = $('#seek');
+  if (tabs.hidden || !navOn('align') || !d || !seek.offsetWidth || !bs.length) return;
+  const W = seek.offsetWidth - 16, off = seek.getBoundingClientRect().left - tabs.getBoundingClientRect().left + 8;
+  // Each section's share of the bar: from its start to the next section that starts later.
+  const ts = navSecs.map(x => x.t), sorted = ts.filter(t => t != null && t < d).sort((a, b) => a - b);
+  const want = ts.map(t => { if (t == null || t >= d) return 0; const n = sorted.find(u => u > t); return ((n ?? d) - t) / d * W; });
+  const lead = sorted.length ? sorted[0] / d * W : 0;
+  const min = bs.map(b => Math.max(44, b.offsetWidth));
+  const need = min.reduce((a, b) => a + b, 0);
+  let w;
+  if (need >= W) w = min;
+  else {   // water-filling: sections smaller than a button get a button; the rest share what's left by length
+    const fix = new Array(bs.length).fill(false); let leadW = lead;
+    for (let it = 0; it < bs.length + 1; it++) {
+      const fixed = min.reduce((a, m, i) => a + (fix[i] ? m : 0), 0), free = want.reduce((a, v, i) => a + (fix[i] ? 0 : v), 0) + lead;
+      const sc = free > 0 ? Math.min(1, (W - fixed) / free) : 1; let ch = false;
+      want.forEach((v, i) => { if (!fix[i] && v * sc < min[i]) { fix[i] = true; ch = true; } });
+      leadW = lead * sc; w = want.map((v, i) => fix[i] ? min[i] : v * sc);
+      if (!ch) break;
+    }
+    // Room left over (untimed or rounding): keep the strip inside the bar.
+    const tot = leadW + w.reduce((a, b) => a + b, 0); if (tot > W) leadW = Math.max(0, leadW - (tot - W));
+    w.lead = leadW;
+  }
+  const strip = h('div', { class: 'navstrip' }); let x = w.lead || 0;
+  bs.forEach((b, i) => { b.style.left = x.toFixed(1) + 'px'; b.style.width = (w[i] - 3).toFixed(1) + 'px'; x += w[i]; strip.append(b); });
+  strip.style.width = Math.max(x, W).toFixed(1) + 'px';
+  tabs.append(strip); tabs.classList.add('aligned'); tabs.style.paddingLeft = Math.max(0, off).toFixed(1) + 'px';
+  tabs.classList.toggle('fits', need < W);
+  navLines();
+}
+// Optional thin lines from each button down to its mark: always for the playing section, for all of them while
+// a finger is on the bar or the buttons.
+function navLines() {
+  const dock = $('#dock'); let svg = dock.querySelector('svg.navlines'); svg?.remove();
+  const tabs = $('#navTabs'), lay = $('#navMarks');
+  if (!navOn('lines') || tabs.hidden || lay.hidden) { dock.classList.remove('navlines'); return; }
+  dock.classList.add('navlines');
+  const dr = dock.getBoundingClientRect(), lr = lay.getBoundingClientRect(), tr = tabs.getBoundingClientRect();
+  const d = (audio.duration || 0) * 1000, w = $('#seek').offsetWidth - 16;
+  const NS = 'http://www.w3.org/2000/svg';
+  svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'navlines'); svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('width', dr.width); svg.setAttribute('height', dr.height);
+  const y1 = tr.bottom - dr.top - 1, y2 = lr.top - dr.top + lr.height / 2 - 8;
+  tabs.querySelectorAll('.navtab').forEach(b => {
+    const x = navSecs[+b.dataset.k]; if (x?.t == null || x.t >= d) return;
+    const br = b.getBoundingClientRect(), mx = lr.left - dr.left + 8 + x.t / d * w;
+    let bx = tabs.classList.contains('aligned') ? br.left - dr.left + 1.5 : br.left - dr.left + br.width / 2;
+    bx = Math.max(tr.left - dr.left, Math.min(tr.right - dr.left, bx));   // scrolled out of sight: stick to the edge
+    const pth = document.createElementNS(NS, 'path'), my = (y1 + y2) / 2;
+    pth.setAttribute('d', `M${bx.toFixed(1)} ${y1.toFixed(1)} C${bx.toFixed(1)} ${my.toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)} ${mx.toFixed(1)} ${y2.toFixed(1)}`);
+    pth.setAttribute('data-k', b.dataset.k); if (+b.dataset.k === navCur) pth.classList.add('on');
+    svg.append(pth);
+  });
+  dock.append(svg);
 }
 function navMarks() {
   const lay = $('#navMarks'); lay.textContent = '';
@@ -1001,8 +1081,9 @@ function navMarks() {
   if (lay.hidden) return;
   lay.style.left = $('#seek').offsetLeft + 'px'; lay.style.width = $('#seek').offsetWidth + 'px';
   const w = $('#seek').offsetWidth - 16; let lastPx = -1e9;
+  const btns = navOn('tabs') && navOn('align');   // the buttons above already name each mark
   for (const x of navSecs) if (x.t != null && x.t < d) {
-    const px = x.t / d * w, lab = px - lastPx >= 24; if (lab) lastPx = px;   // labels only where they don't collide
+    const px = x.t / d * w, lab = !btns && px - lastPx >= 24; if (lab) lastPx = px;   // labels only where they don't collide
     lay.append(h('span', { class: 'navmark', style: `left:${(8 + px).toFixed(1)}px` }, lab ? h('i', { text: x.short }) : null));
   }
 }
@@ -1018,8 +1099,8 @@ function navTick(t) {
   if (!navSecs.length || manualOn()) return;
   let k = -1, bt = -1; navSecs.forEach((x, i) => { if (x.t != null && x.t <= t + 50 && x.t >= bt) { bt = x.t; k = i; } });
   if (k === navCur) return; navCur = k;
-  document.querySelectorAll('.navtab, .navmap-b').forEach(b => b.classList.toggle('on', +b.dataset.k === k));
-  const cur = document.querySelector('.navtab.on'); if (cur) { const p = cur.parentNode, l = cur.offsetLeft - p.offsetLeft; if (l < p.scrollLeft || l + cur.offsetWidth > p.scrollLeft + p.clientWidth) p.scrollTo({ left: l - 40, behavior: 'smooth' }); }
+  document.querySelectorAll('.navtab, .navmap-b, svg.navlines path').forEach(b => b.classList.toggle('on', +b.dataset.k === k));
+  const cur = document.querySelector('.navtab.on'); if (cur) { const p = $('#navTabs'), l = cur.getBoundingClientRect().left - p.getBoundingClientRect().left + p.scrollLeft; if (l < p.scrollLeft || l + cur.offsetWidth > p.scrollLeft + p.clientWidth) p.scrollTo({ left: l - 40, behavior: 'smooth' }); }
 }
 function navSkip(dir) {
   const t = nowMs(), ts = navSecs.map(x => x.t).filter(x => x != null).sort((a, b) => a - b);
@@ -1035,7 +1116,9 @@ function navSettings() {
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Navigation (trying out)')),
     opt('tabs', tx('Section buttons'), tx('A row of buttons above the player: V1, C, V2 …')),
     opt('map', tx('Section map'), tx('A strip on the right of the lyrics, sized by section')),
+    opt('align', tx('Line up buttons with the bar'), tx('Each section button starts above its mark; the row scrolls when they don\'t fit')),
     opt('marks', tx('Marks on the position bar'), tx('Letting go of the slider near a mark lands on that section')),
+    opt('lines', tx('Lines from buttons to marks'), tx('For the playing section, and for all while you touch the bar')),
     opt('skip', tx('⏮ ⏭ jump by section'), tx('Instead of line by line')),
     opt('hold', tx('Hold a section to loop it'), tx('Hold a section button until it buzzes')));
 }
@@ -5348,6 +5431,10 @@ $('#ptUndoBtn').onclick = () => { const s = pointsUndo.pop(); if (!s) return; co
   if ('an' in o) { const lv = viewsOf(piece).lv; if (lv) { if (o.links) lv.score.links = o.links; else delete lv.score.links; } piece.anchors = o.an; piece.loose = o.loose || []; vCache = null; compIdx = -2; } const byId = new Map(o.pts.map(q => [q.id, q])); for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q = a.pid && byId.get(a.pid); if (q) { a.page = q.page; a.pt = q.pt.slice(); } } curIdx = -2; savePiece(); tick(); renderDots(); updatePointsHint(); setMode(mode, true); };
 $('#ptDelBtn').onclick = () => { if (selPoint == null || !points().length) return; editPoints(list => { list.splice(selPoint, 1); selPoint = list.length ? Math.max(0, Math.min(selPoint - 1, list.length - 1)) : null; }); };
 const seekEl = $('#seek');
+// Touching the bar or the section buttons shows every button-to-mark line (when lines are on).
+{ const dock = $('#dock'); let t = 0; const on = () => { clearTimeout(t); dock.classList.add('navtouch'); }, off = () => { clearTimeout(t); t = setTimeout(() => dock.classList.remove('navtouch'), 900); };
+  for (const el of [seekEl, $('#navTabs')]) { el.addEventListener('pointerdown', on); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, off); }
+  let st = 0; $('#navTabs').addEventListener('scroll', () => { cancelAnimationFrame(st); st = requestAnimationFrame(navLines); }, { passive: true }); }
 seekEl.addEventListener('input', () => { seeking = true; const d = (audio.duration || 0) * 1000; $('#tCur').textContent = fmt(seekEl.value / 1000 * d); });
 seekEl.addEventListener('change', () => { const d = (audio.duration || 0) * 1000; seeking = false; seekTo(navSnap(seekEl.value / 1000 * d)); lastUserScroll = 0; });
 const sp = $('#speedSel'); SPEEDS.forEach(v => sp.append(h('option', { value: v }, (v / 100) + '×'))); sp.value = speed;
