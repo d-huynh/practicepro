@@ -1061,7 +1061,7 @@ function navLines() {
   const NS = 'http://www.w3.org/2000/svg';
   svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'navlines'); svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('width', dr.width); svg.setAttribute('height', dr.height);
-  const y1 = tr.bottom - dr.top - 1, y2 = lr.top - dr.top + lr.height / 2 - 8;
+  const y1 = tr.bottom - dr.top - 1, y2 = lr.top - dr.top + lr.height / 2 - 9;   // top of the tick
   tabs.querySelectorAll('.navtab').forEach(b => {
     const x = navSecs[+b.dataset.k]; if (x?.t == null || x.t >= d) return;
     const br = b.getBoundingClientRect(), mx = lr.left - dr.left + 8 + x.t / d * w;
@@ -1082,6 +1082,7 @@ function navMarks() {
   lay.style.left = $('#seek').offsetLeft + 'px'; lay.style.width = $('#seek').offsetWidth + 'px';
   const w = $('#seek').offsetWidth - 16; let lastPx = -1e9;
   const btns = navOn('tabs') && navOn('align');   // the buttons above already name each mark
+  lay.classList.toggle('labels', !btns);
   for (const x of navSecs) if (x.t != null && x.t < d) {
     const px = x.t / d * w, lab = !btns && px - lastPx >= 24; if (lab) lastPx = px;   // labels only where they don't collide
     lay.append(h('span', { class: 'navmark', style: `left:${(8 + px).toFixed(1)}px` }, lab ? h('i', { text: x.short }) : null));
@@ -2735,7 +2736,7 @@ function cdTick(t) {
 function updateTimes() {
   const d = (audio.duration || 0) * 1000;
   $('#tCur').textContent = fmt(nowMs()); $('#tDur').textContent = fmt(d);
-  if (!seeking) $('#seek').value = d ? Math.round(nowMs() / d * 1000) : 0;
+  if (!seeking) { const sk = $('#seek'); sk.value = d ? Math.round(nowMs() / d * 1000) : 0; sk.style.setProperty('--p', sk.value / 1000); }
 }
 function seekTo(ms) { if (!audio.src) return; if (rerec?.auto) { rerec = null; updateRerecUi(); } audio.currentTime = Math.max(0, ms) / 1000; tick(); }
 // Tapping a line or a dot: go there and play, even when the player was paused.
@@ -5483,7 +5484,7 @@ const seekEl = $('#seek');
 { const dock = $('#dock'); let t = 0; const on = () => { clearTimeout(t); dock.classList.add('navtouch'); }, off = () => { clearTimeout(t); t = setTimeout(() => dock.classList.remove('navtouch'), 900); };
   for (const el of [seekEl, $('#navTabs')]) { el.addEventListener('pointerdown', on); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, off); }
   let st = 0; $('#navTabs').addEventListener('scroll', () => { cancelAnimationFrame(st); st = requestAnimationFrame(navLines); }, { passive: true }); }
-seekEl.addEventListener('input', () => { seeking = true; const d = (audio.duration || 0) * 1000; $('#tCur').textContent = fmt(seekEl.value / 1000 * d); });
+seekEl.addEventListener('input', () => { seeking = true; seekEl.style.setProperty('--p', seekEl.value / 1000); const d = (audio.duration || 0) * 1000; $('#tCur').textContent = fmt(seekEl.value / 1000 * d); });
 seekEl.addEventListener('change', () => { const d = (audio.duration || 0) * 1000; seeking = false; seekTo(navSnap(seekEl.value / 1000 * d)); lastUserScroll = 0; });
 const sp = $('#speedSel'); SPEEDS.forEach(v => sp.append(h('option', { value: v }, (v / 100) + '×'))); sp.value = speed;
 sp.onchange = () => { speed = +sp.value; applySpeed(); };
