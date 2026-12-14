@@ -1903,10 +1903,54 @@ function pickFile(accept, cb, multiple) {
 }
 async function fillTrack(t, f) {
   const m = await addMedia(f);
-  if (m.id !== t.id) { toast(tx('This file is not exactly the one the timings were made with. Check that they still line up.'), 5000); if (piece.mapTrack === t.id) piece.mapTrack = m.id; t.id = m.id; }
+  if (m.id !== t.id) { toast(tx('This file is not exactly the one the timings were made with. Check that they still line up.'), 5000); renameTrack(t, m.id); }
   else toast(tx('Audio matched.'));
   t.name = m.name; t.type = m.type; savePiece(true);
   await checkMissing(); renderTracks(); await loadTrack(t.id);
+}
+// A track's id is its audio file's id: a new file means a new id, and everything that points at the track follows.
+function renameTrack(t, id) {
+  const old = t.id; if (old === id) return;
+  t.id = id;
+  for (const x of piece.tracks) if (x.timingOf === old) x.timingOf = id;
+  for (const v of getVideos(piece)) if (v.track === old) v.track = id;
+  for (const k of ['mapTrack', 'userTrack', 'activeTrack']) if (piece[k] === old) piece[k] = id;
+  if (timingOwner() === old) hideProp(piece, '_tOn', id);
+  if (activeTrack === old) activeTrack = id;
+}
+// Track settings › Audio › Replace audio: another file becomes the track's own audio. Voice parts, name, play order,
+// trims, verses, YouTube link and timing stay; a different length gets a note to check the timings (Stretch).
+async function replaceTrackAudio(t, f) {
+  const m = await addMedia(f);
+  if (m.id === t.id) return toast(tx('That is the same audio file.'));
+  if (piece.tracks.some(x => x.id === m.id)) return toast(tx('That audio is already another track.'));
+  const old = t.id, oldMs = t.durationMs, d = await audioDur(f), wasOn = activeTrack === old;
+  renameTrack(t, m.id); t.name = m.name; t.type = m.type; if (d) t.durationMs = d; else delete t.durationMs;
+  // Trims past the end of the new file go back to "end of the file".
+  if (d && t.segments) for (const s of t.segments) if (!s.file && s.to != null && s.to > d) delete s.to;
+  vCache = null; opCache = {};
+  await savePiece(true); await gcMedia([old]); await checkMissing(); renderTracks();
+  if (wasOn) await loadTrack(t.id);
+  toast(d && oldMs && Math.abs(d - oldMs) > 1500 ? tx('Audio replaced. The new file is {time} {dir}, so check the timings (Stretch can fix them).', { time: fmt(Math.abs(d - oldMs)), dir: d > oldMs ? tx('longer') : tx('shorter') }) : tx('Audio replaced. Settings and timings are kept.'), 5000);
+  editToolsSheet();
+}
+// Track settings › Duplicate track: a copy of the track with another audio file (voice parts, verses, play order
+// and trims, appended files). It shares the original's timing; Info › Timings can give it its own later.
+async function duplicateTrack(t, f) {
+  const m = await addMedia(f);
+  if (piece.tracks.some(x => x.id === m.id)) return toast(tx('That audio is already a track. Pick another file for the copy.'));
+  const d = await audioDur(f), c = cloneJ({ ...t, times: undefined, timingOf: undefined });
+  c.id = m.id; c.name = m.name; c.type = m.type; if (d) c.durationMs = d; else delete c.durationMs;
+  const o = ownerOf(t); if (o) c.timingOf = o;
+  // The name: the voice part in the new file's name if it has one, else the original's name with "(copy)".
+  const pc = nameParts(stripExt(m.name));
+  if (pc.length) { c.parts = pc; c.label = partsName(pc); } else if (t.label || t.parts?.length) c.label = tx('{name} (copy)', { name: trackLabel(t) }); else delete c.label;
+  if (d && c.segments) for (const s of c.segments) if (!s.file && s.to != null && s.to > d) delete s.to;
+  piece.tracks.splice(piece.tracks.indexOf(t) + 1, 0, c);
+  openTr.delete(t.id); openTr.add(c.id);
+  await savePiece(true); await checkMissing(); renderTracks();
+  toast(tx('Made “{trackLabel}”. It uses the same timings as “{from}”.', { trackLabel: trackLabel(c), from: trackLabel(t) }), 4000);
+  editToolsSheet();
 }
 async function fillScore(ref, f) {
   const m = await addMedia(f);
@@ -4514,7 +4558,8 @@ function trackAudioBox(t) {
     });
     box.append(h('span', { class: 'muted small' }, (isFinite(at) ? tx('Played one after another, {time} in all.', { time: fmt(at) }) : tx('Played one after another.')) + ' ' + tx('Start and end trim each one (empty end = end of the file); ⧉ plays it again. The track’s timings follow this order.')),
       h('div', { class: 'seg-foot' },
-        h('button', { class: 'btn', type: 'button', onclick: () => appendSheet(t) }, tx('+ Append audio'))));
+        h('button', { class: 'btn', type: 'button', onclick: () => appendSheet(t) }, tx('+ Append audio')),
+        h('button', { class: 'btn', type: 'button', title: tx('Use another file as this track’s audio; settings and timings stay'), onclick: () => pickFile('audio/*,.mp3,.m4a,.wav', f => replaceTrackAudio(t, f)) }, tx('Replace audio…'))));
   };
   draw();
   return box;
@@ -4580,7 +4625,9 @@ function editToolsSheet(isNew) {
         sub(tx('Audio'), trackAudioBox(t)),
         sub(tx('Verses in this audio'), vSeg, t.oneVerse ? h('span', { class: 'muted small' }, tx('Every verse uses the first verse’s timings.')) : null),
         sub('YouTube', ...tv.map(ytRow), h('button', { class: 'btn', type: 'button', onclick: () => ytSheet(t.id) }, tx('+ YouTube link'))),
-        h('div', { class: 'row', style: 'justify-content:flex-end' }, twoTapBtn(tx('Remove the track {trackLabel}', { trackLabel: trackLabel(t) }), () => removeTrack(t.id), tx('Remove track'), tx('Remove the track?')))));
+        h('div', { class: 'row', style: 'justify-content:flex-end;gap:8px;flex-wrap:wrap' },
+          h('button', { class: 'btn', type: 'button', title: tx('A copy of this track with another audio file, same settings and timings'), onclick: () => pickFile('audio/*,.mp3,.m4a,.wav', f => duplicateTrack(t, f)) }, tx('Duplicate track…')),
+          twoTapBtn(tx('Remove the track {trackLabel}', { trackLabel: trackLabel(t) }), () => removeTrack(t.id), tx('Remove track'), tx('Remove the track?')))));
   });
   const looseVids = vids.filter(v => !v.track || !piece.tracks.some(t => t.id === v.track));
 
@@ -4600,6 +4647,7 @@ function editToolsSheet(isNew) {
     twoTapBtn(tx('Remove the text'), () => removeView(true)))); }
   for (const e of pieceAudio()) fileRows.push(h('div', { class: 'fl-row' }, h('span', { class: 'fl-kind' }, tx('Audio')),
     h('span', { class: 'fl-name' }, h('span', null, e.f.name), h('span', { class: 'muted small' }, (e.f.durationMs ? ' · ' + fmt(e.f.durationMs) : '') + ' · ' + [e.main ? trackLabel(e.main) : '', ...e.more.map(t => '+' + trackLabel(t))].filter(Boolean).join(', ') + (missing.includes(e.f.id) ? ' · ' + tx('missing') : ''))),
+    e.main ? h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Replace {name}', { name: e.f.name }), title: tx('Replace audio…'), onclick: () => pickFile('audio/*,.mp3,.m4a,.wav', f => replaceTrackAudio(e.main, f)) }, '⇄') : null,
     e.main ? twoTapBtn(tx('Remove {name} and its track', { name: e.f.name }), () => removeTrack(e.main.id)) : twoTapBtn(tx('Remove {name}', { name: e.f.name }), async () => { for (const t of e.more) await removeExtra(t, e.f.id, true); editToolsSheet(); })));
 
   const vc = verses(), vn = vc ? vc.vi.count : 0, vOpen = openTr.has('#verses');
