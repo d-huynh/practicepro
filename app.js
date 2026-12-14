@@ -2131,7 +2131,7 @@ function markOther() {
   if (othIdx < 0 || !model) return;
   const vc = verses();
   const cs = routeSegs(piece.anchors, model, vc && vc.v > 0 && vc.md === model ? vc.map.fwd : null)[othIdx];
-  if (cs >= 0) segEls[cs]?.classList.add('othcur');
+  if (cs >= 0) { segEls[cs]?.classList.add('othcur'); if (lastCs < 0 && segEls[cs]) follow(segEls[cs]); }   // nothing of the singer's own is current: follow the other part
 }
 function findIdx(t) {
   const a = piece.anchors; let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
@@ -2545,11 +2545,29 @@ function clearTimes(seg, scope, blk) {
 }
 // Next timing after index i that the current part follows.
 function nextFor(a, i, md) { const p = curPart(); let k = i + 1; while (k < a.length && !forPart(a[k], p, md)) k++; return k; }
+// After a section without words ([Intro]): where the words start. The singer's next timing, or an earlier line
+// that another part sings (S+A start the verse, T+B join later): the section ends there for everyone.
+function wordsAt(a, i, md) {
+  const k = nextFor(a, i, md); if (!md || i < 0 || !a[i]) return k;
+  const s = segOf(a[i], md), off = offTrackLines(md);
+  for (let j = i + 1; j < k; j++) {
+    const x = a[j]; if (x.line == null || x.t <= a[i].t) continue;
+    const g = segOf(x, md), sg = md.segs[g];
+    if (g >= 0 && g !== s && sg && !sg.empty && !off.has(sg.line)) return j;
+  }
+  return k;
+}
+// Practice: once another part's words have started after a section without words, that section is over for this
+// singer too. Nothing of theirs is current (the other part's line has the soft highlight) until their own line comes.
+function introOver(a, i, t, md) {
+  if (mode !== 'practice' || !md || i < 0 || !md.segs[segOf(a[i], md)]?.empty) return false;
+  const w = wordsAt(a, i, md); return w < a.length && a[w].t <= t;
+}
 function tick() {
   if (!piece) return;
   const t = nowMs();
   updateTimes();
-  const i = findIdx(t);
+  let i = findIdx(t); if (introOver(piece.anchors, i, t, isLyrics() ? model : null)) i = -1;
   if (i !== curIdx) { curIdx = i; highlight(); }
   const o = othIdxAt(t); if (o !== othIdx) { othIdx = o; markOther(); }
   tpFollow();
@@ -2566,7 +2584,7 @@ function cdTick(t) {
     const rate = audio.playbackRate || 1;
     const add = (md, els, idx, cs, a) => {
       if (!md || cs < 0 || idx < 0 || !md.segs[cs]?.empty) return;
-      const k = nextFor(a, idx, md); if (k >= a.length) return;
+      const k = wordsAt(a, idx, md); if (k >= a.length) return;
       const left = (a[k].t - t) / 1000 / rate; if (!(left > 0)) return;
       const row = els[cs]?.parentNode; if (row) want.push([row, Math.ceil(left)]);
     };
@@ -2658,7 +2676,7 @@ function lastBtn(md, li, i) {
   // Show it only when the section is clearly longer than that (its first timing to the next one for this part).
   const an = md === model ? piece.anchors : compAnchors(), k = an.findIndex(a => segOf(a, md) === i);
   if (k < 0) return null;
-  const nx = nextFor(an, k, md), end = nx < an.length ? an[nx].t : (audio.duration || 0) * 1000;
+  const nx = wordsAt(an, k, md), end = nx < an.length ? an[nx].t : (audio.duration || 0) * 1000;
   if (end && end - an[k].t < (sec + 3) * 1000) return null;
   const lbl = tx('Last {n} s', { n: sec });
   return h('button', { type: 'button', class: 'lastbtn', title: tx('Play from {n} s before the words start', { n: sec }), 'aria-label': tx('Play from {n} s before the words start', { n: sec }),
@@ -2670,7 +2688,7 @@ function playLast(md, i, sec, sp) {
   if (isMain) { lastUserScroll = 0; seekToSeg(i); } else if (sp) sp.click();
   const an = isMain ? piece.anchors : compAnchors(), idx = isMain ? curIdx : compIdx;
   if (idx < 0 || !an[idx]) return;
-  const nx = nextFor(an, idx, md), end = nx < an.length ? an[nx].t : (audio.duration || 0) * 1000;
+  const nx = wordsAt(an, idx, md), end = nx < an.length ? an[nx].t : (audio.duration || 0) * 1000;
   if (!end) return;
   seekPlay(Math.max(an[idx].t + 5, end - sec * 1000));
 }
@@ -3686,6 +3704,7 @@ function compTick(t, force) {
   const a = compAnchors(); let lo = 0, hi = a.length - 1, i = -1;
   while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { i = m; lo = m + 1; } else hi = m - 1; }
   { const p = curPart(); while (i >= 0 && !forPart(a[i], p, compModel)) i--; }
+  if (introOver(a, i, t, compModel)) i = -1;
   if (i === compIdx && !force) return;
   compIdx = i; const cur = i >= 0 ? a[i] : null;
   if (compModel) {
