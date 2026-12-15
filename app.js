@@ -4200,7 +4200,7 @@ compEl.addEventListener('click', e => {
   }
   const k = a.findIndex(x => segOf(x, compModel) === i);
   if (k < 0) return toast(isLinked(piece) ? tx('This line has no timing yet.') : tx('These lyrics have no timings yet. Add them in Edit with Times.'), 4000);
-  seekPlay(a[k].t + 5); compUserScroll = 0;
+  lastUserScroll = 0; compUserScroll = 0; seekPlay(a[k].t + 5); showScoreAt(a[k].t + 5);
 });
 
 /* ---------- Highlight and follow ---------- */
@@ -4684,8 +4684,25 @@ function seekToSeg(i) {
   let k = occ[0];
   if (curIdx >= 0 && segOf(piece.anchors[curIdx]) === i) k = occ.find(x => x > curIdx) ?? occ[0];
   if (videoOnly()) { curIdx = k; highlight(true); setYtLink(piece.anchors[k].t, model.segs[i]?.text); return; }
-  seekPlay(piece.anchors[k].t + 5); lastUserScroll = 0;
+  lastUserScroll = 0; compUserScroll = 0; seekPlay(piece.anchors[k].t + 5); showScoreAt(piece.anchors[k].t + 5);
   if (vChanged) highlight(true);   // same audio time in another verse: move the highlight to that verse's line
+}
+// A tapped line that another part sings first (S+A start the verse, T+B come in later): the singer's own timing
+// is still an earlier one, so the score would stay where it was. Scroll the score to the tapped spot anyway;
+// the marker and following go on as usual once the singer's own timing comes.
+function showScoreAt(t) {
+  if (mode !== 'practice' || !piece) return;
+  const views = [];
+  if (isPages()) views.push([piece.anchors, scoreEl, main, piece.score, () => curIdx]);
+  if (splitOn() && compPages()) views.push([compAnchors(), compEl, compMain, piece.alt.score, () => compIdx]);
+  if (views.length) requestAnimationFrame(() => {
+    for (const [a, root, box, sc, own] of views) {
+      let k = -1; for (let j = 0; j < a.length && a[j].t <= t; j++) if (a[j].page != null && a[j].pt) k = j;
+      if (k < 0 || k <= own()) continue;   // the singer's own spot is this one already, or a later one
+      const pg = root.querySelector(`.page[data-p="${a[k].page}"]`); if (!pg) continue;
+      follow(pg, true, a[k].pt, box, phraseEnd(a, k), curStaff(a[k], sc));
+    }
+  });
 }
 
 // Points mode: drag a numbered point to move it (keeps its number and timing).
