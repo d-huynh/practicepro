@@ -395,7 +395,8 @@ async function prepExtras(t) {
   for (const m of t?.more || []) { const b = (await idb.get('media', m.id))?.blob || await sealedBlob(m.id), u = b ? URL.createObjectURL(b) : remoteUrl(m.id); if (u) extraURLs.set(m.id, new URL(u, location.href).href); }
 }
 const extraIds = p => (p?.tracks || []).flatMap(t => (t.more || []).map(m => m.id));
-const main = $('#scoreMain'), scoreEl = $('#score');
+const main = $('#scoreMain');
+let scoreEl = $('#score');   // renderCompEditor points it at the second pane for a moment
 let piece = null, mode = 'practice', curIdx = -2, model = null, segEls = [];
 let audioURL = null, activeTrack = null, imgURLs = [], raf = 0, seeking = false;
 let rerec = null; // Re-recording: { seg: line to record next, last: time just recorded, hist: steps for Undo, depth }
@@ -3010,7 +3011,7 @@ function renderLyrics() {
   scoreEl.contentEditable = ed ? 'true' : 'false'; scoreEl.spellcheck = false; lyrDirty = false;
   if (ed) scoreEl.setAttribute('aria-label', tx('Text editor')); else scoreEl.removeAttribute('aria-label');
   model = lyricModel(piece.score);
-  const rb = $('#rawBtn'); rb.hidden = !ed; rb.setAttribute('aria-pressed', ed && rawOn ? 'true' : 'false'); rawTa = null;
+  const rb = compRender ? h('button') : $('#rawBtn'); rb.hidden = !ed; rb.setAttribute('aria-pressed', ed && rawOn ? 'true' : 'false'); rawTa = null;
   if (ed && rawOn) { renderRaw(); closeTimePop(); return; }
   scoreEl.classList.toggle('hasparts', model.lineParts.some(Boolean));
   let prevLp = null;   // practice view: a small part label above the first line of each run of tagged lines
@@ -3048,6 +3049,7 @@ function renderLyrics() {
   });
   scoreEl.classList.toggle('hasbars', !ed && !!scoreEl.querySelector('.barm'));
   applyPartDim();
+  if (compRender) { refreshGutter(); return; }
   closeTimePop(); refreshGutter();
   highlight(true);
   function fillSegs(div, li, segs) {
@@ -4032,14 +4034,9 @@ async function renderComp() {
   if (compMain.hidden) return;
   const sc = piece.alt.score;
   if (sc.kind === 'lyrics') {
+    if (mode !== 'practice') return renderCompEditor();
     compEl.className = 'gut lyrics'; compModel = altModel();
     const off = offTrackLines(compModel);
-    // Edit with the PDF as the view you edit: the text beside it keeps its ▶ and times (read only; tap a line to edit the text).
-    const segT = mode === 'practice' ? null : new Map();
-    if (segT) { compEl.classList.add('cedit'); const an = compAnchors(), r = routeSegs(an, compModel, null);
-      an.forEach((a, i) => { const k = r[i], o = segT.get(k); if (k >= 0 && (!o || (!forPart(o, editFor, compModel) && forPart(a, editFor, compModel)))) segT.set(k, a); }); }
-    const cgut = seg => { const a = segT.get(seg);
-      return h('span', { class: 'gtag' }, h('span', { class: 'grow' }, a ? playBtn(a.t) : h('span', { class: 'gplay none', 'aria-hidden': 'true' }), h('span', { class: 'gtime' + (a ? '' : ' none') }, a ? fmt(a.t) : '–'))); };
     let row = null;
     compModel.order.forEach((li, oi) => {
       if (off.has(li)) return;
@@ -4056,7 +4053,6 @@ async function renderComp() {
       else {
         const chain = joinChain(compModel, oi, off);
         div = h('div', { class: 'line' + (lp ? ' tagged' : ''), 'data-parts': lp, 'data-p': lp || 'all' });
-        if (segT) div.append(cgut(segs[0].index));
         if (chain?.mixed) { delete div.dataset.parts; div.dataset.p = 'mix'; div.classList.add('mixed'); div.classList.toggle('tagged', chain.tagged); }
         if (chain) row = div;
         host = joinPiece(div, lp);
@@ -4083,6 +4079,28 @@ async function renderComp() {
     pg.append(h('button', { class: 'dot' + (mine ? '' : ' other') + (a.parts ? ' tagged' : ''), 'data-a': i, 'data-parts': a.parts || '', 'aria-label': tx('Jump to {time}', { time: fmt(a.t) }) + (a.parts ? ' (' + partsLabel(a.parts) + ')' : ''), style: `left:${a.pt[0] * 100}%;top:${a.pt[1] * 100}%` }));
   });
   compTick(nowMs(), true);
+}
+// Edit with the PDF as the view you edit: the text beside it looks just as it does when it is the one you edit
+// (track row, points column, ▶ and times), drawn by renderLyrics with the two views swapped for a moment.
+// It can't be typed in; a tap on it makes it the view you edit (#cpane), except ▶, which plays from that line.
+let compRender = false;
+function renderCompEditor() {
+  const keep = { score: piece.score, anchors: piece.anchors, alt: piece.alt, model, segEls, gptMap, mode, rawOn, vCache, scoreEl, curIdx };
+  piece.score = keep.alt.score; piece.anchors = (keep.alt.anchors || []).sort(byT); piece.alt = { ...keep.alt, score: keep.score, anchors: keep.anchors };
+  mode = 'sync'; rawOn = false; vCache = null; scoreEl = compEl; compRender = true;
+  try {
+    renderLyrics();
+    compModel = model; compSegEls = segEls;
+    const tr = compEl.querySelector('#trackRow');
+    if (tr) { const c = tr.cloneNode(true); c.removeAttribute('id'); tr.replaceWith(c); trackRowEl.hidden = true; }
+  } finally {
+    compRender = false; piece.score = keep.score; piece.anchors = keep.anchors; piece.alt = keep.alt;
+    ({ model, segEls, gptMap, mode, rawOn, vCache, scoreEl, curIdx } = keep);
+    edSegC = null;
+  }
+  compEl.contentEditable = 'false'; compEl.removeAttribute('aria-label');
+  compEl.querySelectorAll('[contenteditable]').forEach(e => e.removeAttribute('contenteditable'));
+  return compTick(nowMs(), true);
 }
 async function drawCompPdf(tok) {
   if (!compPdf) return;
@@ -4316,7 +4334,7 @@ function setMode(m, silent) {
   if (piece.score?.kind === 'lyrics' && (scoreEl.isContentEditable || !!rawTa?.isConnected) !== lyricEditable()) renderLyrics();
   $('#rawBtn').hidden = !lyricEditable();
   if (isPages()) { renderDots(); renderMargins(); }
-  if (splitOn()) { renderCompPoints(); if (piece.alt?.score?.kind === 'lyrics' && compEl.classList.contains('cedit') !== (m !== 'practice')) renderComp(); }
+  if (splitOn()) { renderCompPoints(); if (piece.alt?.score?.kind === 'lyrics' && compEl.classList.contains('editing') !== (m !== 'practice')) renderComp(); }
   if (leftMargins && pdfDoc) drawPdfPages(++renderToken);   // sharper now that the kept part is wider
   if (m !== 'practice') autoFirstTime();
   markEditPane();
