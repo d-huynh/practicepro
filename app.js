@@ -3506,15 +3506,38 @@ function staffBand(q, part, sc = piece?.score, div = '') {
   const sy = systemAt(sc, q.page, q.pt[1]);
   // Of the staves for the part, the one for the singer's divisi, else one for the whole part, else the first.
   const pick = l => { const m = l.filter(x => x.p && overlaps(x.p, part)); return m.find(x => div && x.dv === div) || m.find(x => !x.dv) || m[0]; };
-  if (sy) { const s = pick(sy.staves); return s ? { page: q.page, top: r3(s.y), bottom: r3(s.y + s.h) } : null; }
+  if (sy) { const s = pick(sy.staves); return s ? { page: q.page, top: r3(s.y), bottom: r3(s.y + s.h), lines: staffLines(s) } : null; }
   const s = q.staves?.find(x => x.p && overlaps(x.p, part)); if (!s) return null;
-  return { page: q.page, top: r3(q.pt[1] + s.y), bottom: r3(q.pt[1] + s.y + s.h) };
+  const s2 = { ...s, y: q.pt[1] + s.y };
+  return { page: q.page, top: r3(s2.y), bottom: r3(s2.y + s.h), lines: staffLines(s2) };
+}
+// Where a staff's five lines are (page fractions [top, bottom]): stored by Detect (s.l), else a guess: detected bands
+// leave about 3.5 staff spaces above and below the 4 spaces between the lines.
+function staffLines(s) {
+  if (Array.isArray(s.l) && s.l[1] > 0) { const t = Math.max(s.y, s.y + s.l[0]); return [t, Math.max(t, Math.min(s.y + s.h, t + s.l[1]))]; }
+  return [s.y + s.h * 0.32, s.y + s.h * 0.68];
+}
+// The current point stays a dot, but it stands for a vertical line across its system: in practice it sits on a staff
+// rather than at the tapped spot (often between the staves): the middle of the singer's own staff lines, else of the
+// staff nearest the tapped spot. Edit, or no staves set: the tapped spot.
+function placeMarker(el, cur, sc, band) {
+  let y = cur.pt[1];
+  if (mode === 'practice') {
+    const b = band || singerStaff(cur, sc);
+    if (b?.lines) y = (b.lines[0] + b.lines[1]) / 2;
+    else {
+      const sy = systemAt(sc, cur.page, y);
+      if (sy?.staves.length) y = sy.staves.map(staffLines).map(l => [(l[0] + l[1]) / 2, Math.max(0, l[0] - y, y - l[1])]).sort((p, q) => p[1] - q[1])[0][0];
+    }
+  }
+  el.style.left = cur.pt[0] * 100 + '%'; el.style.top = y * 100 + '%';
 }
 // Experiment (Settings › Advanced, off by default): in practice, follow scrolls so the singer's own staff at the
 // current point is in view and gets a thin highlight. Spots with no staves, or no staff for the part, follow as before.
 const staffFollowOn = () => ls.get('staffFollow', false) && mode === 'practice';
-function curStaff(cur, sc) {
-  if (!staffFollowOn() || !cur?.pt || cur.page == null || !sc || sc.kind === 'lyrics') return null;
+function curStaff(cur, sc) { return staffFollowOn() ? singerStaff(cur, sc) : null; }
+function singerStaff(cur, sc) {
+  if (!cur?.pt || cur.page == null || !sc || sc.kind === 'lyrics') return null;
   const pts = sc.points || [];
   const q = (cur.pid && pts.find(x => x.id === cur.pid)) || pts.find(x => x.page === cur.page && Math.abs(x.pt[0] - cur.pt[0]) < 0.005 && Math.abs(x.pt[1] - cur.pt[1]) < 0.005) || cur;
   const part = practicePart(); return staffBand(q, part, sc, practiceDiv(part));
@@ -3819,7 +3842,9 @@ function systemLayout(sys, H) {
     // Between staves: split where the words below the upper staff end (lyricCuts), else halfway.
     if (prev) t = prev.cut ?? (prev.b + A.t) / 2; else if (A.ceil != null) t = Math.max(t, A.ceil + A.sp * 0.5);
     if (next) b = B.cut ?? (B.b + next.t) / 2; else if (B.low != null) b = Math.max(b, B.low + B.sp * 0.8);
-    out.push({ c, p, y: r3(Math.max(0, t / H)), h: r3((Math.min(H, b) - Math.max(0, t)) / H) });
+    const y = Math.max(0, t / H);
+    // l: where the staff lines are inside the band: [offset from y, height] (page fractions), for the point line.
+    out.push({ c, p, y: r3(y), h: r3((Math.min(H, b) - Math.max(0, t)) / H), l: [r3(A.t / H - y), r3((B.b - A.t) / H)] });
   }
   return { staves: out };
 }
@@ -4032,8 +4057,8 @@ function compTick(t, force) {
   if (!cur || cur.page == null) { compMarker.remove(); compStaffHlEl.remove(); return; }
   const pg = compEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
   if (compMarker.parentNode !== pg) pg.append(compMarker);
-  compMarker.style.left = cur.pt[0] * 100 + '%'; compMarker.style.top = cur.pt[1] * 100 + '%';
   const end = phraseEnd(a, i), band = curStaff(cur, piece.alt?.score);
+  placeMarker(compMarker, cur, piece.alt?.score, band);
   showStaffHl(compStaffHlEl, pg, band);
   requestAnimationFrame(() => follow(pg, true, cur.pt, compMain, end, band));
 }
@@ -4136,10 +4161,10 @@ function highlight(force) {
     if (!cur || cur.page == null) { markerEl.remove(); staffHlEl.remove(); markSoon(scoreEl, nextFor(a, curIdx, null)); return; }
     const pg = scoreEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
     if (markerEl.parentNode !== pg) pg.append(markerEl);
-    markerEl.style.left = cur.pt[0] * 100 + '%'; markerEl.style.top = cur.pt[1] * 100 + '%';
     markerEl.classList.toggle('pulse', !audio.paused);
     markSoon(scoreEl, curIdx + 1);
     const end = phraseEnd(a, curIdx), band = curStaff(cur, piece.score);
+    placeMarker(markerEl, cur, piece.score, band);
     showStaffHl(staffHlEl, pg, band);
     requestAnimationFrame(() => follow(pg, true, cur.pt, main, end, band));
   }

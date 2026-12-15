@@ -234,7 +234,7 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 /* Current position: a soft see-through glow with a blurred edge and no border (CSS only). */
 /* Soft band, no edges: fades out above and below so a cut through notes or words still looks calm. */
 .staffhl { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--accent) 11%, transparent) 22%, color-mix(in srgb, var(--accent) 11%, transparent) 78%, transparent 100%); }
-.marker { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; border: 0; background: radial-gradient(circle, rgba(255,196,0,.34) 0%, rgba(255,196,0,.26) 38%, rgba(255,196,0,.1) 60%, rgba(255,196,0,0) 72%); pointer-events: none; z-index: 2; }
+.marker { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; border: 0; background: radial-gradient(circle, rgba(255,196,0,.36) 0%, rgba(255,196,0,.28) 38%, rgba(255,196,0,.1) 60%, rgba(255,196,0,0) 72%); pointer-events: none; z-index: 2; }
 @media (prefers-reduced-motion: no-preference) { .marker { transition: left .25s, top .25s; } .marker.pulse { animation: pulse 1.6s ease-in-out infinite; } }
 @keyframes pulse { 50% { opacity: .55; transform: scale(1.12); } }
 /* Practice: only the next point's dot fades in; all of them show in Edit. */
