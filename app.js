@@ -3756,7 +3756,52 @@ function findSystems(g, x0, x1, lv = DETECT_LEVELS[0]) {
   };
   const systems = [];
   staves.forEach((st, i) => { if (i && joined(staves[i - 1], st)) systems[systems.length - 1].push(st); else systems.push([st]); });
+  lyricCuts(systems, dark, w, H, x0, x1);
   return systems;
+}
+// Where to split between staves so each staff keeps its words. Ink in a gap is cut into blocks at blank rows.
+// The block touching a staff belongs to it (notes, stems, ledger lines); a block that runs across the width like
+// a line of text is lyrics and goes with the staff above (choir scores put words under their staff); anything
+// else goes to the nearer staff. The cut sits in the middle of the blank rows between the two staves' blocks.
+// st.cut: the row to split at towards the next staff of the system. st.low: on a system's last staff, the bottom
+// of its words below. sys[0].ceil: the bottom of the system above's words, so the band above stops there.
+function lyricCuts(systems, dark, w, H, x0, x1) {
+  const span = x1 - x0, BINS = 48, bw = span / BINS;
+  const ink = y => { let c = 0; for (let x = x0; x < x1; x++) c += dark[y * w + x]; return c; };
+  const blocks = (a, e, sp) => {   // ink blocks in rows a..e; blank runs shorter than a third of a space don't split
+    const out = [], quiet = Math.max(2, span * 0.002), join = Math.max(1, Math.round(sp / 3));
+    for (let y = a; y <= e; y++) {
+      if (ink(y) <= quiet) continue;
+      const l = out[out.length - 1]; if (l && y - l.e <= join) l.e = y; else out.push({ a: y, e: y });
+    }
+    for (const b of out) {   // text line: ink spread over many columns of the width
+      const bins = new Uint8Array(BINS);
+      for (let y = b.a; y <= b.e; y++) for (let x = x0; x < x1; x++) if (dark[y * w + x]) bins[Math.min(BINS - 1, ((x - x0) / bw) | 0)] = 1;
+      b.text = bins.reduce((s, v) => s + v, 0) / BINS > 0.3 && b.e - b.a <= sp * 3;
+    }
+    return out;
+  };
+  const touch = (b, row, sp) => Math.min(Math.abs(b.a - row), Math.abs(b.e - row)) <= sp * 0.6;
+  systems.forEach((sys, si) => {
+    sys.forEach((A, i) => {
+      const B = sys[i + 1]; if (!B) return;
+      const list = blocks(A.b + 1, B.t - 1, A.sp); if (!list.length) return;
+      let last = -1;   // index of the last block that goes with A
+      list.forEach((b, k) => {
+        const toA = touch(b, A.b, A.sp) ? true : touch(b, B.t, B.sp) ? false : b.text ? true : (b.a - A.b) < (B.t - b.e);
+        if (toA && k === last + 1) last = k;
+      });
+      const up = last >= 0 ? list[last].e : A.b, down = list[last + 1]?.a ?? B.t;
+      if (down > up) A.cut = (up + down) / 2;
+    });
+    const L = sys[sys.length - 1], next = systems[si + 1], lim = Math.min(H - 1, next ? next[0].t - 1 : H - 1, L.b + L.sp * 12);
+    let low = L.b;
+    for (const b of blocks(L.b + 1, lim, L.sp)) {
+      if (touch(b, low, L.sp) || (b.text && b.a - low <= L.sp * 4)) low = b.e; else break;
+    }
+    if (low > L.b) L.low = low;
+    if (next && L.low) next[0].ceil = L.low;
+  });
 }
 // Guess kind and voices from the number of staves in a system.
 function guessStaves(n) {
@@ -3771,7 +3816,9 @@ function systemLayout(sys, H) {
     const parts = c === 'pf' ? sys.slice(i, i + 2) : [sys[i]]; i += parts.length;
     const A = parts[0], B = parts[parts.length - 1], prev = sys[sys.indexOf(A) - 1], next = sys[sys.indexOf(B) + 1];
     let t = A.t - A.sp * 3.5, b = B.b + B.sp * 3.5;   // room for notes and ledger lines above and below
-    if (prev) t = Math.max(t, (prev.b + A.t) / 2); if (next) b = Math.min(b, (B.b + next.t) / 2);
+    // Between staves: split where the words below the upper staff end (lyricCuts), else halfway.
+    if (prev) t = prev.cut ?? (prev.b + A.t) / 2; else if (A.ceil != null) t = Math.max(t, A.ceil + A.sp * 0.5);
+    if (next) b = B.cut ?? (B.b + next.t) / 2; else if (B.low != null) b = Math.max(b, B.low + B.sp * 0.8);
     out.push({ c, p, y: r3(Math.max(0, t / H)), h: r3((Math.min(H, b) - Math.max(0, t)) / H) });
   }
   return { staves: out };
@@ -3802,7 +3849,7 @@ async function systemsOf(n, level = 0) {
   const x0 = Math.round(c.l * g.w), x1 = Math.round(c.r * g.w);
   // A tilted scan: detect on the page straightened, then make each staff tall enough to cover its slope.
   if (!g.straight) g.straight = straighten(g, x0, x1);
-  const sg = g.straight.g, find = lv => findSystems(sg, x0, x1, lv).map(sy => sy.map(st => ({ ...st, t: Math.max(0, st.t - g.straight.e), b: Math.min(g.h - 1, st.b + g.straight.e) })));
+  const sg = g.straight.g, find = lv => findSystems(sg, x0, x1, lv).map(sy => sy.map(st => ({ ...st, t: Math.max(0, st.t - g.straight.e), b: Math.min(g.h - 1, st.b + g.straight.e), ...(st.low != null && { low: Math.min(g.h - 1, st.low + g.straight.e) }) })));
   // Looser tries only add: systems found with stricter settings stay, looser ones fill the gaps between them.
   let systems = find(DETECT_LEVELS[0]);
   for (let k = 1; k <= level; k++) {
