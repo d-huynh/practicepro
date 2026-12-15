@@ -4133,7 +4133,7 @@ function compTick(t, force) {
     const vc = verses(), fwd = vc && vc.md === compModel && vc.v > 0 ? vc.map.fwd : null;
     const cs = cur ? routeSegs(a, compModel, fwd)[i] : -1; compCs = cs;
     compEl.querySelectorAll('.seg.cur').forEach(e => e.classList.remove('cur'));
-    if (cs >= 0) { compSegEls[cs]?.classList.add('cur'); follow(compSegEls[cs], false, null, compMain); }
+    if (cs >= 0) { lightRow(compSegEls[cs], true); follow(compSegEls[cs], false, null, compMain); }
     return;
   }
   if (!compMarker) compMarker = h('div', { class: 'marker' });
@@ -4209,6 +4209,16 @@ function markSoon(root, k) {
   root.querySelectorAll('.dot.soon').forEach(d => { if (+d.dataset.a !== k) d.classList.remove('soon'); });
   root.querySelector(`.dot[data-a="${k}"]`)?.classList.add('soon');
 }
+// Practice (Dan 2026-12-15): a line split by soft breaks still reads as one line, so the whole line lights up while
+// any of its parts is current (parts for other voices excepted). Edit keeps one part at a time for syncing.
+function lightRow(el, whole) {
+  if (!el) return; el.classList.add('cur');
+  const row = el.closest('.line'); if (!row) return;
+  row.querySelectorAll('.seg.jl, .seg.jr').forEach(sg => sg.classList.remove('jl', 'jr'));
+  if (!whole) return;
+  const lit = [...row.querySelectorAll('.seg')].filter(sg => !sg.closest('.jpart.other'));
+  lit.forEach((sg, i) => { sg.classList.add('cur'); if (i) sg.classList.add('jl'); if (i < lit.length - 1) sg.classList.add('jr'); });   // square inner corners: one band
+}
 function highlight(force) {
   if (!piece || !piece.score) return;
   const a = piece.anchors, cur = curIdx >= 0 ? a[curIdx] : null;
@@ -4225,7 +4235,7 @@ function highlight(force) {
     const hc = rr && !rerec.auto ? -1 : cs;
     if (force || hc !== lastCs || ns !== lastNs) {
       scoreEl.querySelectorAll('.seg.cur, .seg.next, .seg.rrnext').forEach(e => e.classList.remove('cur', 'next', 'rrnext'));
-      if (hc >= 0 && mode !== 'breaks') segEls[hc]?.classList.add('cur');
+      if (hc >= 0 && mode !== 'breaks') lightRow(segEls[hc], mode === 'practice');
       if (ns >= 0 && ns !== hc) segEls[ns]?.classList.add(rr ? 'rrnext' : 'next');
       const target = rr ? (ns >= 0 ? segEls[ns] : null) : (cs >= 0 && mode !== 'breaks') ? segEls[cs] : (mode === 'sync' && ns >= 0 ? segEls[ns] : null);
       if (target && (rr ? ns !== lastNs || force : cs !== lastCs || force) && mode !== 'breaks') follow(target);

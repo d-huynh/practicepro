@@ -748,3 +748,6 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 .lyrics .jpart.other { opacity: .38; }
 .lyrics .jpart.other:has(.seg.othcur) { opacity: .75; transition: opacity .3s; }
 .lyrics .jpart .pchip { font-size: .7em; vertical-align: .15em; }
+/* Practice: a soft-broken line lights up as one band (inner corners square, the shadow covers the space). */
+.seg.cur.jl { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.seg.cur.jr { border-top-right-radius: 0; border-bottom-right-radius: 0; box-shadow: -.12em 0 0 var(--hl), .2em 0 0 var(--hl); }
