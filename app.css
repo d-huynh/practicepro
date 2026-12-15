@@ -741,3 +741,9 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 .pwform { display: flex; flex-direction: column; gap: 14px; }
 /* R2 secret key: a text field shown as dots, so password managers don't save it as the password. */
 input.masked { -webkit-text-security: disc; text-security: disc; }
+/* A line ending in "|" goes on in the next line (soft break on two lines). Edit: ↵ after the bar; practice: one line,
+   and when the parts differ each part has its own chip and dims on its own. */
+.lyrics.editing .bk.jn::after { content: " ↵"; color: var(--accent); opacity: .8; }
+.lyrics .jpart.other { opacity: .38; }
+.lyrics .jpart.other:has(.seg.othcur) { opacity: .75; transition: opacity .3s; }
+.lyrics .jpart .pchip { font-size: .7em; vertical-align: .15em; }

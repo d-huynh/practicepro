@@ -550,6 +550,9 @@ function tagSheet(r) {
 }
 function partChip(p) { return h('span', { class: 'pchip', 'data-p': p || 'all', contenteditable: 'false' }, tx(partsLabel(p))); }
 
+// A text line ending in "|" goes on in the next text line: a soft break written as two lines, so the second part
+// can have its own voice part tag, time and score point. Practice shows them as one line. Returns where the words end.
+const joinEnd = line => { const m = String(line || '').match(/\s*\|\s*$/); return m && /\S/.test(line.slice(0, m.index)) ? m.index : null; };
 function lyricModel(sc) {
   const lines = (sc.text || '').replace(/\r\n?/g, '\n').split('\n');
   const br = new Map();
@@ -564,13 +567,16 @@ function lyricModel(sc) {
     if (bar < 0) { labels[li] = raw; return; }
     labels[li] = raw.slice(0, bar).trim() || tx('Section');
     const tl = raw.slice(bar + 1).split(',').map(x => x.trim()).filter(Boolean); if (tl.length) secTracks[li] = tl; });
+  const joinPrev = [];
+  const textLine = li => !labels[li] && partLbl[li] == null && !marks[li] && /\S/.test(lines[li] || '');
+  for (let li = 1; li < lines.length; li++) if (joinEnd(lines[li - 1]) != null && textLine(li) && textLine(li - 1)) joinPrev[li] = true;
   { let blk = '', lblSet = false; lines.forEach((line, li) => {
     if (labels[li] || !/\S/.test(line)) { blk = ''; lblSet = false; return; }
     if (marks[li]) return;
     if (partLbl[li] != null) { blk = partLbl[li]; lblSet = true; return; }
     let m = line.match(PART_BRACKET), pp = m ? partsOf(m[2]) : null;
     if (pp == null) { m = line.match(PART_PREFIX); pp = m ? partsOf(m[2]) : null; }
-    if (pp != null) { lineParts[li] = pp; prefixEnd[li] = m[0].length; } else { lineParts[li] = blk; if (blk || lblSet) underLbl[li] = true; }
+    if (pp != null) { lineParts[li] = pp; prefixEnd[li] = m[0].length; } else if (joinPrev[li]) { lineParts[li] = lineParts[li - 1]; if (prefixEnd[li - 1] || underLbl[li - 1]) underLbl[li] = true; } else { lineParts[li] = blk; if (blk || lblSet) underLbl[li] = true; }
   }); }
   // A later section with the same name and the same number of lines (Verse 2, the second Chorus) takes the part tags
   // of the matching lines above, unless a line has its own tag or sits under a [T+B] … label.
@@ -614,7 +620,8 @@ function lyricModel(sc) {
     for (const l of me.body) if (marks[l]) { order.push(l); placed.add(l); }
     let body = src.body.filter(l => !marks[l]); while (body.length && !/\S/.test(lines[body[body.length - 1]])) body.pop();
     repSec.set(li, { src: src.li, lines: [] });
-    for (const sl of body) { const vl = lines.length; if (!cpOf.has(sl)) cpOf.set(sl, []); repOf.set(vl, { src: sl, rep: cpOf.get(sl).length, sec: li }); cpOf.get(sl).push(vl); repSec.get(li).lines.push(vl); cp.lines.push(vl); lines.push(lines[sl]); if (br.has(sl)) br.set(vl, br.get(sl)); if (partLbl[sl] != null) partLbl[vl] = partLbl[sl]; lineParts[vl] = lineParts[sl]; if (prefixEnd[sl]) prefixEnd[vl] = prefixEnd[sl]; virt.add(vl); srcOf.set(vl, sl); order.push(vl); }
+    let psl = -1;
+    for (const sl of body) { const vl = lines.length; if (joinPrev[sl] && psl === sl - 1) joinPrev[vl] = true; psl = sl; if (!cpOf.has(sl)) cpOf.set(sl, []); repOf.set(vl, { src: sl, rep: cpOf.get(sl).length, sec: li }); cpOf.get(sl).push(vl); repSec.get(li).lines.push(vl); cp.lines.push(vl); lines.push(lines[sl]); if (br.has(sl)) br.set(vl, br.get(sl)); if (partLbl[sl] != null) partLbl[vl] = partLbl[sl]; lineParts[vl] = lineParts[sl]; if (prefixEnd[sl]) prefixEnd[vl] = prefixEnd[sl]; virt.add(vl); srcOf.set(vl, sl); order.push(vl); }
   });
   order.forEach(li => {
     lineSegs[li] = [];
@@ -622,14 +629,15 @@ function lyricModel(sc) {
     if (emptySec.has(li) && !virt.has(li)) { const seg = { index: segs.length, line: li, ch: 0, end: 0, brk: false, empty: true, text: labels[li] }; segs.push(seg); byKey.set(li + ':0', seg.index); lineSegs[li].push(seg); return; }
     if (labels[li] || partLbl[li] != null || marks[li]) return;
     const first = prefixEnd[li] || line.search(/\S/); if (first < 0) return;
-    const starts = [first, ...[...(br.get(li) || [])].filter(c => c > first).sort((a, b) => a - b)];
-    starts.forEach((s, k) => { const seg = { index: segs.length, line: li, ch: s, end: k + 1 < starts.length ? starts[k + 1] : line.length, brk: k > 0 }; seg.text = stripMarks(line.slice(seg.ch, seg.end).trim()); segs.push(seg); byKey.set(li + ':' + s, seg.index); lineSegs[li].push(seg); });
+    const lend = joinEnd(line) ?? line.length;
+    const starts = [first, ...[...(br.get(li) || [])].filter(c => c > first && c < lend).sort((a, b) => a - b)];
+    starts.forEach((s, k) => { const seg = { index: segs.length, line: li, ch: s, end: k + 1 < starts.length ? starts[k + 1] : lend, brk: k > 0 || !!joinPrev[li] }; seg.text = stripMarks(line.slice(seg.ch, seg.end).trim()); segs.push(seg); byKey.set(li + ':' + s, seg.index); lineSegs[li].push(seg); });
   });
   // A repeated section's lines and the lines they copy form groups: a timing on either may show at any of them.
   const alts = new Map();
   for (const [vl, sl] of srcOf) (lineSegs[vl] || []).forEach(sg => { const k = byKey.get(sl + ':' + sg.ch); if (k == null) return; const g = alts.get(k) || [k]; g.push(sg.index); alts.set(k, g); alts.set(sg.index, g); });
   for (const g of new Set(alts.values())) g.sort((a, b) => a - b);
-  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, srcOf, copies, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks, emptySec, marks, lblMarks, repOf, repSec, sameSec };
+  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, srcOf, copies, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks, emptySec, marks, lblMarks, repOf, repSec, sameSec, joinPrev };
 }
 // Sections for some tracks only: does this track belong to the list? Names match the track's label, or one of its
 // voice parts ("B", "Bass" and "Basses" all match a bass or Bass 1 track; "Tutti" the full mix). No track: show it.
@@ -1304,6 +1312,8 @@ function parseLyricLines(lyr) {
     { const c = codes(line); let rest = c.rest, m;
       if (!c.any && (m = rest.match(TS_END)) && okTs(m[1]) && labelOf(rest.slice(0, m.index))) { c.ts.push(Math.round(tsToMs(m[1]))); c.any = true; rest = rest.slice(0, m.index); }
       if (c.any && labelOf(rest) && partsOf(labelOf(rest).inner) == null) { put(c, li, 0); return rest.trim(); } }
+    // "words |" at the end: the next line goes on from this one (soft break on two lines); the "|" stays in the text.
+    const je = joinEnd(line), joined = je != null; if (joined) line = line.slice(0, je);
     const parts = line.split('|'); let s = '';
     parts.forEach((part, k) => {
       // "[TB] 0:12 words": codes may also follow a voice-part tag
@@ -1320,7 +1330,7 @@ function parseLyricLines(lyr) {
       put(c, li, st);
       s += part;
     });
-    return s;
+    return joined && s ? s + ' |' : s;
   });
   r.text = lines.join('\n');
   r.anchors.sort((a, b) => a.t - b.t);
@@ -3007,8 +3017,10 @@ function renderLyrics() {
   const mp = ed && isLinked(piece) ? linkMaps(viewsOf(piece).sv, piece.score, model) : null;
   gptMap = mp && ptsColOn() ? mp : null; scoreEl.classList.toggle('haspts', !!gptMap);
   const off = ed ? new Set() : offTrackLines(model), many = piece.tracks.length > 1;
-  model.order.forEach(li => {
+  let row = null;   // practice: the line that a "|"-joined next line goes on in
+  model.order.forEach((li, oi) => {
     if (off.has(li)) return;
+    if (!model.joinPrev[li]) row = null;
     const line = model.lines[li], vl = model.virt.has(li);
     if (model.labels[li]) {
       prevLp = null;
@@ -3022,9 +3034,24 @@ function renderLyrics() {
     const segs = model.lineSegs[li];
     if (!segs.length) { prevLp = null; const g = h('div', { class: 'gap' + (vl ? ' virt' : '') }); if (ed && !vl) g.append(h('br')); if (vl) g.contentEditable = 'false'; scoreEl.append(g); return; }
     const lp = model.lineParts[li] || '';
+    if (!ed && row) { row.append(' '); const host = joinPiece(row, lp); fillSegs(host, li, segs); return; }
+    const chain = ed ? null : joinChain(model, oi, off);
     const div = h('div', { class: 'line' + (vl ? ' virt' : '') + (lp ? ' tagged' : ''), 'data-parts': lp, 'data-p': lp || 'all' }); if (vl && ed) div.contentEditable = 'false';
+    if (chain?.mixed) { delete div.dataset.parts; div.dataset.p = 'mix'; div.classList.add('mixed'); div.classList.toggle('tagged', chain.tagged); }
     if (ed) div.append(gutterFor(li, segs, lp, vl));
+    else if (chain?.mixed) prevLp = null;
     else { if (lp && lp !== prevLp) scoreEl.append(h('div', { class: 'plabel mini' + (vl ? ' virt' : ''), 'data-p': lp, 'aria-hidden': 'true' }, partChip(lp))); prevLp = lp; }
+    if (chain) row = div;
+    if (chain?.mixed) { fillSegs(joinPiece(div, lp), li, segs); scoreEl.append(marginBars(div)); return; }
+    fillSegs(div, li, segs);
+    scoreEl.append(ed ? div : marginBars(div));
+  });
+  scoreEl.classList.toggle('hasbars', !ed && !!scoreEl.querySelector('.barm'));
+  applyPartDim();
+  closeTimePop(); refreshGutter();
+  highlight(true);
+  function fillSegs(div, li, segs) {
+    const line = model.lines[li], vl = model.virt.has(li);
     if (segs[0].ch > 0) { if (!ed && model.prefixEnd[li]) { /* the part shows as the margin bar and the label above */ } else if (!(ed && model.prefixEnd[li])) div.append(line.slice(0, segs[0].ch)); }
     segs.forEach((s_, k) => {
       const raw = line.slice(s_.ch, s_.end), body = raw.replace(/\s+$/, ''), trail = raw.slice(body.length);
@@ -3037,12 +3064,22 @@ function renderLyrics() {
       div.append(sp); if (trail) div.append(trail);
       segEls[s_.index] = sp;
     });
-    scoreEl.append(ed ? div : marginBars(div));
-  });
-  scoreEl.classList.toggle('hasbars', !ed && !!scoreEl.querySelector('.barm'));
-  applyPartDim();
-  closeTimePop(); refreshGutter();
-  highlight(true);
+    // Edit: the "|" that joins the next line stays as typed; CSS adds a ↵ after it so it reads as a soft break.
+    const je = joinEnd(line); if (ed && je != null) { const rest = line.slice(je), bar = rest.indexOf('|'); div.append(rest.slice(0, bar), h('span', { class: 'bk jn' }, rest.slice(bar))); }
+  }
+}
+// Practice: a line ending in "|" and the lines it joins show as one line. When their voice parts differ, each part
+// gets its own chip and dims on its own, so the line itself carries no part.
+function joinChain(md, oi, off) {
+  const li = md.order[oi], ps = [md.lineParts[li] || '']; let n = 0;
+  for (let k = oi + 1; k < md.order.length && md.joinPrev[md.order[k]]; k++) { if (off?.has(md.order[k])) continue; n++; ps.push(md.lineParts[md.order[k]] || ''); }
+  if (!n) return null;
+  return { mixed: ps.some(p => p !== ps[0]), tagged: ps.some(Boolean) };
+}
+function joinPiece(div, lp) {
+  if (!div.classList.contains('mixed')) return div;
+  const sp = h('span', { class: 'jpart', 'data-parts': lp, 'data-p': lp || 'all' }); if (lp) sp.append(partChip(lp), ' ');
+  div.append(sp); return sp;
 }
 // Edit: the chip on a section label picks the tracks that have this section ("[Pitches | Bass, Tenor]").
 scoreEl.addEventListener('click', e => { const c = e.target.closest('.stk'); if (c && scoreEl.contains(c)) { e.preventDefault(); e.stopPropagation(); sectionTracksSheet(+c.dataset.li, c.dataset.raw); } }, true);
@@ -3997,8 +4034,10 @@ async function renderComp() {
   if (sc.kind === 'lyrics') {
     compEl.className = 'gut lyrics'; compModel = altModel();
     const off = offTrackLines(compModel);
-    compModel.order.forEach(li => {
+    let row = null;
+    compModel.order.forEach((li, oi) => {
       if (off.has(li)) return;
+      if (!compModel.joinPrev[li]) row = null;
       const line = compModel.lines[li];
       if (compModel.labels[li]) { compEl.append(marginBars(h('div', { class: 'sect' }, ...sectBody(compModel, li), compModel.secTracks[li] ? h('span', { class: 'sectfor' }, compModel.secTracks[li].join(', ')) : null))); const er = emptyRow(compModel, li, false, compSegEls); if (er) compEl.append(er); return; }
       if (compModel.marks[li]) { const r = markRow(line, false, false); if (r) compEl.append(r); return; }
@@ -4006,10 +4045,18 @@ async function renderComp() {
       const segs = compModel.lineSegs[li];
       if (!segs.length) { compEl.append(h('div', { class: 'gap' })); return; }
       const lp = compModel.lineParts[li] || '';
-      const div = h('div', { class: 'line' + (lp ? ' tagged' : ''), 'data-parts': lp, 'data-p': lp || 'all' });
-      if (segs[0].ch > 0) { if (compModel.prefixEnd[li]) div.append(partChip(lp), ' '); else div.append(line.slice(0, segs[0].ch)); }
-      for (const s_ of segs) { const raw = line.slice(s_.ch, s_.end), body = raw.replace(/\s+$/, ''); const sp = h('span', { class: 'seg', 'data-i': s_.index }); fillText(sp, body, false, li, s_.ch, false); div.append(sp); if (raw.length > body.length) div.append(raw.slice(body.length)); compSegEls[s_.index] = sp; }
-      compEl.append(marginBars(div));
+      let div, host; const isCont = !!row;
+      if (row) { div = row; div.append(' '); host = joinPiece(div, lp); }
+      else {
+        const chain = joinChain(compModel, oi, off);
+        div = h('div', { class: 'line' + (lp ? ' tagged' : ''), 'data-parts': lp, 'data-p': lp || 'all' });
+        if (chain?.mixed) { delete div.dataset.parts; div.dataset.p = 'mix'; div.classList.add('mixed'); div.classList.toggle('tagged', chain.tagged); }
+        if (chain) row = div;
+        host = joinPiece(div, lp);
+      }
+      if (segs[0].ch > 0) { if (compModel.prefixEnd[li]) { if (host === div && !isCont) host.append(partChip(lp), ' '); } else host.append(line.slice(0, segs[0].ch)); }
+      for (const s_ of segs) { const raw = line.slice(s_.ch, s_.end), body = raw.replace(/\s+$/, ''); const sp = h('span', { class: 'seg', 'data-i': s_.index }); fillText(sp, body, false, li, s_.ch, false); host.append(sp); if (raw.length > body.length) host.append(raw.slice(body.length)); compSegEls[s_.index] = sp; }
+      if (div !== row || !div.isConnected) compEl.append(marginBars(div));
     });
     compEl.classList.toggle('hasbars', !!compEl.querySelector('.barm'));
     applyPartDim(compEl);
