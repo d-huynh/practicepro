@@ -4034,6 +4034,12 @@ async function renderComp() {
   if (sc.kind === 'lyrics') {
     compEl.className = 'gut lyrics'; compModel = altModel();
     const off = offTrackLines(compModel);
+    // Edit with the PDF as the view you edit: the text beside it keeps its ▶ and times (read only; tap a line to edit the text).
+    const segT = mode === 'practice' ? null : new Map();
+    if (segT) { compEl.classList.add('cedit'); const an = compAnchors(), r = routeSegs(an, compModel, null);
+      an.forEach((a, i) => { const k = r[i], o = segT.get(k); if (k >= 0 && (!o || (!forPart(o, editFor, compModel) && forPart(a, editFor, compModel)))) segT.set(k, a); }); }
+    const cgut = seg => { const a = segT.get(seg);
+      return h('span', { class: 'gtag' }, h('span', { class: 'grow' }, a ? playBtn(a.t) : h('span', { class: 'gplay none', 'aria-hidden': 'true' }), h('span', { class: 'gtime' + (a ? '' : ' none') }, a ? fmt(a.t) : '–'))); };
     let row = null;
     compModel.order.forEach((li, oi) => {
       if (off.has(li)) return;
@@ -4050,6 +4056,7 @@ async function renderComp() {
       else {
         const chain = joinChain(compModel, oi, off);
         div = h('div', { class: 'line' + (lp ? ' tagged' : ''), 'data-parts': lp, 'data-p': lp || 'all' });
+        if (segT) div.append(cgut(segs[0].index));
         if (chain?.mixed) { delete div.dataset.parts; div.dataset.p = 'mix'; div.classList.add('mixed'); div.classList.toggle('tagged', chain.tagged); }
         if (chain) row = div;
         host = joinPiece(div, lp);
@@ -4145,7 +4152,7 @@ function editOtherView() {
   })();
 }
 $('#cpane').addEventListener('click', e => {
-  if (!editSplit() || e.target.closest('.splitctl, .zoompill')) return;
+  if (!editSplit() || e.target.closest('.splitctl, .zoompill, .gplay')) return;
   e.stopPropagation(); e.preventDefault(); editOtherView();
 }, true);
 $('#editOther').addEventListener('click', e => { e.stopPropagation(); editOtherView(); });
@@ -4309,7 +4316,7 @@ function setMode(m, silent) {
   if (piece.score?.kind === 'lyrics' && (scoreEl.isContentEditable || !!rawTa?.isConnected) !== lyricEditable()) renderLyrics();
   $('#rawBtn').hidden = !lyricEditable();
   if (isPages()) { renderDots(); renderMargins(); }
-  if (splitOn()) renderCompPoints();
+  if (splitOn()) { renderCompPoints(); if (piece.alt?.score?.kind === 'lyrics' && compEl.classList.contains('cedit') !== (m !== 'practice')) renderComp(); }
   if (leftMargins && pdfDoc) drawPdfPages(++renderToken);   // sharper now that the kept part is wider
   if (m !== 'practice') autoFirstTime();
   markEditPane();

@@ -747,3 +747,8 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 .lyrics .jpart.other { opacity: .38; }
 .lyrics .jpart.other:has(.seg.othcur) { opacity: .75; transition: opacity .3s; }
 .lyrics .jpart .pchip { font-size: .7em; vertical-align: .15em; }
+/* Edit, PDF is the view being edited: the text beside it keeps its ▶ and times (read only). */
+.lyrics.cedit .line { position: relative; padding-left: 5.3rem; min-height: 1.4em; }
+.lyrics.cedit .sect, .lyrics.cedit .plabel { padding-left: 5.3rem; }
+.lyrics.cedit .gtag { width: 5rem; }
+.lyrics.cedit .gtag .gtime { cursor: default; }
