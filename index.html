@@ -62,9 +62,13 @@
     <div id="banner" class="gut" hidden></div>
     <div class="scorewrap" id="scoreWrap">
       <div class="pane"><div class="pdfbar" id="pdfBar" role="toolbar" aria-label="Score tools" hidden>
-        <div class="tgrp" id="pointsRow" hidden>
-          <button class="btn" id="ptUndoBtn" type="button">Undo</button>
+        <div class="tgrp" id="ptEditRow" hidden>
+          <button class="btn primary" id="ptDoneBtn" type="button">Done</button>
+          <button class="btn" id="ptUndoBtn" type="button" aria-label="Undo">↶</button>
           <button class="btn danger" id="ptDelBtn" type="button">Remove point</button>
+        </div>
+        <div class="tgrp" id="pointsRow" hidden>
+          <button class="btn" id="ptEditBtn" type="button" title="Add, move or remove points" aria-pressed="false">Edit points</button>
           <span class="tsp"></span>
           <button class="btn" id="ptMarginBtn" type="button" title="Page margins">Margins</button>
           <button class="btn" id="ptStaffBtn" type="button" title="Staves of the pages" aria-pressed="false">Staves</button>

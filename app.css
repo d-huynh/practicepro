@@ -186,8 +186,9 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .mode-sync .dot { pointer-events: none; }
 .pnum { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; border: 2px solid var(--accent); background: rgba(255,255,255,.85); color: var(--pt-ink, #1d2a8f); font: 700 .78rem/26px var(--f-ui); text-align: center; padding: 0; z-index: 1; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
 .pnum.timed { background: var(--pt-bg, #dfe4ff); }
-.mode-points .pnum, .mode-sync .pnum { touch-action: none; cursor: grab; }
-.mode-points .pnum::before, .mode-sync .pnum::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
+.ptedit .pnum { touch-action: none; cursor: grab; }
+.ptedit .page { cursor: crosshair; }
+.ptedit .pnum::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
 .pnum.dragging { cursor: grabbing; transform: scale(1.35); z-index: 4; box-shadow: 0 4px 12px rgba(0,0,0,.35); }
 .pnum.sel { background: var(--accent); color: var(--accent-ink); }
 .pnum.next { background: #ffe25e; border-color: #c99700; color: #151a2d; transform: scale(1.15); }

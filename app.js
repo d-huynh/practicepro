@@ -3411,9 +3411,13 @@ function commitLyricEdits() {
 const isPages = () => !!piece?.score && piece.score.kind !== 'lyrics';
 const points = () => (isPages() && piece.score.points) || [];
 let selPoint = null, pointsUndo = [];
+// Point editing (Edit › score toolbar › Edit points, like Margins and Staves): only while it is on do taps on the
+// page add points and numbers drag; outside it taps never place points. Video-only pieces' Points mode is always on.
+let ptEdit = false;
+const ptOn = () => isPages() && !staffOn() && (mode === 'points' || (mode === 'sync' && ptEdit));
 function updatePointsHint() {
   const n = points().length;
-  if (mode === 'points' && !staffOn()) $('#hint').textContent = selPoint != null && selPoint < n - 1
+  if (ptOn()) $('#hint').textContent = selPoint != null && selPoint < n - 1
     ? tx('Tap the page to insert a point after {n}.', { n: selPoint + 1 })
     : tx('Tap the page to add point {n}. Tap a number to select it, drag it to move it.', { n: n + 1 });
   $('#ptDelBtn').textContent = selPoint != null && n ? tx('Remove point {n}', { n: selPoint + 1 }) : tx('Remove point');
@@ -3490,7 +3494,7 @@ const mgDrop = e => {
 };
 scoreEl.addEventListener('pointerup', mgDrop); scoreEl.addEventListener('pointercancel', mgDrop);
 $('#ptMarginBtn').onclick = () => setMode('margins');
-$('#mgDoneBtn').onclick = () => setMode('points');
+$('#mgDoneBtn').onclick = () => setMode(videoOnly() ? 'points' : 'sync');
 $('#mgAllBtn').onclick = () => { const sc = piece.score; if (!sc.pageCrop) return toast(tx('All pages already use page 1’s margins.')); delete sc.pageCrop; savePiece(); renderMargins(); toast(tx('Every page now uses page 1’s margins.')); };
 // Voice staves (to-do 26): the staff layout belongs to the score's pages, not to points.
 // sc.systems = { page: [ { staves: [{ c, p, y, h }] } ] }: the systems of each page, top to bottom, each with its
@@ -3589,6 +3593,7 @@ function showStaffHl(el, pg, band) {
 let staffHlEl = null, compStaffHlEl = null;
 let staffEdit = false;
 const staffOn = () => staffEdit && (mode === 'points' || mode === 'sync') && isPages();
+function setPtEdit(on) { ptEdit = on; if (on) staffEdit = false; setMode(mode, true); }
 // The page most in view, and the spot (fraction of its height) in the middle of the view.
 function pageInView() {
   const box = main.getBoundingClientRect(), mid = (box.top + box.bottom) / 2;
@@ -3606,14 +3611,20 @@ function defaultSystem(y) {
 }
 function syncPdfBar() {
   const st = staffOn();
-  $('#pointsRow').hidden = st || !(mode === 'points' || (mode === 'sync' && isPages()));
+  const pe = ptOn();
+  $('#ptEditRow').hidden = !pe;
+  $('#ptDoneBtn').hidden = mode === 'points';
+  $('#pointsRow').hidden = st || !(mode === 'points' || (mode === 'sync' && isPages() && !pe));
+  $('#ptEditBtn').hidden = mode === 'points';
+  $('#ptEditBtn').setAttribute('aria-pressed', pe ? 'true' : 'false');
+  main.classList.toggle('ptedit', pe);
   $('#staffRow').hidden = !st;
   $('#marginRow').hidden = mode !== 'margins';
-  $('#pdfBar').hidden = mode === 'practice' || ['#pointsRow', '#staffRow', '#marginRow'].every(x => $(x).hidden);
+  $('#pdfBar').hidden = mode === 'practice' || ['#ptEditRow', '#pointsRow', '#staffRow', '#marginRow'].every(x => $(x).hidden);
   $('#ptUndoBtn').disabled = $('#stUndoBtn').disabled = !pointsUndo.length;
 }
 function renderStaves() {
-  if (mode === 'practice') staffEdit = false;
+  if (mode === 'practice') staffEdit = ptEdit = false;
   scoreEl.querySelectorAll('.staff, .stpage').forEach(e => e.remove());
   syncPdfBar();
   $('#ptStaffBtn').setAttribute('aria-pressed', staffOn() ? 'true' : 'false');
@@ -3737,7 +3748,9 @@ scoreEl.addEventListener('click', e => {
   if (pb) { e.stopPropagation(); detectStaves(false, +pb.dataset.n); }
   else if (e.target.closest('.stlbl, .stgrip')) e.stopPropagation();
 }, true);
-$('#ptStaffBtn').onclick = () => { staffEdit = !staffEdit; renderStaves(); if (!staffEdit) setMode(mode, true); };
+$('#ptStaffBtn').onclick = () => { staffEdit = !staffEdit; if (staffEdit) ptEdit = false; renderStaves(); if (!staffEdit) setMode(mode, true); };
+$('#ptEditBtn').onclick = () => setPtEdit(!ptEdit);
+$('#ptDoneBtn').onclick = () => setPtEdit(false);
 $('#stDoneBtn').onclick = () => { staffEdit = false; setMode(mode, true); };
 $('#stUndoBtn').onclick = () => $('#ptUndoBtn').click();
 // Add staves: a new system in the middle of the view, unless one is there already (then below the last one).
@@ -3976,7 +3989,7 @@ function renderDots() {
     const timed = new Set(piece.anchors.map(a => a.pid).filter(Boolean));
     pts.forEach((q, i) => {
       const pg = scoreEl.querySelector(`.page[data-p="${q.page}"]`); if (!pg) return;
-      pg.append(h('button', { class: 'pnum' + ((mode === 'points' || mode === 'sync') && i === selPoint ? ' sel' : '') + (timed.has(q.id) ? ' timed' : ''), 'data-q': i, 'aria-label': tx('Point {n}', { n: i + 1 }), style: `left:${q.pt[0] * 100}%;top:${q.pt[1] * 100}%` }, String(i + 1)));
+      pg.append(h('button', { class: 'pnum' + (ptOn() && i === selPoint ? ' sel' : '') + (timed.has(q.id) ? ' timed' : ''), 'data-q': i, 'aria-label': tx('Point {n}', { n: i + 1 }), style: `left:${q.pt[0] * 100}%;top:${q.pt[1] * 100}%` }, String(i + 1)));
     });
     if (mode === 'points') return;
   }
@@ -4329,8 +4342,9 @@ function setMode(m, silent) {
   $('#undoBtn').style.flex = stepper ? '' : '1';
   $('#undoBtn').style.minHeight = stepper ? '' : '40px';
   syncPdfBar();
-  if (kind === 'pages' && m === 'sync') $('#hint').textContent = points().length ? tx('Tap the page to add a point after the selected one. Press Next as the music reaches each point.') : tx('Tap the page to add numbered points, then press play and Next at each one.');
-  if (m === 'points' || (m === 'sync' && isPages())) { if (selPoint == null || selPoint >= points().length) selPoint = points().length - 1; updatePointsHint(); }
+  if (m !== 'sync' && m !== 'points') ptEdit = false;
+  if (kind === 'pages' && m === 'sync') $('#hint').textContent = points().length ? tx('Press Next as the music reaches each point. To add, move or remove points, tap Edit points.') : tx('Tap Edit points to add numbered points, then press play and Next at each one.');
+  if (ptOn()) { if (selPoint == null || selPoint >= points().length) selPoint = points().length - 1; updatePointsHint(); }
   if (piece.score?.kind === 'lyrics' && (scoreEl.isContentEditable || !!rawTa?.isConnected) !== lyricEditable()) renderLyrics();
   $('#rawBtn').hidden = !lyricEditable();
   if (isPages()) { renderDots(); renderMargins(); }
@@ -4677,7 +4691,7 @@ function seekToSeg(i) {
 // Points mode: drag a numbered point to move it (keeps its number and timing).
 let ptDrag = null, ptDragEnd = 0;
 scoreEl.addEventListener('pointerdown', e => {
-  const pn = e.target.closest('.pnum'); if ((mode !== 'points' && mode !== 'sync') || !pn || e.button > 0) return;
+  const pn = e.target.closest('.pnum'); if (!ptOn() || !pn || e.button > 0) return;
   ptDrag = { el: pn, i: +pn.dataset.q, x: e.clientX, y: e.clientY, moved: false, id: e.pointerId };
   try { pn.setPointerCapture(e.pointerId); } catch {}
 });
@@ -4719,7 +4733,7 @@ scoreEl.addEventListener('click', e => {
   if (mode === 'margins' || staffOn() || e.target.closest('.staff')) return;
   const pg = e.target.closest('.page');
   const pn = e.target.closest('.pnum');
-  if (mode === 'points' || mode === 'sync') {
+  if (ptOn()) {
     if (pn) { const i = +pn.dataset.q; selPoint = selPoint === i ? points().length - 1 : i; renderDots(); updatePointsHint(); return; }
     if (!pg) return;
     const r = pg.getBoundingClientRect();
@@ -4728,10 +4742,13 @@ scoreEl.addEventListener('click', e => {
     return;
   }
   if (mode === 'sync' && points().length) {
-    if (pn) { const q = points()[+pn.dataset.q]; lastUserScroll = 0; stamp(t => ({ t, page: q.page, pt: q.pt.slice(), pid: q.id })); }
-    else if (pg) toast(tx('Press Next, or tap a numbered point to jump to it.'));
+    if (pn) { const q = points()[+pn.dataset.q]; lastUserScroll = 0;
+      if (!audio.paused) stamp(t => ({ t, page: q.page, pt: q.pt.slice(), pid: q.id, parts: editFor || undefined }));
+      else { const a = piece.anchors.find(x => x.pid === q.id); if (a) { seekTo(a.t); highlight(true); } else toast(tx('Point {n} has no time yet. Play and tap it, or press Next, as the music reaches it.', { n: +pn.dataset.q + 1 })); } }
+    else if (pg) toast(tx('To add or move points, tap Edit points.'));
     return;
   }
+  if (mode === 'sync' && pg && audio.paused) { toast(tx('To add points, tap Edit points.')); return; }
   if (mode === 'sync' && pg) {
     const r = pg.getBoundingClientRect();
     const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
