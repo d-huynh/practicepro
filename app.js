@@ -1718,14 +1718,22 @@ const isSheet = sc => !!sc && sc.kind !== 'lyrics';
 const scoreFiles = sc => !isSheet(sc) ? [] : sc.kind === 'pdf' ? [sc] : sc.items || [];
 const isPdfFile = it => /pdf/i.test(it?.type || '') || /\.pdf$/i.test(it?.name || '');
 // Page margins (crop): the first page's margins are the default (sc.crop); a page can have its own (sc.pageCrop[n]).
-// Fractions of the page width; a page always keeps at least 10% of its width.
-const cleanCrop = c => { if (!c || typeof c !== 'object') return null; let l = Math.min(0.9, Math.max(0, +c.l || 0)), r = Math.min(1, Math.max(0, c.r == null ? 1 : +c.r)); if (!(r - l >= 0.1)) return null; return { l, r }; };
-const cropOf = (sc, n) => cleanCrop(n > 0 && sc?.pageCrop?.[n]) || cleanCrop(sc?.crop) || { l: 0, r: 1 };
-function setClip(clip, c) { const w = c.r - c.l; clip.style.setProperty('--cs', 1 / w); clip.style.setProperty('--co', -c.l / w); clip.dataset.cl = c.l; clip.dataset.cr = c.r; }
+// l / r are fractions of the page width, t / b of its height; at least 10% of each stays inside.
+// The whole page is always shown: margins only tell follow-along how far it may scroll (Dan, 2026-12-16).
+const cleanCrop = c => {
+  if (!c || typeof c !== 'object') return null;
+  const f = (v, d) => Math.min(1, Math.max(0, v == null ? d : +v || 0));
+  const l = f(c.l, 0), r = f(c.r, 1), t = f(c.t, 0), b = f(c.b, 1);
+  if (!(r - l >= 0.1) || !(b - t >= 0.1)) return null;
+  return t > 0.001 || b < 0.999 ? { l, r, t, b } : { l, r };
+};
+const cropOf = (sc, n) => { const c = cleanCrop(n > 0 && sc?.pageCrop?.[n]) || cleanCrop(sc?.crop) || { l: 0, r: 1 }; return { t: 0, b: 1, ...c }; };
+const hasCrop = c => !!c && (c.l > 0.001 || c.r < 0.999 || c.t > 0.001 || c.b < 0.999);
+function setClip(clip, c) { Object.assign(clip.dataset, { cl: c.l, cr: c.r, ct: c.t ?? 0, cb: c.b ?? 1 }); }
 // Builds the pages of a sheet score into root. Returns the PDF pages still to draw.
 async function buildPages(root, sc, alive, urls, onImg, labels) {
   const todo = []; let p = 0;
-  // Each page sits in a .pclip that shows only the part between its left and right margins.
+  // Each page sits in a .pclip that carries its margins (data-cl/cr/ct/cb) for follow-along.
   const put = pg => { const n = +pg.dataset.p, c = cropOf(sc, n), clip = h('div', { class: 'pclip' }, pg), lbl = pg.querySelector(':scope > .lbl'); if (lbl) clip.append(lbl); setClip(clip, c); root.append(clip); };
   for (const it of scoreFiles(sc)) {
     const m = await idb.get('media', it.id); if (!alive()) return null;
@@ -3496,16 +3504,21 @@ function renderMargins() {
   if (mode !== 'margins') return;
   scoreEl.querySelectorAll('.page').forEach(pg => {
     const n = +pg.dataset.p, c = cropOf(sc, n), own = n > 0 && !!cleanCrop(sc.pageCrop?.[n]);
-    const shL = h('div', { class: 'mg mshade l', style: `width:${c.l * 100}%` }), shR = h('div', { class: 'mg mshade r', style: `width:${(1 - c.r) * 100}%` });
-    const hd = side => h('button', { type: 'button', class: 'mg mhandle', 'data-side': side, 'aria-label': side === 'l' ? tx('Left margin') : tx('Right margin'), style: `left:${c[side] * 100}%` });
-    pg.append(shL, shR, hd('l'), hd('r'));
+    const names = { l: tx('Left margin'), r: tx('Right margin'), t: tx('Top margin'), b: tx('Bottom margin') };
+    const sides = ['l', 'r', 't', 'b'];
+    sides.forEach(sd => pg.append(h('div', { class: 'mg mshade ' + sd, style: shadeCss(sd, c) })));
+    sides.forEach(sd => pg.append(h('button', { type: 'button', class: 'mg mhandle', 'data-side': sd, 'aria-label': names[sd], style: handleCss(sd, c) })));
     if (n === 0) pg.append(h('span', { class: 'mg mtag' }, tx('All pages')));
     else if (own) pg.append(h('button', { type: 'button', class: 'mg mtag', onclick: () => setPageCrop(n, null) }, tx('Own margins · Use page 1’s')));
   });
 }
+// The shaded part outside a margin. Top and bottom shades sit between the left and right ones.
+const shadeCss = (sd, c) => sd === 'l' ? `width:${c.l * 100}%` : sd === 'r' ? `width:${(1 - c.r) * 100}%`
+  : `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;height:${(sd === 't' ? c.t : 1 - c.b) * 100}%`;
+const handleCss = (sd, c) => sd === 'l' || sd === 'r' ? `left:${c[sd] * 100}%` : `top:${c[sd] * 100}%`;
 function setPageCrop(n, c) {
-  const sc = piece.score;
-  if (n === 0) { if (c && (c.l > 0.001 || c.r < 0.999)) sc.crop = c; else delete sc.crop; }
+  const sc = piece.score; c = cleanCrop(c);
+  if (n === 0) { if (hasCrop(c)) sc.crop = c; else delete sc.crop; }
   else { sc.pageCrop = sc.pageCrop || {}; if (c) sc.pageCrop[n] = c; else delete sc.pageCrop[n]; if (!Object.keys(sc.pageCrop).length) delete sc.pageCrop; }
   savePiece(); renderMargins();
 }
@@ -3520,11 +3533,14 @@ scoreEl.addEventListener('pointerdown', e => {
 scoreEl.addEventListener('pointermove', e => {
   const d = mgDrag; if (!d || e.pointerId !== d.id) return;
   e.preventDefault();
-  const r = d.pg.getBoundingClientRect(), x = Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 1000) / 1000;
-  if (d.side === 'l') d.c.l = Math.min(x, d.c.r - 0.1); else d.c.r = Math.max(x, d.c.l + 0.1);
+  const r = d.pg.getBoundingClientRect(), fr = v => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+  const x = fr((e.clientX - r.left) / r.width), y = fr((e.clientY - r.top) / r.height), sd = d.side;
+  if (sd === 'l') d.c.l = Math.min(x, d.c.r - 0.1); else if (sd === 'r') d.c.r = Math.max(x, d.c.l + 0.1);
+  else if (sd === 't') d.c.t = Math.min(y, d.c.b - 0.1); else d.c.b = Math.max(y, d.c.t + 0.1);
   d.moved = true;
-  d.hd.style.left = d.c[d.side] * 100 + '%';
-  d.pg.querySelector('.mshade.' + d.side).style.width = (d.side === 'l' ? d.c.l : 1 - d.c.r) * 100 + '%';
+  d.hd.style.cssText = handleCss(sd, d.c);
+  // Left / right also move the ends of the top and bottom shades and handles.
+  for (const s of ['l', 'r', 't', 'b']) { const sh = d.pg.querySelector('.mshade.' + s); if (sh) sh.style.cssText = shadeCss(s, d.c); }
 });
 const mgDrop = e => {
   const d = mgDrag; if (!d || e.pointerId !== d.id) return;
@@ -4315,7 +4331,10 @@ function follow(el, horiz, pt, box = main, endX = null, band = null) {
   if (ls.get('follow', 'needed') === 'off') return;
   if (box === main && scoreEl.isContentEditable && scoreEl.contains(document.activeElement)) return;
   if (Date.now() - (box === main ? lastUserScroll : compUserScroll) < 2500 || !el.isConnected || box.hidden) return;
-  const mr = box.getBoundingClientRect(), r = el.getBoundingClientRect(), cr = (pt && el.closest('.pclip') || el).getBoundingClientRect();
+  const mr = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+  // The page's margins: follow-along keeps inside them (the page itself is shown whole).
+  const cd = (pt && el.closest('.pclip')?.dataset) || {}, cf = (k, d) => cd[k] == null ? d : +cd[k];
+  const cr = { left: r.left + cf('cl', 0) * r.width, right: r.left + cf('cr', 1) * r.width, top: r.top + cf('ct', 0) * r.height, bottom: r.top + cf('cb', 1) * r.height };
   const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   let top = box.scrollTop, left = box.scrollLeft;
   if (pt) {
@@ -4327,7 +4346,7 @@ function follow(el, horiz, pt, box = main, endX = null, band = null) {
     const yM = (yT + yB) / 2;
     if (fm !== 'needed' || yT < mr.height * 0.12 || yB > mr.height * 0.82) {
       top = box.scrollTop + yM - mr.height * (fm === 'center' ? 0.5 : 0.3);
-      if (stop) { const pTop = box.scrollTop + r.top - mr.top, pBot = box.scrollTop + r.bottom - mr.top; top = Math.max(Math.min(top, pBot - mr.height + 6), pTop - 6); }
+      if (stop) { const pTop = box.scrollTop + cr.top - mr.top, pBot = box.scrollTop + cr.bottom - mr.top; top = Math.max(Math.min(top, pBot - mr.height + 6), pTop - 6); }
     }
     if (box.scrollWidth > box.clientWidth + 4) {
       const x = r.left + pt[0] * r.width - mr.left;
@@ -4351,7 +4370,7 @@ function follow(el, horiz, pt, box = main, endX = null, band = null) {
 /* ---------- Modes ---------- */
 const HINTS = {
   lyrics: { practice: '', sync: tx('Type [ at the start of a line for parts and sections. Enter = new line, | = soft break, @- = no score point. Press Next as each underlined line starts.'), breaks: tx('Tap a word to start a new segment there. Tap again to remove.') },
-  pages: { practice: '', sync: tx('Tap the page where you are looking as it plays, or add Points first.'), breaks: '', points: '', margins: tx('Drag the handles to cut off the left and right edges. Page 1 sets them for every page; other pages can have their own.') },
+  pages: { practice: '', sync: tx('Tap the page where you are looking as it plays, or add Points first.'), breaks: '', points: '', margins: tx('Drag the handles to set the margins. Follow-along won’t scroll past them; the whole page still shows. Page 1 sets them for every page; other pages can have their own.') },
 };
 // Older "[Men]" / "[Women]" tags become "[T+B]" / "[S+A]" when the lyrics are edited (same meaning).
 function renameOldPartTags() {
