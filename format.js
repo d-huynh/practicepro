@@ -2,8 +2,8 @@
 (() => {
 'use strict';
 const getVideos = p => p ? (p.videos || (p.video ? [p.video] : [])) : [];
-// Page margins of a score: crop = { l, r } (fractions of the page width) for every page, pageCrop = { page: { l, r } }
-// for pages with their own. Room for t / b later.
+// Page margins of a score: crop = { l, r, t?, b? } (fractions of the page width / height) for
+// every page, pageCrop = { page: { … } } for pages with their own. The app shows whole pages; margins guide follow-along.
 // Staff layout per page (systems of staves), see app.js migrateStaves; it travels with the margins.
 const cropOut = sc => ({ crop: sc.crop || undefined, pageCrop: sc.pageCrop && Object.keys(sc.pageCrop).length ? sc.pageCrop : undefined, systems: sc.systems && Object.keys(sc.systems).length ? sc.systems : undefined });
 const segOut = l => l?.length ? l.map(({ from, to, file }) => ({ from, ...(to != null ? { to } : {}), ...(file ? { file } : {}) })) : undefined;
