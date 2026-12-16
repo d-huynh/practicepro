@@ -1636,7 +1636,7 @@ async function renderLibrary() {
   const gen = ++libGen, list = $('#pieceList');
   const pieces = (await idb.all('pieces')).sort((a, b) => Math.max(b.used || 0, b.updated || 0) - Math.max(a.used || 0, a.updated || 0));
   const media = new Map((await idb.all('media')).map(m => [m.id, m]));
-  if (gen !== libGen) return;
+  if (gen !== libGen) return false;
   list.textContent = '';
   if (!pieces.length) list.append(h('li', { class: 'empty' }, tx('No pieces yet. Tap New piece to add a practice track and its lyrics or score.')));
   for (const p of pieces) {
@@ -1651,11 +1651,35 @@ async function renderLibrary() {
     const parts = codes.length ? codes.map(partName) : srcs.length > 1 ? srcs : [];
     const meta = [p.part, dur ? fmt(dur) : null, parts.length ? parts.join(', ') : null, size ? fmtSize(size) : null, p.anchors.length ? null : tx('Not synced yet')].filter(Boolean).join(' · ');
     const more = h('button', { class: 'pl-ib pl-more', type: 'button', title: tx('Song menu'), 'aria-label': tx('Song menu'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { if ($('#libMenu')) return closeLibMenu(); libMenu(e.currentTarget, p); } }, '⋮');
-    list.append(h('li', null, h('div', { class: 'piece-item pl-head lib-head' }, h('button', { class: 'pl-title', onclick: () => openPiece(p.id) },
+    // data-t: when it was last worked on; cloud.js slots the playlists in among the songs by it (newest on top).
+    list.append(h('li', { class: 'lib-item', 'data-id': p.id, 'data-t': String(Math.max(p.used || 0, p.updated || 0)) }, h('div', { class: 'piece-item pl-head lib-head' }, h('button', { class: 'pl-title', onclick: () => openPiece(p.id) },
+      libIcon('song'),
       h('div', { class: 'pi-main' }, h('div', { class: 'pi-title' }, p.title, p.demo ? h('span', { class: 'tag-demo' }, tx('Example')) : null), h('div', { class: 'pi-meta' }, meta), updLine(p.updated)),
       h('span', { class: 'kind' }, kind)), more)));
   }
+  window.PP?.onLibrary?.();   // cloud.js: put the playlists back in among the songs
+  storageNote();
+  return true;
+}
+async function storageNote() {
   try { const est = await navigator.storage?.estimate?.(); if (est?.quota) $('#storageInfo').textContent = tx('Using {fmtSize} of about {fmtSize2} available on this device.', { fmtSize: fmtSize(est.usage || 0), fmtSize2: fmtSize(est.quota) }); } catch {}
+}
+// Type icon at the start of a library row: a note for a song, a list for a playlist (with a cloud: it comes from online storage).
+function libIcon(kind, local) {
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '20'); svg.setAttribute('height', '20'); svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = kind === 'playlist'
+    ? '<path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M4 6h11M4 11h11M4 16h6"/><path fill="currentColor" d="M17 9v7.6a2.6 2.6 0 1 0 1.8 2.4V12h2.4V9z"/>'
+    : '<path fill="currentColor" d="M9 3v11.3A3.5 3.5 0 1 0 11 17.5V8h6V3z"/>';
+  const box = h('span', { class: 'lib-ic lib-ic-' + kind, title: kind === 'playlist' ? (local ? tx('Playlist on this device') : tx('Playlist from online storage')) : tx('Song on this device') });
+  box.append(svg);
+  if (kind === 'playlist' && !local) {
+    const c = document.createElementNS(NS, 'svg');
+    c.setAttribute('viewBox', '0 0 24 24'); c.setAttribute('class', 'lib-cloud'); c.setAttribute('aria-hidden', 'true');
+    c.innerHTML = '<path fill="currentColor" d="M7 19a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 8.6 4.6 4.6 0 0 1 17.6 19z"/>';
+    box.append(c);
+  }
+  return box;
 }
 // ⋮ menu of a song in the library: a small list under the button (same look as the playlist menu).
 function libMenu(btn, p) {
@@ -2399,13 +2423,26 @@ function copyTimes() {
   requestAnimationFrame(() => refreshGutter());
   return true;
 }
-// One-verse tracks: a line after the first pass gets its time from the matching line of the first pass.
+// Inferred times (shown grey in the gutter, not editable there): an untimed line takes the time practice gives it.
+// One-verse tracks: a line after the first pass gets its time from the matching line of the first pass. An untimed
+// verse sung to an earlier timed one (verseInfo base) takes that verse's times. A repeated section's copied lines
+// ("[Chorus]" again) take the times of the lines they copy, after the first pass or once an earlier verse reuses times.
 function autoTiming(seg) {
-  if (onePassEnd() >= model.segs.length || seg < onePassEnd()) return null;
-  const li = model.segs[seg]?.line; if (li == null) return null;
-  const b = verseInfo(model, piece.anchors).blockOfLine.get(li); if (!b?.base) return null;
-  const bl = b.base.lines[b.lines.indexOf(li)]; const bs = bl != null && model.lineSegs[bl]?.[0]; if (!bs) return null;
-  const a = lineTiming(bs.index); return a ? { t: a.t, from: bl } : null;
+  const lim = onePassEnd(), late = seg >= lim;
+  let sg = model.segs[seg]; if (!sg) return null;
+  const vi = verseInfo(model, piece.anchors);
+  const afterAlt = li => { const bi = vi.blocks.indexOf(vi.blockOfLine.get(li)); return bi > 0 && vi.blocks.slice(0, bi).some(b => b.base); };
+  let from = null;
+  for (let n = 0; n < 8; n++) {
+    const li = sg.line, k = Math.max(0, (model.lineSegs[li] || []).indexOf(sg));
+    let tl = null;
+    if (model.virt.has(li)) { if (!late && !afterAlt(li)) return null; tl = model.repOf.get(li)?.src; }
+    else { const b = vi.blockOfLine.get(li); if (!b?.base) return null; tl = b.base.lines[b.lines.indexOf(li)]; }
+    const ts = tl != null && model.lineSegs[tl]; if (!ts?.length) return null;
+    sg = ts[Math.min(k, ts.length - 1)]; from = from ?? tl;
+    const a = lineTiming(sg.index); if (a) return { t: a.t, from, copy: model.virt.has(model.segs[seg].line) };
+  }
+  return null;
 }
 // ▶ left of a time in the gutter: play from that moment (the time itself opens its menu).
 function playBtn(t) {
@@ -2431,9 +2468,10 @@ function refreshGutter() {
     box.textContent = ''; box.classList.toggle('multi', multi);
     const late = seg >= lim;
     if (!list.length) {
-      const b = h('button', { type: 'button', class: 'gtime' + (au ? ' auto' : ' none'), 'data-seg': seg, title: au ? tx('Automatic: same as the matching line in the first verse') : '',
+      const b = h('button', { type: 'button', class: 'gtime' + (au ? ' auto' : ' none'), 'data-seg': seg, title: au ? (au.copy ? tx('Automatic: same as the line this repeat copies') : tx('Automatic: same as the matching line in the first verse')) : '',
         'aria-label': au ? tx('Automatic {time}, from the first verse. Hear it', { time: fmt(au.t) }) : late ? tx('No timing: this track has one verse') : tx('No timing yet. Options') }, au ? fmt(au.t) : '–');
       b.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits();
+        if (au?.copy && !late) return toast(tx('This repeat uses the times of the section it copies. Change them there, or tap ▶ to hear it.'), 4200);
         if (au) return toast(tx('This verse uses the first verse’s timings. Change them there.'));
         if (late) return toast(tx('This track has one verse. Later verses reuse its timings.'));
         timePop(seg, null); };
@@ -4903,6 +4941,71 @@ const twoTapBtn = (label, go, text = '✕', armedText = tx('Remove?')) => {
   } }, text);
   return b;
 };
+// Info › Timings (Dan 2026-12-16): each timing with the tracks that use it. A track can move to another timing
+// or get a new one. Tracks of about the same length on separate timings (at most one of them timed) get a
+// "Use one timing" suggestion, mostly for a new piece; adding audio already shares within 1.5 s.
+const SAME_LEN_MS = 3000;
+function timingGroups() {
+  const gs = [];
+  for (const t of byVoice(piece.tracks)) { const o = ownerOf(t); let g = gs.find(x => x.o === o); if (!g) gs.push(g = { o, tracks: [] }); g.tracks.push(t); }
+  gs.forEach((g, i) => { g.k = i + 1; g.n = setsCount(setsOf(g.o)); g.lens = g.tracks.map(trackLen).filter(Boolean); g.len = g.lens[0] || 0; });
+  return gs;
+}
+// Moves tracks between timings with every timing parked in its group, then loads the selected track's timing again.
+function regroup(fn, msg) {
+  parkLive(); fn();
+  if (piece.tracks.some(x => x.id === activeTrack)) useTiming(activeTrack);
+  timingReset(); savePiece(); renderDots(); tick(); highlight(true); refreshGutter(); navSoon(); if (tpOpen) renderTPanel(); renderTracks(); renderTrackRow();
+  editToolsSheet(); if (msg) toast(msg, 4500);
+}
+const moveToTiming = (t, o) => { releaseOwner(t); if (o) t.timingOf = o; else delete t.timingOf; };
+function timingSuggestions(gs) {
+  const out = [];
+  for (let i = 0; i < gs.length; i++) for (let j = i + 1; j < gs.length; j++) {
+    const a = gs[i], b = gs[j], ls = [...a.lens, ...b.lens];
+    if (!a.lens.length || !b.lens.length || (a.n && b.n) || Math.max(...ls) - Math.min(...ls) > SAME_LEN_MS) continue;
+    if (out.some(s => s.from === a || s.from === b)) continue;
+    out.push(b.n && !a.n ? { into: b, from: a } : { into: a, from: b });
+  }
+  return out;
+}
+function timingsSect(sect) {
+  const gs = timingGroups(), name = g => tx('Timing {k}', { k: g.k }), labels = l => l.map(t => trackLabel(t) + (trackLen(t) ? ' (' + fmt(trackLen(t)) + ')' : '')).join(', ');
+  const sugg = timingSuggestions(gs).map(s => h('div', { class: 'tm-sugg' },
+    h('span', { class: 'small' }, tx('{a} and {b} are about the same length. Use one timing for them?', { a: labels(s.from.tracks), b: labels(s.into.tracks) })),
+    h('button', { class: 'btn primary', type: 'button', onclick: () => regroup(() => { for (const t of s.from.tracks) moveToTiming(t, s.into.o); }, tx('{a} now use {timing}.', { a: s.from.tracks.map(trackLabel).join(', '), timing: name(s.into) })) }, tx('Use one timing'))));
+  const cards = gs.map(g => {
+    const rows = g.tracks.map(t => {
+      const len = trackLen(t), off = len && g.len ? len - g.len : 0, alone = g.tracks.length === 1;
+      const opts = [h('option', { value: '' }, name(g))];
+      for (const x of gs) if (x !== g) opts.push(h('option', { value: 'g' + x.k }, tx('Use {timing}', { timing: name(x) })));
+      if (!alone) { if (g.n) opts.push(h('option', { value: 'copy' }, tx('New timing, copied from this one'))); opts.push(h('option', { value: 'new' }, g.n ? tx('New timing, empty') : tx('New timing'))); }
+      const sel = h('select', { class: 'tm-sel', 'aria-label': tx('Timing of {trackLabel}', { trackLabel: trackLabel(t) }) }, ...opts);
+      const row = h('div', { class: 'fl-row' },
+        h('span', { class: 'fl-name' }, h('span', null, trackLabel(t)), h('span', { class: 'muted small' }, (len ? ' · ' + fmt(len) : '') + (Math.abs(off) > 1500 ? ' · ' + (off > 0 ? '+' : '−') + fmt(Math.abs(off)) : ''))),
+        opts.length > 1 ? sel : null);
+      const go = v => {
+        if (v === 'copy' || v === 'new') return regroup(() => { const c = v === 'copy' ? cloneJ(setsOf(g.o)) : {}; releaseOwner(t); delete t.timingOf; t.times = c; }, tx('{trackLabel} has its own timing now.', { trackLabel: trackLabel(t) }) + (v === 'copy' ? ' ' + tx('Retime it in Edit; the others stay as they are.') : ''));
+        const x = gs.find(y => 'g' + y.k === v); if (x) regroup(() => moveToTiming(t, x.o), tx('{trackLabel} now uses {timing}.', { trackLabel: trackLabel(t), timing: name(x) }));
+      };
+      sel.onchange = () => {
+        const v = sel.value; if (!v) return;
+        if (!(alone && g.n && v[0] === 'g')) return go(v);
+        // Its timing would be lost: ask first.
+        row.nextElementSibling?.classList.contains('tm-warn') && row.nextElementSibling.remove();
+        row.after(h('div', { class: 'tm-warn' }, h('span', { class: 'small' }, txn('{trackLabel} is the only track on this timing. Its {n} times are dropped.', g.n, { trackLabel: trackLabel(t) })),
+          h('button', { class: 'btn', type: 'button', onclick: e => { sel.value = ''; e.target.parentNode.remove(); } }, tx('Cancel')),
+          h('button', { class: 'btn danger', type: 'button', onclick: () => go(v) }, tx('Move'))));
+      };
+      return row;
+    });
+    return h('div', { class: 'tr-card tm-card' + (g.tracks.some(t => t.id === activeTrack) ? ' cur' : '') },
+      h('div', { class: 'tm-head' }, h('b', null, name(g)), h('span', { class: 'small tr-tm' + (g.n ? '' : ' none') }, ' · ' + (g.n ? txn('{n} times', g.n) : tx('no timing yet')) + (g.len ? ' · ' + fmt(g.len) : ''))),
+      h('div', { class: 'tm-body' }, ...rows));
+  });
+  return sect(tx('Timings'), ...sugg, ...cards,
+    h('span', { class: 'muted small' }, tx('Tracks on one timing follow the same times; editing it changes it for all of them. New audio within 1.5 s of a track’s length joins that track’s timing.')));
+}
 // The piece sheet, the same for a new piece and for Info in Edit: Piece, Tracks, Files, then Verses and repeat.
 function editToolsSheet(isNew) {
   commitLyricEdits(); isNew = !!(isNew === true || piece.fresh);
@@ -4990,6 +5093,7 @@ function editToolsSheet(isNew) {
       h('div', { class: 'field' }, h('label', { for: 'rnPart' }, tx('Subtitle')), part)),
     sect(tx('Tracks'), ...trackCards, ...looseVids.map(ytRow),
       !piece.tracks.length && !looseVids.length ? h('div', { class: 'empty-tr' }, tx('No tracks yet. Add audio files below: each one becomes a track. Or add a YouTube link.')) : null),
+    piece.tracks.length > 1 ? timingsSect(sect) : null,
     sect(tx('Files'), ...fileRows,
       h('div', { class: 'add-row' },
         h('button', { class: 'btn', type: 'button', onclick: () => pickFile('audio/*,.mp3,.m4a,.wav,application/pdf,.pdf,image/*,text/plain,.txt', addPieceFiles, true) }, tx('+ Add files')),
@@ -5989,5 +6093,5 @@ function voicePrompt() {
   window.PPX?.start?.();
 })();
 // Internals shared with cloud.js (playlists and publishing).
-window.PP = { updLine, inspectSheet, mapJSON, staffBand, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, byVoice, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
+window.PP = { updLine, inspectSheet, mapJSON, staffBand, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, byVoice, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, libIcon, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
 })();

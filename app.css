@@ -469,7 +469,6 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .sheet:not([hidden]) ~ #toast { bottom: auto; top: calc(16px + env(safe-area-inset-top, 0px)); }
 @media (min-width: 720px) { .lyrics { padding-left: 24px; padding-right: 24px; } }
 .field input[type=password] { border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 10px 12px; width: 100%; }
-#plBox:empty { display: none; }
 .lib-actions { flex-wrap: wrap; }
 
 /* Phone in landscape: no top bar while practising, so the score gets the height. The voice button in the
@@ -622,7 +621,7 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 .pl-ib:hover, .pl-ib:focus-visible, .pl-ib[aria-expanded="true"] { background: var(--raise); color: var(--ink); outline: none; }
 .pl-ib[disabled] { opacity: .45; }
 .pl-more { font-size: 1.3rem; font-weight: 700; }
-.pl-chev { flex: none; width: 14px; color: var(--muted); font-size: 1.2rem; line-height: 1; transition: transform .15s; }
+.pl-chev { flex: none; width: 14px; text-align: center; color: var(--muted); font-size: 1.2rem; line-height: 1; transition: transform .15s; }
 .pl-title[aria-expanded="true"] .pl-chev { transform: rotate(90deg); }
 .pl-songs { list-style: none; margin: 4px 0 2px 26px; padding: 0 0 0 10px; border-left: 2px solid var(--line); display: flex; flex-direction: column; }
 .pl-song { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 0; border-radius: 8px; padding: 9px 8px; min-height: 40px; color: inherit; }
@@ -751,3 +750,16 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 /* Practice: a soft-broken line lights up as one band (inner corners square, the shadow covers the space). */
 .seg.cur.jl { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .seg.cur.jr { border-top-right-radius: 0; border-bottom-right-radius: 0; box-shadow: -.12em 0 0 var(--hl), .2em 0 0 var(--hl); }
+
+/* One library list (Dan 2026-12-16): a type icon starts every row; playlists carry a small cloud (from online storage). */
+.lib-ic { position: relative; flex: none; width: 36px; height: 36px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--raise); color: var(--muted); }
+.lib-ic-playlist { color: var(--accent); }
+.lib-cloud { position: absolute; right: -5px; bottom: -4px; width: 17px; height: 17px; color: var(--accent); background: var(--surface); border-radius: 50%; padding: 2px; box-sizing: border-box; }
+
+/* Info › Timings: one card per timing with its tracks */
+.tm-head { padding: 8px 10px 4px; }
+.tm-body { display: flex; flex-direction: column; padding: 0 10px 6px; }
+.tm-body .tm-sel { flex: 0 1 12em; }
+.tm-sugg, .tm-warn { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border: 1px dashed var(--accent); border-radius: 12px; padding: 8px 10px; }
+.tm-sugg > span, .tm-warn > span { flex: 1 1 14em; }
+.tm-warn { border-color: var(--line); margin: 4px 0; }

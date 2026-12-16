@@ -662,7 +662,7 @@ async function uploadLocalSheet(id) {
       await addPieces(code, ids, () => undefined, t => { go.textContent = t; });
       await savePl(code, ent.j);
       // The app now shows it as a shared playlist (same place, same folded state); the local one is gone.
-      const saved = ls.get('playlists', []).filter(x => x.code !== code); saved.unshift({ code, title: ent.j.title }); ls.set('playlists', saved);
+      const saved = ls.get('playlists', []).filter(x => x.code !== code); saved.unshift({ code, title: ent.j.title, used: Date.now() }); ls.set('playlists', saved);
       ls.set('plCache.' + code, { ...ent.j, _code: code, _at: Date.now() });
       const open = ls.get('plOpen', []); if (open.includes('local:' + id)) ls.set('plOpen', [...open.filter(x => x !== 'local:' + id), code]);
       ls.set('localPls', ls.get('localPls', []).filter(x => x.id !== id));
