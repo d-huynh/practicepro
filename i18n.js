@@ -302,6 +302,8 @@ const S = {
   'Automatic {time}, from the first verse. Hear it': { de: 'Automatisch {time}, aus der ersten Strophe. Anhören', uk: 'Автоматично {time}, з першого куплету. Прослухати' },
   'No timing: this track has one verse': { de: 'Keine Zeit: Diese Spur hat eine Strophe', uk: 'Без мітки: ця доріжка має один куплет' },
   'No timing yet. Options': { de: 'Noch keine Zeit. Optionen', uk: 'Ще без мітки. Параметри' },
+  'This repeat uses the times of the section it copies. Change them there, or tap ▶ to hear it.': { de: 'Diese Wiederholung nutzt die Zeiten des Abschnitts, den sie wiederholt. Ändere sie dort oder tippe auf ▶ zum Anhören.', uk: 'Цей повтор використовує мітки розділу, який він повторює. Змінюйте їх там або торкніться ▶, щоб послухати.' },
+  'Automatic: same as the line this repeat copies': { de: 'Automatisch: wie die Zeile, die hier wiederholt wird', uk: 'Автоматично: як рядок, який тут повторюється' },
   'This verse uses the first verse’s timings. Change them there.': { de: 'Diese Strophe nutzt die Zeiten der ersten Strophe. Ändere sie dort.', uk: 'Цей куплет використовує мітки першого куплету. Змінюйте їх там.' },
   'This track has one verse. Later verses reuse its timings.': { de: 'Diese Spur hat eine Strophe. Spätere Strophen übernehmen ihre Zeiten.', uk: 'Ця доріжка має один куплет. Наступні куплети використовують її мітки.' },
   'Out of order:': { de: 'Falsche Reihenfolge:', uk: 'Не по порядку:' },
