@@ -507,7 +507,7 @@ function plMenu(btn, code, title) {
     }),
     item(tx('Check for updates'), () => checkNow(code, P.$('#pl-' + code + ' .pl-check'))),
     canUpload() ? item(tx('Sync with the cloud…'), () => { location.href = 'admin.html#pl=' + encodeURIComponent(j()?._code || code); }) : null,
-    item(tx('View JSON'), () => P.inspectSheet?.('k:pp.plCache.' + code)),
+    P.advancedUI?.() ? item(tx('View JSON'), () => P.inspectSheet?.('k:pp.plCache.' + code)) : null,
     item(tx('Copy code'), async () => { try { await navigator.clipboard.writeText(code); P.toast(tx('Copied “{code}”.', { code })); } catch { P.toast(tx('Code: {code}', { code }), 6000); } }),
     item(tx('Remove from this device'), () => {
       const btn2 = P.h('button', { class: 'btn danger' }, tx('Remove…'));
@@ -824,7 +824,7 @@ function localMenu(btn, id) {
     item(tx('Songs…'), () => localSongsSheet(id)),
     item(tx('Rename'), () => { const t = (prompt(tx('Playlist name'), pl.title) || '').trim(); if (!t || t === pl.title) return; pl.title = t; putLocal(pl); P.renderLibrary(); }),
     isAdmin() ? item(tx('Upload to online storage…'), () => { location.href = 'admin.html#localpl=' + encodeURIComponent(id); }) : null,
-    item(tx('View JSON'), () => P.inspectSheet?.('k:pp.localPls')),
+    P.advancedUI?.() ? item(tx('View JSON'), () => P.inspectSheet?.('k:pp.localPls')) : null,
     item(tx('Delete playlist'), () => {
       P.openSheet(pl.title, P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Delete this playlist?')), P.h('span', { class: 'muted' }, tx('Its songs stay on this device.'))),
         P.h('button', { class: 'btn danger', onclick: () => { P.ls.set('localPls', localPls().filter(x => x.id !== id)); setOpen(LOPEN(id), false); P.closeSheet(); P.renderLibrary(); P.toast(tx('Playlist deleted.')); } }, tx('Delete'))));
