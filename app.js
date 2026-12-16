@@ -1636,7 +1636,7 @@ async function renderLibrary() {
   const gen = ++libGen, list = $('#pieceList');
   const pieces = (await idb.all('pieces')).sort((a, b) => Math.max(b.used || 0, b.updated || 0) - Math.max(a.used || 0, a.updated || 0));
   const media = new Map((await idb.all('media')).map(m => [m.id, m]));
-  if (gen !== libGen) return;
+  if (gen !== libGen) return false;
   list.textContent = '';
   if (!pieces.length) list.append(h('li', { class: 'empty' }, tx('No pieces yet. Tap New piece to add a practice track and its lyrics or score.')));
   for (const p of pieces) {
@@ -1651,11 +1651,35 @@ async function renderLibrary() {
     const parts = codes.length ? codes.map(partName) : srcs.length > 1 ? srcs : [];
     const meta = [p.part, dur ? fmt(dur) : null, parts.length ? parts.join(', ') : null, size ? fmtSize(size) : null, p.anchors.length ? null : tx('Not synced yet')].filter(Boolean).join(' · ');
     const more = h('button', { class: 'pl-ib pl-more', type: 'button', title: tx('Song menu'), 'aria-label': tx('Song menu'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { if ($('#libMenu')) return closeLibMenu(); libMenu(e.currentTarget, p); } }, '⋮');
-    list.append(h('li', null, h('div', { class: 'piece-item pl-head lib-head' }, h('button', { class: 'pl-title', onclick: () => openPiece(p.id) },
+    // data-t: when it was last worked on; cloud.js slots the playlists in among the songs by it (newest on top).
+    list.append(h('li', { class: 'lib-item', 'data-id': p.id, 'data-t': String(Math.max(p.used || 0, p.updated || 0)) }, h('div', { class: 'piece-item pl-head lib-head' }, h('button', { class: 'pl-title', onclick: () => openPiece(p.id) },
+      libIcon('song'),
       h('div', { class: 'pi-main' }, h('div', { class: 'pi-title' }, p.title, p.demo ? h('span', { class: 'tag-demo' }, tx('Example')) : null), h('div', { class: 'pi-meta' }, meta), updLine(p.updated)),
       h('span', { class: 'kind' }, kind)), more)));
   }
+  window.PP?.onLibrary?.();   // cloud.js: put the playlists back in among the songs
+  storageNote();
+  return true;
+}
+async function storageNote() {
   try { const est = await navigator.storage?.estimate?.(); if (est?.quota) $('#storageInfo').textContent = tx('Using {fmtSize} of about {fmtSize2} available on this device.', { fmtSize: fmtSize(est.usage || 0), fmtSize2: fmtSize(est.quota) }); } catch {}
+}
+// Type icon at the start of a library row: a note for a song, a list for a playlist (with a cloud: it comes from online storage).
+function libIcon(kind) {
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '20'); svg.setAttribute('height', '20'); svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = kind === 'playlist'
+    ? '<path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M4 6h11M4 11h11M4 16h6"/><path fill="currentColor" d="M17 9v7.6a2.6 2.6 0 1 0 1.8 2.4V12h2.4V9z"/>'
+    : '<path fill="currentColor" d="M9 3v11.3A3.5 3.5 0 1 0 11 17.5V8h6V3z"/>';
+  const box = h('span', { class: 'lib-ic lib-ic-' + kind, title: kind === 'playlist' ? tx('Playlist from online storage') : tx('Song on this device') });
+  box.append(svg);
+  if (kind === 'playlist') {
+    const c = document.createElementNS(NS, 'svg');
+    c.setAttribute('viewBox', '0 0 24 24'); c.setAttribute('class', 'lib-cloud'); c.setAttribute('aria-hidden', 'true');
+    c.innerHTML = '<path fill="currentColor" d="M7 19a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 8.6 4.6 4.6 0 0 1 17.6 19z"/>';
+    box.append(c);
+  }
+  return box;
 }
 // ⋮ menu of a song in the library: a small list under the button (same look as the playlist menu).
 function libMenu(btn, p) {
@@ -5988,5 +6012,5 @@ function voicePrompt() {
   window.PPX?.start?.();
 })();
 // Internals shared with cloud.js (playlists and publishing).
-window.PP = { updLine, inspectSheet, mapJSON, staffBand, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, byVoice, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
+window.PP = { updLine, inspectSheet, mapJSON, staffBand, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, byVoice, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, libIcon, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
 })();

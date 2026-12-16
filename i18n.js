@@ -1013,6 +1013,8 @@ const S = {
     uk: { one: '{n} пісня', few: '{n} пісні', many: '{n} пісень', other: '{n} пісні' } },
   'Playlist menu': { de: 'Playlist-Menü', uk: 'Меню плейлиста' },
   'Song menu': { de: 'Lied-Menü', uk: 'Меню пісні' },
+  'Playlist from online storage': { de: 'Playlist aus dem Online-Speicher', uk: 'Плейлист з онлайн-сховища' },
+  'Song on this device': { de: 'Lied auf diesem Gerät', uk: 'Пісня на цьому пристрої' },
   'Upload changes to “{title}”': { de: 'Änderungen an „{title}“ hochladen', uk: 'Вивантажити зміни до «{title}»' },
   'Sync {n} changed songs with the cloud': {
     en: { one: 'Sync {n} changed song with the cloud' },

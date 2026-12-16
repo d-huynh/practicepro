@@ -164,7 +164,7 @@ const locked = new Map();
 
 function remember(code, j) {
   const list = saved().filter(x => x.code !== code);
-  list.unshift({ code, title: j.title || tx('Playlist') });
+  list.unshift({ code, title: j.title || tx('Playlist'), used: Date.now() });
   P.ls.set('playlists', list);
 }
 // Songs this playlist downloaded and nothing else needs: not in another saved playlist, and not
@@ -691,35 +691,53 @@ function codeSheet() {
 }
 
 // Saved playlists, shown above the pieces in the library.
+// Marks a playlist as worked on now, so it moves up in the library.
+function touch(code) { const l = saved(), x = l.find(y => y.code === code); if (x) { x.used = Date.now(); P.ls.set('playlists', l); } }
+// Playlist rows, built by renderPlaylists and slotted in among the songs by placePlaylists.
+let plNodes = [];
+// The library is one list, newest work on top (Dan 2026-12-16). A playlist counts as worked on when it was
+// added or unfolded, or when one of its songs was (the song rows carry data-t).
+function placePlaylists() {
+  const list = P.$('#pieceList'); if (!list) return;
+  list.querySelectorAll(':scope > .pl-item').forEach(li => li.remove());
+  if (!plNodes.length) return;
+  list.querySelector(':scope > .empty')?.remove();
+  const rows = [...list.querySelectorAll(':scope > .lib-item')];
+  const tOf = new Map(rows.map(li => [li.dataset.id, +li.dataset.t || 0])), usedOf = new Map(saved().map(x => [x.code, x.used || 0]));
+  const items = plNodes.map(({ li, x }) => {
+    const c = P.ls.get('plCache.' + x.code, null);
+    return { li, t: Math.max(usedOf.get(x.code) || 0, ...(c?.songs || []).map(s => tOf.get(s.id) || 0)) };
+  }).sort((a, b) => b.t - a.t);
+  for (const it of items) {
+    const before = [...list.children].find(el => el.classList.contains('lib-item') && (+el.dataset.t || 0) < it.t);
+    list.insertBefore(it.li, before || null);
+  }
+}
 function renderPlaylists() {
-  let box = P.$('#plBox');
-  if (!box) {
-    box = P.h('div', { id: 'plBox' });
-    P.$('#pieceList').before(box);
+  if (!P.$('#plBtn')) {
     const btn = P.h('button', { class: 'btn', id: 'plBtn' }, tx('Playlist code'));
     P.$('.lib-actions').append(btn); btn.onclick = codeSheet; P.$('#importBtn').textContent = tx('Open file');
   }
-  box.textContent = '';
   const list = saved();
-  if (!list.length) return;
   const open = openSet();
-  box.append(P.h('h2', { class: 'lbl2', style: 'margin:4px 0 6px' }, tx('Playlists')),
-    P.h('ul', { class: 'alist', style: 'margin-bottom:14px' }, list.map(x => {
+  plNodes = list.map(x => {
       const c = P.ls.get('plCache.' + x.code, null), on = open.has(x.code), n = c?.songs?.length;
       const ul = P.h('ul', { class: 'pl-songs', hidden: !on });
       const head = P.h('button', { class: 'pl-title', 'aria-expanded': String(on), onclick: () => {
         const now = ul.hidden; ul.hidden = !now; head.setAttribute('aria-expanded', String(now)); setOpen(x.code, now);
-        if (now) refreshList(x.code).then(paintChecks);
+        if (now) { touch(x.code); refreshList(x.code).then(paintChecks); }
       } },
-        P.h('span', { class: 'pl-chev', 'aria-hidden': 'true' }, '›'),
-        P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: x.title }), n != null ? P.h('div', { class: 'pi-meta' }, (c._lock ? '🔒 ' : '') + txn('{n} songs', n)) : null));
+        P.libIcon('playlist'),
+        P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: x.title }), n != null ? P.h('div', { class: 'pi-meta' }, (c._lock ? '🔒 ' : '') + txn('{n} songs', n)) : null),
+        P.h('span', { class: 'pl-chev', 'aria-hidden': 'true' }, '›'));
       const more = P.h('button', { class: 'pl-ib pl-more', type: 'button', title: tx('Playlist menu'), 'aria-label': tx('Playlist menu'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { if (P.$('#plMenu')) return closeMenu(); plMenu(e.currentTarget, x.code, x.title); } }, '⋮');
       // One sync button for the whole playlist (hidden when nothing needs syncing).
       const sync = P.h('button', { class: 'pl-ib pl-sync-all', type: 'button', hidden: true });
       const check = P.h('button', { class: 'pl-ib pl-check', type: 'button', 'data-code': x.code, hidden: true, title: tx('Check for updates'), 'aria-label': tx('Check for updates'), onclick: e => checkNow(x.code, e.currentTarget) }, syncIcon('check'));
-      return P.h('li', { class: 'pl-item', id: 'pl-' + x.code }, P.h('div', { class: 'piece-item pl-head' }, head, check, sync, more), ul);
-    })),
-    P.h('h2', { class: 'lbl2', style: 'margin:4px 0 6px' }, tx('On this device')));
+      return { x, li: P.h('li', { class: 'pl-item', id: 'pl-' + x.code }, P.h('div', { class: 'piece-item pl-head' }, head, check, sync, more), ul) };
+    });
+  placePlaylists();
+  if (!list.length) return;
   // Only now are the rows in the page, so refreshList can find an unfolded playlist's song list
   // (calling it while building the rows found nothing, and the list stayed empty after a restart).
   for (const x of list) open.has(x.code) || (checkMode() === 'auto' && !fresh.has(x.code)) ? refreshList(x.code).then(paintChecks) : paintHead(x.code);   // "Every 15 minutes" also checks folded playlists once on start   // open playlists paint the head when their songs are listed
@@ -772,7 +790,8 @@ window.PPX = {
   start() {
     P = window.PP;
     const orig = P.renderLibrary;
-    P.renderLibrary = async () => { await orig(); renderPlaylists(); };
+    P.renderLibrary = async () => { if (await orig() !== false) renderPlaylists(); };
+    P.onLibrary = placePlaylists;   // a songs-only redraw (renderPieceList, or app.js itself) keeps the playlist rows
     renderPlaylists();
     fromHash();
     window.addEventListener('hashchange', fromHash);
