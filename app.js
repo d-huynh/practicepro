@@ -1651,19 +1651,18 @@ async function renderLibrary() {
     const ids = [...p.tracks.map(t => t.id), ...allScoreIds(p)];
     const size = ids.reduce((s, id) => s + (media.get(id)?.size || 0), 0);
     const dur = p.tracks[0] ? trackLen(p.tracks[0]) : undefined;
-    const kn = sc => ({ lyrics: tx('Text'), pdf: 'PDF', images: tx('Images') })[sc.kind];
-    const kind = (getVideos(p).length && !p.tracks.length ? tx('YouTube · ') : '') + (p.score ? [p.score, p.alt?.score].filter(Boolean).map(kn).join(' + ') : tx('No score'));
     // Which voice parts the piece has (from its track or video names), instead of counts.
     const srcs = p.tracks.length ? byVoice(p.tracks).map(trackLabel) : getVideos(p).map(v => v.name || '');
     const codes = sortParts(p.tracks.length ? p.tracks.flatMap(trackParts) : getVideos(p).flatMap(v => nameParts(v.name)));
-    const parts = codes.length ? codes.map(partName) : srcs.length > 1 ? srcs : [];
+    // Short form (Dan): "SATB", "S1 S2 A T B", "Tutti SATB"; names only when the tracks have no voice parts.
+    const sc = codes.filter(c => c !== 'F'), short = [codes.includes('F') ? tx(partName('F')) : null, sc.length ? sc.join(sc.every(c => c.length === 1) ? '' : ' ') : null].filter(Boolean).join(' ');
+    const parts = codes.length ? [short] : srcs.length > 1 ? srcs : [];
     const meta = [p.part, dur ? fmt(dur) : null, parts.length ? parts.join(', ') : null, size ? fmtSize(size) : null, p.anchors.length ? null : tx('Not synced yet')].filter(Boolean).join(' · ');
     const more = h('button', { class: 'pl-ib pl-more', type: 'button', title: tx('Song menu'), 'aria-label': tx('Song menu'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { if ($('#libMenu')) return closeLibMenu(); libMenu(e.currentTarget, p); } }, '⋮');
     // data-t: when it was last worked on; cloud.js slots the playlists in among the songs by it (newest on top).
     list.append(h('li', { class: 'lib-item', 'data-id': p.id, 'data-t': String(Math.max(p.used || 0, p.updated || 0)) }, h('div', { class: 'piece-item pl-head lib-head' }, h('button', { class: 'pl-title', onclick: () => openPiece(p.id) },
       libIcon('song'),
-      h('div', { class: 'pi-main' }, h('div', { class: 'pi-title' }, p.title, p.demo ? h('span', { class: 'tag-demo' }, tx('Example')) : null), h('div', { class: 'pi-meta' }, meta), updLine(p.updated)),
-      h('span', { class: 'kind' }, kind)), more)));
+      h('div', { class: 'pi-main' }, h('div', { class: 'pi-title' }, p.title, p.demo ? h('span', { class: 'tag-demo' }, tx('Example')) : null), h('div', { class: 'pi-meta' }, meta), updLine(p.updated))), more)));
   }
   window.PP?.onLibrary?.();   // cloud.js: put the playlists back in among the songs
   storageNote();
