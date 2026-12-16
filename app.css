@@ -774,8 +774,7 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 /* A line ending in "|" goes on in the next line (soft break on two lines). Edit: ↵ after the bar; practice: one line,
    and when the parts differ each part has its own chip and dims on its own. */
 .lyrics.editing .bk.jn { cursor: default; }
-.lyrics.editing .bk.jn .jbar { font-size: 0; }   /* the "|" stays in the text, only the arrows show (Dan 2026-12-16) */
-.lyrics.editing .bk.jn::after { content: " ↵"; color: var(--accent); opacity: .8; }
+/* the "|" shows at the end of the line (Dan 2026-12-16); the continuation line has ↳ */
 /* The line a soft break goes on in: a little to the right, with ↳ in front; the gutter stays in its column. */
 .lyrics.editing .line.cont { margin-left: 1.5rem; }
 .lyrics.editing .line.cont > .gtag { left: -1.5rem; }
