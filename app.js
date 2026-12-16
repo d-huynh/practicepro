@@ -4940,6 +4940,71 @@ const twoTapBtn = (label, go, text = '✕', armedText = tx('Remove?')) => {
   } }, text);
   return b;
 };
+// Info › Timings (Dan 2026-12-16): each timing with the tracks that use it. A track can move to another timing
+// or get a new one. Tracks of about the same length on separate timings (at most one of them timed) get a
+// "Use one timing" suggestion, mostly for a new piece; adding audio already shares within 1.5 s.
+const SAME_LEN_MS = 3000;
+function timingGroups() {
+  const gs = [];
+  for (const t of byVoice(piece.tracks)) { const o = ownerOf(t); let g = gs.find(x => x.o === o); if (!g) gs.push(g = { o, tracks: [] }); g.tracks.push(t); }
+  gs.forEach((g, i) => { g.k = i + 1; g.n = setsCount(setsOf(g.o)); g.lens = g.tracks.map(trackLen).filter(Boolean); g.len = g.lens[0] || 0; });
+  return gs;
+}
+// Moves tracks between timings with every timing parked in its group, then loads the selected track's timing again.
+function regroup(fn, msg) {
+  parkLive(); fn();
+  if (piece.tracks.some(x => x.id === activeTrack)) useTiming(activeTrack);
+  timingReset(); savePiece(); renderDots(); tick(); highlight(true); refreshGutter(); navSoon(); if (tpOpen) renderTPanel(); renderTracks(); renderTrackRow();
+  editToolsSheet(); if (msg) toast(msg, 4500);
+}
+const moveToTiming = (t, o) => { releaseOwner(t); if (o) t.timingOf = o; else delete t.timingOf; };
+function timingSuggestions(gs) {
+  const out = [];
+  for (let i = 0; i < gs.length; i++) for (let j = i + 1; j < gs.length; j++) {
+    const a = gs[i], b = gs[j], ls = [...a.lens, ...b.lens];
+    if (!a.lens.length || !b.lens.length || (a.n && b.n) || Math.max(...ls) - Math.min(...ls) > SAME_LEN_MS) continue;
+    if (out.some(s => s.from === a || s.from === b)) continue;
+    out.push(b.n && !a.n ? { into: b, from: a } : { into: a, from: b });
+  }
+  return out;
+}
+function timingsSect(sect) {
+  const gs = timingGroups(), name = g => tx('Timing {k}', { k: g.k }), labels = l => l.map(t => trackLabel(t) + (trackLen(t) ? ' (' + fmt(trackLen(t)) + ')' : '')).join(', ');
+  const sugg = timingSuggestions(gs).map(s => h('div', { class: 'tm-sugg' },
+    h('span', { class: 'small' }, tx('{a} and {b} are about the same length. Use one timing for them?', { a: labels(s.from.tracks), b: labels(s.into.tracks) })),
+    h('button', { class: 'btn primary', type: 'button', onclick: () => regroup(() => { for (const t of s.from.tracks) moveToTiming(t, s.into.o); }, tx('{a} now use {timing}.', { a: s.from.tracks.map(trackLabel).join(', '), timing: name(s.into) })) }, tx('Use one timing'))));
+  const cards = gs.map(g => {
+    const rows = g.tracks.map(t => {
+      const len = trackLen(t), off = len && g.len ? len - g.len : 0, alone = g.tracks.length === 1;
+      const opts = [h('option', { value: '' }, name(g))];
+      for (const x of gs) if (x !== g) opts.push(h('option', { value: 'g' + x.k }, tx('Use {timing}', { timing: name(x) })));
+      if (!alone) { if (g.n) opts.push(h('option', { value: 'copy' }, tx('New timing, copied from this one'))); opts.push(h('option', { value: 'new' }, g.n ? tx('New timing, empty') : tx('New timing'))); }
+      const sel = h('select', { class: 'tm-sel', 'aria-label': tx('Timing of {trackLabel}', { trackLabel: trackLabel(t) }) }, ...opts);
+      const row = h('div', { class: 'fl-row' },
+        h('span', { class: 'fl-name' }, h('span', null, trackLabel(t)), h('span', { class: 'muted small' }, (len ? ' · ' + fmt(len) : '') + (Math.abs(off) > 1500 ? ' · ' + (off > 0 ? '+' : '−') + fmt(Math.abs(off)) : ''))),
+        opts.length > 1 ? sel : null);
+      const go = v => {
+        if (v === 'copy' || v === 'new') return regroup(() => { const c = v === 'copy' ? cloneJ(setsOf(g.o)) : {}; releaseOwner(t); delete t.timingOf; t.times = c; }, tx('{trackLabel} has its own timing now.', { trackLabel: trackLabel(t) }) + (v === 'copy' ? ' ' + tx('Retime it in Edit; the others stay as they are.') : ''));
+        const x = gs.find(y => 'g' + y.k === v); if (x) regroup(() => moveToTiming(t, x.o), tx('{trackLabel} now uses {timing}.', { trackLabel: trackLabel(t), timing: name(x) }));
+      };
+      sel.onchange = () => {
+        const v = sel.value; if (!v) return;
+        if (!(alone && g.n && v[0] === 'g')) return go(v);
+        // Its timing would be lost: ask first.
+        row.nextElementSibling?.classList.contains('tm-warn') && row.nextElementSibling.remove();
+        row.after(h('div', { class: 'tm-warn' }, h('span', { class: 'small' }, txn('{trackLabel} is the only track on this timing. Its {n} times are dropped.', g.n, { trackLabel: trackLabel(t) })),
+          h('button', { class: 'btn', type: 'button', onclick: e => { sel.value = ''; e.target.parentNode.remove(); } }, tx('Cancel')),
+          h('button', { class: 'btn danger', type: 'button', onclick: () => go(v) }, tx('Move'))));
+      };
+      return row;
+    });
+    return h('div', { class: 'tr-card tm-card' + (g.tracks.some(t => t.id === activeTrack) ? ' cur' : '') },
+      h('div', { class: 'tm-head' }, h('b', null, name(g)), h('span', { class: 'small tr-tm' + (g.n ? '' : ' none') }, ' · ' + (g.n ? txn('{n} times', g.n) : tx('no timing yet')) + (g.len ? ' · ' + fmt(g.len) : ''))),
+      h('div', { class: 'tm-body' }, ...rows));
+  });
+  return sect(tx('Timings'), ...sugg, ...cards,
+    h('span', { class: 'muted small' }, tx('Tracks on one timing follow the same times; editing it changes it for all of them. New audio within 1.5 s of a track’s length joins that track’s timing.')));
+}
 // The piece sheet, the same for a new piece and for Info in Edit: Piece, Tracks, Files, then Verses and repeat.
 function editToolsSheet(isNew) {
   commitLyricEdits(); isNew = !!(isNew === true || piece.fresh);
@@ -5027,6 +5092,7 @@ function editToolsSheet(isNew) {
       h('div', { class: 'field' }, h('label', { for: 'rnPart' }, tx('Subtitle')), part)),
     sect(tx('Tracks'), ...trackCards, ...looseVids.map(ytRow),
       !piece.tracks.length && !looseVids.length ? h('div', { class: 'empty-tr' }, tx('No tracks yet. Add audio files below: each one becomes a track. Or add a YouTube link.')) : null),
+    piece.tracks.length > 1 ? timingsSect(sect) : null,
     sect(tx('Files'), ...fileRows,
       h('div', { class: 'add-row' },
         h('button', { class: 'btn', type: 'button', onclick: () => pickFile('audio/*,.mp3,.m4a,.wav,application/pdf,.pdf,image/*,text/plain,.txt', addPieceFiles, true) }, tx('+ Add files')),
