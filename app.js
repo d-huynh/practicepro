@@ -1695,7 +1695,7 @@ function libMenu(btn, p) {
   const m = h('div', { class: 'pl-menu', role: 'menu', id: 'libMenu' },
     item(tx('Open'), () => openPiece(p.id)),
     p.demo || !window.PPX?.addToPlaylist ? null : item(tx('Add to playlist…'), () => window.PPX.addToPlaylist(p)),
-    item(tx('View JSON'), () => inspectSheet('p:' + p.id)),
+    advancedUI() ? item(tx('View JSON'), () => inspectSheet('p:' + p.id)) : null,
     item(tx('Duplicate this piece'), async () => { const c = await duplicatePiece(p.id); if (!c) return; toast(tx('Made “{title}”.', { title: c.title })); await renderLibrary(); }),
     item(tx('Delete piece'), () => {
       openSheet(p.title || tx('Untitled'), h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Delete this piece?')), h('span', { class: 'muted' }, tx('Its audio, score and timings are removed from this device.'))),
@@ -5542,11 +5542,21 @@ function settingsSheet() {
     lookCtl(), followCtl(), repeatCtl(),
     ls.get('layoutDefault', '') ? h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Score and text layout')), h('span', { class: 'muted' }, tx('New pieces open as: {layout}.', { layout: LAYOUTS.find(l => l[0] === ls.get('layoutDefault', ''))?.[1] || '' }))),
       h('button', { class: 'btn', onclick: e => { localStorage.removeItem('pp.layoutDefault'); e.currentTarget.closest('.opt').remove(); toast(tx('Pieces with a score and text will ask again.')); } }, tx('Ask again'))) : null,
-    // Advanced: folded by default.
-    h('details', { class: 'adv' }, h('summary', null, tx('Advanced')),
+    // Advanced: folded, unless "Show advanced UI" is on.
+    h('details', { class: 'adv', open: advancedUI() || null }, h('summary', null, tx('Advanced')),
+      advancedCtl(),
       ...(window.PPX?.settingsItems?.() || []),
       h('div', { class: 'field' }, h('label', { for: 'offRange' }, tx('Tap delay correction')), h('div', { class: 'range-row' }, off, offVal), h('span', { class: 'muted small' }, tx('Each tap or Next is saved this much earlier, to make up for reaction time.'))),
       updatedCtl(), notesCtl(), lastCtl(), staffFollowCtl(), inspectCtl()));
+}
+// Advanced user (off by default): shows the advanced UI (View JSON in ⋮ menus) and opens Settings › Advanced.
+const advancedUI = () => !!ls.get('advancedUI', false);
+function advancedCtl() {
+  const c = h('input', { type: 'checkbox', id: 'advUI' }); c.checked = advancedUI();
+  c.onchange = () => { ls.set('advancedUI', c.checked); if (!piece) window.PP.renderLibrary(); };
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Advanced user')),
+    h('label', { for: 'advUI', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, tx('Show advanced UI')),
+    h('span', { class: 'muted small' }, tx('Adds “View JSON” to the ⋮ menus and opens this section by default.')));
 }
 // Advanced, experimental (off by default): follow the singer's own staff on PDF points that have staves.
 function staffFollowCtl() {
@@ -6232,5 +6242,5 @@ function voicePrompt() {
   window.PPX?.start?.();
 })();
 // Internals shared with cloud.js (playlists and publishing).
-window.PP = { updLine, inspectSheet, mapJSON, staffBand, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, byVoice, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, libIcon, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
+window.PP = { updLine, advancedUI, inspectSheet, mapJSON, staffBand, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, byVoice, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, libIcon, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
 })();
