@@ -2398,13 +2398,26 @@ function copyTimes() {
   requestAnimationFrame(() => refreshGutter());
   return true;
 }
-// One-verse tracks: a line after the first pass gets its time from the matching line of the first pass.
+// Inferred times (shown grey in the gutter, not editable there): an untimed line takes the time practice gives it.
+// One-verse tracks: a line after the first pass gets its time from the matching line of the first pass. An untimed
+// verse sung to an earlier timed one (verseInfo base) takes that verse's times. A repeated section's copied lines
+// ("[Chorus]" again) take the times of the lines they copy, after the first pass or once an earlier verse reuses times.
 function autoTiming(seg) {
-  if (onePassEnd() >= model.segs.length || seg < onePassEnd()) return null;
-  const li = model.segs[seg]?.line; if (li == null) return null;
-  const b = verseInfo(model, piece.anchors).blockOfLine.get(li); if (!b?.base) return null;
-  const bl = b.base.lines[b.lines.indexOf(li)]; const bs = bl != null && model.lineSegs[bl]?.[0]; if (!bs) return null;
-  const a = lineTiming(bs.index); return a ? { t: a.t, from: bl } : null;
+  const lim = onePassEnd(), late = seg >= lim;
+  let sg = model.segs[seg]; if (!sg) return null;
+  const vi = verseInfo(model, piece.anchors);
+  const afterAlt = li => { const bi = vi.blocks.indexOf(vi.blockOfLine.get(li)); return bi > 0 && vi.blocks.slice(0, bi).some(b => b.base); };
+  let from = null;
+  for (let n = 0; n < 8; n++) {
+    const li = sg.line, k = Math.max(0, (model.lineSegs[li] || []).indexOf(sg));
+    let tl = null;
+    if (model.virt.has(li)) { if (!late && !afterAlt(li)) return null; tl = model.repOf.get(li)?.src; }
+    else { const b = vi.blockOfLine.get(li); if (!b?.base) return null; tl = b.base.lines[b.lines.indexOf(li)]; }
+    const ts = tl != null && model.lineSegs[tl]; if (!ts?.length) return null;
+    sg = ts[Math.min(k, ts.length - 1)]; from = from ?? tl;
+    const a = lineTiming(sg.index); if (a) return { t: a.t, from, copy: model.virt.has(model.segs[seg].line) };
+  }
+  return null;
 }
 // ▶ left of a time in the gutter: play from that moment (the time itself opens its menu).
 function playBtn(t) {
@@ -2430,9 +2443,10 @@ function refreshGutter() {
     box.textContent = ''; box.classList.toggle('multi', multi);
     const late = seg >= lim;
     if (!list.length) {
-      const b = h('button', { type: 'button', class: 'gtime' + (au ? ' auto' : ' none'), 'data-seg': seg, title: au ? tx('Automatic: same as the matching line in the first verse') : '',
+      const b = h('button', { type: 'button', class: 'gtime' + (au ? ' auto' : ' none'), 'data-seg': seg, title: au ? (au.copy ? tx('Automatic: same as the line this repeat copies') : tx('Automatic: same as the matching line in the first verse')) : '',
         'aria-label': au ? tx('Automatic {time}, from the first verse. Hear it', { time: fmt(au.t) }) : late ? tx('No timing: this track has one verse') : tx('No timing yet. Options') }, au ? fmt(au.t) : '–');
       b.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits();
+        if (au?.copy && !late) return toast(tx('This repeat uses the times of the section it copies. Change them there, or tap ▶ to hear it.'), 4200);
         if (au) return toast(tx('This verse uses the first verse’s timings. Change them there.'));
         if (late) return toast(tx('This track has one verse. Later verses reuse its timings.'));
         timePop(seg, null); };
