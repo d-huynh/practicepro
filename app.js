@@ -3259,6 +3259,7 @@ function caretSpot() {
   walk(el);
   return { el, idx: edLines().indexOf(el), off };
 }
+const edText = el => { let t = ''; const walk = n => { for (const c of n.childNodes) { if (c.nodeType === 3) t += c.data; else if (c.nodeType === 1 && !edSkip(c) && c.isContentEditable !== false) walk(c); } }; walk(el); return t.replace(/\u00a0/g, ' '); };
 function placeCaret(idx, off) {
   const el = edLines()[idx]; if (!el) return;
   const r = document.createRange(); let left = off, done = false;
@@ -3275,6 +3276,8 @@ document.addEventListener('selectionchange', () => {
   const c = caretSpot(); if (!c) return;
   const prev = edCaretEl; edCaretEl = c.el;
   if (!prev || prev === c.el || !lyrDirty || edComposing || c.idx < 0 || document.querySelector('.bpop')) return;
+  // A new empty line (Enter, above all at the end of the text) is not read yet: reading would drop it and the caret.
+  if (!edText(c.el).trim()) return;
   const scr = []; for (let n = scoreEl; n; n = n.parentElement) if (n.scrollTop) scr.push([n, n.scrollTop]);
   if (!commitLyricEdits()) return;
   scr.forEach(([n, t]) => { n.scrollTop = t; });
