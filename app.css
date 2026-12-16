@@ -408,11 +408,11 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .sect-tog { display: flex; align-items: center; gap: 6px; border: 0; background: transparent; color: inherit; padding: 6px 0; min-height: 44px; font: inherit; text-align: left; cursor: pointer; flex-wrap: wrap; }
 .sect-tog h3 { margin: 0 6px 0 0; font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .seg-box { display: flex; flex-direction: column; gap: 8px; }
-.seg-row { gap: 5px; padding: 6px 6px; flex-wrap: nowrap; }
+.seg-row { gap: 4px; padding: 6px 6px; flex-wrap: nowrap; }
 .seg-row .btn { min-width: 34px; min-height: 36px; padding: 0 6px; }
 .seg-row .btn.icon { width: 34px; padding: 0; }
 .seg-n { white-space: nowrap; font-weight: 700; }
-.seg-t { font: inherit; width: 4.2em; min-width: 0; flex: 0 1 4.2em; min-height: 36px; padding: 4px 6px; border: 1px solid var(--line); background: var(--bg); color: inherit; border-radius: 10px; }
+.seg-t { font: inherit; font-size: .9rem; font-variant-numeric: tabular-nums; width: 5.6em; min-width: 0; flex: 1 1 5.6em; min-height: 36px; padding: 4px 4px; border: 1px solid var(--line); background: var(--bg); color: inherit; border-radius: 10px; }
 .seg-btns { display: flex; gap: 3px; margin-left: auto; }
 .seg-item { border: 1px solid var(--line); border-radius: 12px; padding: 6px 6px 0; }
 .seg-item.missing { border-style: dashed; }
@@ -423,6 +423,25 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .tm-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .tm-row .btn.icon { width: 36px; min-height: 36px; padding: 0; }
 .tm-sel { flex: 1 1 10em; min-width: 0; min-height: 36px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; padding: 2px 6px; }
+/* Audio preview in the Info sheet: ▶, a bar (kept part + trim handles), the time */
+.pv-box { display: flex; flex-direction: column; gap: 6px; padding: 4px 0 2px; }
+.pv-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pv-row .pv-play, .tr-pv, .fl-row .pv-l { width: 36px; min-height: 36px; padding: 0; flex: none; }
+.pv-play svg, .tr-pv svg, .pv-l svg { width: 18px; height: 18px; display: block; margin: auto; }
+.pv-bar { position: relative; flex: 1; min-width: 60px; height: 36px; touch-action: none; cursor: pointer; }
+.pv-line, .pv-in { position: absolute; top: 50%; height: 6px; margin-top: -3px; border-radius: 3px; }
+.pv-line { left: 0; right: 0; background: var(--line); }
+.pv-in { background: color-mix(in srgb, var(--accent) 45%, var(--surface)); }
+.pv-bar.on .pv-in { background: var(--accent); }
+.pv-head { position: absolute; top: 6px; bottom: 6px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; pointer-events: none; }
+.pv-h { position: absolute; top: 4px; bottom: 4px; width: 12px; margin-left: -6px; border-radius: 4px; background: var(--accent); border: 2px solid var(--surface); box-sizing: border-box; pointer-events: none; }
+.pv-h.s { border-radius: 6px 2px 2px 6px; }
+.pv-h.e { border-radius: 2px 6px 6px 2px; }
+.pv-time { flex: none; min-width: 4.6em; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.pv-tools { display: flex; gap: 5px; flex-wrap: wrap; }
+.pv-tools .btn { min-height: 34px; padding: 0 8px; font-size: .85rem; }
+.fl-pv { padding: 0 0 6px 2px; border-bottom: 1px solid var(--line); }
+.fl-row.pv-open { border-bottom: 0; }
 .seg-foot { display: flex; gap: 8px; flex-wrap: wrap; }
 .opt { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
 .opt > div { flex: 1; min-width: 0; }

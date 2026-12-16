@@ -1342,6 +1342,14 @@ function fmtTs(ms) {
   const hh = Math.floor(s / 3600), mm = Math.floor(s / 60) % 60, ss = s % 60;
   return (hh ? hh + ':' + String(mm).padStart(2, '0') : mm) + ':' + String(ss).padStart(2, '0') + (dec ? '.' + dec : '');
 }
+// A trim time to the millisecond, no trailing zeros: 2:10, 2:10.5, 2:10.537 (fmtTs rounds to tenths).
+function fmtMs(ms) {
+  ms = Math.max(0, Math.round(ms || 0)); const s = Math.floor(ms / 1000), r = ms % 1000;
+  const hh = Math.floor(s / 3600), mm = Math.floor(s / 60) % 60, ss = s % 60;
+  return (hh ? hh + ':' + String(mm).padStart(2, '0') : mm) + ':' + String(ss).padStart(2, '0') + (r ? ('.' + String(r).padStart(3, '0')).replace(/0+$/, '') : '');
+}
+// Playhead time with hundredths: 1:23.45
+const fmtCs = ms => { ms = Math.max(0, ms || 0); const m = Math.floor(ms / 60000); return m + ':' + ((ms - m * 60000) / 1000).toFixed(2).padStart(5, '0'); };
 function parsePower(src) {
   const r = { title: '', part: '', videos: [], bad: [], tracks: [], text: '', breaks: [], anchors: [], links: [] };
   const lyr = []; let inLyrics = false, sec = null;
@@ -1388,7 +1396,7 @@ function parsePlayOrder(txt) {
   }
   return cleanSegments(out) || [];
 }
-const playOrderText = list => list.map(s => fmtTs(s.from) + '–' + (s.to != null ? fmtTs(s.to) : 'end')).join(', ');
+const playOrderText = list => list.map(s => fmtMs(s.from) + '–' + (s.to != null ? fmtMs(s.to) : 'end')).join(', ');
 function pieceToPower(p) {
   const out = ['# ' + p.title];
   if (p.part) out.push('subtitle: ' + p.part);
@@ -1780,7 +1788,7 @@ function openSheet(title, ...content) {
   if ($('#sheet').hidden && history.state?.pp !== 'sheet') navPush('sheet');
   $('#sheet').hidden = false; panel.scrollTop = 0;
 }
-function closeSheetNow() { $('#sheet').hidden = true; if (piece?.fresh) { delete piece.fresh; savePiece(); } }
+function closeSheetNow() { $('#sheet').hidden = true; pvStop(); if (piece?.fresh) { delete piece.fresh; savePiece(); } }
 // Closed by a button: also drop its back-button entry, unless another sheet opened right away (it reuses the entry).
 function closeSheet() { closeSheetNow(); setTimeout(() => { if ($('#sheet').hidden && history.state?.pp === 'sheet' && !histSkip) navBackTo(navD() - 1); }, 0); }
 // Back button (phones): one history entry for an open piece, one for an open sheet, so back steps out one level
@@ -2281,7 +2289,7 @@ function togglePlay() {
   if (audio.paused) audio.play().catch(e => toast(tx('Could not play: {message}', { message: e.message }))); else audio.pause();
 }
 let wakeLock = null;
-audio.addEventListener('play', () => { if (manSeg >= 0) { manSeg = -1; highlight(true); } setPlayIcons(); loopTick(); try { navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {}); } catch {} });
+audio.addEventListener('play', () => { if (pv.el && !pv.el.paused) pv.el.pause(); if (manSeg >= 0) { manSeg = -1; highlight(true); } setPlayIcons(); loopTick(); try { navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {}); } catch {} });
 audio.addEventListener('pause', () => { setPlayIcons(); takeActive = false; cancelAnimationFrame(raf); tick(); try { wakeLock?.release(); } catch {} wakeLock = null; });
 audio.addEventListener('ended', () => {
   setPlayIcons();
@@ -4882,6 +4890,106 @@ function copyItems() {
         h('button', { class: 'btn primary', onclick: () => replaceOrigin(s) }, tx('Replace')))) }, tx('Use this copy as the playlist’s version'));
       return b; })()];
 }
+/* ---------- Audio preview (Info sheet) ----------
+   One preview player for the Info sheet, apart from the practice player: ▶ on a file or a track's audio row plays
+   that file on its own. A trim row's bar shows the kept part with two handles; drag them, or play and tap
+   "Start here" / "End here". Times are kept to the millisecond. */
+const pv = { el: null, id: null, url: null, stopAt: null, raf: 0, views: new Set() };
+async function pvLoad(id) {
+  if (pv.id === id && pv.el) return true;
+  pvStop();
+  const m = await idb.get('media', id); let u = null;
+  if (m?.blob) u = URL.createObjectURL(m.blob);
+  else if (piece?.src?.k) { const b = await sealedBlob(id); if (b) u = URL.createObjectURL(b); }
+  else u = remoteUrl(id);
+  if (!u) { toast(tx('This audio isn’t on this device.')); return false; }
+  const el = new Audio(); el.preload = 'auto'; el.src = u;
+  pv.el = el; pv.url = u; pv.id = id; pv.stopAt = null;
+  for (const ev of ['play', 'pause', 'ended', 'loadedmetadata', 'seeked']) el.addEventListener(ev, pvPaint);
+  if (el.readyState < 1) await new Promise(r => { el.addEventListener('loadedmetadata', r, { once: true }); el.addEventListener('error', r, { once: true }); setTimeout(r, 8000); });
+  return true;
+}
+function pvStop() {
+  cancelAnimationFrame(pv.raf);
+  if (pv.el) { pv.el.pause(); pv.el.removeAttribute('src'); pv.el.load(); }
+  if (pv.url?.startsWith('blob:')) URL.revokeObjectURL(pv.url);
+  pv.el = pv.url = pv.id = pv.stopAt = null; pvPaint();
+}
+const pvMs = () => pv.el ? pv.el.currentTime * 1000 : 0;
+async function pvSeek(id, ms) { if (!(await pvLoad(id))) return; pv.el.currentTime = Math.max(0, ms) / 1000; pvPaint(); }
+async function pvPlay(id, from, to) {
+  if (!(await pvLoad(id))) return;
+  if (from != null) pv.el.currentTime = Math.max(0, from) / 1000;
+  pv.stopAt = to ?? null;
+  if (!audio.paused) audio.pause();
+  pv.el.play().catch(() => {});
+  const loop = () => {
+    if (!pv.el || pv.el.paused) return;
+    if (pv.stopAt != null && pvMs() >= pv.stopAt) { pv.el.pause(); pv.el.currentTime = pv.stopAt / 1000; }
+    pvPaint(); pv.raf = requestAnimationFrame(loop);
+  };
+  cancelAnimationFrame(pv.raf); pv.raf = requestAnimationFrame(loop);
+}
+function pvPaint() { for (const v of [...pv.views]) { if (!v.el.isConnected) pv.views.delete(v); else v.paint(); } }
+// ▶ / ⏸ for file id; plays from..to (a trim) and starts again at `from` once it reached the end.
+async function pvToggle(id, from = 0, to) {
+  if (pv.id === id && pv.el && !pv.el.paused) { pv.el.pause(); return; }
+  const at = pv.id === id && pv.el ? pvMs() : null, end = to ?? (pv.el?.duration * 1000 || Infinity);
+  pvPlay(id, at == null || at < from - 1 || at >= end - 30 ? from : null, to);
+}
+// The bar for one file. trim (optional): { from: () => ms, to: () => ms|undefined, set(key, ms|undefined) }.
+function pvBar(id, durMs, trim, ...extra) {
+  const btn = h('button', { class: 'btn icon pv-play', type: 'button', 'aria-label': tx('Play') });
+  const inr = h('div', { class: 'pv-in' }), head = h('div', { class: 'pv-head' });
+  const hs = trim ? h('div', { class: 'pv-h s', title: tx('Start') }) : null, he = trim ? h('div', { class: 'pv-h e', title: tx('End') }) : null;
+  const bar = h('div', { class: 'pv-bar', role: 'slider', 'aria-label': tx('Position') }, h('div', { class: 'pv-line' }), inr, head, hs, he);
+  const time = h('span', { class: 'pv-time small' });
+  const dur = () => durMs || (pv.id === id && pv.el?.duration * 1000) || 0;
+  let drag = null;   // { key, ms } while a handle is dragged
+  const cur = k => drag?.key === k ? drag.ms : k === 'from' ? trim.from() : trim.to() ?? dur();
+  const view = { el: bar, paint() {
+    const d = dur(), mine = pv.id === id && pv.el, playing = mine && !pv.el.paused;
+    if (btn._p !== playing) { btn._p = playing; btn.innerHTML = playing ? ICON_PAUSE : ICON_PLAY; } btn.setAttribute('aria-label', playing ? tx('Pause') : tx('Play'));
+    bar.classList.toggle('on', !!mine);
+    const pc = ms => d ? Math.min(100, Math.max(0, ms / d * 100)) + '%' : '0%';
+    if (trim) { const a = cur('from'), b = cur('to'); inr.style.left = pc(a); inr.style.right = 'calc(100% - ' + pc(b) + ')'; hs.style.left = pc(a); he.style.left = pc(b); }
+    else { inr.style.left = '0'; inr.style.right = '0'; }
+    head.hidden = !mine; if (mine) head.style.left = pc(pvMs());
+    time.textContent = drag ? fmtCs(drag.ms) : mine ? fmtCs(pvMs()) : d ? fmt(d) : '';
+  } };
+  pv.views.add(view);
+  btn.onclick = () => pvToggle(id, trim ? trim.from() : 0, trim ? trim.to() : undefined);
+  const msAt = e => { const r = bar.getBoundingClientRect(), d = dur(); return d ? Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * d) : 0; };
+  bar.onpointerdown = async e => {
+    e.preventDefault();
+    const r = bar.getBoundingClientRect(), d = dur(), px = ms => r.left + ms / d * r.width;
+    if (trim && d) {
+      const ds = Math.abs(e.clientX - px(cur('from'))), de = Math.abs(e.clientX - px(cur('to')));
+      if (Math.min(ds, de) < 18) drag = { key: de < ds || (de === ds && e.clientX > px(cur('to'))) ? 'to' : 'from', ms: msAt(e) };
+    }
+    bar.setPointerCapture(e.pointerId);
+    const move = ev => { if (drag) { const a = trim.from(), b = trim.to() ?? dur(); drag.ms = drag.key === 'from' ? Math.min(msAt(ev), b - 100) : Math.max(msAt(ev), a + 100); view.paint(); } else pvSeek(id, msAt(ev)); };
+    bar.onpointermove = move;
+    bar.onpointerup = bar.onpointercancel = () => {
+      bar.onpointermove = bar.onpointerup = bar.onpointercancel = null;
+      if (drag) { const { key, ms } = drag; drag = null; if (pv.id === id && pv.el) pv.el.currentTime = ms / 1000; trim.set(key, key === 'to' && ms >= dur() - 5 ? undefined : ms); }
+    };
+    if (!drag && !(await pvLoad(id))) return;
+    move(e);
+  };
+  view.paint();
+  const row = h('div', { class: 'pv-row' }, btn, bar, time);
+  if (!trim) return row;
+  const at = () => pv.id === id && pv.el ? Math.round(pvMs()) : null;
+  const setAt = key => { const ms = at(); if (ms == null) return toast(tx('Play the audio, then tap here at the right moment.')); trim.set(key, ms); };
+  const nudge = d => { if (pv.id !== id || !pv.el) return pvSeek(id, Math.max(0, trim.from() + d)); pv.el.currentTime = Math.max(0, pvMs() + d) / 1000; pvPaint(); };
+  const b = (label, title, fn) => h('button', { class: 'btn', type: 'button', title, onclick: fn }, label);
+  return h('div', { class: 'pv-box' }, row, h('div', { class: 'pv-tools' },
+    b(tx('⇤ Start here'), tx('Set the start at the play position'), () => setAt('from')),
+    b('−0.1', tx('Back 0.1 s'), () => nudge(-100)), b('+0.1', tx('Forward 0.1 s'), () => nudge(100)),
+    b(tx('End here ⇥'), tx('Set the end at the play position'), () => setAt('to')),
+    b(tx('▶ Hear end'), tx('Play the last 3 seconds before the end'), () => { const e = trim.to() ?? dur(); pvPlay(id, Math.max(trim.from(), e - 3000), e); }), ...extra));
+}
 // Track settings › Audio: the track's files in play order, one row each (track.segments, see trackList). A row can be
 // trimmed (start/end in its file), duplicated to play again, moved, or removed. Timings follow the joined order.
 function trackAudioBox(t) {
@@ -4910,12 +5018,12 @@ function trackAudioBox(t) {
       const f = rowFile(t, sg), fm = (!sg.file && t.id === activeTrack && Math.round((audio.fileDuration || 0) * 1000)) || f?.durationMs || NaN, end = isFinite(fm) ? fm : Infinity;
       const start = at; at += Math.max(0, Math.min(sg.to ?? end, end) - Math.min(sg.from, end));
       const inp = key => {
-        const x = h('input', { type: 'text', class: 'seg-t', autocomplete: 'off', value: sg[key] != null ? fmtTs(sg[key]) : '', placeholder: key === 'to' ? (isFinite(fm) ? fmtTs(fm) : 'end') : '0:00', 'aria-label': (key === 'from' ? tx('Start of {n}', { n: i + 1 }) : tx('End of {n}', { n: i + 1 })) });
+        const x = h('input', { type: 'text', class: 'seg-t', autocomplete: 'off', value: sg[key] != null ? fmtMs(sg[key]) : '', placeholder: key === 'to' ? (isFinite(fm) ? fmtMs(fm) : 'end') : '0:00', 'aria-label': (key === 'from' ? tx('Start of {n}', { n: i + 1 }) : tx('End of {n}', { n: i + 1 })) });
         x.onchange = () => {
           const v = x.value.trim();
           if (!v || /^end$/i.test(v)) { if (key === 'to') delete sg.to; else sg.from = 0; }
           else if (typedMs(v) != null) sg[key] = typedMs(v);
-          else { toast((key === 'to' ? tx('Type a time in the audio file, like 2:10 or 2:10.5, or leave it empty for the end.') : tx('Type a time in the audio file, like 2:10 or 2:10.5.'))); x.value = sg[key] != null ? fmtTs(sg[key]) : ''; return; }
+          else { toast((key === 'to' ? tx('Type a time in the audio file, like 2:10 or 2:10.5, or leave it empty for the end.') : tx('Type a time in the audio file, like 2:10 or 2:10.5.'))); x.value = sg[key] != null ? fmtMs(sg[key]) : ''; return; }
           if (sg.to != null && sg.to <= sg.from) { toast(tx('The end has to come after the start.')); delete sg.to; }
           changed();
         };
@@ -4927,8 +5035,13 @@ function trackAudioBox(t) {
       box.append(h('div', { class: 'seg-item' + (missing.includes(f?.id) ? ' missing' : '') },
         h('div', { class: 'seg-file small' }, h('span', { class: 'fl-kind' }, String(i + 1)), h('span', { class: 'seg-fname' }, f?.name || '?'),
           h('span', { class: 'muted' }, (isFinite(fm) ? ' · ' + fmt(fm) : '') + (missing.includes(f?.id) ? ' · ' + tx('missing') : ''))),
+        f?.id ? pvBar(f.id, isFinite(fm) ? fm : 0, { from: () => sg.from || 0, to: () => sg.to, set: (key, ms) => {
+          if (key === 'from') sg.from = Math.max(0, ms || 0); else if (ms == null) delete sg.to; else sg.to = ms;
+          if (sg.to != null && sg.to <= sg.from) { toast(tx('The end has to come after the start.')); return draw(); }
+          changed();
+        } }, h('button', { class: 'btn', type: 'button', 'aria-label': tx('Play from {n} ({time} in the track)', { n: i + 1, time: fmt(start) }), title: tx('Play the whole track from here ({time})', { time: fmt(start) }), onclick: () => { pvStop(); playAt(start); } }, tx('Track from here'))) : null,
         h('div', { class: 'tr-row seg-row' },
-          h('button', { class: 'btn seg-n', type: 'button', 'aria-label': tx('Play from {n} ({time} in the track)', { n: i + 1, time: fmt(start) }), title: tx('{time} in the track', { time: fmt(start) }), onclick: () => playAt(start) }, '▶'), inp('from'), h('span', { class: 'muted' }, '–'), inp('to'),
+          inp('from'), h('span', { class: 'muted' }, '–'), inp('to'),
           h('span', { class: 'seg-btns' },
             h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Duplicate {n}', { n: i + 1 }), title: tx('Duplicate (plays again right after)'), onclick: () => { l.splice(i + 1, 0, { ...sg }); changed(); } }, '⧉'),
             h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Move up'), disabled: i === 0 || undefined, onclick: () => mv(-1) }, '↑'),
@@ -5049,6 +5162,8 @@ function editToolsSheet(isNew) {
       h('button', { class: 'tr-tog', type: 'button', 'aria-expanded': open ? 'true' : 'false', onclick: () => toggle(t.id) }, sheetCaret(open),
         h('span', { class: 'tr-main' }, h('b', null, h('span', { class: 'tr-title' }, trackLabel(t)), len ? h('span', { class: 'muted small' }, ' · ' + fmt(len)) : null),
           h('span', { class: 'small tr-tm' + (n ? '' : ' none') }, tags.join(' · ')))),
+      (() => { const r0 = trackList(t)[0] || { from: 0 }, f0 = rowFile(t, r0) || t, b = h('button', { class: 'btn icon tr-pv', type: 'button', 'aria-label': tx('Listen to {name}', { name: trackLabel(t) }), title: tx('Listen'), onclick: () => pvToggle(f0.id, r0.from || 0, r0.to) });
+        const v = { el: b, paint() { const on = !!(pv.id === f0.id && pv.el && !pv.el.paused); if (b._p !== on) { b._p = on; b.innerHTML = on ? ICON_PAUSE : ICON_PLAY; } } }; pv.views.add(v); v.paint(); return b; })(),
       t.id === activeTrack ? h('span', { class: 'small tr-on' }, tx('Selected')) : h('button', { class: 'btn', type: 'button', onclick: async () => { piece.userTrack = t.id; savePiece(); await loadTrack(t.id); editToolsSheet(); } }, tx('Select')));
     if (!open) return h('div', { class: 'tr-card' + (t.id === activeTrack ? ' cur' : '') }, head);
     const lab = h('input', { type: 'text', value: trackLabel(t), 'aria-label': tx('Name of {name}', { name: t.name }), class: 'tr-lab' });
@@ -5089,10 +5204,16 @@ function editToolsSheet(isNew) {
     h('button', { class: 'fl-name', type: 'button', title: tx('Open the text'), onclick: () => textSheet() }, h('span', null, lv.score.name || tx('Text')), h('span', { class: 'muted small' }, ' · ' + txn('{n} lines', md.segs.filter(x => !x.empty).length))),
     h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Edit the text'), title: tx('Edit'), onclick: () => textSheet() }, '✎'),
     twoTapBtn(tx('Remove the text'), () => removeView(true)))); }
-  for (const e of pieceAudio()) fileRows.push(h('div', { class: 'fl-row' }, h('span', { class: 'fl-kind' }, tx('Audio')),
+  for (const e of pieceAudio()) { const pk = 'pv:' + e.f.id, pOpen = openTr.has(pk);
+    const pBtn = h('button', { class: 'btn icon pv-l', type: 'button', 'aria-label': tx('Listen to {name}', { name: e.f.name }), title: tx('Listen'), 'aria-expanded': pOpen ? 'true' : 'false', onclick: () => {
+      if (openTr.has(pk)) { openTr.delete(pk); if (pv.id === e.f.id) pvStop(); editToolsSheet(); } else { openTr.add(pk); editToolsSheet(); pvToggle(e.f.id); } } });
+    pBtn.innerHTML = pOpen ? '▾' : ICON_PLAY;
+    fileRows.push(h('div', { class: 'fl-row' + (pOpen ? ' pv-open' : '') }, h('span', { class: 'fl-kind' }, tx('Audio')),
     h('span', { class: 'fl-name' }, h('span', null, e.f.name), h('span', { class: 'muted small' }, (e.f.durationMs ? ' · ' + fmt(e.f.durationMs) : '') + ' · ' + [e.main ? trackLabel(e.main) : '', ...e.more.map(t => '+' + trackLabel(t))].filter(Boolean).join(', ') + (missing.includes(e.f.id) ? ' · ' + tx('missing') : ''))),
+    pBtn,
     e.main ? h('button', { class: 'btn icon', type: 'button', 'aria-label': tx('Replace {name}', { name: e.f.name }), title: tx('Replace audio…'), onclick: () => pickFile('audio/*,.mp3,.m4a,.wav', f => replaceTrackAudio(e.main, f)) }, '⇄') : null,
     e.main ? twoTapBtn(tx('Remove {name} and its track', { name: e.f.name }), () => removeTrack(e.main.id)) : twoTapBtn(tx('Remove {name}', { name: e.f.name }), async () => { for (const t of e.more) await removeExtra(t, e.f.id, true); editToolsSheet(); })));
+    if (pOpen) fileRows.push(h('div', { class: 'fl-pv' }, pvBar(e.f.id, e.f.durationMs || 0))); }
 
   const vc = verses(), vn = vc ? vc.vi.count : 0, vOpen = openTr.has('#verses');
   const sel = vn > 1 ? chosenVerses(vn) : [];
