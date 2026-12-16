@@ -240,15 +240,18 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .stgrip { position: absolute; left: 36px; bottom: -14px; width: 64px; height: 28px; margin-left: 0; padding: 0; border: 0; background: transparent; cursor: ns-resize; touch-action: none; }
 .stgrip::after { content: ""; position: absolute; left: 12px; right: 12px; top: 11px; height: 6px; border-radius: 3px; background: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 #ptStaffBtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-/* Current position: a soft see-through glow with a blurred edge and no border (CSS only). */
-/* Soft band, no edges: fades out above and below so a cut through notes or words still looks calm. */
-.staffhl { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--accent) 11%, transparent) 22%, color-mix(in srgb, var(--accent) 11%, transparent) 78%, transparent 100%); }
-.marker { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; border: 0; background: radial-gradient(circle, rgba(255,196,0,.36) 0%, rgba(255,196,0,.28) 38%, rgba(255,196,0,.1) 60%, rgba(255,196,0,0) 72%); pointer-events: none; z-index: 2; }
+/* Singer's staff (Follow my staff): a band in the theme's highlight deepened with its accent (pale highlights vanish
+   on white paper), fading out above and below, with an accent bar at the left edge. */
+.staffhl { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; --fc: color-mix(in srgb, var(--accent) 40%, var(--hl)); background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--fc) 26%, transparent) 16%, color-mix(in srgb, var(--fc) 26%, transparent) 84%, transparent 100%); }
+.staffhl::before { content: ""; position: absolute; left: 0; top: 12%; bottom: 12%; width: 5px; border-radius: 0 3px 3px 0; background: var(--accent); opacity: .85; }
+/* Current position: a soft glow in the same theme colour, no border. The next point's dot uses the accent. */
+.marker { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 0; --fc: color-mix(in srgb, var(--accent) 40%, var(--hl)); background: radial-gradient(circle, color-mix(in srgb, var(--fc) 62%, transparent) 0%, color-mix(in srgb, var(--fc) 50%, transparent) 38%, color-mix(in srgb, var(--fc) 18%, transparent) 60%, transparent 72%); pointer-events: none; z-index: 2; }
 @media (prefers-reduced-motion: no-preference) { .marker { transition: left .25s, top .25s; } .marker.pulse { animation: pulse 1.6s ease-in-out infinite; } }
 @keyframes pulse { 50% { opacity: .55; transform: scale(1.12); } }
 /* Practice: only the next point's dot fades in; all of them show in Edit. */
 .practicing .dot::after { opacity: 0; transform: scale(.5); transition: opacity .5s, transform .5s; }
-.practicing .dot.soon::after { opacity: .8; transform: none; background: rgb(255,196,0); }
+.practicing .dot.soon::after { opacity: .9; transform: none; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+@media (prefers-reduced-motion: no-preference) { .practicing .dot.soon { transition: top .25s; } }
 
 /* Dock */
 .dock { background: var(--surface); border-top: 1px solid var(--line); padding-block: 4px; display: flex; flex-direction: column; gap: 4px; }

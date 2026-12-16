@@ -3626,6 +3626,9 @@ function staffLines(s) {
 // rather than at the tapped spot (often between the staves): the middle of the singer's own staff lines, else of the
 // staff nearest the tapped spot. Edit, or no staves set: the tapped spot.
 function placeMarker(el, cur, sc, band) {
+  el.style.left = cur.pt[0] * 100 + '%'; el.style.top = markerY(cur, sc, band) * 100 + '%';
+}
+function markerY(cur, sc, band) {
   let y = cur.pt[1];
   if (mode === 'practice') {
     const b = band || singerStaff(cur, sc);
@@ -3635,7 +3638,7 @@ function placeMarker(el, cur, sc, band) {
       if (sy?.staves.length) y = sy.staves.map(staffLines).map(l => [(l[0] + l[1]) / 2, Math.max(0, l[0] - y, y - l[1])]).sort((p, q) => p[1] - q[1])[0][0];
     }
   }
-  el.style.left = cur.pt[0] * 100 + '%'; el.style.top = y * 100 + '%';
+  return y;
 }
 // Experiment (Settings › Advanced, off by default): in practice, follow scrolls so the singer's own staff at the
 // current point is in view and gets a thin highlight. Spots with no staves, or no staff for the part, follow as before.
@@ -4199,7 +4202,7 @@ function compTick(t, force) {
     return;
   }
   if (!compMarker) compMarker = h('div', { class: 'marker' });
-  markSoon(compEl, nextFor(a, i, null));
+  markSoon(compEl, a, nextFor(a, i, null), piece.alt?.score);
   if (!compStaffHlEl) compStaffHlEl = h('div', { class: 'staffhl' });
   if (!cur || cur.page == null) { compMarker.remove(); compStaffHlEl.remove(); return; }
   const pg = compEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
@@ -4267,9 +4270,13 @@ compEl.addEventListener('click', e => {
 
 /* ---------- Highlight and follow ---------- */
 let markerEl = null, lastCs = -1, lastNs = -1;
-function markSoon(root, k) {
-  root.querySelectorAll('.dot.soon').forEach(d => { if (+d.dataset.a !== k) d.classList.remove('soon'); });
-  root.querySelector(`.dot[data-a="${k}"]`)?.classList.add('soon');
+// The singer's next point (other parts' points are skipped; in practice they have no dot). In practice it sits on
+// the singer's staff like the current marker; it goes back to its tapped spot when it is no longer next.
+function markSoon(root, a, k, sc) {
+  root.querySelectorAll('.dot.soon').forEach(d => { if (+d.dataset.a !== k) { d.classList.remove('soon'); const q = a[+d.dataset.a]; if (q?.pt) d.style.top = q.pt[1] * 100 + '%'; } });
+  const d = root.querySelector(`.dot[data-a="${k}"]`); if (!d) return;
+  d.classList.add('soon');
+  if (mode === 'practice' && a[k]?.pt && sc) d.style.top = markerY(a[k], sc) * 100 + '%';
 }
 // Practice (Dan 2026-12-15): a line split by soft breaks still reads as one line, so the whole line lights up while
 // any of its parts is current (parts for other voices excepted). Edit keeps one part at a time for syncing.
@@ -4315,11 +4322,11 @@ function highlight(force) {
     }
     if (!staffHlEl) staffHlEl = h('div', { class: 'staffhl' });
     if (mode === 'points') { markerEl.remove(); staffHlEl.remove(); return; }
-    if (!cur || cur.page == null) { markerEl.remove(); staffHlEl.remove(); markSoon(scoreEl, nextFor(a, curIdx, null)); return; }
+    if (!cur || cur.page == null) { markerEl.remove(); staffHlEl.remove(); markSoon(scoreEl, a, nextFor(a, curIdx, null), piece.score); return; }
     const pg = scoreEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
     if (markerEl.parentNode !== pg) pg.append(markerEl);
     markerEl.classList.toggle('pulse', !audio.paused);
-    markSoon(scoreEl, curIdx + 1);
+    markSoon(scoreEl, a, nextFor(a, curIdx, null), piece.score);
     const end = phraseEnd(a, curIdx), band = curStaff(cur, piece.score);
     placeMarker(markerEl, cur, piece.score, band);
     showStaffHl(staffHlEl, pg, band);
