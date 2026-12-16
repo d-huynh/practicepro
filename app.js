@@ -1695,7 +1695,7 @@ function libMenu(btn, p) {
   const m = h('div', { class: 'pl-menu', role: 'menu', id: 'libMenu' },
     item(tx('Open'), () => openPiece(p.id)),
     p.demo || !window.PPX?.addToPlaylist ? null : item(tx('Add to playlist…'), () => window.PPX.addToPlaylist(p)),
-    item(tx('View JSON'), () => inspectSheet('p:' + p.id)),
+    advancedUI() ? item(tx('View JSON'), () => inspectSheet('p:' + p.id)) : null,
     item(tx('Duplicate this piece'), async () => { const c = await duplicatePiece(p.id); if (!c) return; toast(tx('Made “{title}”.', { title: c.title })); await renderLibrary(); }),
     item(tx('Delete piece'), () => {
       openSheet(p.title || tx('Untitled'), h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Delete this piece?')), h('span', { class: 'muted' }, tx('Its audio, score and timings are removed from this device.'))),
@@ -1738,6 +1738,23 @@ const cropOf = (sc, n) => { const c = cleanCrop(n > 0 && sc?.pageCrop?.[n]) || c
 const hasCrop = c => !!c && (c.l > 0.001 || c.r < 0.999 || c.t > 0.001 || c.b < 0.999);
 function setClip(clip, c) { Object.assign(clip.dataset, { cl: c.l, cr: c.r, ct: c.t ?? 0, cb: c.b ?? 1 }); }
 // Builds the pages of a sheet score into root. Returns the PDF pages still to draw.
+// Open PDFs and their drawn pages are kept for the PDFs last shown, so switching panes needs no new parse or draw.
+const pdfDocs = new Map(), pageCvs = new Map(), imgSizes = new Map();   // media id → { size, p: promise of the pdf.js document }; 'id:page' → canvas
+async function pdfDocOf(m) {
+  let e = pdfDocs.get(m.id);
+  if (!e || e.size !== m.blob.size) {
+    if (e) dropPdfDoc(m.id);
+    e = { size: m.blob.size, p: (async () => { await loadPdfJs(); return window.pdfjsLib.getDocument({ data: new Uint8Array(await m.blob.arrayBuffer()) }).promise; })() };
+    pdfDocs.set(m.id, e);
+    while (pdfDocs.size > 3) dropPdfDoc(pdfDocs.keys().next().value);
+  } else { pdfDocs.delete(m.id); pdfDocs.set(m.id, e); }   // most recently used last
+  try { return await e.p; } catch (err) { if (pdfDocs.get(m.id) === e) pdfDocs.delete(m.id); throw err; }
+}
+function dropPdfDoc(id) {
+  const e = pdfDocs.get(id); pdfDocs.delete(id);
+  for (const k of [...pageCvs.keys()]) if (k.startsWith(id + ':')) pageCvs.delete(k);
+  e?.p.then(d => d.destroy?.(), () => {});
+}
 async function buildPages(root, sc, alive, urls, onImg, labels) {
   const todo = []; let p = 0;
   // Each page sits in a .pclip that carries its margins (data-cl/cr/ct/cb) for follow-along.
@@ -1748,14 +1765,21 @@ async function buildPages(root, sc, alive, urls, onImg, labels) {
     if (isPdfFile(it)) {
       if (!m) { const pg = h('div', { class: 'page', 'data-p': p++ }, h('div', { class: 'empty' }, tx('The PDF “{name}” is missing.', { name: it.name }))); put(pg); p += Math.max(0, (it.pages || 1) - 1); continue; }
       let doc;
-      try { await loadPdfJs(); doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await m.blob.arrayBuffer()) }).promise; }
+      try { doc = await pdfDocOf(m); }
       catch (e) { root.append(h('div', { class: 'empty' }, tx('Could not open “{name}”: {error}', { name: it.name, error: e.message || e }))); continue; }
       if (!alive()) return null;
       if (it.pages !== doc.numPages) it.pages = doc.numPages;
-      for (let i = 0; i < doc.numPages; i++) { const pg = h('div', { class: 'page', 'data-p': p }, h('canvas')); if (labels) pg.append(h('span', { class: 'lbl' }, 'p. ' + (p + 1))); put(pg); todo.push({ pg, doc, n: i + 1 }); p++; }
+      for (let i = 0; i < doc.numPages; i++) {
+        // A page drawn before (e.g. in the other pane) is reused, so it shows at once at its size and the view doesn't jump.
+        const key = m.id + ':' + (i + 1), kept = pageCvs.get(key);
+        const pg = h('div', { class: 'page', 'data-p': p }, kept && !kept.isConnected ? kept : h('canvas'));
+        if (labels) pg.append(h('span', { class: 'lbl' }, 'p. ' + (p + 1))); put(pg); todo.push({ pg, doc, n: i + 1, key }); p++;
+      }
     } else {
       const pg = h('div', { class: 'page', 'data-p': p });
-      if (m) { const u = URL.createObjectURL(m.blob); urls.push(u); const img = h('img', { src: u, alt: tx('Page {page}', { page: p + 1 }), draggable: 'false' }); img.onload = onImg; pg.append(img); }
+      if (m) { const u = URL.createObjectURL(m.blob); urls.push(u); const img = h('img', { src: u, alt: tx('Page {page}', { page: p + 1 }), draggable: 'false' }), sz = imgSizes.get(it.id);
+        if (sz) { img.width = sz[0]; img.height = sz[1]; }   // known size: the page takes its height before the image loads
+        img.onload = () => { imgSizes.set(it.id, [img.naturalWidth, img.naturalHeight]); onImg(); }; pg.append(img); }
       else pg.append(h('div', { class: 'empty' }, tx('Page image missing')));
       if (labels) pg.append(h('span', { class: 'lbl' }, 'p. ' + (p + 1)));
       put(pg); p++;
@@ -1767,12 +1791,15 @@ async function drawPages(todo, width, alive, onFirst) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   for (let i = 0; i < todo.length; i++) {
     if (!alive()) return;
-    const { pg, doc, n } = todo[i], page = await doc.getPage(n), vp1 = page.getViewport({ scale: 1 });
+    const { pg, doc, n, key } = todo[i], page = await doc.getPage(n), vp1 = page.getViewport({ scale: 1 });
     const vp = page.getViewport({ scale: Math.min(2400, Math.round(width * dpr * (+pg.parentNode?.style.getPropertyValue('--cs') || 1))) / vp1.width });
+    const old = pg.querySelector('canvas');
+    if (old && old.width === Math.round(vp.width) && old.dataset.done) { if (i === 0) onFirst(); continue; }   // already drawn at this size
+    if (old && !old.dataset.done) old.style.aspectRatio = vp1.width + ' / ' + vp1.height;   // the blank page takes its size now
     const cv = h('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height); cv.style.aspectRatio = vp1.width + ' / ' + vp1.height;
     await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
     if (!alive()) return;
-    pg.querySelector('canvas')?.replaceWith(cv);
+    cv.dataset.done = '1'; pg.querySelector('canvas')?.replaceWith(cv); if (key) pageCvs.set(key, cv);
     if (i === 0) onFirst();
   }
 }
@@ -3288,6 +3315,7 @@ function caretSpot() {
   walk(el);
   return { el, idx: edLines().indexOf(el), off };
 }
+const edText = el => { let t = ''; const walk = n => { for (const c of n.childNodes) { if (c.nodeType === 3) t += c.data; else if (c.nodeType === 1 && !edSkip(c) && c.isContentEditable !== false) walk(c); } }; walk(el); return t.replace(/\u00a0/g, ' '); };
 function placeCaret(idx, off) {
   const el = edLines()[idx]; if (!el) return;
   const r = document.createRange(); let left = off, done = false;
@@ -3304,6 +3332,8 @@ document.addEventListener('selectionchange', () => {
   const c = caretSpot(); if (!c) return;
   const prev = edCaretEl; edCaretEl = c.el;
   if (!prev || prev === c.el || !lyrDirty || edComposing || c.idx < 0 || document.querySelector('.bpop')) return;
+  // A new empty line (Enter, above all at the end of the text) is not read yet: reading would drop it and the caret.
+  if (!edText(c.el).trim()) return;
   const scr = []; for (let n = scoreEl; n; n = n.parentElement) if (n.scrollTop) scr.push([n, n.scrollTop]);
   if (!commitLyricEdits()) return;
   scr.forEach(([n, t]) => { n.scrollTop = t; });
@@ -3659,6 +3689,9 @@ function staffLines(s) {
 // rather than at the tapped spot (often between the staves): the middle of the singer's own staff lines, else of the
 // staff nearest the tapped spot. Edit, or no staves set: the tapped spot.
 function placeMarker(el, cur, sc, band) {
+  el.style.left = cur.pt[0] * 100 + '%'; el.style.top = markerY(cur, sc, band) * 100 + '%';
+}
+function markerY(cur, sc, band) {
   let y = cur.pt[1];
   if (mode === 'practice') {
     const b = band || singerStaff(cur, sc);
@@ -3668,7 +3701,7 @@ function placeMarker(el, cur, sc, band) {
       if (sy?.staves.length) y = sy.staves.map(staffLines).map(l => [(l[0] + l[1]) / 2, Math.max(0, l[0] - y, y - l[1])]).sort((p, q) => p[1] - q[1])[0][0];
     }
   }
-  el.style.left = cur.pt[0] * 100 + '%'; el.style.top = y * 100 + '%';
+  return y;
 }
 // Experiment (Settings › Advanced, off by default): in practice, follow scrolls so the singer's own staff at the
 // current point is in view and gets a thin highlight. Spots with no staves, or no staff for the part, follow as before.
@@ -4232,7 +4265,7 @@ function compTick(t, force) {
     return;
   }
   if (!compMarker) compMarker = h('div', { class: 'marker' });
-  markSoon(compEl, nextFor(a, i, null));
+  markSoon(compEl, a, nextFor(a, i, null), piece.alt?.score);
   if (!compStaffHlEl) compStaffHlEl = h('div', { class: 'staffhl' });
   if (!cur || cur.page == null) { compMarker.remove(); compStaffHlEl.remove(); return; }
   const pg = compEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
@@ -4250,30 +4283,40 @@ function markEditPane() {
   const t = $('#editOther'); t.hidden = !on;
   if (on) t.textContent = tx('Tap to edit: {view}', { view: viewName(piece.alt.score) });
 }
+// The view's top item (a text line or a PDF page) and where it is on screen, to put it back at the same spot.
+function viewSpot(box) {
+  const r = box.getBoundingClientRect(); if (!r.height) return null;
+  for (const el of box.querySelectorAll('.seg[data-i], .page[data-p]')) {
+    const e = el.getBoundingClientRect(); if (e.bottom <= r.top) continue;
+    return { sel: el.matches('.seg') ? `.seg[data-i="${el.dataset.i}"]` : `.page[data-p="${el.dataset.p}"]`, x: e.left, y: e.top };
+  }
+  return null;
+}
+function putSpot(box, s) {
+  const el = s && box.querySelector(s.sel); if (!el) return;
+  const e = el.getBoundingClientRect();
+  box.scrollTop += e.top - s.y; if (el.matches('.page')) box.scrollLeft += e.left - s.x;
+}
 function editOtherView() {
   if (!editSplit()) return;
   const toLyrics = piece.alt.score.kind === 'lyrics';
-  const fr = el => el.scrollHeight ? el.scrollTop / el.scrollHeight : 0, mainY = fr(main), compY = fr(compMain);
-  // The PDF keeps its page, zoom and scroll when it moves between the panes (they stay where they are on screen).
-  const pdfAt = (box, z) => ({ z, x: box.scrollWidth ? box.scrollLeft / box.scrollWidth : 0, y: box.scrollHeight ? box.scrollTop / box.scrollHeight : 0 });
-  const pdf = isPages() ? pdfAt(main, zoom) : compPages() ? pdfAt(compMain, compZoom) : null;
+  // Both views stay just where they are on screen: only the frame moves to the other one.
+  const spots = [[main, viewSpot(main)], [compMain, viewSpot(compMain)]];
+  const pdfZ = isPages() ? zoom : compPages() ? compZoom : null;
   if (toLyrics && mode === 'points') mode = 'sync';
   if (!toLyrics && mode === 'breaks') mode = 'sync';
   ls.set('splitSwap', !ls.get('splitSwap', false)); ls.set('splitPos', 1 - ls.get('splitPos', 0.5));
   switchView(true);
-  if (pdf) { clearTimeout(vsT); piece.vstate = piece.vstate || {}; piece.vstate[orient()] = pdf; compZoom = piece.compZoom = pdf.z; }
+  if (pdfZ != null) { clearTimeout(vsT); compZoom = piece.compZoom = zoom = pdfZ; updateZoomLbl(); }
   setMode(mode, true); updateLoopBtn();
   (async () => {
     lastUserScroll = compUserScroll = Date.now();
     await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); tick(); highlight(true);
-    if (isPages()) restoreVState();
+    vsOrient = orient();
     await compReady;
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (!isPages()) main.scrollTop = compY * main.scrollHeight;
-      if (piece.alt?.score?.kind === 'lyrics') compMain.scrollTop = mainY * compMain.scrollHeight;
-      else if (pdf && compPages()) { compMain.scrollLeft = pdf.x * compMain.scrollWidth; compMain.scrollTop = pdf.y * compMain.scrollHeight; }
-      lastUserScroll = Date.now(); compUserScroll = Date.now();
-    }));
+    // the view that was in the main pane is now the second one, and the other way round
+    const put = () => { putSpot(compMain, spots[0][1]); putSpot(main, spots[1][1]); lastUserScroll = compUserScroll = Date.now(); };
+    put(); requestAnimationFrame(put);
     navSoon();
   })();
 }
@@ -4300,9 +4343,13 @@ compEl.addEventListener('click', e => {
 
 /* ---------- Highlight and follow ---------- */
 let markerEl = null, lastCs = -1, lastNs = -1;
-function markSoon(root, k) {
-  root.querySelectorAll('.dot.soon').forEach(d => { if (+d.dataset.a !== k) d.classList.remove('soon'); });
-  root.querySelector(`.dot[data-a="${k}"]`)?.classList.add('soon');
+// The singer's next point (other parts' points are skipped; in practice they have no dot). In practice it sits on
+// the singer's staff like the current marker; it goes back to its tapped spot when it is no longer next.
+function markSoon(root, a, k, sc) {
+  root.querySelectorAll('.dot.soon').forEach(d => { if (+d.dataset.a !== k) { d.classList.remove('soon'); const q = a[+d.dataset.a]; if (q?.pt) d.style.top = q.pt[1] * 100 + '%'; } });
+  const d = root.querySelector(`.dot[data-a="${k}"]`); if (!d) return;
+  d.classList.add('soon');
+  if (mode === 'practice' && a[k]?.pt && sc) d.style.top = markerY(a[k], sc) * 100 + '%';
 }
 // Practice (Dan 2026-12-15): a line split by soft breaks still reads as one line, so the whole line lights up while
 // any of its parts is current (parts for other voices excepted). Edit keeps one part at a time for syncing.
@@ -4348,11 +4395,11 @@ function highlight(force) {
     }
     if (!staffHlEl) staffHlEl = h('div', { class: 'staffhl' });
     if (mode === 'points') { markerEl.remove(); staffHlEl.remove(); return; }
-    if (!cur || cur.page == null) { markerEl.remove(); staffHlEl.remove(); markSoon(scoreEl, nextFor(a, curIdx, null)); return; }
+    if (!cur || cur.page == null) { markerEl.remove(); staffHlEl.remove(); markSoon(scoreEl, a, nextFor(a, curIdx, null), piece.score); return; }
     const pg = scoreEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
     if (markerEl.parentNode !== pg) pg.append(markerEl);
     markerEl.classList.toggle('pulse', !audio.paused);
-    markSoon(scoreEl, curIdx + 1);
+    markSoon(scoreEl, a, nextFor(a, curIdx, null), piece.score);
     const end = phraseEnd(a, curIdx), band = curStaff(cur, piece.score);
     placeMarker(markerEl, cur, piece.score, band);
     showStaffHl(staffHlEl, pg, band);
@@ -5575,11 +5622,21 @@ function settingsSheet() {
     lookCtl(), followCtl(), repeatCtl(),
     ls.get('layoutDefault', '') ? h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Score and text layout')), h('span', { class: 'muted' }, tx('New pieces open as: {layout}.', { layout: LAYOUTS.find(l => l[0] === ls.get('layoutDefault', ''))?.[1] || '' }))),
       h('button', { class: 'btn', onclick: e => { localStorage.removeItem('pp.layoutDefault'); e.currentTarget.closest('.opt').remove(); toast(tx('Pieces with a score and text will ask again.')); } }, tx('Ask again'))) : null,
-    // Advanced: folded by default.
-    h('details', { class: 'adv' }, h('summary', null, tx('Advanced')),
+    // Advanced: folded, unless "Show advanced UI" is on.
+    h('details', { class: 'adv', open: advancedUI() || null }, h('summary', null, tx('Advanced')),
+      advancedCtl(),
       ...(window.PPX?.settingsItems?.() || []),
       h('div', { class: 'field' }, h('label', { for: 'offRange' }, tx('Tap delay correction')), h('div', { class: 'range-row' }, off, offVal), h('span', { class: 'muted small' }, tx('Each tap or Next is saved this much earlier, to make up for reaction time.'))),
       updatedCtl(), notesCtl(), lastCtl(), staffFollowCtl(), inspectCtl()));
+}
+// Advanced user (off by default): shows the advanced UI (View JSON in ⋮ menus) and opens Settings › Advanced.
+const advancedUI = () => !!ls.get('advancedUI', false);
+function advancedCtl() {
+  const c = h('input', { type: 'checkbox', id: 'advUI' }); c.checked = advancedUI();
+  c.onchange = () => { ls.set('advancedUI', c.checked); if (!piece) window.PP.renderLibrary(); };
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Advanced user')),
+    h('label', { for: 'advUI', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, tx('Show advanced UI')),
+    h('span', { class: 'muted small' }, tx('Adds “View JSON” to the ⋮ menus and opens this section by default.')));
 }
 // Advanced, experimental (off by default): follow the singer's own staff on PDF points that have staves.
 function staffFollowCtl() {
@@ -6265,5 +6322,5 @@ function voicePrompt() {
   window.PPX?.start?.();
 })();
 // Internals shared with cloud.js (playlists and publishing).
-window.PP = { updLine, inspectSheet, mapJSON, staffBand, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, byVoice, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, libIcon, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
+window.PP = { updLine, advancedUI, inspectSheet, mapJSON, staffBand, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, byVoice, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, libIcon, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
 })();
