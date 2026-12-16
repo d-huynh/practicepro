@@ -770,7 +770,13 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 input.masked { -webkit-text-security: disc; text-security: disc; }
 /* A line ending in "|" goes on in the next line (soft break on two lines). Edit: ↵ after the bar; practice: one line,
    and when the parts differ each part has its own chip and dims on its own. */
+.lyrics.editing .bk.jn { cursor: default; }
+.lyrics.editing .bk.jn .jbar { font-size: 0; }   /* the "|" stays in the text, only the arrows show (Dan 2026-12-16) */
 .lyrics.editing .bk.jn::after { content: " ↵"; color: var(--accent); opacity: .8; }
+/* The line a soft break goes on in: a little to the right, with ↳ in front; the gutter stays in its column. */
+.lyrics.editing .line.cont { margin-left: 1.5rem; }
+.lyrics.editing .line.cont > .gtag { left: -1.5rem; }
+.lyrics.editing .line.cont::before { content: "↳ "; color: var(--accent); opacity: .8; font-weight: 700; user-select: none; -webkit-user-select: none; }
 .lyrics .jpart.other { opacity: .38; }
 .lyrics .jpart.other:has(.seg.othcur) { opacity: .75; transition: opacity .3s; }
 .lyrics .jpart .pchip { font-size: .7em; vertical-align: .15em; }

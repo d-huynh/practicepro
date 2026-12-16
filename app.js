@@ -3091,7 +3091,7 @@ function renderLyrics() {
     const lp = model.lineParts[li] || '';
     if (!ed && row) { row.append(' '); const host = joinPiece(row, lp); fillSegs(host, li, segs); return; }
     const chain = ed ? null : joinChain(model, oi, off);
-    const div = h('div', { class: 'line' + (vl ? ' virt' : '') + (lp ? ' tagged' : ''), 'data-parts': lp, 'data-p': lp || 'all' }); if (vl && ed) div.contentEditable = 'false';
+    const div = h('div', { class: 'line' + (vl ? ' virt' : '') + (lp ? ' tagged' : '') + (ed && model.joinPrev[li] ? ' cont' : ''), 'data-parts': lp, 'data-p': lp || 'all' }); if (vl && ed) div.contentEditable = 'false';
     if (chain?.mixed) { delete div.dataset.parts; div.dataset.p = 'mix'; div.classList.add('mixed'); div.classList.toggle('tagged', chain.tagged); }
     if (ed) div.append(gutterFor(li, segs, lp, vl));
     else if (chain?.mixed) prevLp = null;
@@ -3120,8 +3120,9 @@ function renderLyrics() {
       div.append(sp); if (trail) div.append(trail);
       segEls[s_.index] = sp;
     });
-    // Edit: the "|" that joins the next line stays as typed; CSS adds a ↵ after it so it reads as a soft break.
-    const je = joinEnd(line); if (ed && je != null) { const rest = line.slice(je), bar = rest.indexOf('|'); div.append(rest.slice(0, bar), h('span', { class: 'bk jn' }, rest.slice(bar))); }
+    // Edit: the "|" that joins the next line stays in the text but is hidden; CSS shows ↵ here and ↳ on the next line
+    // (Dan 2026-12-16). Not editable, so Backspace at the line end removes the soft break in one go.
+    const je = joinEnd(line); if (ed && je != null) { const rest = line.slice(je), bar = rest.indexOf('|'); div.append(rest.slice(0, bar), h('span', { class: 'bk jn', contenteditable: 'false', title: tx('Soft break: the next line goes on from this one') }, h('span', { class: 'jbar' }, rest.slice(bar)))); }
   }
 }
 // Practice: a line ending in "|" and the lines it joins show as one line. When their voice parts differ, each part
@@ -3242,6 +3243,34 @@ scoreEl.addEventListener('keydown', e => {
   const pop = document.querySelector('.bpop'); if (!pop) return;
   if (e.key === 'Escape') { e.preventDefault(); closeBracketPop(); }
   else if (e.key === 'Tab' || e.key === 'Enter') { const b = pop.querySelector('.bpop-b'); if (b) { e.preventDefault(); e.stopPropagation(); b.click(); } }
+});
+// Shift+Enter: soft break on two lines (ends this line with "|", the rest goes on the next line). Backspace at the
+// start of a continuation line removes the soft break and joins the words back with a space.
+scoreEl.addEventListener('keydown', e => {
+  if (!scoreEl.isContentEditable || e.defaultPrevented || e.isComposing || document.querySelector('.bpop')) return;
+  if (e.key === 'Enter' && e.shiftKey) {
+    e.preventDefault();
+    const sp = caretSpot(); if (!sp || sp.off === 0 || !sp.el.classList.contains('line')) return;
+    const c = caretLine(), before = c ? c.before : ' ';
+    if (c && !/\S/.test(before)) return;
+    document.execCommand('insertText', false, /\s$/.test(before) ? '|' : ' |');
+    document.execCommand('insertParagraph');
+    lyrDirty = true;
+    return;
+  }
+  if (e.key === 'Backspace' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    const c = caretSpot(); if (!c || c.off !== 0 || !c.el.classList.contains('cont')) return;
+    const prev = edLines()[c.idx - 1], jn = prev?.querySelector(':scope > .bk.jn'); if (!jn) return;
+    e.preventDefault();
+    const t = jn.previousSibling; jn.remove();
+    if (!(t?.nodeType === 3 && /\s$/.test(t.data))) prev.append(' ');
+    let off = 0; const count = n => { for (const k of n.childNodes) { if (k.nodeType === 3) off += k.data.length; else if (k.nodeType === 1 && !edSkip(k)) count(k); } };
+    count(prev);
+    // The words move up as plain text: the line's own time, tag and point go with the soft break.
+    for (const k of [...c.el.childNodes]) { if (k.nodeType === 1 && k.classList.contains('gtag')) continue; if (k.nodeType === 1 && k.classList.contains('seg')) prev.append(...k.childNodes); else prev.append(k); }
+    c.el.remove();
+    lyrDirty = true; commitLyricEdits(); placeCaret(c.idx - 1, off); edCaretEl = caretSpot()?.el || null;
+  }
 });
 document.addEventListener('selectionchange', () => { if (document.querySelector('.bpop') && !caretLine()?.before.match(/^\s*\[[^\[\]]*$/)) closeBracketPop(); });
 scoreEl.addEventListener('focusout', () => setTimeout(() => { if (!scoreEl.contains(document.activeElement)) commitLyricEdits(); }, 0));
@@ -3419,6 +3448,10 @@ function renderRaw() {
   rawTa.value = rawBase;
   const fit = () => { rawTa.style.height = 'auto'; rawTa.style.height = rawTa.scrollHeight + 4 + 'px'; };
   rawTa.addEventListener('input', fit);
+  // Shift+Enter: soft break on two lines, as in the normal editor ("words |" then the rest on the next line).
+  rawTa.addEventListener('keydown', e => { if (e.key !== 'Enter' || !e.shiftKey || e.isComposing) return; e.preventDefault();
+    const v = rawTa.value, i = rawTa.selectionStart, ls = v.lastIndexOf('\n', i - 1) + 1; if (!/\S/.test(v.slice(ls, i))) return;
+    rawTa.setRangeText((/\s$/.test(v.slice(0, i)) ? '|' : ' |') + '\n', i, rawTa.selectionEnd, 'end'); rawTa.dispatchEvent(new Event('input')); });
   scoreEl.append(h('p', { class: 'muted small rawhint' }, tx('Times in front of a line are its timings. “T+B=0:12” is a time for some parts only, “@3” links the line to point 3, “|” splits a line. A “=” row under a repeated section is one of its copied lines.')), rawTa);
   requestAnimationFrame(fit);
 }
@@ -4376,7 +4409,7 @@ function follow(el, horiz, pt, box = main, endX = null, band = null) {
 
 /* ---------- Modes ---------- */
 const HINTS = {
-  lyrics: { practice: '', sync: tx('Type [ at the start of a line for parts and sections. Enter = new line, | = soft break, @- = no score point. Press Next as each underlined line starts.'), breaks: tx('Tap a word to start a new segment there. Tap again to remove.') },
+  lyrics: { practice: '', sync: tx('Type [ at the start of a line for parts and sections. Enter = new line, Shift+Enter or | = soft break, @- = no score point. Press Next as each underlined line starts.'), breaks: tx('Tap a word to start a new segment there. Tap again to remove.') },
   pages: { practice: '', sync: tx('Tap the page where you are looking as it plays, or add Points first.'), breaks: '', points: '', margins: tx('Drag the handles to set the margins. Follow-along won’t scroll past them; the whole page still shows. Page 1 sets them for every page; other pages can have their own.') },
 };
 // Older "[Men]" / "[Women]" tags become "[T+B]" / "[S+A]" when the lyrics are edited (same meaning).
