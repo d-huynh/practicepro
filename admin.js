@@ -576,7 +576,9 @@ function unlockSheet() {
 
 // admin.html#pl=<code> opens that playlist's page (after the keys are unlocked).
 let openPl = (location.hash.match(/[#&]pl=([a-z0-9-]+)/) || [])[1] || null;
-if (openPl) history.replaceState(null, '', location.pathname);
+// admin.html#localpl=<id>: upload that playlist made in the app on this device (its ⋮ menu).
+let openLocal = (location.hash.match(/[#&]localpl=([a-z0-9]+)/) || [])[1] || null;
+if (openPl || openLocal) history.replaceState(null, '', location.pathname);
 async function adminSheet() {
   const st = stored();
   if (!st || !st.enc || !st.enc.ct) return keysSheet();
@@ -595,6 +597,12 @@ async function adminSheet() {
     if (!plCache.length) list.append(P.h('p', { class: 'muted' }, tx('No playlists yet.')));
     for (const { code, j } of plCache) list.append(P.h('button', { class: 'piece-item', onclick: () => { navPush({ a: 'pl', code }); editPl(code); } },
       P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: j.title || tx('Untitled') }), P.h('div', { class: 'pi-meta' }, (plCache.find(p => p.code === code)?.lock ? '🔒 ' : '') + (plCache.find(p => p.code === code)?.sealed ? tx('Enter the password to open it') + ' · ' + tx('Code {pretty}', { pretty: pretty(code) }) : txn('{n} pieces · code {code}', (j.songs || []).length, { code: pretty(code) }))))));
+    // Playlists made in the app on this device: not online until uploaded here.
+    const locals = ls.get('localPls', []);
+    if (locals.length) list.append(P.h('span', { class: 'lbl2', style: 'margin-top:10px' }, tx('Only on this device')),
+      ...locals.map(pl => P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: pl.title }), P.h('span', { class: 'muted' }, txn('{n} songs', pl.songs.length) + ' · ' + tx('not uploaded'))),
+        P.h('button', { class: 'btn', onclick: () => { navPush({ a: 'sub' }); uploadLocalSheet(pl.id); } }, tx('Upload…')))));
+    if (openLocal) { const id = openLocal; openLocal = null; if (locals.some(x => x.id === id)) { navPush({ a: 'sub' }); return uploadLocalSheet(id); } P.toast(tx('That playlist is no longer on this device.')); }
     // From the app's playlist menu ("Sync with the cloud…"): go straight to that playlist.
     if (openPl) { const c = openPl; openPl = null; const hit = plCache.find(p => p.code === c || (p.j.aliases || []).includes(c)); if (hit) { history.replaceState({ a: 'pl', code: hit.code, d: 0 }, ''); return editPl(hit.code); } P.toast(tx('That playlist isn’t in this bucket.')); }
   } catch (e) { list.textContent = ''; list.append(P.h('p', { class: 'small', style: 'color:var(--danger)', text: e.message })); }
@@ -629,6 +637,50 @@ function newPlSheet() {
   };
   P.openSheet(tx('New playlist'), ...f.els, go, P.h('button', { class: 'linkbtn', type: 'button', onclick: adminSheet }, tx('‹ All playlists')));
   setTimeout(f.focus, 50);
+}
+// Uploads a playlist made in the app: makes a playlist with a code, uploads its pieces (pieces already online
+// and unchanged are reused), then the app lists it as a shared playlist instead. If it stops halfway, the
+// playlist keeps its code (pl.code) and the next try carries on there.
+async function uploadLocalSheet(id) {
+  const pl = ls.get('localPls', []).find(x => x.id === id); if (!pl) return adminSheet();
+  const all = new Map((await P.idb.all('pieces')).map(p => [p.id, p]));
+  const ids = pl.songs.filter(x => all.has(x) && !all.get(x).demo), gone = pl.songs.length - ids.length;
+  const again = pl.code && plCache.some(p => p.code === pl.code) ? pl.code : null;
+  const f = again ? null : codeFields(pl.title, codeName(pl.title));
+  const go = P.h('button', { class: 'btn primary' }, txn('Upload {n} songs', ids.length));
+  go.onclick = async () => {
+    const title = again ? pl.title : f.title(); if (!title) { P.toast(tx('Give the playlist a name.')); return; }
+    const done = busy(go, tx('Creating…'));
+    let code = again;
+    try {
+      if (!code) {
+        code = f.code();
+        const j = { title, songs: [] }; await savePl(code, j); plCache.push({ code, j });
+        const l = ls.get('localPls', []), x = l.find(y => y.id === id); if (x) { x.code = code; x.title = title; ls.set('localPls', l); }
+      }
+      const ent = plCache.find(p => p.code === code);
+      await addPieces(code, ids, () => undefined, t => { go.textContent = t; });
+      await savePl(code, ent.j);
+      // The app now shows it as a shared playlist (same place, same folded state); the local one is gone.
+      const saved = ls.get('playlists', []).filter(x => x.code !== code); saved.unshift({ code, title: ent.j.title }); ls.set('playlists', saved);
+      ls.set('plCache.' + code, { ...ent.j, _code: code, _at: Date.now() });
+      const open = ls.get('plOpen', []); if (open.includes('local:' + id)) ls.set('plOpen', [...open.filter(x => x !== 'local:' + id), code]);
+      ls.set('localPls', ls.get('localPls', []).filter(x => x.id !== id));
+      P.toast(skippedLocked.length ? lockedNote(skippedLocked.length) : tx('Uploaded. Copy the link to share it.'), skippedLocked.length ? 9000 : 5000);
+      history.replaceState({ a: 'pl', code, d: navD() }, ''); editPl(code);
+    } catch (e) { P.toast(e.message, 6000); done(); go.textContent = tx('Try again'); }
+  };
+  P.openSheet(tx('Upload playlist'),
+    P.h('p', { class: 'muted', style: 'margin:0' }, tx('Made on this device. Uploading gives it a code, so singers can open it.')),
+    ...(f ? f.els : [P.h('p', { style: 'margin:0' }, P.h('b', { text: pl.title }), ' · ' + tx('Code {pretty}', { pretty: pretty(again) }))]),
+    P.h('span', { class: 'lbl2' }, tx('Pieces ({n})', { n: ids.length })),
+    ids.length ? P.h('div', { class: 'alist' }, ids.map((x, i) => { const p = all.get(x); return P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: (i + 1) + '. ' + (p.title || tx('Untitled')) }), p.pub ? P.h('span', { class: 'muted' }, tx('Already uploaded')) : null)); }))
+      : P.h('p', { class: 'muted', style: 'margin:0' }, tx('No pieces yet.')),
+    gone ? P.h('p', { class: 'muted small', style: 'margin:0' }, txn('{n} songs are no longer on this device and are left out.', gone)) : null,
+    go,
+    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('You can add a password afterwards on the playlist’s page.')),
+    P.h('button', { class: 'linkbtn', type: 'button', onclick: adminSheet }, tx('‹ All playlists')));
+  if (f) setTimeout(f.focus, 50);
 }
 // A new code: the playlist moves to it. The old code either forwards to the new one or stops working.
 function changeCodeSheet(code) {
@@ -973,6 +1025,28 @@ function onlineRow(code, ent) {
   return P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('In the cloud')), st), chk, up);
 }
 
+// Uploads pieces from this device into a playlist (j.songs, in this order); the caller saves the playlist.
+// want(id): encrypt it (protected playlists), else undefined. label(text): progress.
+async function addPieces(code, ids, want, label) {
+  const ent = plCache.find(p => p.code === code), j = ent.j;
+  let k = 0;
+  for (const id of ids) {
+    label(tx('Uploading {k} of {n}…', { k: ++k, n: ids.length }));
+    const prog = (a, b) => label(tx('Uploading {k} of {n} (file {a} of {b})…', { k, n: ids.length, a: a + 1, b }));
+    const p = await P.idb.get('pieces', id);
+    if (!p) continue;
+    // Already uploaded and unchanged: reuse the file that is there.
+    const pkey = p.pub?.key || p.src?.key, ed = PPF.edited(p, P.mapJSON(p));
+    const same = ed === false || (ed === null && p.pub && (p.updated || 0) <= (p.pub.up || 0));
+    const reuse = pkey && /\.json$/.test(pkey) && same && plCache.flatMap(x => x.j.songs || []).find(s => s.key === pkey);
+    if (reuse) {
+      const e = upsert(j, { ...reuse });
+      if (ent.lock && !!e.k !== want(id)) await setSongEnc(code, e, want(id), prog, code);
+      continue;
+    }
+    const n = await publishPiece(id, prog, { seal: want(id) }); upsert(j, await propagate(n, code));
+  }
+}
 async function addSheet(code) {
   const ent = plCache.find(p => p.code === code); const j = ent.j;
   // In the list already: by piece id, or by its map online (a local copy can have another id, e.g. after Keep both).
@@ -996,7 +1070,6 @@ async function addSheet(code) {
     encBox.replaceChildren(P.h('span', { class: 'lbl2' }, tx('Encrypt these songs')), encList(rows));
   };
   go.onclick = async () => {
-    let k = 0;
     const want = id => ent.lock ? encRows.get(id)?.on !== false : undefined;
     // Pieces already uploaded whose setting would change in other playlists too.
     if (ent.lock) {
@@ -1006,20 +1079,7 @@ async function addSheet(code) {
     }
     go.disabled = true;
     try {
-      for (const id of picks) {
-        go.textContent = tx('Uploading {k} of {n}…', { k: ++k, n: picks.size });
-        const p = await P.idb.get('pieces', id);
-        // Already uploaded and unchanged: reuse the file that is there.
-        const pkey = p.pub?.key || p.src?.key, ed = PPF.edited(p, P.mapJSON(p));
-        const same = ed === false || (ed === null && p.pub && (p.updated || 0) <= (p.pub.up || 0));
-        const reuse = pkey && /\.json$/.test(pkey) && same && plCache.flatMap(x => x.j.songs || []).find(s => s.key === pkey);
-        if (reuse) {
-          const e = upsert(j, { ...reuse });
-          if (ent.lock && !!e.k !== want(id)) await setSongEnc(code, e, want(id), (a, b) => { go.textContent = tx('Uploading {k} of {n} (file {a} of {b})…', { k, n: picks.size, a: a + 1, b }); }, code);
-          continue;
-        }
-        const n = await publishPiece(id, (a, b) => { go.textContent = tx('Uploading {k} of {n} (file {a} of {b})…', { k, n: picks.size, a: a + 1, b }); }, { seal: want(id) }); upsert(j, await propagate(n, code));
-      }
+      await addPieces(code, [...picks], want, t => { go.textContent = t; });
       await savePl(code, j);
       P.toast(tx('Added. Singers see the new pieces next time they open the playlist.')); editPl(code);
     } catch (e) { P.toast(e.message, 6000); go.disabled = false; go.textContent = tx('Try again'); await savePl(code, j).catch(() => {}); }

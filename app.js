@@ -1663,6 +1663,7 @@ function libMenu(btn, p) {
   const item = (label, fn, cls) => h('button', { class: 'pl-mi' + (cls ? ' ' + cls : ''), role: 'menuitem', onclick: () => { closeLibMenu(); fn(); } }, label);
   const m = h('div', { class: 'pl-menu', role: 'menu', id: 'libMenu' },
     item(tx('Open'), () => openPiece(p.id)),
+    p.demo || !window.PPX?.addToPlaylist ? null : item(tx('Add to playlist…'), () => window.PPX.addToPlaylist(p)),
     item(tx('View JSON'), () => inspectSheet('p:' + p.id)),
     item(tx('Duplicate this piece'), async () => { const c = await duplicatePiece(p.id); if (!c) return; toast(tx('Made “{title}”.', { title: c.title })); await renderLibrary(); }),
     item(tx('Delete piece'), () => {
@@ -5361,7 +5362,7 @@ async function inspectSheet(start) {
   const onlineRef = p => { const r = rec(p), e = entriesOf(r)[0]?.s; const key = [r.src?.key, r.pub?.key, e?.key].find(k => /\.json$/.test(k || '')); return key ? { key, k: key === r.src?.key ? r.src.k : key === r.pub?.key ? r.pub.k : e?.k } : null; };
   const opts = [
     ['g', tx('Pieces on this device')], ...pieces.map(p => ['p:' + p.id, p.title || tx('Untitled')]),
-    ['g', tx('Playlists')], ['k:pp.playlists', tx('Saved playlists')], ...caches.map(k => ['k:' + k, tx('Playlist {code}', { code: k.slice(11) })]), ['k:pp.plSongs', tx('Last known song versions')],
+    ['g', tx('Playlists')], ['k:pp.playlists', tx('Saved playlists')], ['k:pp.localPls', tx('Playlists made on this device')], ...caches.map(k => ['k:' + k, tx('Playlist {code}', { code: k.slice(11) })]), ['k:pp.plSongs', tx('Last known song versions')],
     ['g', tx('Settings')], ['all', tx('All settings (localStorage)')]];
   const sel = h('select', { id: 'inspSel', 'aria-label': tx('Show') });
   let grp = null;
