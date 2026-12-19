@@ -3814,7 +3814,31 @@ function showStaffHl(el, pg, band) {
   if (el.parentNode !== pg) pg.append(el);
   el.style.top = band.top * 100 + '%'; el.style.height = (band.bottom - band.top) * 100 + '%';
 }
-let staffHlEl = null, compStaffHlEl = null;
+let staffHlEl = null, compStaffHlEl = null, lyHlEl = null, compLyHlEl = null;
+// The verse being sung (0 = first): the verse picked for a one-verse track, else, when the audio holds every verse,
+// the place of the current lyric line's section among the sections of that name ([Verse 1], [Verse 2] …).
+function verseNow(t) {
+  const vc = verses(); if (!vc) return piece?.verse || 0;
+  if (vc.vi.count > 1) return vc.v;
+  const an = piece.score?.kind === 'lyrics' ? piece.anchors : piece.alt?.anchors || [];
+  let line = null; for (const a of an) { if (a.t > t) break; if (a.line != null) line = a.line; }
+  const b = line != null ? vc.vi.blockOfLine.get(line) : null; if (!b) return 0;
+  const stem = x => x.name ? secStem(x.name) : '';
+  return Math.max(0, vc.vi.blocks.filter(x => !x.virtual && stem(x) === stem(b)).indexOf(b));
+}
+// Practice: the printed line of words for the current verse on the singer's staff (or the system's shared
+// lines), from Detect (staff.ly / system.ly). One line only: it is every verse's. More lines than verses sung: none.
+function lyricBand(cur, sc, t) {
+  if (!cur?.pt || cur.page == null || !sc || sc.kind === 'lyrics' || mode !== 'practice') return null;
+  const sy = systemAt(sc, cur.page, cur.pt[1]); if (!sy) return null;
+  const part = practicePart(), div = practiceDiv(part);
+  const m = part ? sy.staves.filter(x => x.p && overlaps(x.p, part)) : [];
+  const st = m.find(x => div && x.dv === div) || m.find(x => !x.dv) || m[0];
+  const lines = st?.ly?.length ? st.ly : sy.ly?.length ? sy.ly : (sy.staves.filter(x => x.ly?.length).length === 1 ? sy.staves.find(x => x.ly?.length).ly : null);
+  if (!lines) return null;
+  const v = verseNow(t), l = lines.length === 1 ? lines[0] : lines[v]; if (!l) return null;
+  return { top: l.y, bottom: l.y + l.h };
+}
 let staffEdit = false;
 const staffOn = () => staffEdit && (mode === 'points' || mode === 'sync') && isPages();
 function setPtEdit(on) { ptEdit = on; if (on) staffEdit = false; setMode(mode, true); }
@@ -4564,12 +4588,14 @@ function compTick(t, force) {
   if (!compMarker) compMarker = h('div', { class: 'marker' });
   markSoon(compEl, a, nextFor(a, i, null), piece.alt?.score);
   if (!compStaffHlEl) compStaffHlEl = h('div', { class: 'staffhl' });
-  if (!cur || cur.page == null) { compMarker.remove(); compStaffHlEl.remove(); return; }
+  if (!cur || cur.page == null) { compMarker.remove(); compStaffHlEl.remove(); compLyHlEl?.remove(); return; }
   const pg = compEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
   if (compMarker.parentNode !== pg) pg.append(compMarker);
   const end = phraseEnd(a, i), band = curStaff(cur, piece.alt?.score);
   placeMarker(compMarker, cur, piece.alt?.score, band);
   showStaffHl(compStaffHlEl, pg, band);
+  if (!compLyHlEl) compLyHlEl = h('div', { class: 'lyhl' });
+  showStaffHl(compLyHlEl, pg, lyricBand(cur, piece.alt?.score, t));
   requestAnimationFrame(() => follow(pg, true, cur.pt, compMain, end, band));
 }
 // Edit with two views: the view you edit is the main pane. A tap on the other view makes it the one you edit;
@@ -4698,8 +4724,8 @@ function highlight(force) {
       if (!cur && pts[n]) { const pgEl = scoreEl.querySelector(`.page[data-p="${pts[n].page}"]`); if (pgEl) requestAnimationFrame(() => follow(pgEl, true, pts[n].pt)); }
     }
     if (!staffHlEl) staffHlEl = h('div', { class: 'staffhl' });
-    if (mode === 'points') { markerEl.remove(); staffHlEl.remove(); return; }
-    if (!cur || cur.page == null) { markerEl.remove(); staffHlEl.remove(); markSoon(scoreEl, a, nextFor(a, curIdx, null), piece.score); return; }
+    if (mode === 'points') { markerEl.remove(); staffHlEl.remove(); lyHlEl?.remove(); return; }
+    if (!cur || cur.page == null) { markerEl.remove(); staffHlEl.remove(); lyHlEl?.remove(); markSoon(scoreEl, a, nextFor(a, curIdx, null), piece.score); return; }
     const pg = scoreEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
     if (markerEl.parentNode !== pg) pg.append(markerEl);
     markerEl.classList.toggle('pulse', !audio.paused);
@@ -4707,6 +4733,8 @@ function highlight(force) {
     const end = phraseEnd(a, curIdx), band = curStaff(cur, piece.score);
     placeMarker(markerEl, cur, piece.score, band);
     showStaffHl(staffHlEl, pg, band);
+    if (!lyHlEl) lyHlEl = h('div', { class: 'lyhl' });
+    showStaffHl(lyHlEl, pg, lyricBand(cur, piece.score, nowMs()));
     requestAnimationFrame(() => follow(pg, true, cur.pt, main, end, band));
   }
 }
