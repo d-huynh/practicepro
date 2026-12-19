@@ -1379,6 +1379,7 @@ const S = {
   'That playlist is no longer on this device.': { de: 'Diese Playlist ist nicht mehr auf diesem Gerät.', uk: 'Цього плейлиста вже немає на цьому пристрої.' },
   'The playlist stays on this device. Nothing is uploaded. To share it, upload it later in Online storage.': { de: 'Die Playlist bleibt auf diesem Gerät. Nichts wird hochgeladen. Zum Teilen lade sie später im Online-Speicher hoch.', uk: 'Плейлист залишається на цьому пристрої. Нічого не вивантажується. Щоб поділитися, вивантажте його пізніше в онлайн-сховищі.' },
   'Upload playlist': { de: 'Playlist hochladen', uk: 'Вивантажити плейлист' },
+  'Upload “{title}” to online storage': { de: '„{title}“ in den Online-Speicher hochladen', uk: 'Вивантажити «{title}» в онлайн-сховище' },
   'Upload to online storage…': { de: 'In den Online-Speicher hochladen…', uk: 'Вивантажити в онлайн-сховище…' },
   'Uploaded. Copy the link to share it.': { de: 'Hochgeladen. Kopiere den Link, um sie zu teilen.', uk: 'Вивантажено. Скопіюйте посилання, щоб поділитися.' },
   'Upload…': { de: 'Hochladen…', uk: 'Вивантажити…' },
