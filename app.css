@@ -568,6 +568,7 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .bpop-b.part[data-p="SA"], .bpop-b.part[data-p="S"], .bpop-b.part[data-p="A"] { background: var(--women-bg, #ffe1ec); color: var(--women-ink, #a3285a); border-color: transparent; }
 .tpop { position: fixed; z-index: 15; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-width: calc(100vw - 16px); padding: 8px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.18); font-family: var(--f-ui); }
 .tpop .btn { min-height: 36px; padding: 4px 10px; }
+.tpop .tnum { font-variant-numeric: tabular-nums; }
 .tpop-t { font-variant-numeric: tabular-nums; font-size: .9rem; padding: 0 4px; }
 .gtag .gtime:disabled { color: var(--muted); opacity: .5; cursor: default; }
 @media (max-width: 420px) { .lyrics.editing .line, .lyrics.editing .line.tagged { padding-left: 5.5rem; } .gtag { width: 5.2rem; } }

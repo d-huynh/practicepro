@@ -2655,10 +2655,12 @@ function timePop(seg, anchor) {
   const show = () => { const a = cur(); lbl.textContent = a ? fmt(a.t, true) + (a.parts ? ' · ' + partsLabel(a.parts) : '') + (badTimes().has(a) ? ' ' + tx('(out of order)') : '') : tx('No timing'); minus.disabled = plus.disabled = rm.disabled = sep.disabled = shf.disabled = !a; };
   const done = () => { deriveLinked(); savePiece(); curIdx = -2; tick(); highlight(true); refreshGutter(); };
   // Nudging moves the time and cues the audio just before it, but never starts playback.
-  const nudge = d => { const a = cur(); if (!a) return; pushUndo(); takeActive = false; a.t = Math.max(0, a.t + d); piece.anchors.sort((x, y) => x.t - y.t); done(); show(); lastUserScroll = 0; seekTo(Math.max(0, a.t - 500)); };
+  const nudge = d => { const a = cur(); if (!a) return; pushUndo(); takeActive = false; a.t = Math.max(0, a.t + d); piece.anchors.sort((x, y) => x.t - y.t);
+    // The text and the popup stay where they are: hold follow-along as if the user had just scrolled.
+    lastUserScroll = Date.now(); done(); show(); seekTo(Math.max(0, a.t - 500)); };
   const minus = h('button', { type: 'button', class: 'btn', 'aria-label': tx('Earlier by a tenth of a second'), onclick: () => nudge(-100) }, '−0.1s');
   const plus = h('button', { type: 'button', class: 'btn', 'aria-label': tx('Later by a tenth of a second'), onclick: () => nudge(100) }, '+0.1s');
-  const rm = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); pushUndo(); takeActive = false; piece.anchors = piece.anchors.filter(x => x !== a); if (+seg === 0 && !lineTimings(0).length) piece.noAutoStart = true; done(); toast(tx('Removed this time. Undo brings it back.')); } }, tx('Remove'));
+  const rm = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); pushUndo(); takeActive = false; piece.anchors = piece.anchors.filter(x => x !== a); if (+seg === 0 && !lineTimings(0).length) piece.noAutoStart = firstKey(); done(); toast(tx('Removed this time. Undo brings it back.')); } }, tx('Remove'));
   const sep = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (a) { closeTimePop(); splitTimeSheet(seg, a); } } }, tx('Time per part…'));
   const rr = +seg < onePassEnd() ? h('button', { type: 'button', class: 'btn', onclick: () => { closeTimePop(); startRerec(+seg); } }, tx('Re-record from here')) : null;
   const clr = h('button', { type: 'button', class: 'btn danger', onclick: () => { closeTimePop(); clearSheet(+seg); } }, tx('Clear times…'));
@@ -2680,14 +2682,14 @@ function timePop(seg, anchor) {
     if (nf) toast(txn('The other {n} lines of this repeat took the gaps of the section it copies.', nf));
     if (badTimes().has(a)) toast(tx('This time is out of order with the lines around it (shown red).'));
   };
-  const nowB = h('button', { type: 'button', class: 'btn' + (cur() ? '' : ' primary'), 'aria-label': tx('Set this line’s time to the playing position'), onclick: setNow }, tx('Now'));
+  const nowB = h('button', { type: 'button', class: 'btn tnum' + (cur() ? '' : ' primary'), 'aria-label': tx('Set this line’s time to the playing position'), onclick: setNow }, tx('Now'));
   const updNow = () => { if (!nowB.isConnected) return; nowB.textContent = tx('Now ({time})', { time: fmt(nowMs(), true) }); requestAnimationFrame(updNow); }; requestAnimationFrame(updNow);
   // Stretch: this time is the fixed start; play on, tap a later time, and "Stretch to now" moves that one to the
   // playing position. The times between scale evenly; later times move by the same amount.
   const sf = stretchFrom && piece.anchors.includes(stretchFrom) ? stretchFrom : null, a0 = cur();
   let st = null;
   if (a0 && sf && sf !== a0 && a0.t > sf.t) {
-    st = h('button', { type: 'button', class: 'btn primary', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); stretchTo(a, nowMs()); } }, tx('Stretch to now'));
+    st = h('button', { type: 'button', class: 'btn primary tnum', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); stretchTo(a, nowMs()); } }, tx('Stretch to now'));
     const upd = () => { if (!st.isConnected) return; const n = nowMs(); st.textContent = tx('Stretch to now ({time})', { time: fmt(n, true) }); st.disabled = n <= sf.t + 100; requestAnimationFrame(upd); }; requestAnimationFrame(upd);
   }
   const sfBtn = a0 && sf !== a0 ? h('button', { type: 'button', class: 'btn', onclick: () => { stretchFrom = cur(); closeTimePop(); refreshGutter(); toast(tx('Stretch starts here. Play, then tap a later time and choose “Stretch to now” when the music reaches it.'), 5000); } }, sf ? tx('Stretch from here instead') : tx('Stretch from here'))
@@ -2696,7 +2698,13 @@ function timePop(seg, anchor) {
   const cp = cpBlk && cps.some(b => b !== cpBlk && b.src.length) ? h('button', { type: 'button', class: 'btn', onclick: () => { closeTimePop(); copyTimingsSheet(cpBlk); } }, tx('Copy timings…')) : null;
   pop.append(...[lbl, nowB, minus, plus, rm, sep, shf, st, sfBtn, cp, rr, clr].filter(Boolean)); show();
   pop.addEventListener('pointerdown', e => e.preventDefault());
-  pop.dataset.seg = seg; document.body.append(pop); placePop(pop);
+  pop.dataset.seg = seg; document.body.append(pop);
+  // Running times: each button keeps the width of its widest time, so the buttons after it never shift.
+  for (const [b, k] of [[nowB, 'Now ({time})'], [st, 'Stretch to now ({time})']]) if (b) {
+    const tx0 = b.textContent; b.textContent = tx(k, { time: fmt(Math.max(nowMs(), (audio.duration || 0) * 1000), true).replace(/\d/g, '0') });
+    b.style.minWidth = b.offsetWidth + 'px'; b.textContent = tx0;
+  }
+  placePop(pop);
 }
 document.addEventListener('pointerdown', e => { if (!e.target.closest('.tpop, .gtime')) closeTimePop(); }, true);
 document.addEventListener('scroll', () => { const pop = document.querySelector('.tpop'); if (pop) placePop(pop); }, { capture: true, passive: true });
@@ -2777,9 +2785,9 @@ function clearTimes(seg, scope, blk) {
   const n = piece.anchors.length - keep.length;
   if (!n) return toast(editFor && piece.anchors.some(a => sel(a) && forPart(a, editFor, model)) ? tx('These timings are shared with other parts. Set “Timings for” to All to clear them.') : tx('No timings to clear here.'));
   if (rerec) stopRerec();
-  if (!keep.some(a => a.line != null && segOf(a) === 0) && piece.anchors.some(a => a.line != null && segOf(a) === 0)) piece.noAutoStart = true;
   pushUndo(); takeActive = false; piece.anchors = keep;
   deriveLinked(); savePiece(); curIdx = -2; tick(); highlight(true); refreshGutter();
+  autoFirstTime();   // the first line keeps its 0:00 start
   toast((editFor ? txn('Cleared {n} timings for {parts}. Undo brings them back.', n, { parts: partsLabel(editFor) }) : txn('Cleared {n} timings. Undo brings them back.', n)), 4200);
 }
 // Next timing after index i that the current part follows.
@@ -3468,7 +3476,7 @@ function applyRaw() {
   piece.score = { ...sc, text: newT.join('\n'), breaks, links: [...fromOld(sc.links), ...typed(r.links), ...vL] };
   vCache = null; altMd = null; opCache = {}; model = lyricModel(piece.score);
   if (isLinked(piece)) deriveLinked(tA.length ? 'lyrics' : 'sheet');
-  savePiece(); dropLateVerseTimings(); autoFirstTime(); curIdx = -2; tick(); renderComp();
+  savePiece(); dropLateVerseTimings(); autoFirstTime(true); curIdx = -2; tick(); renderComp();
   return true;
 }
 function commitRaw() { if (!applyRaw()) return false; renderLyrics(); return true; }
@@ -3483,7 +3491,17 @@ function renderRaw() {
   rawBase = rawTextNow();
   rawTa = h('textarea', { class: 'rawta', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', 'aria-label': tx('Text with timings') });
   rawTa.value = rawBase;
-  const fit = () => { rawTa.style.height = 'auto'; rawTa.style.height = rawTa.scrollHeight + 4 + 'px'; };
+  // Grow with the text. Collapsing to measure would shrink the page and pull the scroll position up, so put it back.
+  const fit = () => {
+    const sc = [main, document.scrollingElement].map(el => [el, el.scrollTop]);
+    rawTa.style.height = 'auto'; rawTa.style.height = rawTa.scrollHeight + 4 + 'px';
+    for (const [el, y] of sc) if (el.scrollTop !== y) el.scrollTop = y;
+    // Typing at the end: keep the last line (the caret) in view above the bottom edge.
+    if (document.activeElement === rawTa && !/\S/.test(rawTa.value.slice(rawTa.selectionEnd))) {
+      const over = rawTa.getBoundingClientRect().bottom - main.getBoundingClientRect().bottom + 24;
+      if (over > 0) main.scrollTop += over;
+    }
+  };
   rawTa.addEventListener('input', fit);
   // Shift+Enter: soft break on two lines, as in the normal editor ("words |" then the rest on the next line).
   rawTa.addEventListener('keydown', e => { if (e.key !== 'Enter' || !e.shiftKey || e.isComposing) return; e.preventDefault();
@@ -3529,7 +3547,7 @@ function commitLyricEdits() {
   piece.anchors = [...moved.filter(a => !typed.has(a.line + ':' + a.ch)), ...r.anchors].sort((a, b) => a.t - b.t);
   vCache = null;
   if (isLinked(piece)) deriveLinked(r.anchors.length ? 'lyrics' : 'sheet');
-  savePiece(); renderLyrics(); dropLateVerseTimings(); autoFirstTime(); curIdx = -2; tick(); renderComp();
+  savePiece(); renderLyrics(); dropLateVerseTimings(); autoFirstTime(true); curIdx = -2; tick(); renderComp();
   return true;
 }
 const isPages = () => !!piece?.score && piece.score.kind !== 'lyrics';
@@ -4721,15 +4739,19 @@ function undo() {
   if (rerec) { if (undoStack.length < rerec.depth) rerec = null; else if (rerec.hist.length > undoStack.length - rerec.depth) { const p = rerec.hist.pop(); rerec.seg = p.seg; rerec.last = p.last; } updateRerecUi(); }
   deriveLinked(); savePiece(); curIdx = -2; renderDots(); tick(); highlight(true); refreshGutter();
 }
-// The first lyric line (not a [Verse 1] label or a [T+B] label line) starts at 0:00 when it has no time of its own.
-// It never replaces a time on that line, and stays off for a piece where the editor removed that time.
-function autoFirstTime() {
-  if (!isLyrics() || !model?.segs.length || piece.noAutoStart) return false;
+// The first lyric line (not a [Verse 1] label or a [T+B] label line), or an empty first section like [Intro], starts
+// at 0:00 when it has no time of its own. It never replaces a time on that line. Removing that 0:00 by hand keeps it
+// off until the first line changes (piece.noAutoStart holds that line's words; an older `true` no longer counts).
+// textEdit: after a text change, an [Intro] typed above a line that starts at 0:00 takes that 0:00 over.
+const firstKey = () => { const sg = model?.segs[0]; return sg ? (sg.empty ? '[' : '') + sg.text : ''; };
+function autoFirstTime(textEdit) {
+  if (!isLyrics() || !model?.segs.length || (typeof piece.noAutoStart === 'string' && piece.noAutoStart === firstKey())) return false;
   const sg = model.segs[0];
   if (piece.anchors.some(a => a.line != null && segOf(a) === 0)) return false;
-  // An [Intro] with no words starts the song, unless a line below already starts at 0:00 (pieces timed before such sections could be timed).
-  if (sg.empty && piece.anchors.some(a => a.line != null && a.t === 0)) return false;
-  piece.anchors = [{ t: 0, line: sg.line, ch: sg.ch }, ...piece.anchors].sort((a, b) => a.t - b.t);
+  const z = sg.empty ? piece.anchors.find(a => a.line != null && a.t === 0 && !a.parts && segOf(a) === 1) : null;
+  // Pieces timed before empty sections could be timed: an untimed [Intro] above a 0:00 line stays as it is when opened.
+  if (sg.empty && piece.anchors.some(a => a.line != null && a.t === 0) && !(textEdit && z)) return false;
+  piece.anchors = [{ t: 0, line: sg.line, ch: sg.ch }, ...piece.anchors.filter(a => a !== z)].sort((a, b) => a.t - b.t);
   if (isLinked(piece)) deriveLinked('lyrics');
   savePiece(); curIdx = -2; tick(); refreshGutter();
   return true;
