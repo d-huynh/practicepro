@@ -170,7 +170,7 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .pclip { position: relative; overflow: hidden; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18); border-radius: 2px; flex: none; }
 .pclip > .page { box-shadow: none; border-radius: 0; }
 .pclip > .lbl, .page .lbl { position: absolute; right: 6px; bottom: 4px; font-size: .75rem; color: #555; background: rgba(255,255,255,.85); padding: 0 5px; border-radius: 4px; }
-.mode-sync .page { cursor: copy; }
+.mode-sync .page { cursor: default; }
 .lyrics.editing { outline: none; caret-color: var(--accent); }
 .lyrics.rawmode .rawhint { margin: 0 0 8px; }
 .rawta { display: block; width: 100%; box-sizing: border-box; min-height: 50vh; resize: none; overflow: hidden; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: 15px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
@@ -186,12 +186,12 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .pnum { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; border: 2px solid var(--accent); background: rgba(255,255,255,.85); color: var(--pt-ink, #1d2a8f); font: 700 .78rem/26px var(--f-ui); text-align: center; padding: 0; z-index: 1; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
 .pnum.timed { background: var(--pt-bg, #dfe4ff); }
 .ptedit .pnum { touch-action: none; cursor: grab; }
-.ptedit .page { cursor: crosshair; }
+.ptedit .page { cursor: default; }
 .ptedit .pnum::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
 .pnum.dragging { cursor: grabbing; transform: scale(1.35); z-index: 4; box-shadow: 0 4px 12px rgba(0,0,0,.35); }
 .pnum.sel { background: var(--accent); color: var(--accent-ink); }
 .pnum.next { background: #ffe25e; border-color: #c99700; color: #151a2d; transform: scale(1.15); }
-.mode-points .page { cursor: copy; }
+.mode-points .page { cursor: default; }
 /* Margins mode: the whole page with the cut-off parts shaded, and a handle on each margin. */
 .mshade { position: absolute; top: 0; bottom: 0; background: rgba(20,24,40,.42); pointer-events: none; z-index: 1; }
 .mshade.l { left: 0; } .mshade.r { right: 0; }
