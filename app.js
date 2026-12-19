@@ -3922,8 +3922,11 @@ function renderStaves() {
       const lyEl = (l, k, j, who) => {
         const a = { 'data-n': n, 'data-s': si, 'data-k': k, 'data-j': j }, lbl = tx('Text {n}', { n: j + 1 }) + ' · ' + (who || tx('All staves'));
         const sel = stSel && stSel.j === j && stSel.n === n && stSel.si === si && stSel.k === k;
-        pg.append(h('div', { class: 'lyline' + (k === '' ? ' all' : '') + (sel ? ' sel' : ''), ...a, style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${l.y * 100}%;height:${l.h * 100}%` },
-          h('button', { type: 'button', class: 'lylbl', ...a, 'aria-label': tx('Line of text {n} ({who}). Drag to move, tap to change it.', { n: j + 1, who: who || tx('Whole system') }) }, lbl),
+        // Unpicked lines are thin frames only (tap one to pick it); the picked one gets its label and its handles,
+        // which sit outside the box (top and bottom, apart sideways) so they don't crowd the lines next to it.
+        pg.append(h('div', { class: 'lyline' + (k === '' ? ' all' : '') + (sel ? ' sel' : ''), ...a, 'aria-label': sel ? null : lbl, style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${l.y * 100}%;height:${l.h * 100}%` },
+          sel ? h('button', { type: 'button', class: 'lylbl', ...a, 'aria-label': tx('Line of text {n} ({who}). Drag to move, tap to change it.', { n: j + 1, who: who || tx('Whole system') }) }, lbl) : null,
+          sel ? h('button', { type: 'button', class: 'lygrip top', ...a, 'aria-label': tx('Top of line of text {n}', { n: j + 1 }) }) : null,
           sel ? h('button', { type: 'button', class: 'lygrip', ...a, 'aria-label': tx('Height of line of text {n}', { n: j + 1 }) }) : null));
       };
       (sy.ly || []).forEach((l, j) => lyEl(l, '', j, ''));
@@ -3944,7 +3947,7 @@ function renderStaves() {
 function renderStCtx() {
   const el = stSelEl(); if (!el || stDraw) return;
   const { n, si, k, j } = stSel, pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!pg) return;
-  const c = cropOf(piece.score, n), bot = el.y + el.h, below = bot < 0.86;
+  const c = cropOf(piece.score, n), bot = el.y + el.h, below = bot < 0.86, gap = j == null ? 6 : 34;   // clear of a text line's outside handles
   const b = (label, fn, cls) => h('button', { type: 'button', class: 'btn' + (cls ? ' ' + cls : ''), onclick: e => { e.stopPropagation(); fn(); } }, label);
   const items = j == null ? [
     b(tx('Add text line'), () => {
@@ -3955,13 +3958,34 @@ function renderStCtx() {
     b(tx('Voices…'), () => staffSheet(n, si, k)),
     b(tx('Remove'), () => { stSel = null; delStaff(n, si, k); }, 'danger')
   ] : [
+    h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Previous line of text'), title: tx('Previous line of text'), disabled: !lyStep(-1, true), onclick: e => { e.stopPropagation(); lyStep(-1); } }, '‹'),
+    h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Next line of text'), title: tx('Next line of text'), disabled: !lyStep(1, true), onclick: e => { e.stopPropagation(); lyStep(1); } }, '›'),
     b(tx('Words for…'), () => lyricLineSheet(n, si, k, j)),
     b(tx('Add a line below'), () => addLineBelow(n, si, k, j)),
     b(tx('Remove'), () => { stSel = null; editStaff(n, si, (st, s2) => { const own = k === '' ? s2 : st[k]; if (!own?.ly) return; own.ly.splice(j, 1); if (!own.ly.length) delete own.ly; }); }, 'danger')
   ];
   pg.append(h('div', { class: 'stctx', role: 'toolbar', 'aria-label': j == null ? tx('Staff tools') : tx('Text line tools'),
-    style: `left:calc(${c.l * 100}% + 4px);` + (below ? `top:calc(${bot * 100}% + 6px)` : `bottom:calc(${(1 - el.y) * 100}% + 6px)`) },
+    style: `left:calc(${c.l * 100}% + 4px);` + (below ? `top:calc(${bot * 100}% + ${gap}px)` : `bottom:calc(${(1 - el.y) * 100}% + ${gap}px)`) },
     ...items, h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Close'), onclick: e => { e.stopPropagation(); stSel = null; renderStaves(); } }, '✕')));
+}
+// Every line of text on the pages, top to bottom (page by page), as picks { n, si, k, j }.
+function allLyLines() {
+  const out = [];
+  for (const [key, list] of Object.entries(piece.score.systems || {})) list.forEach((sy, si) => {
+    (sy.ly || []).forEach((l, j) => out.push({ n: +key, si, k: '', j, y: l.y }));
+    sy.staves.forEach((s, k) => (s.ly || []).forEach((l, j) => out.push({ n: +key, si, k, j, y: l.y })));
+  });
+  return out.sort((a, b) => a.n - b.n || a.y - b.y);
+}
+// ‹ › on the text line tools: pick the line above or below (on to the next page), and bring it into view.
+function lyStep(d, test) {
+  if (!stSel || stSel.j == null) return false;
+  const all = allLyLines(), i = all.findIndex(x => x.n === stSel.n && x.si === stSel.si && x.k === stSel.k && x.j === stSel.j), t = all[i + d];
+  if (i < 0 || !t) return false;
+  if (test) return true;
+  stSel = { n: t.n, si: t.si, k: t.k, j: t.j }; renderStaves();
+  scoreEl.querySelector('.lyline.sel')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  return true;
 }
 const addLineBelow = (n, si, k, j) => editStaff(n, si, (st, s2) => { const list = k === '' ? s2.ly : st[k]?.ly, l = list?.[j]; if (!l) return; list.splice(j + 1, 0, { y: r3(Math.min(0.995 - l.h, l.y + l.h + 0.002)), h: l.h }); stSel = { n, si, k, j: j + 1 }; });
 function insertStaff(st, k) {
