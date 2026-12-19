@@ -3797,6 +3797,9 @@ function showPtGhosts(pg, i, page, pt) {
     const l = staffLines(s, pt[0]), y = (l[0] + l[1]) / 2;
     pg.append(h('span', { class: 'ptghost', 'data-p': s.p || 'acc', 'data-v': s.p ? staffVoices(s) : '', title: tx('Where point {n} sits on each staff in practice', { n: i + 1 }), style: `left:${pt[0] * 100}%;top:${y * 100}%` }));
   }
+  // The triangle practice shows on the line of words being sung, on each line of text of the system.
+  for (const l of [...(sy.ly || []), ...sy.staves.flatMap(s => s.ly || [])])
+    pg.append(h('span', { class: 'ptghost lytri', 'aria-hidden': 'true', style: `left:${pt[0] * 100}%;top:${(l.y + l.h / 2) * 100}%` }));
 }
 // Experiment (Settings › Advanced, off by default): in practice, follow scrolls so the singer's own staff at the
 // current point is in view and gets a thin highlight. Spots with no staves, or no staff for the part, follow as before.
@@ -3807,6 +3810,12 @@ function singerStaff(cur, sc) {
   const pts = sc.points || [];
   const q = (cur.pid && pts.find(x => x.id === cur.pid)) || pts.find(x => x.page === cur.page && Math.abs(x.pt[0] - cur.pt[0]) < 0.005 && Math.abs(x.pt[1] - cur.pt[1]) < 0.005) || cur;
   const part = practicePart(); return staffBand(q, part, sc, practiceDiv(part));
+}
+// The verse's line of words: its band, and a small triangle pointing at the current point's spot on it.
+function showLyHl(el, pg, band, x) {
+  showStaffHl(el, pg, band);
+  if (band && x != null) el.style.setProperty('--tx', x * 100 + '%');
+  el.classList.toggle('tri', !!band && x != null);
 }
 function showStaffHl(el, pg, band) {
   if (!band || !pg) { el.remove(); return; }
@@ -4819,7 +4828,7 @@ function compTick(t, force) {
   placeMarker(compMarker, cur, piece.alt?.score, band);
   showStaffHl(compStaffHlEl, pg, band);
   if (!compLyHlEl) compLyHlEl = h('div', { class: 'lyhl' });
-  showStaffHl(compLyHlEl, pg, lyricBand(cur, piece.alt?.score, t));
+  showLyHl(compLyHlEl, pg, lyricBand(cur, piece.alt?.score, t), cur.pt?.[0]);
   requestAnimationFrame(() => follow(pg, true, cur.pt, compMain, end, band));
 }
 // Edit with two views: the view you edit is the main pane. A tap on the other view makes it the one you edit;
@@ -4958,7 +4967,7 @@ function highlight(force) {
     placeMarker(markerEl, cur, piece.score, band);
     showStaffHl(staffHlEl, pg, band);
     if (!lyHlEl) lyHlEl = h('div', { class: 'lyhl' });
-    showStaffHl(lyHlEl, pg, lyricBand(cur, piece.score, nowMs()));
+    showLyHl(lyHlEl, pg, lyricBand(cur, piece.score, nowMs()), cur.pt?.[0]);
     requestAnimationFrame(() => follow(pg, true, cur.pt, main, end, band));
   }
 }

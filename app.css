@@ -281,6 +281,10 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .staffhl { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; border-radius: 4px; background: color-mix(in srgb, var(--hl) 45%, transparent); mix-blend-mode: multiply; }
 /* Practice: the printed line of words for the verse being sung (Detect's lyric lines). */
 .lyhl { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; --lc: color-mix(in srgb, var(--hl) 60%, transparent); background: linear-gradient(to bottom, transparent 0%, var(--lc) 24%, var(--lc) 76%, transparent 100%); mix-blend-mode: multiply; }
+/* A small solid triangle on the line, its tip just left of the current point's spot (--tx, set by the app). */
+.lyhl.tri::after { content: ""; position: absolute; left: calc(var(--tx) - 15px); top: 50%; transform: translateY(-50%); border-left: 12px solid var(--accent); border-top: 7px solid transparent; border-bottom: 7px solid transparent; }
+.ptghost.lytri { width: 0; height: 0; margin: -7px 0 0 -15px; border: 0; border-radius: 0; background: none; box-shadow: none; border-left: 12px solid color-mix(in srgb, var(--accent) 70%, transparent); border-top: 7px solid transparent; border-bottom: 7px solid transparent; mix-blend-mode: multiply; }
+.ptghost.lytri::after { display: none; }
 .staffhl::before { content: ""; position: absolute; left: 0; top: 4%; bottom: 4%; width: 5px; border-radius: 0 3px 3px 0; background: var(--accent); }
 /* Current position: a dashed accent ring with a pale multiplied fill (like the point preview), so the notes under it
    stay black. The next point's dot uses the accent. */
