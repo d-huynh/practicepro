@@ -2315,7 +2315,14 @@ function togglePlay() {
   if (audio.paused) audio.play().catch(e => toast(tx('Could not play: {message}', { message: e.message }))); else audio.pause();
 }
 let wakeLock = null;
-audio.addEventListener('play', () => { if (pv.el && !pv.el.paused) pv.el.pause(); if (manSeg >= 0) { manSeg = -1; highlight(true); } setPlayIcons(); loopTick(); try { navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {}); } catch {} });
+// Play after a pause (Dan 2026-12-19): bring the current point/line (the one before the start time) back into view,
+// even if the view was scrolled away while paused.
+function resumeFollow() {
+  if (!piece || !['practice', 'sync'].includes(mode)) return;
+  lastUserScroll = 0; compUserScroll = 0;
+  const t = nowMs(); highlight(true); compTick(t, true);
+}
+audio.addEventListener('play', () => { if (pv.el && !pv.el.paused) pv.el.pause(); if (manSeg >= 0) manSeg = -1; resumeFollow(); setPlayIcons(); loopTick(); try { navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {}); } catch {} });
 audio.addEventListener('pause', () => { setPlayIcons(); takeActive = false; cancelAnimationFrame(raf); tick(); try { wakeLock?.release(); } catch {} wakeLock = null; });
 audio.addEventListener('ended', () => {
   setPlayIcons();
@@ -4346,7 +4353,8 @@ let markerEl = null, lastCs = -1, lastNs = -1;
 // The singer's next point (other parts' points are skipped; in practice they have no dot). In practice it sits on
 // the singer's staff like the current marker; it goes back to its tapped spot when it is no longer next.
 function markSoon(root, a, k, sc) {
-  root.querySelectorAll('.dot.soon').forEach(d => { if (+d.dataset.a !== k) { d.classList.remove('soon'); const q = a[+d.dataset.a]; if (q?.pt) d.style.top = q.pt[1] * 100 + '%'; } });
+  // A dot that stops being next fades out where it is (on the staff); it goes back to its own spot once it is hidden.
+  root.querySelectorAll('.dot.soon').forEach(d => { if (+d.dataset.a !== k) { d.classList.remove('soon'); const q = a[+d.dataset.a]; if (q?.pt) setTimeout(() => { if (!d.classList.contains('soon')) d.style.top = q.pt[1] * 100 + '%'; }, mode === 'practice' ? 550 : 0); } });
   const d = root.querySelector(`.dot[data-a="${k}"]`); if (!d) return;
   d.classList.add('soon');
   if (mode === 'practice' && a[k]?.pt && sc) d.style.top = markerY(a[k], sc) * 100 + '%';
