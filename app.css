@@ -279,8 +279,8 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 /* Score highlight colours (Dan 2026-12-19). The page is white in dark mode too, so marks on it use the theme's deep
    (light-mode) accent --pa and a highlight --ph that shows on white. Settings > Look > Score highlight:
    Highlighter (default: highlight-colour bands) or Tinted (staff band in a light accent tint, next dot in highlight). */
-.page { --pa: var(--pt-ink, var(--accent)); --ph: var(--hl); }
-:root[data-scheme="rubric"] .page { --ph: #ffc59a; }
+/* --pg-hl: each scheme's bright light-mode highlight, kept in dark mode (the darker dark-mode --hl looks muddy on white). */
+.page { --pa: var(--pt-ink, var(--accent)); --ph: var(--pg-hl, var(--hl)); }
 :root[data-hlstyle="tint"] .staffhl { background: color-mix(in srgb, var(--pa) 14%, transparent); }
 :root[data-hlstyle="tint"] .practicing .dot::after { background: var(--ph); box-shadow: 0 0 0 2px var(--pa); }
 /* Singer's staff (Follow my staff): a pale band in the theme's highlight with an accent bar at the left edge.
