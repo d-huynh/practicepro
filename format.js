@@ -26,7 +26,7 @@ function mapJSON(p, offsetMs) {
     anchors: anchorsOut(p.anchors),
   };
   // The version's name travels with it only while the content is still that version.
-  if (p.sync?.rev && fp(j) === p.sync.fp) j.rev = p.sync.rev;
+  if (p.sync?.rev && matches(j, p.sync.fp)) j.rev = p.sync.rev;
   return j;
 }
 // Versions. A piece remembers the version it last shared with the cloud or a file:
@@ -34,14 +34,28 @@ function mapJSON(p, offsetMs) {
 // Its content differs from it when its fingerprint changed. Choices a singer makes while practising
 // (verses, tap offset) don't count, so they never cause a "two versions" question.
 const SKIP = new Set(['updated', 'durationMs', 'pages', 'tapOffsetMs', 'verses', 'verseRow', 'rev', 'files', 'sizes', 'format']);
-function fp(j) {
+// How the song looks on this device doesn't count either (Dan 2026-12-19): opening it with the text as the
+// main view swaps score and alt, so the fingerprint always reads the score as main and the text as alt.
+const byT = l => Array.isArray(l) ? l.slice().sort((a, b) => a.t - b.t) : l;
+function canon(j, textMain) {
+  if (!j || typeof j !== 'object') return j;
+  const sw = j.alt?.score && (j.score?.kind === 'lyrics') !== !!textMain && (j.alt.score.kind === 'lyrics') === !!textMain;
+  const c = sw ? { ...j, score: j.alt.score, anchors: j.alt.anchors, alt: { ...j.alt, score: j.score, anchors: j.anchors } } : { ...j };
+  if ('anchors' in c) c.anchors = byT(c.anchors);
+  if (c.alt && 'anchors' in c.alt) c.alt = { ...c.alt, anchors: byT(c.alt.anchors) };
+  return c;
+}
+const fp = j => fpRaw(canon(j));
+// Does version j have fingerprint f? Fingerprints taken before 2026-12-19 were of the view as it was then.
+const matches = (j, f) => !!f && (fp(j) === f || fpRaw(j) === f || fpRaw(canon(j, true)) === f);
+function fpRaw(j) {
   const s = JSON.stringify(j, (k, v) => SKIP.has(k) ? undefined : v);
   let a = 5381, b = 52711;
   for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31) ^ c; }
   return (a >>> 0).toString(36) + (b >>> 0).toString(36) + '.' + s.length.toString(36);
 }
 // true: changed since it was last shared. false: unchanged. null: not known (pieces from before versions).
-const edited = (p, j) => !p?.sync?.fp ? null : fp(j || mapJSON(p)) !== p.sync.fp;
+const edited = (p, j) => !p?.sync?.fp ? null : !matches(j || mapJSON(p), p.sync.fp);
 const newRev = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 // A version is about to leave this device (export or upload): give it a name, unless it already has one.
 function stamp(p, j) {
@@ -55,7 +69,7 @@ function newer(p, j) {
   if (!p) return true;
   const s = p.sync;
   if (j.rev && s?.rev === j.rev) return false;
-  if (s?.fp && s.fp !== 'x' && fp(j) === s.fp) return false;
+  if (s?.fp && s.fp !== 'x' && matches(j, s.fp)) return false;
   const at = Date.parse(j.updated) || 0;
   if (at && s?.at && at <= s.at) return false;
   return true;
@@ -167,5 +181,5 @@ const pw = {
     try { const c = await navigator.credentials.get({ password: true, mediation: 'required' }); return c && c.type === 'password' ? c : null; } catch { return null; }
   },
 };
-window.PPF = { mapJSON, fp, edited, stamp, newer, copyName, when, twoVersions, crypt, pw };
+window.PPF = { mapJSON, fp, matches, edited, stamp, newer, copyName, when, twoVersions, crypt, pw };
 })();

@@ -345,7 +345,7 @@ async function publishPiece(id, onProgress, opt = {}) {
       try { remote = await C.readMap(raw, old.k); }
       catch { throw new Error(tx('Not uploaded: could not read the version online.')); }
       // Different from the version this copy started from (or, for versions without a name, from both this copy and its start).
-      const other = remote.rev ? remote.rev !== p.sync?.rev : !!p.sync?.fp && PPF.fp(remote) !== p.sync.fp && PPF.fp(remote) !== PPF.fp(P.mapJSON(p));
+      const other = remote.rev ? remote.rev !== p.sync?.rev : !!p.sync?.fp && !PPF.matches(remote, p.sync.fp) && PPF.fp(remote) !== PPF.fp(P.mapJSON(p));
       if (other) {
         replacing = true;
         if (!opt.force) {
@@ -1263,7 +1263,7 @@ async function uploadPending() {
     if (key) try { om = await getMap(key, k); } catch (e) { if (!/ 404\b|NoSuchKey/.test(e.message || '')) err = e.message; }
     if (om?.format === 'practicepro-sealed') { err = tx('encrypted, and this playlist has no key for it'); om = null; }
     const mine = P.mapJSON(p);
-    const other = om && (om.rev ? om.rev !== p.sync?.rev : !!p.sync?.fp && PPF.fp(om) !== p.sync.fp && PPF.fp(om) !== PPF.fp(mine));
+    const other = om && (om.rev ? om.rev !== p.sync?.rev : !!p.sync?.fp && !PPF.matches(om, p.sync.fp) && PPF.fp(om) !== PPF.fp(mine));
     // Audio this copy uses that isn't online: uploaded from here when the device has it.
     const gaps = om ? missingOnline({ ...mine, files: om.files }) : [], lacking = [];
     for (const g of gaps) if (!(await P.idb.get('media', g.id))) lacking.push(g);
