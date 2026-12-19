@@ -276,24 +276,31 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .ptghost::after { content: attr(data-v); position: absolute; left: 26px; top: 50%; transform: translateY(-50%); padding: 2px 5px; border-radius: 999px; font: 700 .68rem/1 var(--f-ui); background: var(--accent); color: var(--accent-ink); white-space: nowrap; }
 .ptghost[data-v=""]::after { display: none; }
 #ptStaffBtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+/* Score highlight colours (Dan 2026-12-19). The page is white in dark mode too, so marks on it use the theme's deep
+   (light-mode) accent --pa and a highlight --ph that shows on white. Settings > Look > Score highlight:
+   Highlighter (default: highlight-colour bands) or Tinted (staff band in a light accent tint, next dot in highlight). */
+.page { --pa: var(--pt-ink, var(--accent)); --ph: var(--hl); }
+:root[data-scheme="rubric"] .page { --ph: #ffc59a; }
+:root[data-hlstyle="tint"] .staffhl { background: color-mix(in srgb, var(--pa) 14%, transparent); }
+:root[data-hlstyle="tint"] .practicing .dot::after { background: var(--ph); box-shadow: 0 0 0 2px var(--pa); }
 /* Singer's staff (Follow my staff): a pale band in the theme's highlight with an accent bar at the left edge.
    Multiplied onto the page, so notes and text stay true black (Dan, option 4). */
-.staffhl { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; border-radius: 4px; background: color-mix(in srgb, var(--hl) 45%, transparent); mix-blend-mode: multiply; }
+.staffhl { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; border-radius: 4px; background: color-mix(in srgb, var(--ph) 45%, transparent); mix-blend-mode: multiply; }
 /* Practice: the printed line of words for the verse being sung (Detect's lyric lines). */
-.lyhl { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; --lc: color-mix(in srgb, var(--hl) 60%, transparent); background: linear-gradient(to bottom, transparent 0%, var(--lc) 24%, var(--lc) 76%, transparent 100%); mix-blend-mode: multiply; }
+.lyhl { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; --lc: color-mix(in srgb, var(--ph) 60%, transparent); background: linear-gradient(to bottom, transparent 0%, var(--lc) 24%, var(--lc) 76%, transparent 100%); mix-blend-mode: multiply; }
 /* A small solid triangle on the line, its tip just left of the current point's spot (--tx, set by the app). */
-.lyhl.tri::after { content: ""; position: absolute; left: calc(var(--tx) - 15px); top: 50%; transform: translateY(-50%); border-left: 12px solid var(--accent); border-top: 7px solid transparent; border-bottom: 7px solid transparent; }
-.ptghost.lytri { width: 0; height: 0; margin: -7px 0 0 -15px; border: 0; border-radius: 0; background: none; box-shadow: none; border-left: 12px solid color-mix(in srgb, var(--accent) 70%, transparent); border-top: 7px solid transparent; border-bottom: 7px solid transparent; mix-blend-mode: multiply; }
+.lyhl.tri::after { content: ""; position: absolute; left: calc(var(--tx) - 15px); top: 50%; transform: translateY(-50%); border-left: 12px solid var(--pa); border-top: 7px solid transparent; border-bottom: 7px solid transparent; }
+.ptghost.lytri { width: 0; height: 0; margin: -7px 0 0 -15px; border: 0; border-radius: 0; background: none; box-shadow: none; border-left: 12px solid color-mix(in srgb, var(--pa) 70%, transparent); border-top: 7px solid transparent; border-bottom: 7px solid transparent; mix-blend-mode: multiply; }
 .ptghost.lytri::after { display: none; }
-.staffhl::before { content: ""; position: absolute; left: 0; top: 4%; bottom: 4%; width: 5px; border-radius: 0 3px 3px 0; background: var(--accent); }
+.staffhl::before { content: ""; position: absolute; left: 0; top: 4%; bottom: 4%; width: 5px; border-radius: 0 3px 3px 0; background: var(--pa); }
 /* Current position: a dashed accent ring with a pale multiplied fill (like the point preview), so the notes under it
    stay black. The next point's dot uses the accent. */
-.marker { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; box-sizing: border-box; border: 2px dashed var(--accent); background: color-mix(in srgb, var(--hl) 55%, transparent); mix-blend-mode: multiply; pointer-events: none; z-index: 2; }
+.marker { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; box-sizing: border-box; border: 2px dashed var(--pa); background: color-mix(in srgb, var(--ph) 55%, transparent); mix-blend-mode: multiply; pointer-events: none; z-index: 2; }
 @media (prefers-reduced-motion: no-preference) { .marker { transition: left .25s, top .25s; } .marker.pulse { animation: pulse 1.6s ease-in-out infinite; } }
 @keyframes pulse { 50% { opacity: .55; transform: scale(1.12); } }
 /* Practice: only the next point's dot fades in; all of them show in Edit. */
 /* The dot keeps the theme's next-point colour while it fades in and out (not the plain --dot colour). */
-.practicing .dot::after { opacity: 0; transform: scale(.5); background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); transition: opacity .5s, transform .5s; }
+.practicing .dot::after { opacity: 0; transform: scale(.5); background: var(--pa); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pa) 30%, transparent); transition: opacity .5s, transform .5s; }
 .practicing .dot.soon::after { opacity: .9; transform: none; }
 @media (prefers-reduced-motion: no-preference) { .practicing .dot.soon { transition: top .25s; } }
 

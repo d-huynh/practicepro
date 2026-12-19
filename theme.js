@@ -9,6 +9,7 @@
     var mode = get('themeMode', 'auto'), r = document.documentElement;
     r.setAttribute('data-scheme', s);
     var sh = get('shape', 'classic'); if (sh === 'classic') r.removeAttribute('data-shape'); else r.setAttribute('data-shape', sh);
+    var hs = get('hlStyle', 'deep'); if (hs === 'tint') r.setAttribute('data-hlstyle', 'tint'); else r.removeAttribute('data-hlstyle');
     if (mode === 'light' || mode === 'dark') r.setAttribute('data-theme', mode); else r.removeAttribute('data-theme');
     var c = SCHEMES[s][dark(mode) ? 'dark' : 'light'];
     var ms = document.querySelectorAll('meta[name="theme-color"]');

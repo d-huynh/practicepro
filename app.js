@@ -6363,8 +6363,16 @@ function lookCtl() {
     shp.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === curS ? 'true' : 'false', 'aria-checked': k === curS ? 'true' : 'false', onclick: e => {
       T.set('shape', k); [...shp.children].forEach(b => { const on = b === e.currentTarget; b.setAttribute('aria-selected', on); b.setAttribute('aria-checked', on); });
     } }, l));
+  // Score highlight colours (Dan 2026-12-19): highlighter bands (default) or a light accent tint on the staff.
+  const hls = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': tx('Score highlight') });
+  const curH = T.get('hlStyle', 'deep');
+  for (const [k, l] of [['deep', tx('Highlighter')], ['tint', tx('Tinted')]])
+    hls.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === curH ? 'true' : 'false', 'aria-checked': k === curH ? 'true' : 'false', onclick: e => {
+      T.set('hlStyle', k); [...hls.children].forEach(b => { const on = b === e.currentTarget; b.setAttribute('aria-selected', on); b.setAttribute('aria-checked', on); });
+    } }, l));
   draw();
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Look')), grid, seg, h('span', { class: 'muted small' }, tx('Auto follows your phone’s light or dark setting.')),
+    h('span', { class: 'lbl2' }, tx('Score highlight')), hls, h('span', { class: 'muted small' }, tx('How your staff and the next point are marked on the score. Highlighter: a band in the highlight colour. Tinted: a light tint of the theme colour.')),
     h('span', { class: 'lbl2' }, tx('Shapes (trying out)')), shp, h('span', { class: 'muted small' }, tx('Soft: rounded and airy. Ink: hand-drawn edges. Petal: leaf-shaped corners with a serif touch.')));
 }
 function repeatCtl() {
