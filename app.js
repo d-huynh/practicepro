@@ -3710,6 +3710,18 @@ function markerY(cur, sc, band) {
   }
   return y;
 }
+// Edit points: the selected point also shows where practice will put it on the other staves of its system (the
+// middle of each staff's lines at the same x), so a point tapped between staves can be checked for every voice.
+function showPtGhosts(pg, i, page, pt) {
+  scoreEl.querySelectorAll('.ptghost').forEach(g => g.remove());
+  if (!pg || !pt) return;
+  const sy = systemAt(piece.score, page, pt[1]); if (!sy) return;
+  const sung = sy.staves.filter(s => s.p), list = sung.length ? sung : sy.staves;
+  for (const s of list) {
+    const l = staffLines(s), y = (l[0] + l[1]) / 2;
+    pg.append(h('span', { class: 'ptghost', 'data-p': s.p || 'acc', 'data-v': s.p ? staffVoices(s) : '', title: tx('Where point {n} sits on each staff in practice', { n: i + 1 }), style: `left:${pt[0] * 100}%;top:${y * 100}%` }));
+  }
+}
 // Experiment (Settings › Advanced, off by default): in practice, follow scrolls so the singer's own staff at the
 // current point is in view and gets a thin highlight. Spots with no staves, or no staff for the part, follow as before.
 const staffFollowOn = () => ls.get('staffFollow', false) && mode === 'practice';
@@ -3765,7 +3777,7 @@ function renderStaves() {
   $('#ptStaffBtn').setAttribute('aria-pressed', staffOn() ? 'true' : 'false');
   if (!staffOn()) return;
   const sc = piece.score, any = Object.values(sc.systems || {}).some(l => l.length);
-  $('#hint').textContent = any ? tx('Staves of the pages: drag a label to move a staff, drag its bottom handle to change its height, tap the label for its kind, voices and divisi, or to add or remove a staff.')
+  $('#hint').textContent = any ? tx('Staves of the pages: drag a label to move a staff, drag its top or bottom handle to change its height, tap the label for its kind, voices and divisi, or to add or remove a staff.')
     : tx('No staves yet. Tap Detect on a page, or Detect all, or add a treble and bass staff.');
   // Each page gets its own Detect button, so it is always clear which page is read. Pressed again on the same
   // page it tries looser settings (for pages where it missed staves).
@@ -3782,6 +3794,7 @@ function renderStaves() {
         const a = { 'data-n': n, 'data-s': si, 'data-k': k };
         pg.append(h('div', { class: 'staff', ...a, 'data-p': s.p || 'acc', style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${s.y * 100}%;height:${s.h * 100}%` },
           h('button', { type: 'button', class: 'stlbl', ...a, 'aria-label': tx('Staff {n}: {part}. Drag to move, tap to change it.', { n: k + 1, part: staffLabel(s) }) }, staffLabel(s)),
+          h('button', { type: 'button', class: 'stgrip top', ...a, 'aria-label': tx('Top of staff {n}', { n: k + 1 }) }),
           h('button', { type: 'button', class: 'stgrip', ...a, 'aria-label': tx('Height of staff {n}', { n: k + 1 }) })));
       });
     });
@@ -3856,7 +3869,7 @@ let stDrag = null;
 scoreEl.addEventListener('pointerdown', e => {
   const b = e.target.closest('.stlbl, .stgrip'); if (!b || !staffOn() || e.button > 0) return;
   const [n, si, k] = stIdx(b), s = piece.score.systems?.[n]?.[si]?.staves?.[k]; if (!s) return;
-  stDrag = { b, band: b.closest('.staff'), pg: b.closest('.page'), n, si, k, grip: b.classList.contains('stgrip'), y0: e.clientY, s0: { ...s }, s: { ...s }, id: e.pointerId, moved: false };
+  stDrag = { b, band: b.closest('.staff'), pg: b.closest('.page'), n, si, k, grip: b.classList.contains('stgrip'), top: b.classList.contains('top'), y0: e.clientY, s0: { ...s }, s: { ...s }, id: e.pointerId, moved: false };
   e.preventDefault(); e.stopPropagation();
   try { b.setPointerCapture(e.pointerId); } catch {}
 }, true);
@@ -3865,7 +3878,9 @@ scoreEl.addEventListener('pointermove', e => {
   if (!d.moved && Math.abs(e.clientY - d.y0) < 5) return;
   d.moved = true; e.preventDefault(); e.stopPropagation();
   const dy = (e.clientY - d.y0) / d.pg.getBoundingClientRect().height, s0 = d.s0;
-  if (d.grip) d.s.h = r3(Math.min(0.3, Math.max(0.008, s0.h + dy)));
+  // Top handle: the top edge moves, the bottom stays put (and the five lines stay where they are on the page).
+  if (d.top) { const bot = s0.y + s0.h, y = Math.min(bot - 0.008, Math.max(0, bot - 0.3, s0.y + dy)); d.s.y = r3(y); d.s.h = r3(bot - y); if (Array.isArray(s0.l)) d.s.l = [r3(s0.l[0] + s0.y - d.s.y), s0.l[1]]; }
+  else if (d.grip) d.s.h = r3(Math.min(0.3, Math.max(0.008, s0.h + dy)));
   else d.s.y = r3(Math.min(1 - s0.h, Math.max(0, s0.y + dy)));
   d.band.style.top = d.s.y * 100 + '%'; d.band.style.height = d.s.h * 100 + '%';
   d.band.classList.add('dragging');
@@ -3873,7 +3888,7 @@ scoreEl.addEventListener('pointermove', e => {
 const stDrop = e => {
   const d = stDrag; if (!d || e.pointerId !== d.id) return;
   stDrag = null; ptDragEnd = Date.now(); e.stopPropagation();
-  if (d.moved) { editStaff(d.n, d.si, st => { st[d.k] = { ...st[d.k], y: d.s.y, h: d.s.h }; st.sort((a, b) => a.y - b.y); }); return; }
+  if (d.moved) { editStaff(d.n, d.si, st => { st[d.k] = { ...st[d.k], y: d.s.y, h: d.s.h }; if (d.s.l) st[d.k].l = d.s.l; st.sort((a, b) => a.y - b.y); }); return; }
   if (!d.grip) staffSheet(d.n, d.si, d.k);
 };
 scoreEl.addEventListener('pointerup', stDrop, true); scoreEl.addEventListener('pointercancel', stDrop, true);
@@ -4117,13 +4132,14 @@ function nextPoint() {
 }
 function renderDots() {
   if (!piece.score || piece.score.kind === 'lyrics') return;
-  scoreEl.querySelectorAll('.dot, .pnum').forEach(d => d.remove());
+  scoreEl.querySelectorAll('.dot, .pnum, .ptghost').forEach(d => d.remove());
   renderStaves();
   const pts = points();
   if ((mode === 'points' || mode === 'sync') && pts.length) {
     const timed = new Set(piece.anchors.map(a => a.pid).filter(Boolean));
     pts.forEach((q, i) => {
       const pg = scoreEl.querySelector(`.page[data-p="${q.page}"]`); if (!pg) return;
+      if (ptOn() && i === selPoint) showPtGhosts(pg, i, q.page, q.pt);
       pg.append(h('button', { class: 'pnum' + (ptOn() && i === selPoint ? ' sel' : '') + (timed.has(q.id) ? ' timed' : ''), 'data-q': i, 'aria-label': tx('Point {n}', { n: i + 1 }), style: `left:${q.pt[0] * 100}%;top:${q.pt[1] * 100}%` }, String(i + 1)));
     });
     if (mode === 'points') return;
@@ -4885,6 +4901,7 @@ scoreEl.addEventListener('pointermove', e => {
   ptDrag.page = +pg.dataset.p;
   ptDrag.pt = [Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 1000) / 1000, Math.round(Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) * 1000) / 1000];
   ptDrag.el.style.left = ptDrag.pt[0] * 100 + '%'; ptDrag.el.style.top = ptDrag.pt[1] * 100 + '%';
+  showPtGhosts(pg, ptDrag.i, ptDrag.page, ptDrag.pt);
 });
 const ptDrop = e => {
   if (!ptDrag || e.pointerId !== ptDrag.id) return;

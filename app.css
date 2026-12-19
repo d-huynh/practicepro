@@ -239,6 +239,11 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .stdel { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.92); color: #a33; font: 700 .8rem/26px var(--f-ui); box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: pointer; }
 .stgrip { position: absolute; left: 36px; bottom: -14px; width: 64px; height: 28px; margin-left: 0; padding: 0; border: 0; background: transparent; cursor: ns-resize; touch-action: none; }
 .stgrip::after { content: ""; position: absolute; left: 12px; right: 12px; top: 11px; height: 6px; border-radius: 3px; background: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.stgrip.top { left: -6px; top: -14px; bottom: auto; width: 44px; }
+.stgrip.top::after { left: 10px; right: 8px; }
+.ptghost { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; box-sizing: border-box; border: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 30%, transparent); box-shadow: 0 0 0 2px rgba(255,255,255,.7); pointer-events: none; z-index: 1; }
+.ptghost::after { content: attr(data-v); position: absolute; left: 26px; top: 50%; transform: translateY(-50%); padding: 2px 5px; border-radius: 999px; font: 700 .68rem/1 var(--f-ui); background: var(--accent); color: var(--accent-ink); white-space: nowrap; }
+.ptghost[data-v=""]::after { display: none; }
 #ptStaffBtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 /* Singer's staff (Follow my staff): a band in the theme's highlight deepened with its accent (pale highlights vanish
    on white paper), fading out above and below, with an accent bar at the left edge. */
