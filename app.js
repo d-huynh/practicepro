@@ -3848,12 +3848,12 @@ function syncPdfBar() {
 }
 function renderStaves() {
   if (mode === 'practice') staffEdit = ptEdit = false;
-  scoreEl.querySelectorAll('.staff, .stpage').forEach(e => e.remove());
+  scoreEl.querySelectorAll('.staff, .stpage, .stjoin').forEach(e => e.remove());
   syncPdfBar();
   $('#ptStaffBtn').setAttribute('aria-pressed', staffOn() ? 'true' : 'false');
   if (!staffOn()) return;
   const sc = piece.score, any = Object.values(sc.systems || {}).some(l => l.length);
-  $('#hint').textContent = any ? tx('Staves of the pages: drag a label to move a staff, drag its top or bottom handle to change its height, tap the label for its kind, voices and divisi, or to add or remove a staff.')
+  $('#hint').textContent = any ? tx('Staves of the pages: drag a label to move a staff, drag its top or bottom handle to change its height (where two staves meet, the handle in the middle moves both), tap the label for its kind, voices and divisi, or to add or remove a staff.')
     : tx('No staves yet. Tap Detect on a page, or Detect all, or add a treble and bass staff.');
   // Each page gets its own Detect button, so it is always clear which page is read. Pressed again on the same
   // page it tries looser settings (for pages where it missed staves).
@@ -3874,6 +3874,13 @@ function renderStaves() {
           h('button', { type: 'button', class: 'stgrip', ...a, 'aria-label': tx('Height of staff {n}', { n: k + 1 }) })));
       });
     });
+    // Where one band ends close to where the next begins, a shared handle in the middle moves both edges together.
+    const all = list.flatMap((sy, si) => sy.staves.map((s, k) => ({ s, id: si + ':' + k }))).sort((x, y) => x.s.y - y.s.y);
+    for (let i = 0; i + 1 < all.length; i++) {
+      const A = all[i].s, B = all[i + 1].s, end = A.y + A.h;
+      if (Math.abs(B.y - end) > 0.012) continue;
+      pg.append(h('button', { type: 'button', class: 'stjoin', 'data-n': n, 'data-a': all[i].id, 'data-b': all[i + 1].id, style: `top:${(end + B.y) / 2 * 100}%;left:${(c.l + c.r) / 2 * 100}%`, 'aria-label': tx('Border between two staves: drag to move both edges') }));
+    }
   }
 }
 function insertStaff(st, k) {
@@ -3943,6 +3950,39 @@ function staffSheet(n, si, k) {
 }
 const stIdx = b => [+b.dataset.n, +b.dataset.s, +b.dataset.k];
 let stDrag = null;
+// Shared handle between two touching bands: the lower edge of one and the upper edge of the next move as one.
+let stJoin = null;
+const stBand = (n, id) => { const [si, k] = id.split(':').map(Number); return { si, k, s: piece.score.systems?.[n]?.[si]?.staves?.[k], el: scoreEl.querySelector(`.staff[data-n="${n}"][data-s="${si}"][data-k="${k}"]`) }; };
+scoreEl.addEventListener('pointerdown', e => {
+  const b = e.target.closest('.stjoin'); if (!b || !staffOn() || e.button > 0) return;
+  const n = +b.dataset.n, A = stBand(n, b.dataset.a), B = stBand(n, b.dataset.b); if (!A.s || !B.s) return;
+  stJoin = { b, n, A, B, pg: b.closest('.page'), y0: e.clientY, m0: parseFloat(b.style.top) / 100, id: e.pointerId, moved: false };
+  e.preventDefault(); e.stopPropagation();
+  try { b.setPointerCapture(e.pointerId); } catch {}
+}, true);
+const joinAt = (d, e) => Math.min(d.B.s.y + d.B.s.h - 0.008, Math.max(d.A.s.y + 0.008, d.m0 + (e.clientY - d.y0) / d.pg.getBoundingClientRect().height));
+scoreEl.addEventListener('pointermove', e => {
+  const d = stJoin; if (!d || e.pointerId !== d.id) return;
+  if (!d.moved && Math.abs(e.clientY - d.y0) < 5) return;
+  d.moved = true; e.preventDefault(); e.stopPropagation();
+  const m = joinAt(d, e), bot = d.B.s.y + d.B.s.h;
+  d.b.style.top = m * 100 + '%';
+  if (d.A.el) { d.A.el.style.height = (m - d.A.s.y) * 100 + '%'; d.A.el.classList.add('dragging'); }
+  if (d.B.el) { d.B.el.style.top = m * 100 + '%'; d.B.el.style.height = (bot - m) * 100 + '%'; d.B.el.classList.add('dragging'); }
+}, true);
+const stJoinDrop = e => {
+  const d = stJoin; if (!d || e.pointerId !== d.id) return;
+  stJoin = null; ptDragEnd = Date.now(); e.stopPropagation();
+  if (!d.moved) return;
+  const m = r3(joinAt(d, e));
+  editSystems(all => {
+    const A = all[d.n]?.[d.A.si]?.staves?.[d.A.k], B = all[d.n]?.[d.B.si]?.staves?.[d.B.k]; if (!A || !B) return;
+    A.h = r3(m - A.y);
+    const bot = B.y + B.h; if (Array.isArray(B.l)) B.l = [r3(B.l[0] + B.y - m), B.l[1]];
+    B.y = m; B.h = r3(bot - m);
+  });
+};
+scoreEl.addEventListener('pointerup', stJoinDrop, true); scoreEl.addEventListener('pointercancel', stJoinDrop, true);
 scoreEl.addEventListener('pointerdown', e => {
   const b = e.target.closest('.stlbl, .stgrip'); if (!b || !staffOn() || e.button > 0) return;
   const [n, si, k] = stIdx(b), s = piece.score.systems?.[n]?.[si]?.staves?.[k]; if (!s) return;
@@ -3973,7 +4013,7 @@ scoreEl.addEventListener('click', e => {
   if (!staffOn()) return;
   const pb = e.target.closest('.stpage');
   if (pb) { e.stopPropagation(); detectStaves(false, +pb.dataset.n); }
-  else if (e.target.closest('.stlbl, .stgrip')) e.stopPropagation();
+  else if (e.target.closest('.stlbl, .stgrip, .stjoin')) e.stopPropagation();
 }, true);
 $('#ptStaffBtn').onclick = () => { staffEdit = !staffEdit; if (staffEdit) ptEdit = false; renderStaves(); if (!staffEdit) setMode(mode, true); };
 $('#ptEditBtn').onclick = () => setPtEdit(!ptEdit);
@@ -4061,12 +4101,67 @@ function findSystems(g, x0, x1, lv = DETECT_LEVELS[0]) {
   lyricCuts(systems, dark, w, H, x0, x1);
   return systems;
 }
-// Where to split between staves so each staff keeps its words. Ink in a gap is cut into blocks at blank rows.
-// The block touching a staff belongs to it (notes, stems, ledger lines); a block that runs across the width like
-// a line of text is lyrics and goes with the staff above (choir scores put words under their staff); anything
-// else goes to the nearer staff. The cut sits in the middle of the blank rows between the two staves' blocks.
-// st.cut: the row to split at towards the next staff of the system. st.low: on a system's last staff, the bottom
-// of its words below. sys[0].ceil: the bottom of the system above's words, so the band above stops there.
+// Where to split between two staves (of one system, or the last staff of a system and the next system's first).
+// The ink in the gap is cut into connected pieces. A piece touching a staff belongs to it (notes, stems, ledger
+// lines, the clef, which reaches above the top line); a thin piece touching both is a barline or the system line
+// and belongs to neither. Loose pieces are grouped into rows at blank rows: a row running across the width like a
+// line of text is lyrics and goes with the staff above (choir scores put words under their staff); anything else
+// goes to the nearer staff. The split is the row that leaves the least ink on the wrong side, in the middle of the
+// widest such stretch, so a band never takes the next staff's clef or the notes above it.
+// Returns cut (row to split at), endA (lowest ink of the upper staff), startB (highest ink of the lower staff).
+function gapCut(dark, w, x0, x1, A, B) {
+  const a = A.b + 1, n = B.t - a, span = x1 - x0, sp = (A.sp + B.sp) / 2;
+  if (n < 2) return { cut: (A.b + B.t) / 2, endA: A.b, startB: B.t };
+  const lab = new Int32Array(n * span), comps = [0], stack = [];
+  const ink = (x, y) => dark[(a + y) * w + x0 + x];
+  for (let y = 0; y < n; y++) for (let x = 0; x < span; x++) {
+    const i = y * span + x; if (lab[i] || !ink(x, y)) continue;
+    const c = { t: y, b: y, l: x, r: x, sy: 0, px: 0 }, id = comps.push(c) - 1;
+    lab[i] = id; stack.push(i);
+    while (stack.length) {
+      const j = stack.pop(), yy = (j / span) | 0, xx = j - yy * span;
+      c.px++; c.sy += yy; if (yy < c.t) c.t = yy; if (yy > c.b) c.b = yy; if (xx < c.l) c.l = xx; if (xx > c.r) c.r = xx;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const ny = yy + dy, nx = xx + dx; if (ny < 0 || ny >= n || nx < 0 || nx >= span) continue;
+        const k = ny * span + nx; if (!lab[k] && ink(nx, ny)) { lab[k] = id; stack.push(k); }
+      }
+    }
+  }
+  // owner: 1 upper staff, 2 lower staff, 0 neither, -1 loose (decided by rows below)
+  const reach = Math.max(2, sp * 0.6);
+  for (let id = 1; id < comps.length; id++) {
+    const c = comps[id], nearA = c.t <= reach, nearB = c.b >= n - 1 - reach;
+    c.o = nearA && nearB ? (c.r - c.l <= sp * 1.5 ? 0 : (c.sy / c.px < n / 2 ? 1 : 2)) : nearA ? 1 : nearB ? 2 : -1;
+  }
+  const BINS = 48, bw = span / BINS, hA = new Float64Array(n), hB = new Float64Array(n), loose = new Float64Array(n), bins = new Uint8Array(n * BINS);
+  for (let y = 0; y < n; y++) for (let x = 0; x < span; x++) {
+    const id = lab[y * span + x]; if (!id) continue;
+    const o = comps[id].o;
+    if (o === 1) hA[y]++; else if (o === 2) hB[y]++; else if (o === -1) { loose[y]++; bins[y * BINS + Math.min(BINS - 1, (x / bw) | 0)] = 1; }
+  }
+  for (let y = 0; y < n;) {   // lines of words sit close together: only a blank row splits
+    if (!loose[y]) { y++; continue; }
+    let e = y; while (e + 1 < n && loose[e + 1]) e++;
+    const on = new Uint8Array(BINS); for (let k = y; k <= e; k++) for (let q = 0; q < BINS; q++) if (bins[k * BINS + q]) on[q] = 1;
+    const text = on.reduce((s, v) => s + v, 0) / BINS > 0.3 && e - y <= sp * 3, up = text || y < n - 1 - e, h = up ? hA : hB;
+    for (let k = y; k <= e; k++) h[k] += loose[k];
+    y = e + 1;
+  }
+  // cost(c): ink of the upper staff at rows >= c plus ink of the lower staff at rows < c
+  let below = hA.reduce((s, v) => s + v, 0), above = 0, best = Infinity, run = [0, 0], cur = -1;
+  for (let c = 0; c <= n; c++) {
+    if (c) { below -= hA[c - 1]; above += hB[c - 1]; }
+    const v = below + above;
+    if (v < best) { best = v; run = [c, c]; cur = c; }
+    else if (v === best) { if (cur < 0) cur = c; if (c - cur > run[1] - run[0]) run = [cur, c]; }
+    else cur = -1;
+  }
+  let endA = -1, startB = n; for (let y = 0; y < n; y++) { if (hA[y]) endA = y; if (hB[y] && startB === n) startB = y; }
+  return { cut: a + (run[0] + run[1]) / 2, endA: a + endA, startB: a + startB };
+}
+// Split points for a page: st.cut between staves of a system; between systems the last staff gets st.down (split)
+// and st.low (bottom of its own ink), the next system's first staff st.up and st.high (top of its own ink).
+// The page's last staff: st.low = bottom of its words below.
 function lyricCuts(systems, dark, w, H, x0, x1) {
   const span = x1 - x0, BINS = 48, bw = span / BINS;
   const ink = y => { let c = 0; for (let x = x0; x < x1; x++) c += dark[y * w + x]; return c; };
@@ -4085,24 +4180,21 @@ function lyricCuts(systems, dark, w, H, x0, x1) {
   };
   const touch = (b, row, sp) => Math.min(Math.abs(b.a - row), Math.abs(b.e - row)) <= sp * 0.6;
   systems.forEach((sys, si) => {
-    sys.forEach((A, i) => {
-      const B = sys[i + 1]; if (!B) return;
-      const list = blocks(A.b + 1, B.t - 1, A.sp); if (!list.length) return;
-      let last = -1;   // index of the last block that goes with A
-      list.forEach((b, k) => {
-        const toA = touch(b, A.b, A.sp) ? true : touch(b, B.t, B.sp) ? false : b.text ? true : (b.a - A.b) < (B.t - b.e);
-        if (toA && k === last + 1) last = k;
-      });
-      const up = last >= 0 ? list[last].e : A.b, down = list[last + 1]?.a ?? B.t;
-      if (down > up) A.cut = (up + down) / 2;
-    });
-    const L = sys[sys.length - 1], next = systems[si + 1], lim = Math.min(H - 1, next ? next[0].t - 1 : H - 1, L.b + L.sp * 12);
+    sys.forEach((A, i) => { const B = sys[i + 1]; if (B) A.cut = gapCut(dark, w, x0, x1, A, B).cut; });
+    const L = sys[sys.length - 1], N = systems[si + 1]?.[0];
+    if (N) {
+      const g = gapCut(dark, w, x0, x1, L, N);
+      L.down = g.cut; N.up = g.cut;
+      if (g.endA > L.b) L.low = g.endA;
+      if (g.startB < N.t) N.high = g.startB;
+      return;
+    }
+    const lim = Math.min(H - 1, L.b + L.sp * 12);
     let low = L.b;
     for (const b of blocks(L.b + 1, lim, L.sp)) {
       if (touch(b, low, L.sp) || (b.text && b.a - low <= L.sp * 4)) low = b.e; else break;
     }
     if (low > L.b) L.low = low;
-    if (next && L.low) next[0].ceil = L.low;
   });
 }
 // Guess kind and voices from the number of staves in a system.
@@ -4119,8 +4211,11 @@ function systemLayout(sys, H, sk) {
     const A = parts[0], B = parts[parts.length - 1], prev = sys[sys.indexOf(A) - 1], next = sys[sys.indexOf(B) + 1];
     let t = A.t - A.sp * 3.5, b = B.b + B.sp * 3.5;   // room for notes and ledger lines above and below
     // Between staves: split where the words below the upper staff end (lyricCuts), else halfway.
-    if (prev) t = prev.cut ?? (prev.b + A.t) / 2; else if (A.ceil != null) t = Math.max(t, A.ceil + A.sp * 0.5);
-    if (next) b = B.cut ?? (B.b + next.t) / 2; else if (B.low != null) b = Math.max(b, B.low + B.sp * 0.8);
+    // Between systems: cover the staff's own notes and words, but never past the split (gapCut).
+    if (prev) t = prev.cut ?? (prev.b + A.t) / 2;
+    else { if (A.high != null) t = Math.min(t, A.high - A.sp * 0.5); if (A.up != null) t = Math.max(t, A.up); }
+    if (next) b = B.cut ?? (B.b + next.t) / 2;
+    else { if (B.low != null) b = Math.max(b, B.low + B.sp * 0.8); if (B.down != null) b = Math.min(b, B.down); }
     const y = Math.max(0, t / H);
     // l: where the staff lines are inside the band: [offset from y, height] (page fractions), for the point line.
     out.push({ c, p, y: r3(y), h: r3((Math.min(H, b) - Math.max(0, t)) / H), l: [r3(A.t / H - y), r3((B.b - A.t) / H)], ...(sk && { sk }) });
@@ -4153,7 +4248,7 @@ async function systemsOf(n, level = 0) {
   const x0 = Math.round(c.l * g.w), x1 = Math.round(c.r * g.w);
   // A tilted scan: detect on the page straightened, then make each staff tall enough to cover its slope.
   if (!g.straight) g.straight = straighten(g, x0, x1);
-  const sg = g.straight.g, find = lv => findSystems(sg, x0, x1, lv).map(sy => sy.map(st => ({ ...st, t: Math.max(0, st.t - g.straight.e), b: Math.min(g.h - 1, st.b + g.straight.e), ...(st.low != null && { low: Math.min(g.h - 1, st.low + g.straight.e) }) })));
+  const sg = g.straight.g, find = lv => findSystems(sg, x0, x1, lv).map(sy => sy.map(st => ({ ...st, t: Math.max(0, st.t - g.straight.e), b: Math.min(g.h - 1, st.b + g.straight.e), ...(st.low != null && { low: Math.min(g.h - 1, st.low + g.straight.e) }), ...(st.high != null && { high: Math.max(0, st.high - g.straight.e) }) })));
   // Looser tries only add: systems found with stricter settings stay, looser ones fill the gaps between them.
   let systems = find(DETECT_LEVELS[0]);
   for (let k = 1; k <= level; k++) {
