@@ -4424,7 +4424,7 @@ function lyricCuts(systems, dark, w, H, x0, x1) {
   // Lines of words in rows a..e: rows whose ink spreads over at least half the width (the letters' middle part;
   // notes, stems, beams and hairpins cover far less), joined into runs and grown by the parts of the letters that
   // reach up and down. Returns [{ a, e }] top to bottom (rows of the page as read).
-  const textLines = (a, e, sp) => {
+  const textLines = (a, e, sp, lx) => {
     const n = e - a + 1; if (n < 3) return [];
     const thru = new Uint8Array(x1 - x0);
     for (let x = x0; x < x1; x++) { let c = 0; for (let y = a; y <= e; y++) c += dark[y * w + x]; thru[x - x0] = c > n * 0.6; }
@@ -4443,6 +4443,27 @@ function lyricCuts(systems, dark, w, H, x0, x1) {
       while (b < n - 1 && b - r.e < core * 0.7 && cov[b + 1] >= 0.12) b++;
       out.push({ a: a + t, e: a + b });
     }
+    // Sparse lines (long notes: a few words spread out, "Sta - la so - bi"): a strip of ink with blank rows above
+    // and below, clear of both staves, as tall as text, made of at least three separate pieces across the width.
+    // Notes hanging off a staff join it through their stems, so they never stand free like this. Columns left of
+    // where the music starts (names, brackets, the next staff's clef reaching up) don't count.
+    const xs = Math.min(x1 - 1, Math.max(x0, Math.round((lx ?? x0) + sp * 4)));
+    const quiet = Math.max(2, (x1 - x0) * 0.002), inkRow = y => { let c = 0; for (let x = xs; x < x1; x++) if (!thru[x - x0]) c += dark[y * w + x]; return c; };
+    const strips = [];
+    for (let y = a; y <= e; y++) { if (inkRow(y) <= quiet) continue; const l = strips[strips.length - 1]; if (l && y - l.e <= 1) l.e = y; else strips.push({ a: y, e: y }); }
+    for (const st of strips) {
+      const hh = st.e - st.a + 1;
+      if (hh < sp * 0.6 || hh > sp * 2.5 || st.a - a < sp * 0.7 || e - st.e < sp * 0.3) continue;
+      if (out.some(o => o.a <= st.e && o.e >= st.a)) continue;
+      const bins = new Uint8Array(BINS);
+      for (let y = st.a; y <= st.e; y++) for (let x = xs; x < x1; x++) if (dark[y * w + x] && !thru[x - x0]) bins[Math.min(BINS - 1, ((x - x0) / bw) | 0)] = 1;
+      let on = 0, pieces = 0; for (let q = 0; q < BINS; q++) if (bins[q]) { on++; if (!q || !bins[q - 1]) pieces++; }
+      if (on / BINS >= 0.12 && pieces >= 3) out.push({ a: st.a, e: st.e });
+    }
+    out.sort((p, q) => p.a - q.a);
+    // A little room around each line (letters without ascenders or descenders sit tight), short of its neighbours.
+    const pad = Math.max(1, Math.round(sp * 0.25));
+    out.forEach((l, i) => { l.a = Math.max(a, i ? Math.max(out[i - 1].e + 1, l.a - pad) : l.a - pad); l.e = Math.min(e, out[i + 1] ? Math.min(out[i + 1].a - 1, l.e + pad) : l.e + pad); });
     for (let i = 1; i < out.length; i++) if (out[i].a <= out[i - 1].e) out[i].a = out[i - 1].e + 1;   // touching lines
     return out;
   };
@@ -4452,12 +4473,12 @@ function lyricCuts(systems, dark, w, H, x0, x1) {
       const B = sys[i + 1]; if (!B) return;
       A.cut = gapCut(dark, w, x0, x1, A, B).cut;
       // Its lyrics: lines of text under A (one per verse); the split stays below them.
-      const ly = textLines(A.b + 1, B.t - 1, A.sp);
+      const ly = textLines(A.b + 1, B.t - 1, A.sp, Math.max(A.lx, B.lx));
       if (ly.length) { A.lyr = ly; const e = ly[ly.length - 1].e; if (!(A.cut > e)) A.cut = Math.min(B.t - 1, e + Math.max(1, Math.min(A.sp * 0.6, (B.t - e) / 2))); }
     });
     const L = sys[sys.length - 1], N = systems[si + 1]?.[0];
     // Lyrics under a system's last staff: text lines that follow on from it (each within 5 spaces of the one above).
-    const lastLy = (lim, stop) => { const ly = []; let end = L.b; for (const t of textLines(L.b + 1, lim, L.sp)) { if (t.a - end > L.sp * 5 || t.e >= stop) break; ly.push(t); end = t.e; } if (ly.length) L.lyr = ly; return end; };
+    const lastLy = (lim, stop) => { const ly = []; let end = L.b; for (const t of textLines(L.b + 1, lim, L.sp, L.lx)) { if (t.a - end > L.sp * 5 || t.e >= stop) break; ly.push(t); end = t.e; } if (ly.length) L.lyr = ly; return end; };
     if (N) {
       const g = gapCut(dark, w, x0, x1, L, N);
       L.down = g.cut; N.up = g.cut;
