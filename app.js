@@ -4530,11 +4530,15 @@ function systemLayout(sys, H, sk) {
     out.push({ c, p, y: r3(y), h: r3((Math.min(H, b) - Math.max(0, t)) / H), l: [r3(A.t / H - y), r3((B.b - A.t) / H)], ...(sk && { sk }), ...(ly.length && { ly }) });
   }
   // Lines between staves belong to the staff above them. Lines under the system, with no staff below them before
-  // the next system, are the whole system's (Dan). Practice falls back to the system's lines, or to the one staff
+  // the next system, are the whole system's (Dan), and so are lines in a system's only gap with words. Practice falls back to the system's lines, or to the one staff
   // that has lines, for a singer whose staff has none.
   const L = sys[sys.length - 1];
   const below = L.lyrBelow ? L.lyr.map(l => ({ y: r3(l.a / H), h: r3((l.e - l.a + 1) / H) })) : [];
-  return below.length ? { staves: out, ly: below } : { staves: out };
+  if (below.length) return { staves: out, ly: below };
+  // Words in one gap only (a hymn: verses between the treble and bass staff) are everyone's too.
+  const withLy = out.filter(s => s.ly);
+  if (withLy.length === 1 && out.length > 1) { const ly = withLy[0].ly; delete withLy[0].ly; return { staves: out, ly }; }
+  return { staves: out };
 }
 // How tilted a page is: the angle (within ±3°) at which its dark pixels pile up into the sharpest rows, i.e. at
 // which staff lines run level. Returns the page sheared level (same size; rows read along that slope) and e, how far
