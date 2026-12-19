@@ -1428,6 +1428,7 @@ const S = {
   'Drag over the words that were missed to draw a box around them.': { de: 'Ziehe über die fehlenden Wörter, um ein Feld darum zu zeichnen.', uk: 'Проведіть по пропущених словах, щоб намалювати навколо них поле.' },
   'No staves yet. Tap Detect, or use ⋮ to detect every page or add a treble and bass staff.': { de: 'Noch keine Notenzeilen. Tippe auf Erkennen oder nutze ⋮, um alle Seiten zu erkennen oder eine Violin- und Bassschlüsselzeile hinzuzufügen.', uk: 'Нотоносців ще немає. Натисніть «Розпізнати» або скористайтеся ⋮, щоб розпізнати всі сторінки чи додати скрипковий і басовий нотоносці.' },
   'Add text line': { de: 'Textzeile hinzufügen', uk: 'Додати рядок тексту' },
+  'Detect the picked system again': { de: 'Das gewählte System neu erkennen', uk: 'Розпізнати вибрану систему заново' },
   'Re-detect system': { de: 'System neu erkennen', uk: 'Розпізнати систему заново' },
   'Voices…': { de: 'Stimmen…', uk: 'Партії…' },
   'Words for…': { de: 'Text für…', uk: 'Слова для…' },

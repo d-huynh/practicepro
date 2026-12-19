@@ -3877,7 +3877,10 @@ function syncPdfBar() {
 }
 // Staves toolbar: Detect reads the page in view and says which one; pressed again on that page it tries looser settings.
 function syncDetectBtn() {
-  const b = $('#stDetectBtn'), v = pageInView(); if (!v) return;
+  const b = $('#stDetectBtn');
+  // With a staff picked, the toolbar button re-detects that staff's system.
+  if (stSel && stSel.j == null && stSelEl()) { b.textContent = tx('Re-detect system'); b.title = tx('Detect the picked system again'); return; }
+  const v = pageInView(); if (!v) return;
   const again = detectTry.has(piece.id + ':' + v.n), many = scoreEl.querySelectorAll('.page').length > 1;
   b.textContent = again ? (many ? tx('Try again, page {n}', { n: v.n }) : tx('Try again')) : (many ? tx('Detect page {n}', { n: v.n }) : tx('Detect'));
   b.title = again ? tx('Detect the staves on this page again, with looser settings') : tx('Find the staves on this page');
@@ -3948,7 +3951,6 @@ function renderStCtx() {
       const ly = piece.score.systems?.[n]?.[si]?.staves?.[k]?.ly || [], nj = ly.findIndex(l => !was.includes(l.y));
       if (nj >= 0) { stSel = { n, si, k, j: nj }; renderStaves(); }
     }),
-    b(tx('Re-detect system'), () => redetectSystem(n, si)),
     b(tx('Voices…'), () => staffSheet(n, si, k)),
     b(tx('Remove'), () => { stSel = null; delStaff(n, si, k); }, 'danger')
   ] : [
@@ -4193,7 +4195,10 @@ function syncPtPrev() { $('#ptPrevBtn').setAttribute('aria-pressed', ls.get('ptP
 syncPtPrev();
 $('#stDoneBtn').onclick = () => { staffEdit = false; setMode(mode, true); };
 $('#stUndoBtn').onclick = () => $('#ptUndoBtn').click();
-$('#stDetectBtn').onclick = () => { const v = pageInView(); if (v) detectStaves(false, v.n); };
+$('#stDetectBtn').onclick = () => {
+  if (stSel && stSel.j == null && stSelEl()) return redetectSystem(stSel.n, stSel.si);
+  const v = pageInView(); if (v) detectStaves(false, v.n);
+};
 $('#stPrevBtn').onclick = () => { ls.set('stPreview', !stPrev()); renderStaves(); };
 // ⋮ menus of the score toolbar: the tools needed now and then.
 $('#ptMoreBtn').onclick = e => toolMenu(e.currentTarget, [[tx('Margins'), () => setMode('margins')]]);
@@ -4239,6 +4244,10 @@ function copyVoices(n, si) {
 // matches). Looser settings are tried only when the strict ones find nothing there.
 async function redetectSystem(n, si) {
   const old = piece.score.systems?.[n]?.[si]; if (!old) return;
+  const btn = $('#stDetectBtn'); btn.disabled = true;
+  try { await redetectIn(n, si, old); } finally { btn.disabled = false; }
+}
+async function redetectIn(n, si, old) {
   const t = sysTop(old), b = sysBot(old);
   // Systems found mostly inside where this one is (bands of neighbours touch it, so a small overlap does not count).
   const here = sy => Math.min(b, sysBot(sy)) - Math.max(t, sysTop(sy)) > 0.5 * Math.min(b - t, sysBot(sy) - sysTop(sy));
