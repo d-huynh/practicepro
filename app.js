@@ -3919,7 +3919,7 @@ function renderStaves() {
       });
       // Lines of words: the system's own (read by all its staves) and each staff's.
       const lyEl = (l, k, j, who) => {
-        const a = { 'data-n': n, 'data-s': si, 'data-k': k, 'data-j': j }, lbl = who ? tx('Text {n}', { n: j + 1 }) + ' · ' + who : tx('Text {n}', { n: j + 1 });
+        const a = { 'data-n': n, 'data-s': si, 'data-k': k, 'data-j': j }, lbl = tx('Text {n}', { n: j + 1 }) + ' · ' + (who || tx('All staves'));
         const sel = stSel && stSel.j === j && stSel.n === n && stSel.si === si && stSel.k === k;
         pg.append(h('div', { class: 'lyline' + (k === '' ? ' all' : '') + (sel ? ' sel' : ''), ...a, style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${l.y * 100}%;height:${l.h * 100}%` },
           h('button', { type: 'button', class: 'lylbl', ...a, 'aria-label': tx('Line of text {n} ({who}). Drag to move, tap to change it.', { n: j + 1, who: who || tx('Whole system') }) }, lbl),
@@ -4534,10 +4534,17 @@ function systemLayout(sys, H, sk) {
   // that has lines, for a singer whose staff has none.
   const L = sys[sys.length - 1];
   const below = L.lyrBelow ? L.lyr.map(l => ({ y: r3(l.a / H), h: r3((l.e - l.a + 1) / H) })) : [];
-  if (below.length) return { staves: out, ly: below };
+  if (below.length) { const Z = out[out.length - 1], top = r3(below[0].y - 0.002); if (Z.y + Z.h > top && top > Z.y + 0.01) Z.h = r3(top - Z.y); return { staves: out, ly: below }; }
   // Words in one gap only (a hymn: verses between the treble and bass staff) are everyone's too.
   const withLy = out.filter(s => s.ly);
-  if (withLy.length === 1 && out.length > 1) { const ly = withLy[0].ly; delete withLy[0].ly; return { staves: out, ly }; }
+  if (withLy.length === 1 && out.length > 1) {
+    const A = withLy[0], ly = A.ly, B = out[out.indexOf(A) + 1]; delete A.ly;
+    // Shared words get their own space: the staff above stops above them, the staff below starts under them.
+    const top = r3(ly[0].y - 0.002), bot = r3(ly[ly.length - 1].y + ly[ly.length - 1].h + 0.002);
+    if (A.y + A.h > top && top > A.y + 0.01) A.h = r3(top - A.y);
+    if (B && B.y < bot && bot < B.y + B.h - 0.01) { const e = B.y + B.h; if (B.l) B.l = [r3(B.l[0] + B.y - bot), B.l[1]]; B.y = bot; B.h = r3(e - bot); }
+    return { staves: out, ly };
+  }
   return { staves: out };
 }
 // How tilted a page is: the angle (within ±3°) at which its dark pixels pile up into the sharpest rows, i.e. at

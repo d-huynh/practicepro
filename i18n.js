@@ -137,6 +137,7 @@ const S = {
   'Text {n}': { de: 'Text {n}', uk: 'Текст {n}' },
   'Line of text {n} ({who}). Drag to move, tap to change it.': { de: 'Textzeile {n} ({who}). Ziehen zum Verschieben, antippen zum Ändern.', uk: 'Рядок тексту {n} ({who}). Перетягніть, щоб посунути, торкніться, щоб змінити.' },
   'Height of line of text {n}': { de: 'Höhe der Textzeile {n}', uk: 'Висота рядка тексту {n}' },
+  'All staves': { de: 'Alle Notenzeilen', uk: 'Усі нотоносці' },
   'Whole system': { de: 'Ganzes System', uk: 'Уся система' },
   'Words for': { de: 'Text für', uk: 'Слова для' },
   'Line of text {n}': { de: 'Textzeile {n}', uk: 'Рядок тексту {n}' },
