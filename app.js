@@ -3789,7 +3789,8 @@ function showPtGhosts(pg, i, page, pt) {
   if (!pg || !pt) return;
   const sy = systemAt(piece.score, page, pt[1]); if (!sy) return;
   const c = cropOf(piece.score, page);
-  for (const s of sy.staves) pg.append(h('div', { class: 'ptsys', 'aria-hidden': 'true', style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${s.y * 100}%;height:${s.h * 100}%` }));
+  for (const s of sy.staves) pg.append(h('div', { class: 'ptsys', 'data-q': i, 'aria-hidden': 'true', style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${s.y * 100}%;height:${s.h * 100}%` }));
+  if (!ls.get('ptPreview', true)) return;
   const sung = sy.staves.filter(s => s.p), list = sung.length ? sung : sy.staves;
   // Staves set before the lines were stored (or edited since): look them up once per page.
   if (!ptDrag && sy.staves.some(s => !linesOk(s) || !s.sk) && !fillTried.has(piece.id + ':' + page)) fillLines(page);
@@ -4070,6 +4071,10 @@ scoreEl.addEventListener('click', e => {
 $('#ptStaffBtn').onclick = () => { staffEdit = !staffEdit; if (staffEdit) ptEdit = false; renderStaves(); if (!staffEdit) setMode(mode, true); };
 $('#ptEditBtn').onclick = () => setPtEdit(!ptEdit);
 $('#ptDoneBtn').onclick = () => setPtEdit(false);
+// Point preview (dashed markers on each staff) on/off; remembered on this device. The system highlight stays.
+$('#ptPrevBtn').onclick = () => { ls.set('ptPreview', !ls.get('ptPreview', true)); syncPtPrev(); if (piece) renderDots(); };
+function syncPtPrev() { $('#ptPrevBtn').setAttribute('aria-pressed', ls.get('ptPreview', true) ? 'true' : 'false'); }
+syncPtPrev();
 $('#stDoneBtn').onclick = () => { staffEdit = false; setMode(mode, true); };
 $('#stUndoBtn').onclick = () => $('#ptUndoBtn').click();
 // Add staves: a new system in the middle of the view, unless one is there already (then below the last one).
@@ -4683,6 +4688,12 @@ function highlight(force) {
       const n = nextPointIndex(nowMs()), pts = points();
       scoreEl.querySelectorAll('.pnum.next').forEach(e => e.classList.remove('next'));
       scoreEl.querySelector(`.pnum[data-q="${n}"]`)?.classList.add('next');
+      // Outside Edit points, the next point (the one Next will time) shows its preview on each staff.
+      if (!ptOn()) {
+        const have = scoreEl.querySelector('.ptsys')?.dataset.q, q = pts[n];
+        if (!q) { if (have != null) showPtGhosts(null); }
+        else if (have !== String(n)) showPtGhosts(scoreEl.querySelector(`.page[data-p="${q.page}"]`), n, q.page, q.pt);
+      }
       $('#nextLbl').textContent = n < pts.length ? tx('Point {n} · page {page}', { n: n + 1, page: pts[n].page + 1 }) : tx('End of points');
       if (!cur && pts[n]) { const pgEl = scoreEl.querySelector(`.page[data-p="${pts[n].page}"]`); if (pgEl) requestAnimationFrame(() => follow(pgEl, true, pts[n].pt)); }
     }

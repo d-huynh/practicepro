@@ -481,6 +481,7 @@ const S = {
     de: { one: 'Aufteilung auf {n} späteren Punkt kopiert.', other: 'Aufteilung auf {n} spätere Punkte kopiert.' },
     uk: { one: 'Розташування скопійовано в {n} наступну точку.', few: 'Розташування скопійовано в {n} наступні точки.', many: 'Розташування скопійовано в {n} наступних точок.', other: 'Розташування скопійовано в {n} наступної точки.' } },
   'Remove point': { de: 'Punkt entfernen', uk: 'Видалити точку' },
+  'Show where the selected point sits on each staff': { de: 'Zeigen, wo der gewählte Punkt auf jeder Notenzeile steht', uk: 'Показати, де вибрана точка стоїть на кожному нотоносці' },
   'That was the last point.': { de: 'Das war der letzte Punkt.', uk: 'Це була остання точка.' },
   'Point {n}': { de: 'Punkt {n}', uk: 'Точка {n}' },
   'Point {n}. Show it and change': { de: 'Punkt {n}. Zeigen und ändern', uk: 'Точка {n}. Показати й змінити' },
