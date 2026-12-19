@@ -594,14 +594,15 @@ async function adminSheet() {
       P.h('button', { class: 'linkbtn', type: 'button', onclick: () => { lock(); P.closeSheet(); P.toast(tx('Online storage locked.')); } }, tx('Lock'))));
   try {
     await loadAll(); list.textContent = '';
+    // Playlists made in the app on this device come first: they are waiting to be uploaded.
+    const locals = ls.get('localPls', []);
+    if (locals.length) list.append(P.h('span', { class: 'lbl2' }, tx('Only on this device')),
+      ...locals.map(pl => P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: pl.title }), P.h('span', { class: 'muted' }, txn('{n} songs', pl.songs.length) + ' · ' + tx('not uploaded'))),
+        P.h('button', { class: 'btn primary', onclick: () => { navPush({ a: 'sub' }); uploadLocalSheet(pl.id); } }, tx('Upload…')))),
+      P.h('span', { class: 'lbl2', style: 'margin-top:10px' }, tx('Online')));
     if (!plCache.length) list.append(P.h('p', { class: 'muted' }, tx('No playlists yet.')));
     for (const { code, j } of plCache) list.append(P.h('button', { class: 'piece-item', onclick: () => { navPush({ a: 'pl', code }); editPl(code); } },
       P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: j.title || tx('Untitled') }), P.h('div', { class: 'pi-meta' }, (plCache.find(p => p.code === code)?.lock ? '🔒 ' : '') + (plCache.find(p => p.code === code)?.sealed ? tx('Enter the password to open it') + ' · ' + tx('Code {pretty}', { pretty: pretty(code) }) : txn('{n} pieces · code {code}', (j.songs || []).length, { code: pretty(code) }))))));
-    // Playlists made in the app on this device: not online until uploaded here.
-    const locals = ls.get('localPls', []);
-    if (locals.length) list.append(P.h('span', { class: 'lbl2', style: 'margin-top:10px' }, tx('Only on this device')),
-      ...locals.map(pl => P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: pl.title }), P.h('span', { class: 'muted' }, txn('{n} songs', pl.songs.length) + ' · ' + tx('not uploaded'))),
-        P.h('button', { class: 'btn', onclick: () => { navPush({ a: 'sub' }); uploadLocalSheet(pl.id); } }, tx('Upload…')))));
     if (openLocal) { const id = openLocal; openLocal = null; if (locals.some(x => x.id === id)) { navPush({ a: 'sub' }); return uploadLocalSheet(id); } P.toast(tx('That playlist is no longer on this device.')); }
     // From the app's playlist menu ("Sync with the cloud…"): go straight to that playlist.
     if (openPl) { const c = openPl; openPl = null; const hit = plCache.find(p => p.code === c || (p.j.aliases || []).includes(c)); if (hit) { history.replaceState({ a: 'pl', code: hit.code, d: 0 }, ''); return editPl(hit.code); } P.toast(tx('That playlist isn’t in this bucket.')); }
@@ -855,7 +856,9 @@ function openLockedSheet(code) {
   setTimeout(() => pw.focus(), 50);
 }
 
-async function editPl(code) {
+// Any failure while building the page shows as a message instead of a tap that does nothing.
+async function editPl(code) { try { return await editPlPage(code); } catch (e) { console.error(e); P.toast(e.message, 6000); } }
+async function editPlPage(code) {
   if (history.state?.a === 'sub') { navSkip++; history.back(); }   // left a sheet of this playlist: drop its entry
   const ent = plCache.find(p => p.code === code); if (!ent) return adminSheet();
   if (ent.sealed) return openLockedSheet(code);
@@ -873,7 +876,7 @@ async function editPl(code) {
     const own = lp && (lp.pub?.key === s.key || (lp.src?.key === s.key && /\.json$/.test(s.key)));
     const ed = own ? PPF.edited(lp, P.mapJSON(lp)) : null;
     // Copies from before version stamps (ed null): compare with the song's map online, read when the playlist opened.
-    const om = seenMap.get(s.key), differs = ed === null && om ? PPF.fp(P.mapJSON(lp)) !== PPF.fp(om) : false;
+    const om = seenMap.get(s.key), differs = own && ed === null && om ? PPF.fp(P.mapJSON(lp)) !== PPF.fp(om) : false;
     const changed = own && (legacy || ed === true || differs || (ed === null && lp.pub?.key === s.key && (lp.updated || 0) > (lp.pub.up || 0)));
     const noFile = om ? (om.tracks || []).filter(t => !om.files?.[t.id]).map(t => t.label || P.trackLabel(t)) : [];
     const gaps = om && /\.json$/.test(s.key) ? missingOnline(om) : [];

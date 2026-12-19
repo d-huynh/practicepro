@@ -686,13 +686,13 @@ function codeSheet() {
     await openPlaylist(c);
   };
   inp.onkeydown = e => { if (e.key === 'Enter') go(); };
-  P.openSheet(tx('Open a playlist'),
+  P.openSheet(tx('Playlists'),
+    P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Your own playlist')), P.h('span', { class: 'muted' }, tx('Made from pieces on this device. Nothing is uploaded.'))),
+      P.h('button', { class: 'btn', onclick: () => newLocalSheet() }, tx('New playlist…'))),
+    P.h('span', { class: 'lbl2', style: 'margin-top:6px' }, tx('Open a playlist')),
     P.h('div', { class: 'field' }, P.h('label', { for: 'plCode' }, tx('Playlist code or link')), inp, err),
     P.h('button', { class: 'btn primary', onclick: go }, tx('Open')),
-    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Your director or section leader gives you the code. Playlists are private: only people with the code can open them.')),
-    P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Your own playlist')), P.h('span', { class: 'muted' }, tx('Made from pieces on this device. Nothing is uploaded.'))),
-      P.h('button', { class: 'btn', onclick: () => newLocalSheet() }, tx('New playlist…'))));
-  setTimeout(() => inp.focus(), 50);
+    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Your director or section leader gives you the code. Playlists are private: only people with the code can open them.')));
 }
 
 // Saved playlists, shown above the pieces in the library.
@@ -721,7 +721,7 @@ function placePlaylists() {
 }
 async function renderPlaylists() {
   if (!P.$('#plBtn')) {
-    const btn = P.h('button', { class: 'btn', id: 'plBtn' }, tx('Playlist code'));
+    const btn = P.h('button', { class: 'btn', id: 'plBtn' }, tx('Playlists'));
     P.$('.lib-actions').append(btn); btn.onclick = codeSheet; P.$('#importBtn').textContent = tx('Open file');
   }
   const list = saved(), locals = localPls();
@@ -844,7 +844,10 @@ function localItem(pl, pieces) {
     P.h('div', { class: 'pi-main' }, P.h('div', { class: 'pi-title', text: pl.title }), P.h('div', { class: 'pi-meta' }, tx('On this device') + ' · ' + txn('{n} songs', songs.length))),
     P.h('span', { class: 'pl-chev', 'aria-hidden': 'true' }, '›'));
   const more = P.h('button', { class: 'pl-ib pl-more', type: 'button', title: tx('Playlist menu'), 'aria-label': tx('Playlist menu'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { if (P.$('#plMenu')) return closeMenu(); localMenu(e.currentTarget, pl.id); } }, '⋮');
-  return P.h('li', { class: 'pl-item', id: 'lpl-' + pl.id }, P.h('div', { class: 'piece-item pl-head' }, head, more), ul);
+  // Devices with online storage: offer the upload right on the row (same icon as a changed song's upload).
+  const up = isAdmin() ? P.h('button', { class: 'pl-ib pl-sync upload', type: 'button', title: tx('Upload “{title}” to online storage', { title: pl.title }), 'aria-label': tx('Upload “{title}” to online storage', { title: pl.title }),
+    onclick: () => { location.href = 'admin.html#localpl=' + encodeURIComponent(pl.id); } }, syncIcon('upload')) : null;
+  return P.h('li', { class: 'pl-item', id: 'lpl-' + pl.id }, P.h('div', { class: 'piece-item pl-head' }, head, up, more), ul);
 }
 
 /* ---------------- Wiring ---------------- */
