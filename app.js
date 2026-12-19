@@ -1736,6 +1736,25 @@ const cleanCrop = c => {
 };
 const cropOf = (sc, n) => { const c = cleanCrop(n > 0 && sc?.pageCrop?.[n]) || cleanCrop(sc?.crop) || { l: 0, r: 1 }; return { t: 0, b: 1, ...c }; };
 const hasCrop = c => !!c && (c.l > 0.001 || c.r < 0.999 || c.t > 0.001 || c.b < 0.999);
+// Fit width (100%) fills the area inside page 1's left/right margins (Dan, 2026-12-19); the rest of the page
+// still shows when you scroll sideways. While setting margins the whole page fits.
+const fitOf = sc => { const c = cropOf(sc, 0); return { f: 1 / (c.r - c.l), l: c.l }; };
+// Sets el's --fit. When it changes the view keeps its place: at 100% it lines up with the left margin.
+function applyFit(el, box, f, l, z) {
+  const old = +el.style.getPropertyValue('--fit') || 1; if (Math.abs(old - f) < 1e-4) return false;
+  const top = box.scrollTop, left = box.scrollLeft;
+  el.style.setProperty('--fit', f);
+  if (box.hidden) return true;
+  const r = f / old; box.scrollTop = top * r;
+  const clip = el.querySelector('.pclip');
+  if (z === 1 && clip) alignFit(el, box, l); else box.scrollLeft = left * r;
+  return true;
+}
+function alignFit(el, box, l) {
+  const clip = el.querySelector('.pclip'); if (!clip || box.hidden) return;
+  const cr = clip.getBoundingClientRect(), br = box.getBoundingClientRect();
+  box.scrollLeft = Math.max(0, box.scrollLeft + cr.left + l * cr.width - br.left);
+}
 function setClip(clip, c) { Object.assign(clip.dataset, { cl: c.l, cr: c.r, ct: c.t ?? 0, cb: c.b ?? 1 }); }
 // Builds the pages of a sheet score into root. Returns the PDF pages still to draw.
 // Open PDFs and their drawn pages are kept for the PDFs last shown, so switching panes needs no new parse or draw.
@@ -2873,13 +2892,14 @@ async function renderScore() {
     return;
   }
   if (sc.kind === 'lyrics') return renderLyrics();
-  scoreEl.classList.add('pages'); scoreEl.style.setProperty('--zoom', zoom);
+  scoreEl.classList.add('pages'); scoreEl.style.setProperty('--zoom', zoom); scoreEl.style.setProperty('--fit', mode === 'margins' ? 1 : fitOf(sc).f);
   const todo = await buildPages(scoreEl, sc, () => tok === renderToken, imgURLs, () => highlight(true), true);
   if (!todo) return;
   if (!scoreEl.children.length) scoreEl.append(h('div', { class: 'empty' }, tx('This score has no pages yet. Add a PDF or photos in Info.')));
   pdfDoc = todo.length ? todo : null;
   if (pdfDoc) drawPdfPages(tok);
   renderDots(); renderMargins(); highlight(true);
+  if (!main.scrollLeft && zoom === 1 && mode !== 'margins') alignFit(scoreEl, main, fitOf(sc).l);
 }
 async function drawPdfPages(tok) {
   if (!pdfDoc) return;
@@ -3596,6 +3616,12 @@ function renderMargins() {
   scoreEl.querySelectorAll('.mg').forEach(e => e.remove());
   const sc = piece?.score; if (!isSheet(sc)) return;
   scoreEl.querySelectorAll('.pclip').forEach(clip => { const pg = clip.querySelector('.page'); if (pg) setClip(clip, cropOf(sc, +pg.dataset.p)); });
+  if (scoreEl.classList.contains('pages')) {
+    const comp = scoreEl === compEl, ft = fitOf(sc);
+    if (applyFit(scoreEl, comp ? compMain : main, mode === 'margins' ? 1 : ft.f, ft.l, comp ? compZoom : zoom)) {
+      if (comp) { if (compPdf) drawCompPdf(++compToken); } else if (pdfDoc) drawPdfPages(++renderToken);
+    }
+  }
   if (mode !== 'margins') return;
   scoreEl.querySelectorAll('.page').forEach(pg => {
     const n = +pg.dataset.p, c = cropOf(sc, n), own = n > 0 && !!cleanCrop(sc.pageCrop?.[n]);
@@ -4247,13 +4273,14 @@ async function renderComp() {
     applyPartDim(compEl);
     return compTick(nowMs(), true);
   }
-  compEl.classList.add('pages'); compZoom = piece.compZoom || 1; compEl.style.setProperty('--zoom', compZoom);
+  compEl.classList.add('pages'); compZoom = piece.compZoom || 1; compEl.style.setProperty('--zoom', compZoom); compEl.style.setProperty('--fit', fitOf(sc).f);
   updateCompZoomLbl();
   const todo = await buildPages(compEl, sc, () => tok === compToken, compURLs, () => compTick(nowMs(), true), false);
   if (!todo) return;
   compPdf = todo.length ? todo : null;
   if (compPdf) drawCompPdf(tok);
   if (tok !== compToken) return;
+  if (!compMain.scrollLeft && compZoom === 1) alignFit(compEl, compMain, fitOf(sc).l);
   renderCompPoints();
   (piece.alt.anchors || []).forEach((a, i) => {
     if (a.page == null) return; const pg = compEl.querySelector(`.page[data-p="${a.page}"]`); if (!pg) return;
@@ -4286,7 +4313,7 @@ function renderCompEditor() {
 }
 async function drawCompPdf(tok) {
   if (!compPdf) return;
-  await drawPages(compPdf, Math.max(240, compMain.clientWidth - 32) * compZoom, () => tok === compToken && !!compPdf, () => compTick(nowMs(), true));
+  await drawPages(compPdf, Math.max(240, compMain.clientWidth - 32) * compZoom * (+compEl.style.getPropertyValue('--fit') || 1), () => tok === compToken && !!compPdf, () => compTick(nowMs(), true));
 }
 function compAnchors() { const a = piece.alt.anchors || []; for (let i = 1; i < a.length; i++) if (a[i].t < a[i - 1].t) { a.sort((x, y) => x.t - y.t); break; } return a; }
 function compTick(t, force) {
@@ -6241,7 +6268,7 @@ function wakeZoom() { const z = $('#zoomPill'); z.classList.remove('idle'); clea
 const wakeOnTouch = fn => e => { if (mode !== 'practice' && !(e.type === 'pointerdown' && e.pointerType === 'touch')) fn(); };
 ['pointerdown', 'touchstart'].forEach(ev => { main.addEventListener(ev, wakeOnTouch(wakeZoom), { passive: true }); $('#zoomPill').addEventListener(ev, wakeZoom, { passive: true }); });
 $('#zoomPill').addEventListener('click', wakeZoom); $('#zoomPill').classList.add('idle');
-$('#zoomLbl').onclick = () => { if (!isLyrics()) setZoom(1); };
+$('#zoomLbl').onclick = () => { if (isLyrics()) return; setZoom(1); if (isPages() && mode !== 'margins') alignFit(scoreEl, main, fitOf(piece.score).l); };
 // The second pane (score beside the lyrics) zooms on its own: pinch, ctrl+wheel or its own − % + control.
 let compZoom = 1, compZoomT;
 const compPages = () => !compMain.hidden && compEl.classList.contains('pages');
@@ -6266,7 +6293,7 @@ function wakeCompZoom() { const z = $('#compZoomPill'); if (!z) return; updateCo
 $('#compZoomPill').addEventListener('click', wakeCompZoom); $('#compZoomPill').classList.add('idle');
 $('#cZoomIn').onclick = () => setCompZoom(compZoom * 1.25);
 $('#cZoomOut').onclick = () => setCompZoom(compZoom / 1.25);
-$('#cZoomLbl').onclick = () => setCompZoom(1);
+$('#cZoomLbl').onclick = () => { setCompZoom(1); if (compPages()) alignFit(compEl, compMain, fitOf(piece.alt.score).l); };
 compMain.addEventListener('wheel', e => {
   if (!e.ctrlKey || !piece?.alt?.score) return;
   e.preventDefault(); const f = Math.exp(-e.deltaY * 0.01);
