@@ -3732,9 +3732,29 @@ function staffBand(q, part, sc = piece?.score, div = '') {
 }
 // Where a staff's five lines are (page fractions [top, bottom]): stored by Detect (s.l), else a guess: detected bands
 // leave about 3.5 staff spaces above and below the 4 spaces between the lines.
+// Stored lines count only while the band (as edited by hand) still holds them; otherwise the band's middle is used.
 function staffLines(s) {
-  if (Array.isArray(s.l) && s.l[1] > 0) { const t = Math.max(s.y, s.y + s.l[0]); return [t, Math.max(t, Math.min(s.y + s.h, t + s.l[1]))]; }
+  if (Array.isArray(s.l) && s.l[1] > 0) { const t = s.y + s.l[0], b = t + s.l[1], e = 0.002; if (t >= s.y - e && b <= s.y + s.h + e) return [t, b]; }
   return [s.y + s.h * 0.32, s.y + s.h * 0.68];
+}
+// After a staff is added, moved or resized by hand: look for its five lines on the page (the same reading as
+// Detect) inside the band, so previews and the practice dot sit on the lines of every staff alike. A piano band
+// takes both of its staves. Bands with no lines found keep valid stored lines, else use their middle.
+async function fillLines(n) {
+  const list = piece?.score?.systems?.[n]; if (!list?.length || !isPages()) return;
+  let r = null;
+  try { r = await systemsOf(n, detectTry.get(piece.id + ':' + n) || 0); } catch { return; }
+  if (!r?.systems.length || piece.score.systems?.[n] !== list) return;
+  const found = r.systems.flat().map(st => ({ t: st.t / r.H, b: st.b / r.H }));
+  let ch = false;
+  for (const sy of list) for (const s of sy.staves) {
+    const inn = found.filter(f => f.t >= s.y - 0.002 && f.b <= s.y + s.h + 0.002); if (!inn.length) continue;
+    const mid = s.y + s.h / 2, near = inn.slice().sort((a, b) => Math.abs((a.t + a.b) / 2 - mid) - Math.abs((b.t + b.b) / 2 - mid))[0];
+    const [A, B] = staffKind(s) === 'pf' && inn.length > 1 ? [inn[0], inn[inn.length - 1]] : [near, near];
+    const l = [r3(A.t - s.y), r3(B.b - A.t)];
+    if (!Array.isArray(s.l) || s.l[0] !== l[0] || s.l[1] !== l[1]) { s.l = l; ch = true; }
+  }
+  if (ch) { savePiece(); renderDots(); }
 }
 // The current point stays a dot, but it stands for a vertical line across its system: in practice it sits on a staff
 // rather than at the tapped spot (often between the staves): the middle of the singer's own staff lines, else of the
@@ -3756,10 +3776,13 @@ function markerY(cur, sc, band) {
 }
 // Edit points: the selected point also shows where practice will put it on the other staves of its system (the
 // middle of each staff's lines at the same x), so a point tapped between staves can be checked for every voice.
+// All staves of that system get a light highlight, so it is clear which system the point belongs to.
 function showPtGhosts(pg, i, page, pt) {
-  scoreEl.querySelectorAll('.ptghost').forEach(g => g.remove());
+  scoreEl.querySelectorAll('.ptghost, .ptsys').forEach(g => g.remove());
   if (!pg || !pt) return;
   const sy = systemAt(piece.score, page, pt[1]); if (!sy) return;
+  const c = cropOf(piece.score, page);
+  for (const s of sy.staves) pg.append(h('div', { class: 'ptsys', 'aria-hidden': 'true', style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${s.y * 100}%;height:${s.h * 100}%` }));
   const sung = sy.staves.filter(s => s.p), list = sung.length ? sung : sy.staves;
   for (const s of list) {
     const l = staffLines(s), y = (l[0] + l[1]) / 2;
@@ -3857,11 +3880,12 @@ function insertStaff(st, k) {
 function editSystems(fn) {
   const sc = piece.score;
   pointsUndo.push(JSON.stringify({ pts: points(), sel: selPoint, sys: sc.systems || null })); if (pointsUndo.length > 100) pointsUndo.shift();
-  const all = sc.systems || {};
+  const all = sc.systems || {}, before = Object.fromEntries(Object.entries(all).map(([k, v]) => [k, JSON.stringify(v)]));
   fn(all);
   for (const k of Object.keys(all)) { all[k] = all[k].filter(sy => sy.staves?.length).sort((a, b) => sysTop(a) - sysTop(b)); if (!all[k].length) delete all[k]; }
   if (Object.keys(all).length) sc.systems = all; else delete sc.systems;
   savePiece(); renderStaves(); setMode(mode, true);
+  for (const k of Object.keys(all)) if (before[k] !== JSON.stringify(all[k])) fillLines(+k);
 }
 const editStaff = (n, si, fn) => editSystems(all => { const sy = all[n]?.[si]; if (sy) fn(sy.staves, sy, all); });
 const delStaff = (n, si, k) => editStaff(n, si, st => st.splice(k, 1));
@@ -3932,7 +3956,7 @@ scoreEl.addEventListener('pointermove', e => {
 const stDrop = e => {
   const d = stDrag; if (!d || e.pointerId !== d.id) return;
   stDrag = null; ptDragEnd = Date.now(); e.stopPropagation();
-  if (d.moved) { editStaff(d.n, d.si, st => { st[d.k] = { ...st[d.k], y: d.s.y, h: d.s.h }; if (d.s.l) st[d.k].l = d.s.l; st.sort((a, b) => a.y - b.y); }); return; }
+  if (d.moved) { editStaff(d.n, d.si, st => { st[d.k] = { ...st[d.k], y: d.s.y, h: d.s.h }; if (d.s.l) st[d.k].l = d.s.l; if (!d.grip) delete st[d.k].l; st.sort((a, b) => a.y - b.y); }); return; }
   if (!d.grip) staffSheet(d.n, d.si, d.k);
 };
 scoreEl.addEventListener('pointerup', stDrop, true); scoreEl.addEventListener('pointercancel', stDrop, true);
@@ -4176,7 +4200,7 @@ function nextPoint() {
 }
 function renderDots() {
   if (!piece.score || piece.score.kind === 'lyrics') return;
-  scoreEl.querySelectorAll('.dot, .pnum, .ptghost').forEach(d => d.remove());
+  scoreEl.querySelectorAll('.dot, .pnum, .ptghost, .ptsys').forEach(d => d.remove());
   renderStaves();
   const pts = points();
   if ((mode === 'points' || mode === 'sync') && pts.length) {
