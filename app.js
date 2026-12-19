@@ -4487,7 +4487,7 @@ function lyricCuts(systems, dark, w, H, x0, x1) {
     });
     const L = sys[sys.length - 1], N = systems[si + 1]?.[0];
     // Lyrics under a system's last staff: text lines that follow on from it (each within 5 spaces of the one above).
-    const lastLy = (lim, stop) => { const ly = []; let end = L.b; for (const t of textLines(L.b + 1, lim, L.sp, L.lx)) { if (t.a - end > L.sp * 5 || t.e >= stop) break; ly.push(t); end = t.e; } if (ly.length) L.lyr = ly; return end; };
+    const lastLy = (lim, stop) => { const ly = []; let end = L.b; for (const t of textLines(L.b + 1, lim, L.sp, L.lx)) { if (t.a - end > L.sp * 5 || t.e >= stop) break; ly.push(t); end = t.e; } if (ly.length) { L.lyr = ly; L.lyrBelow = true; } return end; };
     if (N) {
       const g = gapCut(dark, w, x0, x1, L, N);
       L.down = g.cut; N.up = g.cut;
@@ -4526,14 +4526,15 @@ function systemLayout(sys, H, sk) {
     else { if (B.low != null) b = Math.max(b, B.low + B.sp * 0.8); if (B.down != null) b = Math.min(b, B.down); }
     const y = Math.max(0, t / H);
     // l: where the staff lines are inside the band: [offset from y, height] (page fractions), for the point line.
-    const ly = parts.flatMap(x => x.lyr || []).map(l => ({ y: r3(l.a / H), h: r3((l.e - l.a + 1) / H) }));
+    const ly = parts.flatMap(x => x.lyrBelow ? [] : x.lyr || []).map(l => ({ y: r3(l.a / H), h: r3((l.e - l.a + 1) / H) }));
     out.push({ c, p, y: r3(y), h: r3((Math.min(H, b) - Math.max(0, t)) / H), l: [r3(A.t / H - y), r3((B.b - A.t) / H)], ...(sk && { sk }), ...(ly.length && { ly }) });
   }
-  // Lyrics under one staff only (a choir short score, or melody and piano): words everyone in the system reads,
-  // kept with the system. Under several staves: each staff keeps its own.
-  const withLy = out.filter(s => s.ly);
-  if (withLy.length === 1) { const ly = withLy[0].ly; delete withLy[0].ly; return { staves: out, ly }; }
-  return { staves: out };
+  // Lines between staves belong to the staff above them. Lines under the system, with no staff below them before
+  // the next system, are the whole system's (Dan). Practice falls back to the system's lines, or to the one staff
+  // that has lines, for a singer whose staff has none.
+  const L = sys[sys.length - 1];
+  const below = L.lyrBelow ? L.lyr.map(l => ({ y: r3(l.a / H), h: r3((l.e - l.a + 1) / H) })) : [];
+  return below.length ? { staves: out, ly: below } : { staves: out };
 }
 // How tilted a page is: the angle (within ±3°) at which its dark pixels pile up into the sharpest rows, i.e. at
 // which staff lines run level. Returns the page sheared level (same size; rows read along that slope) and e, how far
