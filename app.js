@@ -3836,7 +3836,8 @@ function lyricBand(cur, sc, t) {
   const lines = st?.ly?.length ? st.ly : sy.ly?.length ? sy.ly : (sy.staves.filter(x => x.ly?.length).length === 1 ? sy.staves.find(x => x.ly?.length).ly : null);
   if (!lines) return null;
   const v = verseNow(t), l = lines.length === 1 ? lines[0] : lines[v]; if (!l) return null;
-  return { top: l.y, bottom: l.y + l.h };
+  // Generously taller than the detected line (its soft edges fade out), so tall letters and descenders sit inside.
+  const pad = l.h * 0.55; return { top: l.y - pad, bottom: l.y + l.h + pad };
 }
 let staffEdit = false;
 const staffOn = () => staffEdit && (mode === 'points' || mode === 'sync') && isPages();
