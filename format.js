@@ -11,7 +11,7 @@ function mapJSON(p, offsetMs) {
   const scoreRef = sc => !sc ? null : sc.kind === 'lyrics' ? { kind: 'lyrics', text: sc.text, breaks: sc.breaks || [], links: sc.links || undefined, name: sc.name || undefined } : sc.kind === 'pdf' ? { kind: 'pdf', id: sc.id, name: sc.name, type: sc.type, points: sc.points || [], ...cropOut(sc) } : { kind: 'images', items: sc.items.map(({ id, name, type, pages }) => ({ id, name, type, pages })), points: sc.points || [], ...cropOut(sc) };
   const anchorsOut = list => (list || []).map(a => ({ ...(a.page != null ? { t: a.t, page: a.page, pt: a.pt, pid: a.pid } : { t: a.t, line: a.line, ch: a.ch }), parts: a.parts || undefined }));
   const j = {
-    format: 'practicepro-map', version: 1, id: p.id, title: p.title, part: p.part || '', updated: new Date(p.updated || Date.now()).toISOString(),
+    format: 'practicepro-map', version: 1, id: p.id, title: p.title, part: p.part || '', note: p.note || undefined, updated: new Date(p.updated || Date.now()).toISOString(),
     tracks: p.tracks.map(({ id, name, type, durationMs, label, parts, oneVerse, times, timingOf, more, segments }) => ({ id, name, type, durationMs, label, parts: Array.isArray(parts) ? parts : undefined, oneVerse, timingOf, segments: segOut(segments), more: more?.length ? more.map(({ id, name, type, durationMs }) => ({ id, name, type, durationMs })) : undefined, times: times ? { lyrics: times.lyrics?.length ? anchorsOut(times.lyrics) : undefined, sheet: times.sheet?.length ? anchorsOut(times.sheet) : undefined } : undefined })),
     linked: p.linked === false ? false : undefined, loose: p.loose?.length ? p.loose.map(a => ({ t: a.t })) : undefined,
     mapTrack: p.mapTrack || p.tracks[0]?.id || null,

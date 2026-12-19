@@ -236,7 +236,7 @@ function dedupe(j) {
   for (const s of j.songs || []) {
     const i = s.key ? at.get(s.key) : undefined;
     if (i == null) { if (s.key) at.set(s.key, out.length); out.push(s); }
-    else if (updAt(s) > updAt(out[i])) out[i] = s;
+    else if (updAt(s) > updAt(out[i])) { if (!s.note && out[i].note) s.note = out[i].note; out[i] = s; }
   }
   const n = (j.songs || []).length - out.length; if (n) j.songs = out;
   return n;
@@ -661,6 +661,12 @@ async function uploadLocalSheet(id) {
       }
       const ent = plCache.find(p => p.code === code);
       await addPieces(code, ids, () => undefined, t => { go.textContent = t; });
+      // Notes for its songs become notes on the playlist's entries.
+      const notes = ls.get('localPls', []).find(x => x.id === id)?.notes || {};
+      for (const [pid, text] of Object.entries(notes)) {
+        const p = all.get(pid), key = p && (p.pub?.key || p.src?.key), up = await P.idb.get('pieces', pid).catch(() => null), k2 = up?.pub?.key || up?.src?.key;
+        const e = ent.j.songs.find(s => s.id === pid || (key && s.key === key) || (k2 && s.key === k2)); if (e) e.note = text;
+      }
       await savePl(code, ent.j);
       // The app now shows it as a shared playlist (same place, same folded state); the local one is gone.
       const saved = ls.get('playlists', []).filter(x => x.code !== code); saved.unshift({ code, title: ent.j.title, used: Date.now() }); ls.set('playlists', saved);
@@ -858,6 +864,24 @@ function openLockedSheet(code) {
 
 // Any failure while building the page shows as a message instead of a tap that does nothing.
 async function editPl(code) { try { return await editPlPage(code); } catch (e) { console.error(e); P.toast(e.message, 6000); } }
+// A note for one song in this playlist (entry `note`), e.g. which verses this choir sings. Only this playlist's entry
+// carries it: the same song in another playlist has its own. Singers see it under the song and in its Info sheet.
+function songNoteSheet(code, s) {
+  const ent = plCache.find(p => p.code === code); if (!ent) return adminSheet();
+  const ta = P.h('textarea', { id: 'songNote', rows: 4, style: 'min-height:0;font-family:var(--f-ui)', placeholder: tx('e.g. We sing verses 1 and 3. Altos take the descant.') });
+  ta.value = s.note || '';
+  const go = P.h('button', { class: 'btn primary', type: 'button' }, tx('Save'));
+  go.onclick = async () => {
+    const v = ta.value.trim().slice(0, 4000), e = ent.j.songs.find(x => x === s || x.key === s.key); if (!e) return editPl(code);
+    if (v) e.note = v; else delete e.note;
+    const done = busy(go, tx('Saving…'));
+    try { await savePl(code, ent.j); P.toast(tx('Note saved.')); editPl(code); } catch (err) { P.toast(err.message, 6000); done(); }
+  };
+  P.openSheet(s.title, P.h('p', { class: 'muted', style: 'margin:0' }, tx('Note for this song in “{title}”. It shows under the song in the playlist and when the song’s title is tapped.', { title: ent.j.title || code })),
+    P.h('div', { class: 'field' }, ta), go,
+    P.h('button', { class: 'linkbtn', type: 'button', onclick: () => editPl(code) }, tx('‹ Back')));
+  setTimeout(() => ta.focus(), 50);
+}
 async function editPlPage(code) {
   if (history.state?.a === 'sub') { navSkip++; history.back(); }   // left a sheet of this playlist: drop its entry
   const ent = plCache.find(p => p.code === code); if (!ent) return adminSheet();
@@ -922,6 +946,7 @@ async function editPlPage(code) {
       };
       enc = P.h('label', { class: 'enc-sw', for: 'enc-' + i, title: tx('Encrypted songs download in full before they play. Plain songs stream, and anyone who knows their file address can download them.'), style: 'display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer' }, cb, lbl);
     }
+    const nb = P.h('button', { class: 'btn icon', type: 'button', title: tx('Note for singers'), 'aria-label': tx('Note for {title}', { title: s.title }), onclick: sub(code, () => songNoteSheet(code, s)) }, '✎');
     const js = P.h('button', { class: 'btn icon', type: 'button', title: tx('View JSON'), 'aria-label': tx('View JSON') + ': ' + s.title, onclick: sub(code, () => jsonSheet(s.title, [
       ['entry', tx('Playlist entry'), () => ({ ...s, k: s.k ? '(key)' : undefined })],
       ['map-online', tx('map.json online'), () => getMap(s.key, s.k)],
@@ -936,8 +961,9 @@ async function editPlPage(code) {
         : !lp && noFile.length ? [tx('No audio file online for: {tracks}', { tracks: noFile.join(', ') }), true] : null].filter(Boolean);
     songs.append(P.h('div', { class: 'opt song-card' },
       P.h('div', { class: 'song-info' }, P.h('b', { text: s.title }), facts ? P.h('span', { class: 'muted' }, facts) : null,
-        ...status.map(([t, warn]) => P.h('span', { class: 'muted song-st' + (warn ? ' warn' : '') }, t))),
-      P.h('div', { class: 'song-acts' }, up, pick, enc, js, rm)));
+        ...status.map(([t, warn]) => P.h('span', { class: 'muted song-st' + (warn ? ' warn' : '') }, t)),
+        s.note ? P.h('span', { class: 'song-note', text: s.note }) : null),
+      P.h('div', { class: 'song-acts' }, up, pick, enc, nb, js, rm)));
   }
   const add = P.h('button', { class: 'btn primary' }, tx('Add pieces'));
   add.onclick = sub(code, () => addSheet(code));
@@ -1043,7 +1069,7 @@ async function addPieces(code, ids, want, label) {
     const same = ed === false || (ed === null && p.pub && (p.updated || 0) <= (p.pub.up || 0));
     const reuse = pkey && /\.json$/.test(pkey) && same && plCache.flatMap(x => x.j.songs || []).find(s => s.key === pkey);
     if (reuse) {
-      const e = upsert(j, { ...reuse });
+      const { note: _n, ...r } = reuse; const e = upsert(j, r);   // the note belongs to the other playlist
       if (ent.lock && !!e.k !== want(id)) await setSongEnc(code, e, want(id), prog, code);
       continue;
     }

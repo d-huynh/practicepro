@@ -29,6 +29,7 @@ body { overflow: auto; min-height: 100vh; }
 .song-card .song-info { flex: 1 1 260px; display: flex; flex-direction: column; gap: 2px; }
 .song-card .song-st { display: block; }
 .song-card .song-st.warn { color: var(--danger); }
+.song-card .song-note { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; border-left: 2px solid var(--accent); padding-left: 8px; margin-top: 4px; }
 .song-card .song-acts { flex: none; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: auto; }
 @media (max-width: 520px) { .song-card .song-acts { flex-basis: 100%; justify-content: flex-end; } .song-card .song-acts .btn.primary { flex: 1 1 100%; } }
 #toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }

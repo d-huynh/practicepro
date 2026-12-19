@@ -805,3 +805,9 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 .tm-sugg, .tm-warn { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border: 1px dashed var(--accent); border-radius: 12px; padding: 8px 10px; }
 .tm-sugg > span, .tm-warn > span { flex: 1 1 14em; }
 .tm-warn { border-color: var(--line); margin: 4px 0; }
+/* Notes: piece note + playlist song notes (Info sheet, playlist rows); the title's ⓘ shows there is one. */
+.ttl.has-note .ttlic, #pieceView.practicing .ttl.has-note .ttlic { color: var(--accent); opacity: 1; }
+.pnote-t { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pnote-from { display: block; margin-bottom: 2px; }
+.pnote + .pnote { margin-top: 6px; }
+.pl-snote { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); font-size: .8rem; white-space: pre-wrap; }

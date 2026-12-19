@@ -1881,7 +1881,7 @@ async function openPiece(id) {
   rerec = null; editFor = ''; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; zoom = piece.vstate?.[orient()]?.z || piece.zoom || 1; selPoint = null; pointsUndo = [];
   $('#libView').hidden = true; $('#pieceView').hidden = false;
   if (!history.state?.piece) { if (history.state?.pp === 'sheet') history.replaceState({ pp: 'piece', ppd: navD(), piece: true }, ''); else navPush('piece'); }
-  $('#pTitle').textContent = piece.title || tx('Untitled');
+  $('#pTitle').textContent = piece.title || tx('Untitled'); noteCue();
   setMode('practice', true);
   await checkMissing();
   renderTracks();
@@ -5273,6 +5273,9 @@ function editToolsSheet(isNew) {
   const part = h('input', { type: 'text', id: 'rnPart', value: piece.part || '', placeholder: tx('Optional'), autocomplete: 'off' });
   const saveNames = () => { piece.title = title.value.trim() || piece.title; piece.part = part.value.trim(); $('#pTitle').textContent = piece.title || tx('Untitled'); renderTracks(); savePiece(); };
   title.onchange = saveNames; part.onchange = saveNames;
+  const note = h('textarea', { id: 'rnNote', rows: 3, style: 'min-height:0;font-family:var(--f-ui)', placeholder: tx('Optional note for singers') });
+  note.value = piece.note || '';
+  note.onchange = () => { const v = note.value.trim(); if (v) piece.note = v.slice(0, 4000); else delete piece.note; noteCue(); savePiece(); };
   const toggle = k => { if (openTr.has(k)) openTr.delete(k); else openTr.add(k); editToolsSheet(); };
   const vids = getVideos(piece);
   const ytRow = v => h('div', { class: 'fl-row' }, h('span', { class: 'fl-kind yt' }, 'YouTube'),
@@ -5348,15 +5351,17 @@ function editToolsSheet(isNew) {
   // under "Edit details" so nothing gets removed by accident. Edit: everything open.
   const light = mode === 'practice' && !isNew, eOpen = !light || openTr.has('#edit');
   const top = light ? (() => { const pp = playbackParts(true);
-    return [myPartField(() => editToolsSheet(), false), ...pp.trackC, pp.verseCtl, pp.followC, pp.navC, pp.offBtn,
+    return [notesView(true), myPartField(() => editToolsSheet(), false), ...pp.trackC, pp.verseCtl, pp.followC, pp.navC, pp.offBtn,
       h('section', { class: 'info-sect' }, h('button', { class: 'sect-tog', type: 'button', 'aria-expanded': eOpen ? 'true' : 'false', onclick: () => toggle('#edit') }, sheetCaret(eOpen), h('h3', null, tx('Edit details')),
         h('span', { class: 'muted small' }, tx('Title, tracks, files, share')))),
     ]; })() : [];
   if (light && !eOpen) { openSheet(piece.title || tx('Info'), ...top); if (keepY) panel.scrollTop = keepY; return; }
-  openSheet(isNew ? tx('New piece') : light ? piece.title || tx('Info') : tx('Info'), ...top, isNew ? null : share, ...(light ? copyItems() : []),
+  openSheet(isNew ? tx('New piece') : light ? piece.title || tx('Info') : tx('Info'), ...top, light || isNew ? null : notesView(false), isNew ? null : share, ...(light ? copyItems() : []),
     sect(tx('Piece'),
       h('div', { class: 'field' }, h('label', { for: 'rnTitle' }, tx('Title')), title),
-      h('div', { class: 'field' }, h('label', { for: 'rnPart' }, tx('Subtitle')), part)),
+      h('div', { class: 'field' }, h('label', { for: 'rnPart' }, tx('Subtitle')), part),
+      h('div', { class: 'field' }, h('label', { for: 'rnNote' }, tx('Note')), note,
+        h('span', { class: 'muted small' }, tx('Shared with the piece. Singers see it when they tap the title.')))),
     sect(tx('Tracks'), ...trackCards, ...looseVids.map(ytRow),
       !piece.tracks.length && !looseVids.length ? h('div', { class: 'empty-tr' }, tx('No tracks yet. Add audio files below: each one becomes a track. Or add a YouTube link.')) : null),
     piece.tracks.length > 1 ? timingsSect(sect) : null,
@@ -5378,6 +5383,17 @@ function editToolsSheet(isNew) {
   if (keepY) panel.scrollTop = keepY;
   if (isNew && !piece.title) setTimeout(() => title.focus(), 50);
 }
+// Notes (Dan 2026-12-19): the piece's own note (piece.note, in map.json, shared with the piece) and a note per song
+// in a playlist (playlist entry `note`, or pp.localPls[].notes[pieceId]), written by whoever runs the playlist.
+// Shown on top of the Info sheet (title tap); the title's ⓘ turns accent-coloured while there is any.
+function songNotes(p = piece) { return [...(p?.note ? [{ text: p.note }] : []), ...(window.PPX?.songNotes?.(p) || [])]; }
+function notesView(own) {
+  const list = songNotes().filter(n => own || n.from);
+  if (!list.length) return null;
+  return h('section', { class: 'info-sect' }, h('h3', null, list.length > 1 ? tx('Notes') : tx('Note')), ...list.map(n => h('div', { class: 'note pnote' },
+    n.from ? h('span', { class: 'muted small pnote-from', text: tx('In the playlist “{title}”', { title: n.from }) }) : null, h('div', { class: 'pnote-t', text: n.text }))));
+}
+function noteCue() { const b = $('#ttlBtn'); if (!b) return; const on = !!(piece && songNotes().length); b.classList.toggle('has-note', on); b.title = on ? tx('Info and notes') : ''; }
 // "This song has [N] verses": counted from the text; the editor can type another number, "Auto" goes back.
 function verseCountRow(vi) {
   const n = vi.count, auto = vi.auto;
@@ -6029,7 +6045,7 @@ async function importFile(f, demo, quiet, opt = {}) {
     if (demo) j.id = 'example-jingle-bells';
     let existing = j.id ? await idb.get('pieces', j.id) : null;
     const p = {
-      id: j.id || uid(), demo: demo || undefined, title: j.title || stripExt(f.name), part: j.part || '', created: existing?.created || Date.now(), updated: Date.now(),
+      id: j.id || uid(), demo: demo || undefined, title: j.title || stripExt(f.name), part: j.part || '', note: typeof j.note === 'string' && j.note.trim() ? j.note.trim().slice(0, 4000) : undefined, created: existing?.created || Date.now(), updated: Date.now(),
       tracks: (j.tracks || []).map(({ id, name, type, durationMs, label, parts, oneVerse, times, timingOf, more, segments }) => ({ id, name, type, durationMs, label: typeof label === 'string' ? label.slice(0, 60) : undefined, parts: Array.isArray(parts) ? sortParts(parts) : undefined, oneVerse: oneVerse === true || undefined, times: times && typeof times === 'object' ? { lyrics: cleanAnchors(times.lyrics), sheet: cleanAnchors(times.sheet) } : undefined, timingOf: typeof timingOf === 'string' ? timingOf : undefined, segments: cleanSegments(segments), more: Array.isArray(more) && more.length ? more.filter(m => m && typeof m.id === 'string').map(({ id, name, type, durationMs }) => ({ id, name, type, durationMs: +durationMs || undefined })) : undefined })), mapTrack: j.mapTrack,
       verses: Array.isArray(j.verses) && j.verses.length ? [...new Set(j.verses.filter(v => Number.isInteger(v) && v >= 0 && v < 50))].sort((a, b) => a - b) : undefined, verseRow: j.verseRow === true || undefined,
       verseCount: Number.isInteger(j.verseCount) && j.verseCount > 0 && j.verseCount < 50 ? j.verseCount : undefined,

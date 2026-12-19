@@ -562,7 +562,7 @@ async function fillRows(code, ul) {
   songs.forEach((s, i) => {
     const t = s.title || tx('Untitled');
     const st = P.h('span', { class: 'pl-st' });
-    const btn = P.h('button', { class: 'pl-song' }, P.h('span', { class: 'pl-st-t' }, t, P.updLine(upd[i])), st);
+    const btn = P.h('button', { class: 'pl-song' }, P.h('span', { class: 'pl-st-t' }, t, P.updLine(upd[i]), s.note ? P.h('span', { class: 'pl-snote', text: s.note }) : null), st);
     // One sync button: download a newer version, upload changes made here, or choose when both changed.
     // Tapping the title still just opens the song.
     const sync = P.h('button', { class: 'pl-ib pl-sync', type: 'button' });
@@ -752,7 +752,7 @@ async function renderPlaylists() {
 }
 
 /* ---------------- Playlists made on this device (Dan 2026-12-16) ----------------
-   pp.localPls = [{ id, title, songs: [piece ids], updated }]. Nothing is uploaded and there is no code.
+   pp.localPls = [{ id, title, songs: [piece ids], notes?: { pieceId: text }, updated }]. Nothing is uploaded and there is no code.
    Online storage (admin.html#localpl=<id>) can upload one: it then becomes a playlist with a code. */
 const localPls = () => P.ls.get('localPls', []);
 const localPl = id => localPls().find(x => x.id === id);
@@ -783,7 +783,7 @@ function newLocalSheet(addId) {
 async function localSongsSheet(id) {
   const all = await listable(), byId = new Map(all.map(p => [p.id, p]));
   const box = P.h('div', { class: 'alist' });
-  const save = ids => { const pl = localPl(id); if (!pl) return; pl.songs = ids; putLocal(pl); paint(); P.renderLibrary(); };
+  const save = ids => { const pl = localPl(id); if (!pl) return; pl.songs = ids; for (const k of Object.keys(pl.notes || {})) if (!ids.includes(k)) delete pl.notes[k]; if (pl.notes && !Object.keys(pl.notes).length) delete pl.notes; putLocal(pl); paint(); P.renderLibrary(); };
   const paint = () => {
     const pl = localPl(id); if (!pl) return P.closeSheet();
     const ids = pl.songs.filter(x => byId.has(x)), rest = all.filter(p => !ids.includes(p.id)).sort((a, b) => (a.title || '').localeCompare(b.title || ''));
@@ -791,7 +791,8 @@ async function localSongsSheet(id) {
     const move = (i, d) => { const n = ids.slice(); [n[i], n[i + d]] = [n[i + d], n[i]]; save(n); };
     box.replaceChildren(
       P.h('span', { class: 'lbl2' }, tx('In the playlist')),
-      ...(ids.length ? ids.map((x, i) => { const t = byId.get(x).title || tx('Untitled'); return P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: (i + 1) + '. ' + t })),
+      ...(ids.length ? ids.map((x, i) => { const t = byId.get(x).title || tx('Untitled'), nt = localPl(id)?.notes?.[x]; return P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: (i + 1) + '. ' + t }), nt ? P.h('span', { class: 'pl-snote', text: nt }) : null),
+        ib('✎', tx('Note for {title}', { title: t }), () => localNoteSheet(id, x, t)),
         ib('↑', tx('Move up'), () => move(i, -1), i === 0), ib('↓', tx('Move down'), () => move(i, 1), i === ids.length - 1),
         ib('✕', tx('Remove {title}', { title: t }), () => save(ids.filter(y => y !== x)))); }) : [P.h('p', { class: 'muted', style: 'margin:0' }, tx('No songs yet.'))]),
       ...(rest.length ? [P.h('span', { class: 'lbl2', style: 'margin-top:10px' }, tx('Add from this device')),
@@ -800,6 +801,33 @@ async function localSongsSheet(id) {
   };
   paint();
   P.openSheet(localPl(id)?.title || tx('Playlist'), box, P.h('button', { class: 'btn primary', onclick: () => P.closeSheet() }, tx('Done')));
+}
+// A note for one song in a playlist made here (pl.notes[pieceId]). Shown under the song and in its Info sheet.
+function localNoteSheet(id, pid, title) {
+  const ta = P.h('textarea', { id: 'plsNote', rows: 4, style: 'min-height:0;font-family:var(--f-ui)', placeholder: tx('e.g. We sing verses 1 and 3. Altos take the descant.') });
+  ta.value = localPl(id)?.notes?.[pid] || '';
+  const save = () => {
+    const pl = localPl(id); if (!pl) return P.closeSheet();
+    const v = ta.value.trim(); pl.notes = { ...(pl.notes || {}) };
+    if (v) pl.notes[pid] = v.slice(0, 4000); else delete pl.notes[pid];
+    if (!Object.keys(pl.notes).length) delete pl.notes;
+    putLocal(pl); P.renderLibrary(); localSongsSheet(id);
+  };
+  P.openSheet(title, P.h('p', { class: 'muted', style: 'margin:0' }, tx('Note for this song in “{title}”. It shows under the song in the playlist and when the song’s title is tapped.', { title: localPl(id)?.title || '' })),
+    P.h('div', { class: 'field' }, ta), P.h('button', { class: 'btn primary', type: 'button', onclick: save }, tx('Save')),
+    P.h('button', { class: 'linkbtn', type: 'button', onclick: () => localSongsSheet(id) }, tx('‹ Back')));
+  setTimeout(() => ta.focus(), 50);
+}
+// Notes other playlists on this device give a song: [{ from: playlist title, text }].
+function songNotes(p) {
+  if (!p || !P) return [];
+  const keys = [p.src?.key, p.pub?.key].filter(Boolean), out = [];
+  for (const { code } of saved()) {
+    const j = P.ls.get('plCache.' + code, null), s = (j?.songs || []).find(x => x.id === p.id || keys.includes(x.key));
+    if (s?.note) out.push({ from: j.title || code, text: s.note });
+  }
+  for (const pl of localPls()) if (pl.songs.includes(p.id) && pl.notes?.[p.id]) out.push({ from: pl.title, text: pl.notes[p.id] });
+  return out;
 }
 // Piece ⋮ menu › Add to playlist…: tick the playlists made on this device that should have it.
 function addToPlaylist(p) {
@@ -834,7 +862,7 @@ function localMenu(btn, id) {
 function localItem(pl, pieces) {
   const on = openSet().has(LOPEN(pl.id)), songs = pl.songs.map(x => pieces.get(x)).filter(Boolean);
   const ul = P.h('ul', { class: 'pl-songs', hidden: !on }, songs.length
-    ? songs.map(p => P.h('li', { class: 'pl-row' }, P.h('button', { class: 'pl-song', onclick: () => P.openPiece(p.id) }, P.h('span', { class: 'pl-st-t' }, p.title || tx('Untitled'), P.updLine(p.updated)))))
+    ? songs.map(p => P.h('li', { class: 'pl-row' }, P.h('button', { class: 'pl-song', onclick: () => P.openPiece(p.id) }, P.h('span', { class: 'pl-st-t' }, p.title || tx('Untitled'), P.updLine(p.updated), pl.notes?.[p.id] ? P.h('span', { class: 'pl-snote', text: pl.notes[p.id] }) : null))))
     : [P.h('li', { class: 'pl-row' }, P.h('button', { class: 'pl-song', onclick: () => localSongsSheet(pl.id) }, P.h('span', { class: 'pl-st-t muted' }, tx('No songs yet. Tap to add songs.'))))]);
   const head = P.h('button', { class: 'pl-title', 'aria-expanded': String(on), onclick: () => {
     const now = ul.hidden; ul.hidden = !now; head.setAttribute('aria-expanded', String(now)); setOpen(LOPEN(pl.id), now);
@@ -890,7 +918,7 @@ function recheck(keys) {
 }
 
 window.PPX = {
-  recheck, offlineSheet, addToPlaylist, onlineMap, onlinePlaylist, isAdmin: () => isAdmin(),
+  recheck, offlineSheet, addToPlaylist, songNotes, onlineMap, onlinePlaylist, isAdmin: () => isAdmin(),
   mediaUrl: k => base() + '/' + k, streamBlob,
   settingsItems: () => [...(isAdmin() ? [P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Online storage')), P.h('span', { class: 'muted' }, tx('Upload pieces to your R2 bucket and share playlists by code.'))), P.h('a', { class: 'btn', href: 'admin.html', style: 'text-decoration:none' }, tx('Open')))] : []), checkCtl()],
   start() {
