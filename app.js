@@ -3725,36 +3725,43 @@ function staffBand(q, part, sc = piece?.score, div = '') {
   const sy = systemAt(sc, q.page, q.pt[1]);
   // Of the staves for the part, the one for the singer's divisi, else one for the whole part, else the first.
   const pick = l => { const m = l.filter(x => x.p && overlaps(x.p, part)); return m.find(x => div && x.dv === div) || m.find(x => !x.dv) || m[0]; };
-  if (sy) { const s = pick(sy.staves); return s ? { page: q.page, top: r3(s.y), bottom: r3(s.y + s.h), lines: staffLines(s) } : null; }
+  if (sy) { const s = pick(sy.staves); return s ? { page: q.page, top: r3(s.y), bottom: r3(s.y + s.h), lines: staffLines(s, q.pt[0]) } : null; }
   const s = q.staves?.find(x => x.p && overlaps(x.p, part)); if (!s) return null;
   const s2 = { ...s, y: q.pt[1] + s.y };
-  return { page: q.page, top: r3(s2.y), bottom: r3(s2.y + s.h), lines: staffLines(s2) };
+  return { page: q.page, top: r3(s2.y), bottom: r3(s2.y + s.h), lines: staffLines(s2, q.pt[0]) };
 }
 // Where a staff's five lines are (page fractions [top, bottom]): stored by Detect (s.l), else a guess: detected bands
 // leave about 3.5 staff spaces above and below the 4 spaces between the lines.
-// Stored lines count only while the band (as edited by hand) still holds them; otherwise the band's middle is used.
-function staffLines(s) {
-  if (Array.isArray(s.l) && s.l[1] > 0) { const t = s.y + s.l[0], b = t + s.l[1], e = 0.002; if (t >= s.y - e && b <= s.y + s.h + e) return [t, b]; }
-  return [s.y + s.h * 0.32, s.y + s.h * 0.68];
+// Stored lines count only while their middle is inside the band (as edited by hand); otherwise the band's middle is
+// used. On a tilted scan (s.sk = [page x where the stored lines are, rise per page width]) the lines at x are shifted.
+const linesOk = s => Array.isArray(s.l) && s.l[1] > 0 && s.l[0] + s.l[1] / 2 >= 0 && s.l[0] + s.l[1] / 2 <= s.h;
+function staffLines(s, x) {
+  const l = linesOk(s) ? [s.y + s.l[0], s.y + s.l[0] + s.l[1]] : [s.y + s.h * 0.32, s.y + s.h * 0.68];
+  const d = x != null && Array.isArray(s.sk) ? (x - s.sk[0]) * s.sk[1] : 0;
+  return [l[0] + d, l[1] + d];
 }
 // After a staff is added, moved or resized by hand: look for its five lines on the page (the same reading as
 // Detect) inside the band, so previews and the practice dot sit on the lines of every staff alike. A piano band
 // takes both of its staves. Bands with no lines found keep valid stored lines, else use their middle.
+const fillTried = new Set();
 async function fillLines(n) {
   const list = piece?.score?.systems?.[n]; if (!list?.length || !isPages()) return;
+  fillTried.add(piece.id + ':' + n);
   let r = null;
   try { r = await systemsOf(n, detectTry.get(piece.id + ':' + n) || 0); } catch { return; }
   if (!r?.systems.length || piece.score.systems?.[n] !== list) return;
   const found = r.systems.flat().map(st => ({ t: st.t / r.H, b: st.b / r.H }));
   let ch = false;
   for (const sy of list) for (const s of sy.staves) {
-    const inn = found.filter(f => f.t >= s.y - 0.002 && f.b <= s.y + s.h + 0.002); if (!inn.length) continue;
+    const inn = found.filter(f => (f.t + f.b) / 2 >= s.y && (f.t + f.b) / 2 <= s.y + s.h); if (!inn.length) continue;
+    const sk = r.sk || undefined;
+    if (JSON.stringify(s.sk) !== JSON.stringify(sk)) { if (sk) s.sk = sk; else delete s.sk; ch = true; }
     const mid = s.y + s.h / 2, near = inn.slice().sort((a, b) => Math.abs((a.t + a.b) / 2 - mid) - Math.abs((b.t + b.b) / 2 - mid))[0];
     const [A, B] = staffKind(s) === 'pf' && inn.length > 1 ? [inn[0], inn[inn.length - 1]] : [near, near];
     const l = [r3(A.t - s.y), r3(B.b - A.t)];
     if (!Array.isArray(s.l) || s.l[0] !== l[0] || s.l[1] !== l[1]) { s.l = l; ch = true; }
   }
-  if (ch) { savePiece(); renderDots(); }
+  if (ch) { savePiece(); if (!ptDrag) renderDots(); }
 }
 // The current point stays a dot, but it stands for a vertical line across its system: in practice it sits on a staff
 // rather than at the tapped spot (often between the staves): the middle of the singer's own staff lines, else of the
@@ -3769,7 +3776,7 @@ function markerY(cur, sc, band) {
     if (b?.lines) y = (b.lines[0] + b.lines[1]) / 2;
     else {
       const sy = systemAt(sc, cur.page, y);
-      if (sy?.staves.length) y = sy.staves.map(staffLines).map(l => [(l[0] + l[1]) / 2, Math.max(0, l[0] - y, y - l[1])]).sort((p, q) => p[1] - q[1])[0][0];
+      if (sy?.staves.length) y = sy.staves.map(s => staffLines(s, cur.pt[0])).map(l => [(l[0] + l[1]) / 2, Math.max(0, l[0] - y, y - l[1])]).sort((p, q) => p[1] - q[1])[0][0];
     }
   }
   return y;
@@ -3784,8 +3791,10 @@ function showPtGhosts(pg, i, page, pt) {
   const c = cropOf(piece.score, page);
   for (const s of sy.staves) pg.append(h('div', { class: 'ptsys', 'aria-hidden': 'true', style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${s.y * 100}%;height:${s.h * 100}%` }));
   const sung = sy.staves.filter(s => s.p), list = sung.length ? sung : sy.staves;
+  // Staves set before the lines were stored (or edited since): look them up once per page.
+  if (!ptDrag && sy.staves.some(s => !linesOk(s) || !s.sk) && !fillTried.has(piece.id + ':' + page)) fillLines(page);
   for (const s of list) {
-    const l = staffLines(s), y = (l[0] + l[1]) / 2;
+    const l = staffLines(s, pt[0]), y = (l[0] + l[1]) / 2;
     pg.append(h('span', { class: 'ptghost', 'data-p': s.p || 'acc', 'data-v': s.p ? staffVoices(s) : '', title: tx('Where point {n} sits on each staff in practice', { n: i + 1 }), style: `left:${pt[0] * 100}%;top:${y * 100}%` }));
   }
 }
@@ -4102,7 +4111,7 @@ function guessStaves(n) {
   return G[n] || Array.from({ length: n }, () => ['tr', '']);
 }
 // One detected system as staff bands (fractions of the page height).
-function systemLayout(sys, H) {
+function systemLayout(sys, H, sk) {
   const kinds = guessStaves(sys.length), out = [];
   let i = 0;
   for (const [c, p] of kinds) {
@@ -4114,7 +4123,7 @@ function systemLayout(sys, H) {
     if (next) b = B.cut ?? (B.b + next.t) / 2; else if (B.low != null) b = Math.max(b, B.low + B.sp * 0.8);
     const y = Math.max(0, t / H);
     // l: where the staff lines are inside the band: [offset from y, height] (page fractions), for the point line.
-    out.push({ c, p, y: r3(y), h: r3((Math.min(H, b) - Math.max(0, t)) / H), l: [r3(A.t / H - y), r3((B.b - A.t) / H)] });
+    out.push({ c, p, y: r3(y), h: r3((Math.min(H, b) - Math.max(0, t)) / H), l: [r3(A.t / H - y), r3((B.b - A.t) / H)], ...(sk && { sk }) });
   }
   return { staves: out };
 }
@@ -4152,7 +4161,7 @@ async function systemsOf(n, level = 0) {
     const free = sy => systems.every(o => sy[sy.length - 1].b < o[0].t || sy[0].t > o[o.length - 1].b);
     systems = [...systems, ...more.filter(free)].sort((x, y) => x[0].t - y[0].t);
   }
-  const r = { systems, H: g.h };
+  const r = { systems, H: g.h, ...(g.straight.t && { sk: [r3((x0 + x1) / 2 / g.w), Math.round(g.straight.t * g.w / g.h * 1e4) / 1e4] }) };
   sysCache.set(key, r); return r;
 }
 // Detect all: every page. Each page's own button (Detect, then Try again with looser settings): that page only.
@@ -4166,7 +4175,7 @@ async function detectStaves(all, page) {
   if (!all) detectTry.set(tk, level);
   try {
     const found = new Map();
-    for (const n of pages) { const r = await systemsOf(n, level); if (r?.systems.length) found.set(n, r.systems.map(sys => systemLayout(sys, r.H))); }
+    for (const n of pages) { const r = await systemsOf(n, level); if (r?.systems.length) found.set(n, r.systems.map(sys => systemLayout(sys, r.H, r.sk))); }
     const how = level ? ' ' + tx('(looser settings, try {n} of {m})', { n: level + 1, m: DETECT_LEVELS.length }) : '';
     if (!found.size) { toast((all ? tx('No staves found on the pages.') : tx('No staves found on this page.')) + how, 4000); renderStaves(); return; }
     let ns = 0;
