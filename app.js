@@ -3848,12 +3848,12 @@ function syncPdfBar() {
 }
 function renderStaves() {
   if (mode === 'practice') staffEdit = ptEdit = false;
-  scoreEl.querySelectorAll('.staff, .stpage, .stjoin').forEach(e => e.remove());
+  scoreEl.querySelectorAll('.staff, .lyline, .stpage, .stjoin').forEach(e => e.remove());
   syncPdfBar();
   $('#ptStaffBtn').setAttribute('aria-pressed', staffOn() ? 'true' : 'false');
   if (!staffOn()) return;
   const sc = piece.score, any = Object.values(sc.systems || {}).some(l => l.length);
-  $('#hint').textContent = any ? tx('Staves of the pages: drag a label to move a staff, drag its top or bottom handle to change its height (where two staves meet, the handle in the middle moves both), tap the label for its kind, voices and divisi, or to add or remove a staff.')
+  $('#hint').textContent = any ? tx('Staves of the pages: drag a label to move a staff, drag its top or bottom handle to change its height (where two staves meet, the handle in the middle moves both), tap the label for its kind, voices and divisi, or to add or remove a staff. Dashed boxes are lines of text: tap one to say whose words they are.')
     : tx('No staves yet. Tap Detect on a page, or Detect all, or add a treble and bass staff.');
   // Each page gets its own Detect button, so it is always clear which page is read. Pressed again on the same
   // page it tries looser settings (for pages where it missed staves).
@@ -3873,6 +3873,15 @@ function renderStaves() {
           h('button', { type: 'button', class: 'stgrip top', ...a, 'aria-label': tx('Top of staff {n}', { n: k + 1 }) }),
           h('button', { type: 'button', class: 'stgrip', ...a, 'aria-label': tx('Height of staff {n}', { n: k + 1 }) })));
       });
+      // Lines of words: the system's own (read by all its staves) and each staff's.
+      const lyEl = (l, k, j, who) => {
+        const a = { 'data-n': n, 'data-s': si, 'data-k': k, 'data-j': j }, lbl = who ? tx('Text {n}', { n: j + 1 }) + ' · ' + who : tx('Text {n}', { n: j + 1 });
+        pg.append(h('div', { class: 'lyline' + (k === '' ? ' all' : ''), ...a, style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${l.y * 100}%;height:${l.h * 100}%` },
+          h('button', { type: 'button', class: 'lylbl', ...a, 'aria-label': tx('Line of text {n} ({who}). Drag to move, tap to change it.', { n: j + 1, who: who || tx('Whole system') }) }, lbl),
+          h('button', { type: 'button', class: 'lygrip', ...a, 'aria-label': tx('Height of line of text {n}', { n: j + 1 }) })));
+      };
+      (sy.ly || []).forEach((l, j) => lyEl(l, '', j, ''));
+      st.forEach((s, k) => (s.ly || []).forEach((l, j) => lyEl(l, k, j, s.p ? staffVoices(s) : kindName(staffKind(s)))));
     });
     // Where one band ends close to where the next begins, a shared handle in the middle moves both edges together.
     const all = list.flatMap((sy, si) => sy.staves.map((s, k) => ({ s, id: si + ':' + k }))).sort((x, y) => x.s.y - y.s.y);
@@ -3943,10 +3952,40 @@ function staffSheet(n, si, k) {
     h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Voices')), voiceCtl, h('span', { class: 'muted small' }, tx('Who sings from this staff. None = accompaniment. Follow mode uses it to find your line.'))),
     h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Divisi')), divCtl, h('span', { class: 'muted small' }, tx('For split parts: a staff for S1, A2… Follow mode picks the one for your divisi (My voice part).'))),
     copyBtn ? h('div', { class: 'row' }, copyBtn) : null,
+    h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: () => { closeSheet(); addLyricLine(n, si, k); } }, tx('Add a line of text under this staff'))),
     h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: () => add(false) }, tx('Add staff above')), h('button', { class: 'btn', type: 'button', onclick: () => add(true) }, tx('Add staff below')),
       h('button', { class: 'btn danger', type: 'button', onclick: () => { closeSheet(); delStaff(n, si, k); } }, tx('Remove staff'))),
     h('div', { class: 'row' }, h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', onclick: closeSheet }, tx('Done'))));
   paint();
+}
+// A new line of text under a staff (below its last one), about as tall as detected lyrics.
+function addLyricLine(n, si, k) {
+  editStaff(n, si, st => {
+    const s = st[k]; if (!s) return;
+    const [, bot] = staffLines(s), lh = r3(Math.max(0.008, (bot - staffLines(s)[0]) * 0.55)), last = s.ly?.[s.ly.length - 1];
+    const y = r3(Math.min(0.995 - lh, last ? last.y + last.h + 0.002 : bot + lh * 0.6));
+    s.ly = [...(s.ly || []), { y, h: lh }].sort((a, b) => a.y - b.y);
+  });
+}
+// Tap on a line of text: whose words they are (the whole system, or one staff), add another, or remove it.
+function lyricLineSheet(n, si, k, j) {
+  const sy = piece.score.systems?.[n]?.[si], [, line] = lyLine(n, si, k, j); if (!sy || !line) return;
+  const move = to => { closeSheet(); editStaff(n, si, (st, s2) => {
+    const [from, l] = k === '' ? [s2.ly, s2.ly?.[j]] : [st[k]?.ly, st[k]?.ly?.[j]]; if (!l) return;
+    from.splice(j, 1);
+    const own = k === '' ? s2 : st[k]; if (!from.length) delete own.ly;
+    const dst = to === '' ? s2 : st[to]; dst.ly = [...(dst.ly || []), l].sort((a, b) => a.y - b.y);
+  }); };
+  const ownCtl = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': tx('Words for') },
+    [['', tx('Whole system')], ...sy.staves.map((s, i) => [i, tx('Staff {n}', { n: i + 1 }) + ' · ' + (s.p ? staffVoices(s) : kindName(staffKind(s)))])].map(([v, l]) =>
+      h('button', { type: 'button', role: 'radio', 'aria-selected': String(v === k), onclick: () => { if (v !== k) move(v); } }, l)));
+  openSheet(tx('Line of text {n}', { n: j + 1 }),
+    h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Words for')), ownCtl,
+      h('span', { class: 'muted small' }, tx('Whole system: words all staves of the system sing (lyrics between or under the staves). A staff: words only that staff sings. Lines count from the top, one per verse.'))),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn', type: 'button', onclick: () => { closeSheet(); editStaff(n, si, (st, s2) => { const list = k === '' ? s2.ly : st[k]?.ly, l = list?.[j]; if (!l) return; list.splice(j + 1, 0, { y: r3(Math.min(0.995 - l.h, l.y + l.h + 0.002)), h: l.h }); }); } }, tx('Add a line below')),
+      h('button', { class: 'btn danger', type: 'button', onclick: () => { closeSheet(); editStaff(n, si, (st, s2) => { const own = k === '' ? s2 : st[k]; if (!own?.ly) return; own.ly.splice(j, 1); if (!own.ly.length) delete own.ly; }); } }, tx('Remove line'))),
+    h('div', { class: 'row' }, h('span', { style: 'flex:1' }), h('button', { class: 'btn primary', type: 'button', onclick: closeSheet }, tx('Done'))));
 }
 const stIdx = b => [+b.dataset.n, +b.dataset.s, +b.dataset.k];
 let stDrag = null;
@@ -3983,10 +4022,17 @@ const stJoinDrop = e => {
   });
 };
 scoreEl.addEventListener('pointerup', stJoinDrop, true); scoreEl.addEventListener('pointercancel', stJoinDrop, true);
+// A line of text on the layout: the system's (k '') or a staff's, its index j. Returns [list, line].
+function lyLine(n, si, k, j) {
+  const sy = piece.score.systems?.[n]?.[si]; if (!sy) return [];
+  const list = k === '' ? sy.ly : sy.staves[k]?.ly; return list?.[j] ? [list, list[j]] : [];
+}
+const lyIdx = b => [+b.dataset.n, +b.dataset.s, b.dataset.k === '' ? '' : +b.dataset.k, +b.dataset.j];
 scoreEl.addEventListener('pointerdown', e => {
-  const b = e.target.closest('.stlbl, .stgrip'); if (!b || !staffOn() || e.button > 0) return;
-  const [n, si, k] = stIdx(b), s = piece.score.systems?.[n]?.[si]?.staves?.[k]; if (!s) return;
-  stDrag = { b, band: b.closest('.staff'), pg: b.closest('.page'), n, si, k, grip: b.classList.contains('stgrip'), top: b.classList.contains('top'), y0: e.clientY, s0: { ...s }, s: { ...s }, id: e.pointerId, moved: false };
+  const b = e.target.closest('.stlbl, .stgrip, .lylbl, .lygrip'); if (!b || !staffOn() || e.button > 0) return;
+  const ly = b.matches('.lylbl, .lygrip'), [n, si, k, j] = ly ? lyIdx(b) : stIdx(b);
+  const s = ly ? lyLine(n, si, k, j)[1] : piece.score.systems?.[n]?.[si]?.staves?.[k]; if (!s) return;
+  stDrag = { b, band: b.closest(ly ? '.lyline' : '.staff'), pg: b.closest('.page'), n, si, k, j, ly, grip: b.matches('.stgrip, .lygrip'), top: b.classList.contains('top'), y0: e.clientY, s0: { ...s }, s: { ...s }, id: e.pointerId, moved: false };
   e.preventDefault(); e.stopPropagation();
   try { b.setPointerCapture(e.pointerId); } catch {}
 }, true);
@@ -4005,7 +4051,13 @@ scoreEl.addEventListener('pointermove', e => {
 const stDrop = e => {
   const d = stDrag; if (!d || e.pointerId !== d.id) return;
   stDrag = null; ptDragEnd = Date.now(); e.stopPropagation();
-  if (d.moved) { editStaff(d.n, d.si, st => { st[d.k] = { ...st[d.k], y: d.s.y, h: d.s.h }; if (d.s.l) st[d.k].l = d.s.l; if (!d.grip) delete st[d.k].l; st.sort((a, b) => a.y - b.y); }); return; }
+  if (d.ly) {
+    if (d.moved) editStaff(d.n, d.si, (st, sy) => { const list = d.k === '' ? sy.ly : st[d.k]?.ly; if (!list?.[d.j]) return; list[d.j] = { y: d.s.y, h: d.s.h }; list.sort((a, b) => a.y - b.y); });
+    else if (!d.grip) lyricLineSheet(d.n, d.si, d.k, d.j);
+    return;
+  }
+  // A staff moved by its label takes its lines of text along.
+  if (d.moved) { editStaff(d.n, d.si, st => { const dy = d.grip ? 0 : d.s.y - st[d.k].y; st[d.k] = { ...st[d.k], y: d.s.y, h: d.s.h }; if (d.s.l) st[d.k].l = d.s.l; if (!d.grip) delete st[d.k].l; if (dy && st[d.k].ly) st[d.k].ly = st[d.k].ly.map(l => ({ y: r3(Math.min(1 - l.h, Math.max(0, l.y + dy))), h: l.h })); st.sort((a, b) => a.y - b.y); }); return; }
   if (!d.grip) staffSheet(d.n, d.si, d.k);
 };
 scoreEl.addEventListener('pointerup', stDrop, true); scoreEl.addEventListener('pointercancel', stDrop, true);
@@ -4013,7 +4065,7 @@ scoreEl.addEventListener('click', e => {
   if (!staffOn()) return;
   const pb = e.target.closest('.stpage');
   if (pb) { e.stopPropagation(); detectStaves(false, +pb.dataset.n); }
-  else if (e.target.closest('.stlbl, .stgrip, .stjoin')) e.stopPropagation();
+  else if (e.target.closest('.stlbl, .stgrip, .stjoin, .lylbl, .lygrip')) e.stopPropagation();
 }, true);
 $('#ptStaffBtn').onclick = () => { staffEdit = !staffEdit; if (staffEdit) ptEdit = false; renderStaves(); if (!staffEdit) setMode(mode, true); };
 $('#ptEditBtn').onclick = () => setPtEdit(!ptEdit);
@@ -4164,29 +4216,67 @@ function gapCut(dark, w, x0, x1, A, B) {
 // The page's last staff: st.low = bottom of its words below.
 function lyricCuts(systems, dark, w, H, x0, x1) {
   const span = x1 - x0, BINS = 48, bw = span / BINS;
-  const ink = y => { let c = 0; for (let x = x0; x < x1; x++) c += dark[y * w + x]; return c; };
-  const blocks = (a, e, sp) => {   // ink blocks in rows a..e; blank runs shorter than a third of a space don't split
-    const out = [], quiet = Math.max(2, span * 0.002), join = Math.max(1, Math.round(sp / 3));
+  const blocks = (a, e, sp) => {   // ink blocks in rows a..e; blank runs shorter than a quarter of a space don't split
+    const out = [], quiet = Math.max(2, span * 0.002), join = Math.max(1, Math.round(sp / 4));
+    // Lines running down through the whole gap (the system's barline or bracket, barlines between choir staves)
+    // don't count as ink, or the gap would never be blank between its lines of words.
+    const thru = new Uint8Array(x1 - x0), n = e - a + 1;
+    if (n > 0) for (let x = x0; x < x1; x++) { let c = 0; for (let y = a; y <= e; y++) c += dark[y * w + x]; thru[x - x0] = c > n * 0.6; }
+    const ink = y => { let c = 0; for (let x = x0; x < x1; x++) if (!thru[x - x0]) c += dark[y * w + x]; return c; };
     for (let y = a; y <= e; y++) {
       if (ink(y) <= quiet) continue;
       const l = out[out.length - 1]; if (l && y - l.e <= join) l.e = y; else out.push({ a: y, e: y });
     }
     for (const b of out) {   // text line: ink spread over many columns of the width
       const bins = new Uint8Array(BINS);
-      for (let y = b.a; y <= b.e; y++) for (let x = x0; x < x1; x++) if (dark[y * w + x]) bins[Math.min(BINS - 1, ((x - x0) / bw) | 0)] = 1;
+      for (let y = b.a; y <= b.e; y++) for (let x = x0; x < x1; x++) if (dark[y * w + x] && !thru[x - x0]) bins[Math.min(BINS - 1, ((x - x0) / bw) | 0)] = 1;
       b.text = bins.reduce((s, v) => s + v, 0) / BINS > 0.3 && b.e - b.a <= sp * 3;
     }
     return out;
   };
+  // Lines of words in rows a..e: rows whose ink spreads over at least half the width (the letters' middle part;
+  // notes, stems, beams and hairpins cover far less), joined into runs and grown by the parts of the letters that
+  // reach up and down. Returns [{ a, e }] top to bottom (rows of the page as read).
+  const textLines = (a, e, sp) => {
+    const n = e - a + 1; if (n < 3) return [];
+    const thru = new Uint8Array(x1 - x0);
+    for (let x = x0; x < x1; x++) { let c = 0; for (let y = a; y <= e; y++) c += dark[y * w + x]; thru[x - x0] = c > n * 0.6; }
+    const cov = new Float32Array(n);
+    for (let y = a; y <= e; y++) { const bins = new Uint8Array(BINS); for (let x = x0; x < x1; x++) if (dark[y * w + x] && !thru[x - x0]) bins[Math.min(BINS - 1, ((x - x0) / bw) | 0)] = 1; cov[y - a] = bins.reduce((s, v) => s + v, 0) / BINS; }
+    const runs = [];
+    for (let i = 0; i < n; i++) {
+      if (cov[i] < 0.5) continue;
+      const l = runs[runs.length - 1]; if (l && i - l.e <= 2) l.e = i; else runs.push({ a: i, e: i });
+    }
+    const out = [];
+    for (const r of runs) {
+      const core = r.e - r.a + 1; if (core < sp * 0.4 || core > sp * 2.5 || r.a < sp * 0.7) continue;   // too near the staff: notes hanging below it
+      let t = r.a, b = r.e;
+      while (t > 0 && r.a - t < core * 0.8 && cov[t - 1] >= 0.12 && !(out.length && t - 1 <= out[out.length - 1].e - a)) t--;
+      while (b < n - 1 && b - r.e < core * 0.7 && cov[b + 1] >= 0.12) b++;
+      out.push({ a: a + t, e: a + b });
+    }
+    for (let i = 1; i < out.length; i++) if (out[i].a <= out[i - 1].e) out[i].a = out[i - 1].e + 1;   // touching lines
+    return out;
+  };
   const touch = (b, row, sp) => Math.min(Math.abs(b.a - row), Math.abs(b.e - row)) <= sp * 0.6;
   systems.forEach((sys, si) => {
-    sys.forEach((A, i) => { const B = sys[i + 1]; if (B) A.cut = gapCut(dark, w, x0, x1, A, B).cut; });
+    sys.forEach((A, i) => {
+      const B = sys[i + 1]; if (!B) return;
+      A.cut = gapCut(dark, w, x0, x1, A, B).cut;
+      // Its lyrics: lines of text under A (one per verse); the split stays below them.
+      const ly = textLines(A.b + 1, B.t - 1, A.sp);
+      if (ly.length) { A.lyr = ly; const e = ly[ly.length - 1].e; if (!(A.cut > e)) A.cut = Math.min(B.t - 1, e + Math.max(1, Math.min(A.sp * 0.6, (B.t - e) / 2))); }
+    });
     const L = sys[sys.length - 1], N = systems[si + 1]?.[0];
+    // Lyrics under a system's last staff: text lines that follow on from it (each within 5 spaces of the one above).
+    const lastLy = (lim, stop) => { const ly = []; let end = L.b; for (const t of textLines(L.b + 1, lim, L.sp)) { if (t.a - end > L.sp * 5 || t.e >= stop) break; ly.push(t); end = t.e; } if (ly.length) L.lyr = ly; return end; };
     if (N) {
       const g = gapCut(dark, w, x0, x1, L, N);
       L.down = g.cut; N.up = g.cut;
       if (g.endA > L.b) L.low = g.endA;
       if (g.startB < N.t) N.high = g.startB;
+      lastLy(N.t - 1, g.cut);
       return;
     }
     const lim = Math.min(H - 1, L.b + L.sp * 12);
@@ -4194,6 +4284,7 @@ function lyricCuts(systems, dark, w, H, x0, x1) {
     for (const b of blocks(L.b + 1, lim, L.sp)) {
       if (touch(b, low, L.sp) || (b.text && b.a - low <= L.sp * 4)) low = b.e; else break;
     }
+    low = Math.max(low, lastLy(lim, H));
     if (low > L.b) L.low = low;
   });
 }
@@ -4218,8 +4309,13 @@ function systemLayout(sys, H, sk) {
     else { if (B.low != null) b = Math.max(b, B.low + B.sp * 0.8); if (B.down != null) b = Math.min(b, B.down); }
     const y = Math.max(0, t / H);
     // l: where the staff lines are inside the band: [offset from y, height] (page fractions), for the point line.
-    out.push({ c, p, y: r3(y), h: r3((Math.min(H, b) - Math.max(0, t)) / H), l: [r3(A.t / H - y), r3((B.b - A.t) / H)], ...(sk && { sk }) });
+    const ly = parts.flatMap(x => x.lyr || []).map(l => ({ y: r3(l.a / H), h: r3((l.e - l.a + 1) / H) }));
+    out.push({ c, p, y: r3(y), h: r3((Math.min(H, b) - Math.max(0, t)) / H), l: [r3(A.t / H - y), r3((B.b - A.t) / H)], ...(sk && { sk }), ...(ly.length && { ly }) });
   }
+  // Lyrics under one staff only (a choir short score, or melody and piano): words everyone in the system reads,
+  // kept with the system. Under several staves: each staff keeps its own.
+  const withLy = out.filter(s => s.ly);
+  if (withLy.length === 1) { const ly = withLy[0].ly; delete withLy[0].ly; return { staves: out, ly }; }
   return { staves: out };
 }
 // How tilted a page is: the angle (within ±3°) at which its dark pixels pile up into the sharpest rows, i.e. at
@@ -4248,7 +4344,7 @@ async function systemsOf(n, level = 0) {
   const x0 = Math.round(c.l * g.w), x1 = Math.round(c.r * g.w);
   // A tilted scan: detect on the page straightened, then make each staff tall enough to cover its slope.
   if (!g.straight) g.straight = straighten(g, x0, x1);
-  const sg = g.straight.g, find = lv => findSystems(sg, x0, x1, lv).map(sy => sy.map(st => ({ ...st, t: Math.max(0, st.t - g.straight.e), b: Math.min(g.h - 1, st.b + g.straight.e), ...(st.low != null && { low: Math.min(g.h - 1, st.low + g.straight.e) }), ...(st.high != null && { high: Math.max(0, st.high - g.straight.e) }) })));
+  const sg = g.straight.g, find = lv => findSystems(sg, x0, x1, lv).map(sy => sy.map(st => ({ ...st, t: Math.max(0, st.t - g.straight.e), b: Math.min(g.h - 1, st.b + g.straight.e), ...(st.low != null && { low: Math.min(g.h - 1, st.low + g.straight.e) }), ...(st.high != null && { high: Math.max(0, st.high - g.straight.e) }), ...(st.lyr && { lyr: st.lyr.map(l => ({ a: Math.max(0, l.a - g.straight.e), e: Math.min(g.h - 1, l.e + g.straight.e) })) }) })));
   // Looser tries only add: systems found with stricter settings stay, looser ones fill the gaps between them.
   let systems = find(DETECT_LEVELS[0]);
   for (let k = 1; k <= level; k++) {
