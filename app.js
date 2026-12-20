@@ -2373,12 +2373,18 @@ function othIdxAt(t) {
 // Practice with a voice part, score points (Dan 2026-12-20): while other parts sing and the singer waits, the
 // score marker follows the other parts' points (a fainter marker on their staff) instead of standing still.
 // The latest point at time t of any part, when it comes after the singer's own current point; else -1.
+// (Dan 2026-12-20: the 2 s rule below; try it out.)
 function othPtAt(a, i, t) {
   if (mode !== 'practice' || !curPart()) return -1;
   let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
-  while (r > i && a[r].page == null) r--;
+  // Only points sung while the singer really waits: at least 2 s (of the track) after the singer's current point and
+  // before the singer's next one. Parts singing together with different words then keep the singer's own points,
+  // so the marker never flicks between nearly simultaneous points.
+  const k = nextFor(a, i, null), from = i >= 0 ? a[i].t + OTH_GAP : -Infinity, to = k < a.length ? a[k].t - OTH_GAP : Infinity;
+  while (r > i && (a[r].page == null || a[r].t < from || a[r].t > to)) r--;
   return r > i ? r : -1;
 }
+const OTH_GAP = 2000;
 // Where the marker of another part's point sits: on a staff of that part, else the staff nearest the point.
 function othBand(q, sc) {
   const p = anchorParts(q, null) || '';
