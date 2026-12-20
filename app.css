@@ -275,8 +275,6 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .ptghost { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; box-sizing: border-box; border: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 30%, transparent); box-shadow: 0 0 0 2px rgba(255,255,255,.7); pointer-events: none; z-index: 1; }
 .ptghost::after { content: attr(data-v); position: absolute; left: 26px; top: 50%; transform: translateY(-50%); padding: 2px 5px; border-radius: 999px; font: 700 .68rem/1 var(--f-ui); background: var(--accent); color: var(--accent-ink); white-space: nowrap; }
 .ptghost[data-v=""]::after { display: none; }
-.ptghost.oth { width: 30px; height: 30px; margin: -15px 0 0 -15px; border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: none; }
-.ptghost.oth::after { left: 30px; }
 #ptStaffBtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 /* Score highlight colours (Dan 2026-12-19). The page is white in dark mode too, so marks on it use the theme's deep
    (light-mode) accent --pa and a highlight --ph that shows on white. Settings > Look > Score highlight:
@@ -298,6 +296,7 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 /* Current position: a dashed accent ring with a pale multiplied fill (like the point preview), so the notes under it
    stay black. The next point's dot uses the accent. */
 .marker { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; box-sizing: border-box; border: 2px dashed var(--pa); background: color-mix(in srgb, var(--ph) 55%, transparent); mix-blend-mode: multiply; pointer-events: none; z-index: 2; }
+.marker.oth { opacity: .5; border-style: dotted; }
 @media (prefers-reduced-motion: no-preference) { .marker { transition: left .25s, top .25s; } .marker.pulse { animation: pulse 1.6s ease-in-out infinite; } }
 @keyframes pulse { 50% { opacity: .55; transform: scale(1.12); } }
 /* Practice: only the next point's dot fades in; all of them show in Edit. */

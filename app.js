@@ -2370,6 +2370,21 @@ function othIdxAt(t) {
   const a = piece.anchors; let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
   return r > curIdx && !forPart(a[r], curPart(), model) ? r : -1;
 }
+// Practice with a voice part, score points (Dan 2026-12-20): while other parts sing and the singer waits, the
+// score marker follows the other parts' points (a fainter marker on their staff) instead of standing still.
+// The latest point at time t of any part, when it comes after the singer's own current point; else -1.
+function othPtAt(a, i, t) {
+  if (mode !== 'practice' || !curPart()) return -1;
+  let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
+  while (r > i && a[r].page == null) r--;
+  return r > i ? r : -1;
+}
+// Where the marker of another part's point sits: on a staff of that part, else the staff nearest the point.
+function othBand(q, sc) {
+  const p = anchorParts(q, null) || '';
+  return (p && staffBand(q, p, sc)) || { lines: null };
+}
+let othPt = -1, compOth = -1;
 function markOther() {
   scoreEl.querySelectorAll('.seg.othcur').forEach(e => e.classList.remove('othcur'));
   if (othIdx < 0 || !model) return;
@@ -2836,6 +2851,7 @@ function tick() {
   let i = findIdx(t); if (introOver(piece.anchors, i, t, isLyrics() ? model : null)) i = -1;
   if (i !== curIdx) { curIdx = i; highlight(); }
   const o = othIdxAt(t); if (o !== othIdx) { othIdx = o; markOther(); }
+  if (!isLyrics() && piece.score) { const op = othPtAt(piece.anchors, curIdx, t); if (op !== othPt) { othPt = op; highlight(); } }
   tpFollow();
   compTick(t);
   navTick(t);
@@ -3773,7 +3789,7 @@ function markerY(cur, sc, band) {
   if (mode === 'practice') {
     const b = band || singerStaff(cur, sc);
     if (b?.lines) y = (b.lines[0] + b.lines[1]) / 2;
-    else {
+    else if (cur.pt) {
       const sy = systemAt(sc, cur.page, y);
       if (sy?.staves.length) y = sy.staves.map(s => staffLines(s, cur.pt[0])).map(l => [(l[0] + l[1]) / 2, Math.max(0, l[0] - y, y - l[1])]).sort((p, q) => p[1] - q[1])[0][0];
     }
@@ -3801,21 +3817,6 @@ function showPtGhosts(pg, i, page, pt) {
   for (const l of [...(sy.ly || []), ...sy.staves.flatMap(s => s.ly || [])]) {
     const wd = wordAt(l.w, pt[0]);
     pg.append(h('span', { class: 'ptghost lytri', 'aria-hidden': 'true', style: `left:${(wd ? wd[0] : pt[0]) * 100}%;top:${(l.y + l.h / 2) * 100}%` }));
-  }
-}
-// Practice (Dan 2026-12-20): the current point is also marked on the other voices' staves of its system, as the
-// Edit points preview shows it (same x, middle of each staff's lines, voice label), fainter than the singer's own
-// marker. Staves with no voices count only when no staff in the system has any. Settings › Advanced can turn it off.
-const othSpotsOn = () => ls.get('othSpots', true) && mode === 'practice';
-function showOthSpots(root, pg, cur, sc, myY) {
-  root.querySelectorAll('.ptghost.oth').forEach(g => g.remove());
-  if (!pg || !cur?.pt || cur.page == null || !sc || !othSpotsOn()) return;
-  const sy = systemAt(sc, cur.page, cur.pt[1]); if (!sy?.staves.length) return;
-  const sung = sy.staves.filter(s => s.p), list = sung.length ? sung : sy.staves;
-  for (const s of list) {
-    const l = staffLines(s, cur.pt[0]), y = (l[0] + l[1]) / 2;
-    if (Math.abs(y - myY) < 0.002) continue;   // the singer's own staff: the marker is there
-    pg.append(h('span', { class: 'ptghost oth', 'data-v': s.p ? staffVoices(s) : '', 'aria-hidden': 'true', style: `left:${cur.pt[0] * 100}%;top:${y * 100}%` }));
   }
 }
 // Experiment (Settings › Advanced, off by default): in practice, follow scrolls so the singer's own staff at the
@@ -4852,8 +4853,9 @@ function compTick(t, force) {
   while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { i = m; lo = m + 1; } else hi = m - 1; }
   { const p = curPart(); while (i >= 0 && !forPart(a[i], p, compModel)) i--; }
   if (introOver(a, i, t, compModel)) i = -1;
-  if (i === compIdx && !force) return;
-  compIdx = i; const cur = i >= 0 ? a[i] : null;
+  const oi = compModel ? -1 : othPtAt(a, i, t);
+  if (i === compIdx && oi === compOth && !force) return;
+  compIdx = i; compOth = oi; const cur = oi >= 0 ? a[oi] : i >= 0 ? a[i] : null;
   if (compModel) {
     const vc = verses(), fwd = vc && vc.md === compModel && vc.v > 0 ? vc.map.fwd : null;
     const cs = cur ? routeSegs(a, compModel, fwd)[i] : -1; compCs = cs;
@@ -4864,13 +4866,13 @@ function compTick(t, force) {
   if (!compMarker) compMarker = h('div', { class: 'marker' });
   markSoon(compEl, a, nextFor(a, i, null), piece.alt?.score);
   if (!compStaffHlEl) compStaffHlEl = h('div', { class: 'staffhl' });
-  if (!cur || cur.page == null) { compMarker.remove(); compStaffHlEl.remove(); compLyHlEl?.remove(); showOthSpots(compEl); return; }
+  if (!cur || cur.page == null) { compMarker.remove(); compStaffHlEl.remove(); compLyHlEl?.remove(); return; }
   const pg = compEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
   if (compMarker.parentNode !== pg) pg.append(compMarker);
-  const end = phraseEnd(a, i), band = curStaff(cur, piece.alt?.score);
-  placeMarker(compMarker, cur, piece.alt?.score, band);
+  compMarker.classList.toggle('oth', oi >= 0);
+  const end = phraseEnd(a, oi >= 0 ? oi : i), band = oi >= 0 ? null : curStaff(cur, piece.alt?.score);
+  placeMarker(compMarker, cur, piece.alt?.score, oi >= 0 ? othBand(cur, piece.alt?.score) : band);
   showStaffHl(compStaffHlEl, pg, band);
-  showOthSpots(compEl, pg, cur, piece.alt?.score, markerY(cur, piece.alt?.score, band));
   if (!compLyHlEl) compLyHlEl = h('div', { class: 'lyhl' });
   { const lb = lyricBand(cur, piece.alt?.score, t); showLyHl(compLyHlEl, pg, lb, lb?.x ?? cur.pt?.[0]); }
   requestAnimationFrame(() => follow(pg, true, cur.pt, compMain, end, band));
@@ -4964,7 +4966,7 @@ function lightRow(el, whole) {
 }
 function highlight(force) {
   if (!piece || !piece.score) return;
-  const a = piece.anchors, cur = curIdx >= 0 ? a[curIdx] : null;
+  const a = piece.anchors; let cur = curIdx >= 0 ? a[curIdx] : null;
   if (piece.score.kind === 'lyrics') {
     if (!model) return;
     const vc = mode === 'practice' ? verses() : null;
@@ -5002,15 +5004,17 @@ function highlight(force) {
     }
     if (!staffHlEl) staffHlEl = h('div', { class: 'staffhl' });
     if (mode === 'points') { markerEl.remove(); staffHlEl.remove(); lyHlEl?.remove(); return; }
-    if (!cur || cur.page == null) { markerEl.remove(); staffHlEl.remove(); lyHlEl?.remove(); showOthSpots(scoreEl); markSoon(scoreEl, a, nextFor(a, curIdx, null), piece.score); return; }
+    const oi = mode === 'practice' ? othPt : -1;
+    if (oi >= 0) cur = a[oi];
+    markerEl.classList.toggle('oth', oi >= 0);
+    if (!cur || cur.page == null) { markerEl.remove(); staffHlEl.remove(); lyHlEl?.remove(); markSoon(scoreEl, a, nextFor(a, curIdx, null), piece.score); return; }
     const pg = scoreEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
     if (markerEl.parentNode !== pg) pg.append(markerEl);
     markerEl.classList.toggle('pulse', !audio.paused);
     markSoon(scoreEl, a, nextFor(a, curIdx, null), piece.score);
-    const end = phraseEnd(a, curIdx), band = curStaff(cur, piece.score);
-    placeMarker(markerEl, cur, piece.score, band);
+    const end = phraseEnd(a, oi >= 0 ? oi : curIdx), band = oi >= 0 ? null : curStaff(cur, piece.score);
+    placeMarker(markerEl, cur, piece.score, oi >= 0 ? othBand(cur, piece.score) : band);
     showStaffHl(staffHlEl, pg, band);
-    showOthSpots(scoreEl, pg, cur, piece.score, markerY(cur, piece.score, band));
     if (!lyHlEl) lyHlEl = h('div', { class: 'lyhl' });
     { const lb = lyricBand(cur, piece.score, nowMs()); showLyHl(lyHlEl, pg, lb, lb?.x ?? cur.pt?.[0]); }
     requestAnimationFrame(() => follow(pg, true, cur.pt, main, end, band));
@@ -6258,7 +6262,7 @@ function settingsSheet() {
       advancedCtl(),
       ...(window.PPX?.settingsItems?.() || []),
       h('div', { class: 'field' }, h('label', { for: 'offRange' }, tx('Tap delay correction')), h('div', { class: 'range-row' }, off, offVal), h('span', { class: 'muted small' }, tx('Each tap or Next is saved this much earlier, to make up for reaction time.'))),
-      updatedCtl(), notesCtl(), lastCtl(), staffFollowCtl(), othSpotsCtl(), inspectCtl()));
+      updatedCtl(), notesCtl(), lastCtl(), staffFollowCtl(), inspectCtl()));
 }
 // Advanced user (off by default): shows the advanced UI (View JSON in ⋮ menus) and opens Settings › Advanced.
 const advancedUI = () => !!ls.get('advancedUI', false);
@@ -6276,14 +6280,6 @@ function staffFollowCtl() {
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Follow my staff (experimental)')),
     h('label', { for: 'staffFollow', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, tx('Scroll to my voice’s staff in the score')),
     h('span', { class: 'muted small' }, tx('Works on score points whose staves were set in Edit. The staff of your voice part gets a thin outline. Other points follow as usual.')));
-}
-// Advanced: the current point marked on the other voices' staves too (on by default).
-function othSpotsCtl() {
-  const c = h('input', { type: 'checkbox', id: 'othSpots' }); c.checked = ls.get('othSpots', true);
-  c.onchange = () => { ls.set('othSpots', c.checked); if (piece) { highlight(true); compTick(nowMs(), true); } };
-  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Other voices in the score')),
-    h('label', { for: 'othSpots', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, tx('Mark the current spot on the other voices’ staves')),
-    h('span', { class: 'muted small' }, tx('Works on score pages whose staves were set in Edit, like the preview in Edit points.')));
 }
 // Advanced: notes in the text ("[! Verse 2 goes up]"), shown by default.
 function notesCtl() {
