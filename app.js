@@ -628,6 +628,8 @@ function lyricModel(sc) {
     lineSegs[li] = [];
     const line = lines[li];
     if (emptySec.has(li) && !virt.has(li)) { const seg = { index: segs.length, line: li, ch: 0, end: 0, brk: false, empty: true, text: labels[li] }; segs.push(seg); byKey.set(li + ':0', seg.index); lineSegs[li].push(seg); return; }
+    // A line of marks only ("[m.17]", "[mf]", "[#B]") can take a time too: one seg, no point in order. Notes alone don't.
+    if (marks[li] && !virt.has(li) && [...line.matchAll(MARK_RE)].some(x => { const d = markOf(x[1]); return d && d.k !== 'note'; })) { const seg = { index: segs.length, line: li, ch: 0, end: 0, brk: false, empty: true, mark: true, text: line.trim() }; segs.push(seg); byKey.set(li + ':0', seg.index); lineSegs[li].push(seg); return; }
     if (labels[li] || partLbl[li] != null || marks[li]) return;
     const first = prefixEnd[li] || line.search(/\S/); if (first < 0) return;
     const lend = joinEnd(line) ?? line.length;
@@ -814,14 +816,30 @@ function marginBars(div) {
   return div;
 }
 // A line of marks only ("[m.17]", "[! Higher this time]"): one row of chips, or a note box.
-function markRow(line, ed, vl) {
-  if (ed) { const d = h('div', { class: 'mline' + (vl ? ' virt' : '') }); fillText(d, line.trim(), true, 0, 0, false); if (vl) d.contentEditable = 'false'; return d; }
+// sg: the line's seg (marks-only lines can take a time), els: the view's seg elements; timed: practice shows it as a
+// line that lights up and can be tapped only when it has a time.
+function markRow(line, ed, vl, sg, els, timed) {
+  if (ed) {
+    const d = h('div', { class: 'mline' + (vl ? ' virt' : '') + (sg ? ' tmark' : '') });
+    if (sg) { d.dataset.seg = sg.index; d.append(gutterFor(sg.line, [sg], '', false, true)); }
+    const sp = sg ? h('span', { class: 'seg mseg', 'data-i': sg.index }) : d; fillText(sp, line.trim(), true, 0, 0, false);
+    if (sg) { d.append(sp); if (els) els[sg.index] = sp; }
+    if (vl) d.contentEditable = 'false'; return d;
+  }
   const toks = [...line.matchAll(MARK_RE)].map(m => [markOf(m[1]), m[0]]).filter(x => x[0] && (x[0].k !== 'note' || showNotes()));
   if (!toks.length) return null;
   const onlyNotes = toks.every(x => x[0].k === 'note');
   const d = h('div', { class: 'mline' + (onlyNotes ? ' nline' : '') + (vl ? ' virt' : '') });
-  for (const [x, raw] of toks) d.append(x.k === 'note' && onlyNotes ? h('span', { class: 'mk-notebox' }, x.text) : markChip(x, raw), ' ');
-  return marginBars(d);
+  const box = sg && timed ? h('span', { class: 'seg mseg', 'data-i': sg.index }) : d;
+  for (const [x, raw] of toks) box.append(x.k === 'note' && onlyNotes ? h('span', { class: 'mk-notebox' }, x.text) : markChip(x, raw), ' ');
+  if (box !== d) d.append(box);
+  marginBars(d);
+  if (box !== d && els) {
+    // "[#41]" alone sits beside the next line: its bar number is what lights up.
+    const bm = d.classList.contains('onlybar') ? d.querySelector('.barm') : null;
+    if (bm) { box.remove(); bm.classList.add('seg', 'mseg'); bm.dataset.i = sg.index; els[sg.index] = bm; } else els[sg.index] = box;
+  }
+  return d;
 }
 function segOf(a, md = model) {
   if (!a || a.line == null || !md) return -1;
@@ -840,11 +858,11 @@ function verseInfo(md, anchors) {
     if (labelled) {
       if (md.labels[li]) { cur = { lines: [], alts: [], name: md.labels[li] }; blocks.push(cur); return; }
       if (md.virt.has(li)) cur.virtual = true;
-      if (md.lineSegs[li].length) { if (!cur) { cur = { lines: [], alts: [], name: '' }; blocks.push(cur); } cur.lines.push(li); }
+      if (md.lineSegs[li].length && !md.lineSegs[li][0].mark) { if (!cur) { cur = { lines: [], alts: [], name: '' }; blocks.push(cur); } cur.lines.push(li); }
       return;
     }
     // older pieces without labels: blank lines separate verses
-    if (md.lineSegs[li].length) { if (!cur) { cur = { lines: [], alts: [] }; blocks.push(cur); } cur.lines.push(li); } else if (md.partLbl?.[li] == null && !md.marks?.[li]) cur = null;
+    if (md.lineSegs[li].length && !md.lineSegs[li][0].mark) { if (!cur) { cur = { lines: [], alts: [] }; blocks.push(cur); } cur.lines.push(li); } else if (md.partLbl?.[li] == null && !md.marks?.[li]) cur = null;
   });
   for (let k = blocks.length - 1; k >= 0; k--) if (!blocks[k].lines.length) blocks.splice(k, 1);
   const timed = new Set(anchors.map(a => a.line).filter(x => x != null));
@@ -1312,7 +1330,8 @@ function parseLyricLines(lyr) {
     // "0:05 [Intro]": the time (or @N) of a section with no words, which is timed on its label line.
     { const c = codes(line); let rest = c.rest, m;
       if (!c.any && (m = rest.match(TS_END)) && okTs(m[1]) && labelOf(rest.slice(0, m.index))) { c.ts.push(Math.round(tsToMs(m[1]))); c.any = true; rest = rest.slice(0, m.index); }
-      if (c.any && labelOf(rest) && partsOf(labelOf(rest).inner) == null) { put(c, li, 0); return rest.trim(); } }
+      if (!c.any && (m = rest.match(TS_END)) && okTs(m[1]) && isMarkLine(rest.slice(0, m.index))) { c.ts.push(Math.round(tsToMs(m[1]))); c.any = true; rest = rest.slice(0, m.index); }
+      if (c.any && ((labelOf(rest) && partsOf(labelOf(rest).inner) == null) || isMarkLine(rest))) { put(c, li, 0); return rest.trim(); } }
     // "words |" at the end: the next line goes on from this one (soft break on two lines); the "|" stays in the text.
     const je = joinEnd(line), joined = je != null; if (joined) line = line.slice(0, je);
     const parts = line.split('|'); let s = '';
@@ -1416,7 +1435,7 @@ function pieceToPower(p) {
     const LEADX = new RegExp(String.raw`^\s*[\[(]?` + TS + String.raw`[\])]?\s*`);
     md.lines.forEach((line, li) => {
       if (li >= md.realCount) return;
-      if (md.labels[li]) {
+      if (md.labels[li] || md.lineSegs[li][0]?.mark) {
         const es = md.lineSegs[li][0]; let pre = '';
         if (es && linked && mp.jumps.has(es.index)) pre = (mp.jumps.get(es.index) < 0 ? '@-' : '@' + (mp.jumps.get(es.index) + 1)) + ' ';
         else if (es && firstT.has(es.index)) pre = fmtTs(firstT.get(es.index)) + ' ';
@@ -2172,8 +2191,8 @@ function renderStepRow() {
   // No timings yet: the position bar and play button have nothing to do.
   $('#dock .prog').classList.toggle('noclock', on && !piece.anchors.length);
   if (!on) return;
-  const cur = curSeg(), nx = model.segs[cur + 1];
-  $('#lineNextLbl').textContent = cur < 0 ? model.segs[0].text : nx ? nx.text : tx('End of the text');
+  const cur = curSeg(), nx = model.segs.find(x => x.index > cur && !(x.mark && !segEls[x.index]));
+  $('#lineNextLbl').textContent = cur < 0 ? (nx?.text || '') : nx ? nx.text : tx('End of the text');
   $('#lineNext b').textContent = cur < 0 ? tx('Start') : tx('Next line');
 }
 function curSeg() { return manSeg >= 0 ? manSeg : lastCs; }
@@ -2187,7 +2206,7 @@ function setManual(i, t) {
   const k = navSecs.findIndex(x => x.segs.includes(i)); navCur = k; document.querySelectorAll('.navtab, .navmap-b').forEach(b => b.classList.toggle('on', +b.dataset.k === k));
 }
 function segTime(i) { const k = piece.anchors.findIndex(a => segOf(a) === i); return k >= 0 ? piece.anchors[k].t + 5 : null; }
-function stepLine(d) { const c = curSeg(); const i = c < 0 ? 0 : c + d; if (i < 0 || i >= model.segs.length) return toast(d > 0 ? tx('That was the last line.') : tx('This is the first line.')); setManual(i, segTime(i)); }
+function stepLine(d) { const c = curSeg(); let i = c < 0 ? 0 : c + d; const mk = j => model.segs[j]?.mark && !segEls[j]; while (mk(i)) i += d < 0 ? -1 : 1; if (i < 0 || i >= model.segs.length) return toast(d > 0 ? tx('That was the last line.') : tx('This is the first line.')); setManual(i, segTime(i)); }
 function stepSection(d) {
   const c = Math.max(0, curSeg());
   if (!navSecs.length) return d > 0 ? setManual(model.segs.length - 1, segTime(model.segs.length - 1)) : setManual(0, segTime(0));
@@ -2700,7 +2719,7 @@ function timePop(seg, anchor) {
     lastUserScroll = Date.now(); done(); show(); seekTo(Math.max(0, a.t - 500)); };
   const minus = h('button', { type: 'button', class: 'btn', 'aria-label': tx('Earlier by a tenth of a second'), onclick: () => nudge(-100) }, '−0.1s');
   const plus = h('button', { type: 'button', class: 'btn', 'aria-label': tx('Later by a tenth of a second'), onclick: () => nudge(100) }, '+0.1s');
-  const rm = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); pushUndo(); takeActive = false; piece.anchors = piece.anchors.filter(x => x !== a); if (+seg === 0 && !lineTimings(0).length) piece.noAutoStart = firstKey(); done(); toast(tx('Removed this time. Undo brings it back.')); } }, tx('Remove'));
+  const rm = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); pushUndo(); takeActive = false; piece.anchors = piece.anchors.filter(x => x !== a); if (+seg === firstSeg()?.index && !lineTimings(+seg).length) piece.noAutoStart = firstKey(); done(); toast(tx('Removed this time. Undo brings it back.')); } }, tx('Remove'));
   const sep = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (a) { closeTimePop(); splitTimeSheet(seg, a); } } }, tx('Time per part…'));
   const rr = +seg < onePassEnd() ? h('button', { type: 'button', class: 'btn', onclick: () => { closeTimePop(); startRerec(+seg); } }, tx('Re-record from here')) : null;
   const clr = h('button', { type: 'button', class: 'btn danger', onclick: () => { closeTimePop(); clearSheet(+seg); } }, tx('Clear times…'));
@@ -2871,7 +2890,7 @@ function cdTick(t) {
   if (piece && mode === 'practice') {
     const rate = audio.playbackRate || 1;
     const add = (md, els, idx, cs, a) => {
-      if (!md || cs < 0 || idx < 0 || !md.segs[cs]?.empty) return;
+      if (!md || cs < 0 || idx < 0 || !md.segs[cs]?.empty || md.segs[cs].mark) return;
       const k = wordsAt(a, idx, md); if (k >= a.length) return;
       const left = (a[k].t - t) / 1000 / rate; if (!(left > 0)) return;
       const row = els[cs]?.parentNode; if (row) want.push([row, Math.ceil(left)]);
@@ -3036,10 +3055,11 @@ function ptPop(seg) {
   const auto = prev + 1 < pts.length ? prev + 1 : -1;
   const mv = h('input', { type: 'checkbox', checked: ls.get('ptShift', true), onchange: () => ls.set('ptShift', mv.checked) });
   const sel = h('select', { 'aria-label': tx('Score point'), onchange: () => setPtLink(seg, sel.value, mv.checked) },
-    h('option', { value: 'auto' }, auto >= 0 ? tx('In order (point {n})', { n: auto + 1 }) : tx('In order (no points left)')),
+    // A section without words or a line of marks takes no point in order: only a chosen one.
+    h('option', { value: 'auto' }, sg.empty ? tx('No point (default)') : auto >= 0 ? tx('In order (point {n})', { n: auto + 1 }) : tx('In order (no points left)')),
     pts.map((q, i) => h('option', { value: String(i + 1) }, tx('Point {n} · p.{page}', { n: i + 1, page: q.page + 1 }))),
-    h('option', { value: '0' }, tx('No point')));
-  sel.value = j == null ? 'auto' : String(j < 0 ? 0 : j + 1);
+    sg.empty ? null : h('option', { value: '0' }, tx('No point')));
+  sel.value = j == null || (sg.empty && j < 0) ? 'auto' : String(j < 0 ? 0 : j + 1);
   // Reuse points: copy an earlier section's points onto this section, or give points a…b to this line and the next ones.
   const secs = textSections(), mySec = secs.find(x => x.segs.includes(seg));
   const from = mySec ? secs.filter(x => x !== mySec && x.li >= 0 && x.li < mySec.li && x.segs.some(i => gptMap.segPt[i] >= 0)) : [];
@@ -3168,7 +3188,7 @@ function renderLyrics() {
       if (!vl && (many || model.secTracks[li])) d.append(h('span', { class: 'stk', contenteditable: 'false', role: 'button', tabindex: '0', title: tx('Which tracks have this section'), 'data-li': li, 'data-raw': line.trim() }, model.secTracks[li] ? '♪ ' + model.secTracks[li].join(', ') : tx('♪ All tracks')));
       scoreEl.append(d); const er = emptyRow(model, li, true, segEls); if (er) scoreEl.append(er); return;
     }
-    if (model.marks[li]) { const r = markRow(line, ed, vl); if (r) scoreEl.append(r); return; }
+    if (model.marks[li]) { const ms = model.lineSegs[li]?.[0]; const r = markRow(line, ed, vl, ms, segEls, ms && piece.anchors.some(a => a.line === li)); if (r) scoreEl.append(r); return; }
     if (model.partLbl[li] != null) { const pl = model.partLbl[li]; prevLp = pl; const d = h('div', { class: 'sect plabel' + (vl ? ' virt' : ''), 'data-p': pl || 'all' }); if (ed) d.textContent = line.trim(); else d.append(partChip(pl)); if (vl && ed) d.contentEditable = 'false'; scoreEl.append(d); return; }
     const segs = model.lineSegs[li];
     if (!segs.length) { prevLp = null; const g = h('div', { class: 'gap' + (vl ? ' virt' : '') }); if (ed && !vl) g.append(h('br')); if (vl) g.contentEditable = 'false'; scoreEl.append(g); return; }
@@ -3566,6 +3586,8 @@ function commitLyricEdits() {
     let mk = null; for (const m of L.marks) if (m.pos <= off) mk = m; if (!mk && k === 0) mk = L.marks[0];
     if (mk && !oldToNew.has(mk.old) && typedSegs[n]) oldToNew.set(mk.old, typedSegs[n].index);
   });
+  // A line of marks only ("[m.17]") keeps its time while it stays a line of marks.
+  lines.forEach((L, i) => { const ns = newModel.lineSegs[i]?.[0], mk = L.marks[0]; if (ns?.mark && mk && oldModel.segs[mk.old]?.mark && !oldToNew.has(mk.old)) oldToNew.set(mk.old, ns.index); });
   // A section with no words keeps its time; once words are typed into it, the time goes to its first line.
   const taken = new Set(oldToNew.values());
   lines.forEach((L, i) => {
@@ -3585,7 +3607,13 @@ function commitLyricEdits() {
   const typed = new Set(r.anchors.map(a => a.line + ':' + a.ch));
   pushUndo();
   const vLinks = (piece.score.links || []).filter(l => l.line >= oldModel.realCount).map(l => moveVirt(l, oldModel, newModel, lm)).filter(Boolean);
-  piece.score = { ...piece.score, text: r.text, breaks: r.breaks, links: [...r.links, ...vLinks] };
+  // Sections without words and lines of marks show no "@N" in the text: their score point links move with them.
+  const rk = new Set(r.links.map(l => l.line + ':' + l.ch));
+  const eLinks = (piece.score.links || []).filter(l => l.line < oldModel.realCount && oldModel.segs[segOf(l, oldModel)]?.empty).map(l => {
+    const n = oldToNew.get(segOf(l, oldModel)), sg = n != null ? newModel.segs[n] : null;
+    return sg?.empty && !rk.has(sg.line + ':' + sg.ch) ? { point: l.point, line: sg.line, ch: sg.ch } : null;
+  }).filter(Boolean);
+  piece.score = { ...piece.score, text: r.text, breaks: r.breaks, links: [...r.links, ...eLinks, ...vLinks] };
   piece.anchors = [...moved.filter(a => !typed.has(a.line + ':' + a.ch)), ...r.anchors].sort((a, b) => a.t - b.t);
   vCache = null;
   if (isLinked(piece)) deriveLinked(r.anchors.length ? 'lyrics' : 'sheet');
@@ -4787,7 +4815,7 @@ async function renderComp() {
       if (!compModel.joinPrev[li]) row = null;
       const line = compModel.lines[li];
       if (compModel.labels[li]) { compEl.append(marginBars(h('div', { class: 'sect' }, ...sectBody(compModel, li), compModel.secTracks[li] ? h('span', { class: 'sectfor' }, compModel.secTracks[li].join(', ')) : null))); const er = emptyRow(compModel, li, false, compSegEls); if (er) compEl.append(er); return; }
-      if (compModel.marks[li]) { const r = markRow(line, false, false); if (r) compEl.append(r); return; }
+      if (compModel.marks[li]) { const ms = compModel.lineSegs[li]?.[0]; const r = markRow(line, false, false, ms, compSegEls, ms && compAnchors().some(a => a.line === li)); if (r) compEl.append(r); return; }
       if (compModel.partLbl[li] != null) { compEl.append(h('div', { class: 'sect plabel', 'data-p': compModel.partLbl[li] || 'all' }, partChip(compModel.partLbl[li]))); return; }
       const segs = compModel.lineSegs[li];
       if (!segs.length) { compEl.append(h('div', { class: 'gap' })); return; }
@@ -5321,12 +5349,15 @@ function undo() {
 // at 0:00 when it has no time of its own. It never replaces a time on that line. Removing that 0:00 by hand keeps it
 // off until the first line changes (piece.noAutoStart holds that line's words; an older `true` no longer counts).
 // textEdit: after a text change, an [Intro] typed above a line that starts at 0:00 takes that 0:00 over.
-const firstKey = () => { const sg = model?.segs[0]; return sg ? (sg.empty ? '[' : '') + sg.text : ''; };
+// Lines of marks only ("[m.17]") are skipped: the first section or words line starts.
+const firstSeg = () => model?.segs.find(x => !x.mark);
+const firstKey = () => { const sg = firstSeg(); return sg ? (sg.empty ? '[' : '') + sg.text : ''; };
 function autoFirstTime(textEdit) {
-  if (!isLyrics() || !model?.segs.length || (typeof piece.noAutoStart === 'string' && piece.noAutoStart === firstKey())) return false;
-  const sg = model.segs[0];
-  if (piece.anchors.some(a => a.line != null && segOf(a) === 0)) return false;
-  const z = sg.empty ? piece.anchors.find(a => a.line != null && a.t === 0 && !a.parts && segOf(a) === 1) : null;
+  const sg = firstSeg();
+  if (!isLyrics() || !sg || (typeof piece.noAutoStart === 'string' && piece.noAutoStart === firstKey())) return false;
+  const i0 = sg.index, i1 = model.segs.find(x => x.index > i0 && !x.mark)?.index;
+  if (piece.anchors.some(a => a.line != null && segOf(a) === i0)) return false;
+  const z = sg.empty && i1 != null ? piece.anchors.find(a => a.line != null && a.t === 0 && !a.parts && segOf(a) === i1) : null;
   // Pieces timed before empty sections could be timed: an untimed [Intro] above a 0:00 line stays as it is when opened.
   if (sg.empty && piece.anchors.some(a => a.line != null && a.t === 0) && !(textEdit && z)) return false;
   piece.anchors = [{ t: 0, line: sg.line, ch: sg.ch }, ...piece.anchors.filter(a => a !== z)].sort((a, b) => a.t - b.t);
@@ -5366,7 +5397,10 @@ function onePassCalc() {
 }
 // Timing for some parts (e.g. T+B or S+A+T): Next goes only to lines tagged with exactly those parts. All: every line.
 const linePartsOf = line => { const x = model?.lineParts[line] || ''; return x === 'SATB' ? '' : x; };
-function nextSegFor(cs) { const cpy = cs >= 0 && copyOfSeg(cs); if (cpy?.same && cpy.segs[0] === cs) cs = cpy.segs[cpy.segs.length - 1]; let n = cs + 1; const p = editFor; while (p && n < model.segs.length && linePartsOf(model.segs[n].line) !== p) n++; return n >= onePassEnd() ? model.segs.length : n; }
+function nextSegFor(cs) { const cpy = cs >= 0 && copyOfSeg(cs); if (cpy?.same && cpy.segs[0] === cs) cs = cpy.segs[cpy.segs.length - 1]; let n = cs + 1; const p = editFor;
+  // Lines of marks only ("[m.17]") are skipped unless they already have a time (set one from the gutter).
+  const markOff = i => model.segs[i].mark && !piece.anchors.some(a => a.line === model.segs[i].line);
+  while (n < model.segs.length && ((p && linePartsOf(model.segs[n].line) !== p) || markOff(n))) n++; return n >= onePassEnd() ? model.segs.length : n; }
 function nextSeg() {
   commitLyricEdits();
   if (!model) return;

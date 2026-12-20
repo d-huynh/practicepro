@@ -492,6 +492,7 @@ const S = {
   'No score point. Change': { de: 'Kein Notenpunkt. Ändern', uk: 'Немає точки в нотах. Змінити' },
   'In order (point {n})': { de: 'Der Reihe nach (Punkt {n})', uk: 'По черзі (точка {n})' },
   'In order (no points left)': { de: 'Der Reihe nach (keine Punkte mehr)', uk: 'По черзі (точок більше немає)' },
+  'No point (default)': { de: 'Kein Punkt (Standard)', uk: 'Без точки (типово)' },
   'No point': { de: 'Kein Punkt', uk: 'Без точки' },
   'No score point': { de: 'Kein Notenpunkt', uk: 'Немає точки в нотах' },
   'Reuse points:': { de: 'Punkte wiederverwenden:', uk: 'Повторно використати точки:' },

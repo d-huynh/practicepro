@@ -857,3 +857,8 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 .pnote-from { display: block; margin-bottom: 2px; }
 .pnote + .pnote { margin-top: 6px; }
 .pl-snote { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); font-size: .8rem; white-space: pre-wrap; }
+/* A line of marks only ("[m.17]") with a time: gutter like a text line (Edit), lights up while current (practice). */
+.lyrics.editing .mline.tmark { position: relative; min-height: 1.6em; }
+.lyrics.editing .mline.tmark .gtag { font-size: 1rem; }
+.lyrics .mline .mseg { padding: .1em .2em; }
+.lyrics .barm.mseg.cur { color: var(--hl-ink); border-color: var(--hl); }
