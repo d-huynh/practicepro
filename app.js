@@ -3801,6 +3801,21 @@ function showPtGhosts(pg, i, page, pt) {
   for (const l of [...(sy.ly || []), ...sy.staves.flatMap(s => s.ly || [])])
     pg.append(h('span', { class: 'ptghost lytri', 'aria-hidden': 'true', style: `left:${pt[0] * 100}%;top:${(l.y + l.h / 2) * 100}%` }));
 }
+// Practice (Dan 2026-12-20): the current point is also marked on the other voices' staves of its system, as the
+// Edit points preview shows it (same x, middle of each staff's lines, voice label), fainter than the singer's own
+// marker. Staves with no voices count only when no staff in the system has any. Settings › Advanced can turn it off.
+const othSpotsOn = () => ls.get('othSpots', true) && mode === 'practice';
+function showOthSpots(root, pg, cur, sc, myY) {
+  root.querySelectorAll('.ptghost.oth').forEach(g => g.remove());
+  if (!pg || !cur?.pt || cur.page == null || !sc || !othSpotsOn()) return;
+  const sy = systemAt(sc, cur.page, cur.pt[1]); if (!sy?.staves.length) return;
+  const sung = sy.staves.filter(s => s.p), list = sung.length ? sung : sy.staves;
+  for (const s of list) {
+    const l = staffLines(s, cur.pt[0]), y = (l[0] + l[1]) / 2;
+    if (Math.abs(y - myY) < 0.002) continue;   // the singer's own staff: the marker is there
+    pg.append(h('span', { class: 'ptghost oth', 'data-v': s.p ? staffVoices(s) : '', 'aria-hidden': 'true', style: `left:${cur.pt[0] * 100}%;top:${y * 100}%` }));
+  }
+}
 // Experiment (Settings › Advanced, off by default): in practice, follow scrolls so the singer's own staff at the
 // current point is in view and gets a thin highlight. Spots with no staves, or no staff for the part, follow as before.
 const staffFollowOn = () => ls.get('staffFollow', false) && mode === 'practice';
@@ -4821,12 +4836,13 @@ function compTick(t, force) {
   if (!compMarker) compMarker = h('div', { class: 'marker' });
   markSoon(compEl, a, nextFor(a, i, null), piece.alt?.score);
   if (!compStaffHlEl) compStaffHlEl = h('div', { class: 'staffhl' });
-  if (!cur || cur.page == null) { compMarker.remove(); compStaffHlEl.remove(); compLyHlEl?.remove(); return; }
+  if (!cur || cur.page == null) { compMarker.remove(); compStaffHlEl.remove(); compLyHlEl?.remove(); showOthSpots(compEl); return; }
   const pg = compEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
   if (compMarker.parentNode !== pg) pg.append(compMarker);
   const end = phraseEnd(a, i), band = curStaff(cur, piece.alt?.score);
   placeMarker(compMarker, cur, piece.alt?.score, band);
   showStaffHl(compStaffHlEl, pg, band);
+  showOthSpots(compEl, pg, cur, piece.alt?.score, markerY(cur, piece.alt?.score, band));
   if (!compLyHlEl) compLyHlEl = h('div', { class: 'lyhl' });
   showLyHl(compLyHlEl, pg, lyricBand(cur, piece.alt?.score, t), cur.pt?.[0]);
   requestAnimationFrame(() => follow(pg, true, cur.pt, compMain, end, band));
@@ -4958,7 +4974,7 @@ function highlight(force) {
     }
     if (!staffHlEl) staffHlEl = h('div', { class: 'staffhl' });
     if (mode === 'points') { markerEl.remove(); staffHlEl.remove(); lyHlEl?.remove(); return; }
-    if (!cur || cur.page == null) { markerEl.remove(); staffHlEl.remove(); lyHlEl?.remove(); markSoon(scoreEl, a, nextFor(a, curIdx, null), piece.score); return; }
+    if (!cur || cur.page == null) { markerEl.remove(); staffHlEl.remove(); lyHlEl?.remove(); showOthSpots(scoreEl); markSoon(scoreEl, a, nextFor(a, curIdx, null), piece.score); return; }
     const pg = scoreEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
     if (markerEl.parentNode !== pg) pg.append(markerEl);
     markerEl.classList.toggle('pulse', !audio.paused);
@@ -4966,6 +4982,7 @@ function highlight(force) {
     const end = phraseEnd(a, curIdx), band = curStaff(cur, piece.score);
     placeMarker(markerEl, cur, piece.score, band);
     showStaffHl(staffHlEl, pg, band);
+    showOthSpots(scoreEl, pg, cur, piece.score, markerY(cur, piece.score, band));
     if (!lyHlEl) lyHlEl = h('div', { class: 'lyhl' });
     showLyHl(lyHlEl, pg, lyricBand(cur, piece.score, nowMs()), cur.pt?.[0]);
     requestAnimationFrame(() => follow(pg, true, cur.pt, main, end, band));
@@ -6213,7 +6230,7 @@ function settingsSheet() {
       advancedCtl(),
       ...(window.PPX?.settingsItems?.() || []),
       h('div', { class: 'field' }, h('label', { for: 'offRange' }, tx('Tap delay correction')), h('div', { class: 'range-row' }, off, offVal), h('span', { class: 'muted small' }, tx('Each tap or Next is saved this much earlier, to make up for reaction time.'))),
-      updatedCtl(), notesCtl(), lastCtl(), staffFollowCtl(), inspectCtl()));
+      updatedCtl(), notesCtl(), lastCtl(), staffFollowCtl(), othSpotsCtl(), inspectCtl()));
 }
 // Advanced user (off by default): shows the advanced UI (View JSON in ⋮ menus) and opens Settings › Advanced.
 const advancedUI = () => !!ls.get('advancedUI', false);
@@ -6231,6 +6248,14 @@ function staffFollowCtl() {
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Follow my staff (experimental)')),
     h('label', { for: 'staffFollow', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, tx('Scroll to my voice’s staff in the score')),
     h('span', { class: 'muted small' }, tx('Works on score points whose staves were set in Edit. The staff of your voice part gets a thin outline. Other points follow as usual.')));
+}
+// Advanced: the current point marked on the other voices' staves too (on by default).
+function othSpotsCtl() {
+  const c = h('input', { type: 'checkbox', id: 'othSpots' }); c.checked = ls.get('othSpots', true);
+  c.onchange = () => { ls.set('othSpots', c.checked); if (piece) { highlight(true); compTick(nowMs(), true); } };
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Other voices in the score')),
+    h('label', { for: 'othSpots', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, tx('Mark the current spot on the other voices’ staves')),
+    h('span', { class: 'muted small' }, tx('Works on score pages whose staves were set in Edit, like the preview in Edit points.')));
 }
 // Advanced: notes in the text ("[! Verse 2 goes up]"), shown by default.
 function notesCtl() {
