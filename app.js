@@ -3798,8 +3798,10 @@ function showPtGhosts(pg, i, page, pt) {
     pg.append(h('span', { class: 'ptghost', 'data-p': s.p || 'acc', 'data-v': s.p ? staffVoices(s) : '', title: tx('Where point {n} sits on each staff in practice', { n: i + 1 }), style: `left:${pt[0] * 100}%;top:${y * 100}%` }));
   }
   // The triangle practice shows on the line of words being sung, on each line of text of the system.
-  for (const l of [...(sy.ly || []), ...sy.staves.flatMap(s => s.ly || [])])
-    pg.append(h('span', { class: 'ptghost lytri', 'aria-hidden': 'true', style: `left:${pt[0] * 100}%;top:${(l.y + l.h / 2) * 100}%` }));
+  for (const l of [...(sy.ly || []), ...sy.staves.flatMap(s => s.ly || [])]) {
+    const wd = wordAt(l.w, pt[0]);
+    pg.append(h('span', { class: 'ptghost lytri', 'aria-hidden': 'true', style: `left:${(wd ? wd[0] : pt[0]) * 100}%;top:${(l.y + l.h / 2) * 100}%` }));
+  }
 }
 // Practice (Dan 2026-12-20): the current point is also marked on the other voices' staves of its system, as the
 // Edit points preview shows it (same x, middle of each staff's lines, voice label), fainter than the singer's own
@@ -3851,6 +3853,13 @@ function verseNow(t) {
 }
 // Practice: the printed line of words for the current verse on the singer's staff (or the system's shared
 // lines), from Detect (staff.ly / system.ly). One line only: it is every verse's. More lines than verses sung: none.
+// The word (syllable) of a detected line of text that a point at x belongs to: the one under it, else the first that
+// starts a little after it (points often sit just before the note), else the nearest. w = [[left, right], …].
+function wordAt(w, x) {
+  if (!w?.length) return null;
+  return w.find(([p, q]) => x >= p - 0.003 && x <= q + 0.003) || w.find(([p]) => p > x && p - x < 0.04)
+    || w.filter(([p, q]) => Math.abs((p + q) / 2 - x) < 0.05).sort((A, B) => Math.abs((A[0] + A[1]) / 2 - x) - Math.abs((B[0] + B[1]) / 2 - x))[0] || null;
+}
 function lyricBand(cur, sc, t) {
   if (!cur?.pt || cur.page == null || !sc || sc.kind === 'lyrics' || mode !== 'practice') return null;
   const sy = systemAt(sc, cur.page, cur.pt[1]); if (!sy) return null;
@@ -3861,7 +3870,9 @@ function lyricBand(cur, sc, t) {
   if (!lines) return null;
   const v = verseNow(t), l = lines.length === 1 ? lines[0] : lines[v]; if (!l) return null;
   // Generously taller than the detected line (its soft edges fade out), so tall letters and descenders sit inside.
-  const pad = l.h * 0.55; return { top: l.y - pad, bottom: l.y + l.h + pad };
+  // The triangle points at the word the point sits over (detected words), else at the point itself.
+  const near = wordAt(l.w, cur.pt[0]);
+  const pad = l.h * 0.55; return { top: l.y - pad, bottom: l.y + l.h + pad, x: near ? near[0] : null };
 }
 let staffEdit = false;
 const staffOn = () => staffEdit && (mode === 'points' || mode === 'sync') && isPages();
@@ -4304,7 +4315,7 @@ async function redetectIn(n, si, old) {
   try {
     for (let lv = 0; lv < DETECT_LEVELS.length && !got; lv++) {
       const r = await systemsOf(n, lv); if (!r) break;
-      const list = r.systems.map(sys => systemLayout(sys, r.H, r.sk)).filter(here);
+      const list = r.systems.map(sys => systemLayout(sys, r.H, r.sk, r.W)).filter(here);
       if (list.length) got = list;
     }
   } catch (e) { toast(tx('Could not read the page: {error}', { error: e.message || e }), 5000); return; }
@@ -4523,6 +4534,21 @@ function lyricCuts(systems, dark, w, H, x0, x1) {
     const pad = Math.max(1, Math.round(sp * 0.25));
     out.forEach((l, i) => { l.a = Math.max(a, i ? Math.max(out[i - 1].e + 1, l.a - pad) : l.a - pad); l.e = Math.min(e, out[i + 1] ? Math.min(out[i + 1].a - 1, l.e + pad) : l.e + pad); });
     for (let i = 1; i < out.length; i++) if (out[i].a <= out[i - 1].e) out[i].a = out[i - 1].e + 1;   // touching lines
+    // Where the words (syllables) of each line are across the page: ink pieces split at gaps wider than a third of
+    // half a staff space; thin flat pieces (hyphens, extender lines) and anything left of the music are left out.
+    // w = [[left, right], …] in pixels.
+    for (const l of out) {
+      const lh = l.e - l.a + 1, gapPx = Math.max(3, Math.round(sp * 0.4)), col = new Uint16Array(x1 - x0);
+      const ya = l.a + Math.round(lh * 0.3), ye = l.e - Math.round(lh * 0.3);   // the letters' middle: tails and accents don't bridge words
+      for (let x = xs; x < x1; x++) if (!thru[x - x0]) { let c = 0; for (let y = ya; y <= ye; y++) c += dark[y * w + x]; col[x - x0] = c; }
+      const ws = []; let cur = null;
+      for (let i = 0; i < col.length; i++) { if (!col[i]) continue; if (cur && i - cur[1] <= gapPx) cur[1] = i; else { cur = [i, i]; ws.push(cur); } }
+      l.w = ws.filter(([p, q]) => {
+        let top = l.e, bot = l.a;
+        for (let y = l.a; y <= l.e; y++) for (let x = x0 + p; x <= x0 + q; x++) if (dark[y * w + x]) { if (y < top) top = y; if (y > bot) bot = y; break; }
+        return bot - top + 1 > lh * 0.3;
+      }).map(([p, q]) => [x0 + p, x0 + q]);
+    }
     return out;
   };
   const touch = (b, row, sp) => Math.min(Math.abs(b.a - row), Math.abs(b.e - row)) <= sp * 0.6;
@@ -4560,7 +4586,9 @@ function guessStaves(n) {
   return G[n] || Array.from({ length: n }, () => ['tr', '']);
 }
 // One detected system as staff bands (fractions of the page height).
-function systemLayout(sys, H, sk) {
+function systemLayout(sys, H, sk, W) {
+  // A line of text as stored: top and height (page height fractions), and its words' left and right edges (page width).
+  const lyOut = l => ({ y: r3(l.a / H), h: r3((l.e - l.a + 1) / H), ...(W && l.w?.length && { w: l.w.map(([p, q]) => [r3(p / W), r3(q / W)]) }) });
   const kinds = guessStaves(sys.length), out = [];
   let i = 0;
   for (const [c, p] of kinds) {
@@ -4575,14 +4603,14 @@ function systemLayout(sys, H, sk) {
     else { if (B.low != null) b = Math.max(b, B.low + B.sp * 0.8); if (B.down != null) b = Math.min(b, B.down); }
     const y = Math.max(0, t / H);
     // l: where the staff lines are inside the band: [offset from y, height] (page fractions), for the point line.
-    const ly = parts.flatMap(x => x.lyrBelow ? [] : x.lyr || []).map(l => ({ y: r3(l.a / H), h: r3((l.e - l.a + 1) / H) }));
+    const ly = parts.flatMap(x => x.lyrBelow ? [] : x.lyr || []).map(lyOut);
     out.push({ c, p, y: r3(y), h: r3((Math.min(H, b) - Math.max(0, t)) / H), l: [r3(A.t / H - y), r3((B.b - A.t) / H)], ...(sk && { sk }), ...(ly.length && { ly }) });
   }
   // Lines between staves belong to the staff above them. Lines under the system, with no staff below them before
   // the next system, are the whole system's (Dan), and so are lines in a system's only gap with words. Practice falls back to the system's lines, or to the one staff
   // that has lines, for a singer whose staff has none.
   const L = sys[sys.length - 1];
-  const below = L.lyrBelow ? L.lyr.map(l => ({ y: r3(l.a / H), h: r3((l.e - l.a + 1) / H) })) : [];
+  const below = L.lyrBelow ? L.lyr.map(lyOut) : [];
   if (below.length) { const Z = out[out.length - 1], top = r3(below[0].y - 0.002); if (Z.y + Z.h > top && top > Z.y + 0.01) Z.h = r3(top - Z.y); return { staves: out, ly: below }; }
   // Words in one gap only (a hymn: verses between the treble and bass staff) are everyone's too.
   const withLy = out.filter(s => s.ly);
@@ -4622,7 +4650,7 @@ async function systemsOf(n, level = 0) {
   const x0 = Math.round(c.l * g.w), x1 = Math.round(c.r * g.w);
   // A tilted scan: detect on the page straightened, then make each staff tall enough to cover its slope.
   if (!g.straight) g.straight = straighten(g, x0, x1);
-  const sg = g.straight.g, find = lv => findSystems(sg, x0, x1, lv).map(sy => sy.map(st => ({ ...st, t: Math.max(0, st.t - g.straight.e), b: Math.min(g.h - 1, st.b + g.straight.e), ...(st.low != null && { low: Math.min(g.h - 1, st.low + g.straight.e) }), ...(st.high != null && { high: Math.max(0, st.high - g.straight.e) }), ...(st.lyr && { lyr: st.lyr.map(l => ({ a: Math.max(0, l.a - g.straight.e), e: Math.min(g.h - 1, l.e + g.straight.e) })) }) })));
+  const sg = g.straight.g, find = lv => findSystems(sg, x0, x1, lv).map(sy => sy.map(st => ({ ...st, t: Math.max(0, st.t - g.straight.e), b: Math.min(g.h - 1, st.b + g.straight.e), ...(st.low != null && { low: Math.min(g.h - 1, st.low + g.straight.e) }), ...(st.high != null && { high: Math.max(0, st.high - g.straight.e) }), ...(st.lyr && { lyr: st.lyr.map(l => ({ ...l, a: Math.max(0, l.a - g.straight.e), e: Math.min(g.h - 1, l.e + g.straight.e) })) }) })));
   // Looser tries only add: systems found with stricter settings stay, looser ones fill the gaps between them.
   let systems = find(DETECT_LEVELS[0]);
   for (let k = 1; k <= level; k++) {
@@ -4630,7 +4658,7 @@ async function systemsOf(n, level = 0) {
     const free = sy => systems.every(o => sy[sy.length - 1].b < o[0].t || sy[0].t > o[o.length - 1].b);
     systems = [...systems, ...more.filter(free)].sort((x, y) => x[0].t - y[0].t);
   }
-  const r = { systems, H: g.h, ...(g.straight.t && { sk: [r3((x0 + x1) / 2 / g.w), Math.round(g.straight.t * g.w / g.h * 1e4) / 1e4] }) };
+  const r = { systems, H: g.h, W: g.w, ...(g.straight.t && { sk: [r3((x0 + x1) / 2 / g.w), Math.round(g.straight.t * g.w / g.h * 1e4) / 1e4] }) };
   sysCache.set(key, r); return r;
 }
 // Detect all: every page. Each page's own button (Detect, then Try again with looser settings): that page only.
@@ -4644,7 +4672,7 @@ async function detectStaves(all, page) {
   if (!all) detectTry.set(tk, level);
   try {
     const found = new Map();
-    for (const n of pages) { const r = await systemsOf(n, level); if (r?.systems.length) found.set(n, r.systems.map(sys => systemLayout(sys, r.H, r.sk))); }
+    for (const n of pages) { const r = await systemsOf(n, level); if (r?.systems.length) found.set(n, r.systems.map(sys => systemLayout(sys, r.H, r.sk, r.W))); }
     const how = level ? ' ' + tx('(looser settings, try {n} of {m})', { n: level + 1, m: DETECT_LEVELS.length }) : '';
     if (!found.size) { toast((all ? tx('No staves found on the pages.') : tx('No staves found on this page.')) + how, 4000); renderStaves(); return; }
     let ns = 0; stSel = null;
@@ -4844,7 +4872,7 @@ function compTick(t, force) {
   showStaffHl(compStaffHlEl, pg, band);
   showOthSpots(compEl, pg, cur, piece.alt?.score, markerY(cur, piece.alt?.score, band));
   if (!compLyHlEl) compLyHlEl = h('div', { class: 'lyhl' });
-  showLyHl(compLyHlEl, pg, lyricBand(cur, piece.alt?.score, t), cur.pt?.[0]);
+  { const lb = lyricBand(cur, piece.alt?.score, t); showLyHl(compLyHlEl, pg, lb, lb?.x ?? cur.pt?.[0]); }
   requestAnimationFrame(() => follow(pg, true, cur.pt, compMain, end, band));
 }
 // Edit with two views: the view you edit is the main pane. A tap on the other view makes it the one you edit;
@@ -4984,7 +5012,7 @@ function highlight(force) {
     showStaffHl(staffHlEl, pg, band);
     showOthSpots(scoreEl, pg, cur, piece.score, markerY(cur, piece.score, band));
     if (!lyHlEl) lyHlEl = h('div', { class: 'lyhl' });
-    showLyHl(lyHlEl, pg, lyricBand(cur, piece.score, nowMs()), cur.pt?.[0]);
+    { const lb = lyricBand(cur, piece.score, nowMs()); showLyHl(lyHlEl, pg, lb, lb?.x ?? cur.pt?.[0]); }
     requestAnimationFrame(() => follow(pg, true, cur.pt, main, end, band));
   }
 }
