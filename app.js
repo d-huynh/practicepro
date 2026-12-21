@@ -3152,6 +3152,32 @@ function ptPop(seg) {
     if (!ch.size) return toast(tx('No points left to give.'));
     applyPtLinks(ch, seg); toast(txn('Filled {name} with {n} points.', ch.size, { name: mySec.name || tx('this section') }));
   };
+  // A section with no words, tagged with a bar number, up to the next such section: add its missing bar lines
+  // ("[m.18]" … one per bar) and give every bar row of this section a point, in order.
+  const secIdx = secs.indexOf(mySec), nextSec = secIdx >= 0 ? secs[secIdx + 1] : null;
+  const myBar = mySec && model.emptySec.has(mySec.li) ? sectionBarNum(mySec.li) : null;
+  const nextBar = nextSec && model.emptySec.has(nextSec.li) ? sectionBarNum(nextSec.li) : null;
+  const fillBars = () => {
+    commitLyricEdits();
+    const lines = (piece.score.text || '').replace(/\r\n?/g, '\n').split('\n');
+    const have = new Set();
+    for (let li = mySec.li; li < nextSec.li; li++) { const line = lines[li]; if (!line || !isMarkLine(line)) continue;
+      for (const x of line.matchAll(MARK_RE)) { const d = markOf(x[1]); if (d?.k === 'bar') { const n = parseInt(d.text, 10); if (!isNaN(n)) have.add(n); } } }
+    const add = []; for (let b = myBar + 1; b < nextBar; b++) if (!have.has(b)) add.push(b);
+    if (add.length) {
+      pushUndo(); lines.splice(nextSec.li, 0, ...add.map(b => '[m.' + b + ']'));
+      piece.score = { ...piece.score, text: lines.join('\n') }; vCache = null;
+      savePiece(); renderLyrics(); renderComp();
+    }
+    const sec2 = textSections().find(x => x.li === mySec.li);
+    if (!sec2 || !gptMap) return;
+    let p0 = -1; for (let i = sec2.segs[0] - 1; i >= 0; i--) { const p = gptMap.segPt[i]; if (p >= 0) { p0 = p; break; } }
+    const ch = new Map(); let p = p0 + 1;
+    for (const i of sec2.segs) { if (p >= pts.length) break; ch.set(i, p + 1); p++; }
+    if (!ch.size) return toast(tx('No points left to give.'));
+    applyPtLinks(ch, sec2.segs[0]);
+    toast(txn('Filled {n} bars up to “{name}”, with points.', ch.size, { name: nextSec.name || tx('the next section') }));
+  };
   // Give the next few lines from here the next points in order, without opening each one.
   const nextN = h('input', { type: 'number', min: 1, max: Math.max(1, pts.length), value: '1', inputmode: 'numeric', 'aria-label': tx('How many lines') });
   const fillNext = () => {
@@ -3174,6 +3200,7 @@ function ptPop(seg) {
     h('div', { class: 'pp-row' }, h('span', { class: 'muted small' }, tx('Next in line:')), nextN, h('span', { class: 'muted small' }, tx('lines')),
       h('button', { type: 'button', class: 'btn', onclick: fillNext }, tx('Fill'))),
     mySec ? h('div', { class: 'pp-row' }, h('button', { type: 'button', class: 'btn', onclick: fillSection }, tx('Fill {name} with points', { name: mySec.name || tx('this section') }))) : null,
+    myBar != null && nextBar > myBar ? h('div', { class: 'pp-row' }, h('button', { type: 'button', class: 'btn', onclick: fillBars }, tx('Fill bars up to “{name}”', { name: nextSec.name || tx('the next section') }))) : null,
     h('label', { class: 'pp-row muted small' }, mv, tx('Later lines move along')),
     from.length ? h('div', { class: 'pp-row' }, h('span', { class: 'muted small' }, tx('Reuse points:')),
       ...from.slice(0, 4).map(src => h('button', { type: 'button', class: 'btn', onclick: () => copyFrom(src) }, tx('Copy from {name}', { name: src.name || tx('the start') })))) : null,
@@ -3243,6 +3270,12 @@ function textSections() {
     cur.segs.push(k);
   });
   return out;
+}
+// A section with no words that opens with a bar number ("[Intro]" then "[m.17]" on the dash row): that number.
+function sectionBarNum(li) {
+  const l0 = model.ebar.get(li); if (l0 == null) return null;
+  for (const x of model.lines[l0].matchAll(MARK_RE)) { const d = markOf(x[1]); if (d?.k === 'bar') { const n = parseInt(d.text, 10); if (!isNaN(n)) return n; } }
+  return null;
 }
 function lineTagSheet(li, g, lp, own) {
   let cur = lp; const inh = own ? null : lp;
