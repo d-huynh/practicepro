@@ -4520,10 +4520,29 @@ function findSystems(g, x0, x1, lv = DETECT_LEVELS[0]) {
   for (let i = lines.length - 1; i > 0; i--) if (lines[i].a - lines[i - 1].e <= 3 && lines[i].e - lines[i - 1].a < thick) { lines[i - 1].e = lines[i].e; lines.splice(i, 1); }
   lines.forEach(l => { l.c = (l.a + l.e) / 2; });
   const staves = [];
+  // Five lines from i: the next four in a row, or else, skipping a stray row between two lines (a run of notes
+  // or a beam that passed the count), lines at even steps from i.
+  const fiveAt = i => {
+    const L5 = [0, 1, 2, 3, 4].map(k => lines[i + k]), d = [1, 2, 3, 4].map(k => L5[k].c - L5[k - 1].c), md = [...d].sort((a, b) => a - b)[2];
+    if (md >= 3 && md < H * 0.03 && d.every(v => v > md * lv.lo && v < md * lv.hi)) return { L5, md, next: i + 5 };
+    for (let k = 1; k <= 3 && i + k < lines.length; k++) {
+      const step = lines[i + k].c - lines[i].c; if (step < 6 || step >= H * 0.03) continue;
+      const pick = [lines[i]]; let j = i + 1;
+      while (pick.length < 5 && j < lines.length) {
+        const want = pick[pick.length - 1].c + step, c = lines[j].c;
+        if (Math.abs(c - want) <= step * 0.2) pick.push(lines[j]);
+        else if (c > want + step * 0.2) break;
+        j++;
+      }
+      if (pick.length === 5 && j - i <= 7) return { L5: pick, md: step, next: j };
+    }
+    return null;
+  };
   for (let i = 0; i + 4 < lines.length;) {
-    const d = [1, 2, 3, 4].map(k => lines[i + k].c - lines[i + k - 1].c), md = [...d].sort((a, b) => a - b)[2];
-    if (md >= 3 && md < H * 0.03 && d.every(v => v > md * lv.lo && v < md * lv.hi)) {
-      const st = { t: lines[i].a, b: lines[i + 4].e, sp: md, rows: [0, 1, 2, 3, 4].map(k => Math.round(lines[i + k].c)) };
+    const f = fiveAt(i);
+    if (f) {
+      const { L5, md } = f;
+      const st = { t: L5[0].a, b: L5[4].e, sp: md, rows: L5.map(l => Math.round(l.c)) };
       // left end: the first column where at least four of the five lines are dark
       // (and still at x + 3 and x + 6, so specks and dotted scan edges left of the staff don't count)
       const on = x => st.rows.filter(r => at(x, r) || at(x, r - 1) || at(x, r + 1)).length >= 4;
@@ -4534,7 +4553,7 @@ function findSystems(g, x0, x1, lv = DETECT_LEVELS[0]) {
         if (c >= (st.b - st.t + 1) * 0.95) { const l = st.bars[st.bars.length - 1]; if (l && l.e >= x - 1) l.e = x; else st.bars.push({ a: x, e: x }); }
       }
       st.bars = st.bars.filter(b => b.e - b.a <= md * 0.8).map(b => (b.a + b.e) / 2);
-      staves.push(st); i += 5;
+      staves.push(st); i = f.next;
     } else i++;
   }
   // Join staves into systems when a vertical line runs from one to the next: the system line at their left end,
