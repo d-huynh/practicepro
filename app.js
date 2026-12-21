@@ -4654,7 +4654,18 @@ function lyricCuts(systems, dark, w, H, x0, x1) {
     // across (a phrase ends early, or starts after rests) is looked for there only: rows with ink over nearCov of the
     // width, as tall as letters, starting within a space of the others' line.
     let runs = runsAt(0.5), minCore = sp * 0.4;
-    if (near != null) { runs = runsAt(nearCov).filter(r => Math.abs(r.a - near) <= sp); minCore = sp * 0.6; }
+    if (near != null) {
+      runs = runsAt(nearCov).filter(r => Math.abs(r.a - near) <= sp); minCore = sp * 0.6;
+      // Still nothing: a lone word or two ("Yes!") there, ink with blank rows above and below, as tall as letters.
+      if (!runs.some(r => r.e - r.a + 1 >= minCore && r.e - r.a + 1 <= sp * 2.5)) {
+        for (let i = 0; i < n; i++) {
+          if (!cov[i] || (i && cov[i - 1])) continue;
+          let j = i; while (j + 1 < n && cov[j + 1]) j++;
+          const hh = j - i + 1;
+          if (Math.abs(i - near) <= sp && i >= sp * 0.7 && hh >= sp * 0.6 && hh <= sp * 2.5 && n - 1 - j >= sp * 0.6) { runs = [{ a: i, e: j }]; minCore = 1; break; }
+        }
+      }
+    }
     const out = [];
     for (const r of runs) {
       const core = r.e - r.a + 1; if (core < minCore || core > sp * 2.5 || r.a < sp * 0.7) continue;   // too near the staff: notes hanging below it
@@ -4717,7 +4728,7 @@ function lyricCuts(systems, dark, w, H, x0, x1) {
     // A staff with no words found while others of the system have some: look again, less strictly, where theirs are
     // (a voice whose line stops early, "year! ___  Oo ___", or a system whose words start after some bars' rest).
     const sib = sys.filter(A => A.lyr?.[0].cv), at = sib.map(A => A.lyr[0].a - A.b - 1 + Math.round(A.sp * 0.25)).sort((p, q) => p - q);
-    const cvs = sib.map(A => A.lyr[0].cv).sort((p, q) => p - q), nearCov = Math.max(0.15, Math.min(0.3, cvs[cvs.length >> 1] * 0.6));
+    const cvs = sib.map(A => A.lyr[0].cv).sort((p, q) => p - q), nearCov = Math.max(0.03, Math.min(0.3, cvs[cvs.length >> 1] * 0.6));   // one short word ("Yes!") covers little
     if (sib.length) sys.forEach((A, i) => {
       const B = sys[i + 1]; if (!B || A.lyr) return;
       const ly = textLines(A.b + 1, B.t - 1, A.sp, Math.max(A.lx, B.lx), true, at[at.length >> 1], nearCov);
@@ -4779,7 +4790,7 @@ function systemLayout(sys, H, sk, W) {
   if (below.length) { const Z = out[out.length - 1], top = r3(below[0].y - 0.002); if (Z.y + Z.h > top && top > Z.y + 0.01) Z.h = r3(top - Z.y); return { staves: out, ly: below }; }
   // Words in one gap only (a hymn: verses between the treble and bass staff) are everyone's too.
   const withLy = out.filter(s => s.ly);
-  if (withLy.length === 1 && out.length > 1) {
+  if (withLy.length === 1 && out.length === 2) {
     const A = withLy[0], ly = A.ly, B = out[out.indexOf(A) + 1]; delete A.ly;
     // Shared words get their own space: the staff above stops above them, the staff below starts under them.
     const top = r3(ly[0].y - 0.002), bot = r3(ly[ly.length - 1].y + ly[ly.length - 1].h + 0.002);
