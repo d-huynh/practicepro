@@ -507,6 +507,7 @@ const S = {
   'Leave full screen': { de: 'Vollbild beenden', uk: 'Вийти з повноекранного режиму' },
   'Show the preview of every point': { de: 'Die Vorschau jedes Punkts zeigen', uk: 'Показати попередній перегляд кожної точки' },
   'That was the last point.': { de: 'Das war der letzte Punkt.', uk: 'Це була остання точка.' },
+  'This is the first point.': { de: 'Das ist der erste Punkt.', uk: 'Це перша точка.' },
   'Point {n}': { de: 'Punkt {n}', uk: 'Точка {n}' },
   'Point {n}. Show it and change': { de: 'Punkt {n}. Zeigen und ändern', uk: 'Точка {n}. Показати й змінити' },
   'No score point. Change': { de: 'Kein Notenpunkt. Ändern', uk: 'Немає точки в нотах. Змінити' },

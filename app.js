@@ -1958,7 +1958,7 @@ async function openPiece(id) {
   renderTracks();
   applySegs();
   const first = initialTrack();
-  manSeg = -1;
+  manSeg = -1; manPt = -1;
   if (first) await loadTrack(first.id); else { activeTrack = null; audio.removeAttribute('src'); audio.load(); }
   await renderScore();
   await ensureClock();
@@ -2191,7 +2191,7 @@ function applyVideoMode() {
 // "clock" stands in for the audio, so Edit can still record timings (press play, then Next at each line) and
 // practice can then follow those timings on its own.
 const SILENT = 'silent';
-let manSeg = -1, clockURL = null, clockLen = 0;
+let manSeg = -1, manPt = -1, clockURL = null, clockLen = 0;
 const noAudio = () => !!piece && !piece.tracks.length && !videoOnly();
 const manualOn = () => noAudio() && mode === 'practice' && manSeg >= 0 && audio.paused;
 function silentWav(sec) {
@@ -2394,7 +2394,7 @@ function resumeFollow() {
   lastUserScroll = 0; compUserScroll = 0;
   const t = nowMs(); highlight(true); compTick(t, true);
 }
-audio.addEventListener('play', () => { if (pv.el && !pv.el.paused) pv.el.pause(); if (manSeg >= 0) manSeg = -1; resumeFollow(); setPlayIcons(); loopTick(); try { navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {}); } catch {} });
+audio.addEventListener('play', () => { if (pv.el && !pv.el.paused) pv.el.pause(); if (manSeg >= 0) manSeg = -1; manPt = -1; resumeFollow(); setPlayIcons(); loopTick(); try { navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {}); } catch {} });
 audio.addEventListener('pause', () => { setPlayIcons(); takeActive = false; cancelAnimationFrame(raf); tick(); try { wakeLock?.release(); } catch {} wakeLock = null; });
 audio.addEventListener('ended', () => {
   setPlayIcons();
@@ -2948,7 +2948,7 @@ function updateTimes() {
   $('#tCur').textContent = fmt(nowMs()); $('#tDur').textContent = fmt(d);
   if (!seeking) { const sk = $('#seek'); sk.value = d ? Math.round(nowMs() / d * 1000) : 0; sk.style.setProperty('--p', sk.value / 1000); }
 }
-function seekTo(ms) { if (!audio.src) return; if (rerec?.auto) { rerec = null; updateRerecUi(); } audio.currentTime = Math.max(0, ms) / 1000; tick(); }
+function seekTo(ms) { if (!audio.src) return; if (rerec?.auto) { rerec = null; updateRerecUi(); } if (manPt >= 0) { manPt = -1; highlight(true); } audio.currentTime = Math.max(0, ms) / 1000; tick(); }
 // Tapping a line, a dot or a section: go there and play, even when the player was paused, unless the singer
 // chose "Tap moves only" (to-do 65): then a tap while paused only moves the position. Practice mode only.
 const tapMovesOnly = () => mode === 'practice' && ls.get('tapMove', false);
@@ -5362,15 +5362,18 @@ function highlight(force) {
     }
     if (!staffHlEl) staffHlEl = h('div', { class: 'staffhl' });
     if (mode === 'points') { markerEl.remove(); staffHlEl.remove(); lyHlEl?.remove(); return; }
-    const oi = mode === 'practice' ? othPt : -1;
+    // Stepping by hand through points that have no time (no audio, or not timed yet): the marker sits on that point.
+    const mp = manPtOn() ? points()[manPt] : null;
+    const oi = mode === 'practice' && !mp ? othPt : -1;
     if (oi >= 0) cur = a[oi];
+    if (mp) cur = { page: mp.page, pt: mp.pt, pid: mp.id };
     markerEl.classList.toggle('oth', oi >= 0);
     if (!cur || cur.page == null) { markerEl.remove(); staffHlEl.remove(); lyHlEl?.remove(); markSoon(scoreEl, a, nextFor(a, curIdx, null), piece.score); return; }
     const pg = scoreEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
     if (markerEl.parentNode !== pg) pg.append(markerEl);
     markerEl.classList.toggle('pulse', !audio.paused);
-    markSoon(scoreEl, a, nextFor(a, curIdx, null), piece.score);
-    const end = phraseEnd(a, oi >= 0 ? oi : curIdx), band = oi >= 0 ? null : curStaff(cur, piece.score);
+    markSoon(scoreEl, a, mp ? -1 : nextFor(a, curIdx, null), piece.score);
+    const end = mp ? ptPhraseEnd(manPt) : phraseEnd(a, oi >= 0 ? oi : curIdx), band = oi >= 0 ? null : curStaff(cur, piece.score);
     placeMarker(markerEl, cur, piece.score, oi >= 0 ? othBand(cur, piece.score) : band);
     showStaffHl(staffHlEl, pg, band);
     if (!lyHlEl) lyHlEl = h('div', { class: 'lyhl' });
@@ -5385,6 +5388,11 @@ function phraseEnd(a, i) {
   if (!c?.pt) return null;
   if (n?.pt && n.page === c.page && Math.abs(n.pt[1] - c.pt[1]) < 0.04 && n.pt[0] > c.pt[0]) return n.pt[0];
   return 1;
+}
+function ptPhraseEnd(i) {
+  const pts = points(), c = pts[i], n = pts[i + 1];
+  if (!c) return null;
+  return n && n.page === c.page && Math.abs(n.pt[1] - c.pt[1]) < 0.04 && n.pt[0] > c.pt[0] ? n.pt[0] : 1;
 }
 function follow(el, horiz, pt, box = main, endX = null, band = null) {
   if (ls.get('follow', 'needed') === 'off') return;
@@ -7103,7 +7111,43 @@ function jumpPoint(dir) {
   if (k >= a.length) return toast(tx('That was the last timing.'));
   lastUserScroll = 0; compUserScroll = 0; seekTo(a[k].t + 5);
 }
-$('#prevBtn').onclick = () => navOn('skip') && navSecs.length ? navSkip(-1) : jumpPoint(-1);
+// PDF points in practice (to-do 68): Previous / Next go point by point. A point with a timing for the singer seeks
+// there (playing or not, as before); a point with no timing yet (no audio, or not timed) gets the marker by hand:
+// the player pauses, the PDF scrolls to it. Timed pieces keep stepping by time (repeats play in order) until the
+// timings run out, then go on through the untimed points after the last timed one.
+const manPtOn = () => manPt >= 0 && mode === 'practice' && isPages() && audio.paused;
+function ptTiming(q) { const a = piece.anchors, p = curPart(); return a.find(x => x.pid === q.id && forPart(x, p, null)); }
+function stepPoint(dir) {
+  const pts = points(), a = piece.anchors, p = curPart();
+  if (!manPtOn()) manPt = -1;
+  const timed = a.some(x => x.pid && forPart(x, p, null));
+  if (manPt < 0 && timed) {
+    // By time while there are timings ahead (or behind).
+    const t = nowMs(), i = findIdx(t + 30);
+    if (dir < 0 || nextFor(a, i, null) < a.length) return jumpPoint(dir);
+    // Past the last timing: the untimed points after the last timed one.
+    const last = [...a].reverse().find(x => x.pid && forPart(x, p, null));
+    const k = pts.findIndex(q => q.id === last.pid);
+    if (k + 1 >= pts.length) return toast(tx('That was the last point.'));
+    return setManPt(k + 1);
+  }
+  let k = (manPt >= 0 ? manPt : -1) + dir;
+  if (manPt < 0 && dir < 0) k = -1;
+  if (k < 0) return toast(tx('This is the first point.'));
+  if (k >= pts.length) return toast(tx('That was the last point.'));
+  const x = ptTiming(pts[k]);
+  if (x && !noAudio()) { manPt = -1; lastUserScroll = 0; compUserScroll = 0; seekTo(x.t + 5); return highlight(true); }
+  setManPt(k, x?.t);
+}
+function setManPt(k, t) {
+  if (!audio.paused) audio.pause();
+  manPt = k; lastUserScroll = 0; compUserScroll = 0;
+  if (t != null && activeTrack === SILENT) { try { audio.currentTime = (t + 5) / 1000; } catch {} updateTimes(); }
+  highlight(true);
+}
+const stepPrev = () => isPages() && mode === 'practice' && points().length ? stepPoint(-1) : jumpPoint(-1);
+const stepNext = () => isPages() && mode === 'practice' && points().length ? stepPoint(1) : jumpPoint(1);
+$('#prevBtn').onclick = () => navOn('skip') && navSecs.length ? navSkip(-1) : stepPrev();
 // Side by side or one above the other: follows the screen until the person picks one (remembered).
 const splitRow = () => getComputedStyle($('#scoreWrap')).flexDirection === 'row';
 function applySplitDir() {
@@ -7150,8 +7194,8 @@ $('#splitBtn').onclick = () => {
   clearTimeout(resizeT); resizeT = setTimeout(() => { if (pdfDoc) drawPdfPages(++renderToken); if (compPdf) drawCompPdf(++compToken); highlight(true); compTick(nowMs(), true); }, 150);
 };
 window.addEventListener('resize', () => { if (piece && splitOn()) applySplitDir(); if (piece) navSoon(); });
-$('#fwdBtn').onclick = () => navOn('skip') && navSecs.length ? navSkip(1) : jumpPoint(1);
-try { navigator.mediaSession.setActionHandler('previoustrack', () => jumpPoint(-1)); navigator.mediaSession.setActionHandler('nexttrack', () => jumpPoint(1)); } catch {}
+$('#fwdBtn').onclick = () => navOn('skip') && navSecs.length ? navSkip(1) : stepNext();
+try { navigator.mediaSession.setActionHandler('previoustrack', stepPrev); navigator.mediaSession.setActionHandler('nexttrack', stepNext); } catch {}
 $('#undoBtn').onclick = undo;
 $('#rerecStop').onclick = () => stopRerec(tx('Re-recording ended.'));
 $('#nextBtn').onclick = () => isPages() ? nextPoint() : nextSeg();
