@@ -868,3 +868,7 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 .lyrics.editing .mline.tmark .gtag { font-size: 1rem; }
 .lyrics .mline .mseg { padding: .1em .2em; }
 .lyrics .barm.mseg.cur { color: var(--hl-ink); border-color: var(--hl); }
+/* Edit › Staves: each page's lock (keeps it out of detection), top right. */
+.stlock { position: absolute; z-index: 5; top: 6px; right: 6px; width: 34px; height: 34px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); font: 1rem/32px var(--f-ui); text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.25); cursor: pointer; pointer-events: auto; opacity: .7; }
+.stlock.on { opacity: 1; background: var(--accent); border-color: var(--accent); }
+.stprev .stlock { display: none; }
