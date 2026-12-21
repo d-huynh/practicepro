@@ -4445,11 +4445,32 @@ function setLyParts(n, si, k, j, sec, ps) {
   let msg = '';
   editStaff(n, si, (st, sy) => {
     const [, l] = lyLine(n, si, k, j); if (!l) return;
+    const c = cropOf(piece.score, n), was = sec === 0 && !l.sp ? lyBase(sy, k, l) : null;
     if (sec === 0) { if (ps == null) delete l.ps; else l.ps = ps; }
     else if (l.sp?.[sec - 1]) l.sp[sec - 1].ps = ps || '';
-    msg = lyBandFit(sy, k, l);
+    const took = was != null && ps ? lyTakeVoices(sy, l, was, ps, c) : '';
+    msg = [lyBandFit(sy, k, l), took].filter(Boolean).join(' ');
   });
   if (msg) toast(msg, 4000);
+}
+/* Dan 2026-12-21: a line given voices it didn't have (S+A → S+A+T) takes them away from the other line of the same
+   verse in the system that had them (the T+B line under the bass staff → B), when the two lines overlap sideways.
+   Same verse: the numbers set on the lines (l.v), else the same place among the lines of its gap; a gap with one line
+   only holds every verse. A line would be left with no voices, or is split: left alone. Same undo step. */
+function lyTakeVoices(sy, l, was, now, c) {
+  const add = [...now].filter(v => !was.includes(v)); if (!add.length || now === 'SATB') return '';
+  const all = lyAll(sy), gapOf = x => lyGap(sy, x), group = x => all.filter(o => gapOf(o.l) === gapOf(x)).map(o => o.l);
+  const verses = x => x.v?.length ? x.v : [group(x).indexOf(x) + 1];
+  const [a, b] = lySpan(l, c), mine = verses(l), out = [];
+  for (const o of all) {
+    const x = o.l; if (x === l || x.sp || gapOf(x) === gapOf(l)) continue;
+    const [p, q] = lySpan(x, c); if (q <= a || p >= b) continue;
+    if (group(x).length > 1 && !verses(x).some(v => mine.includes(v))) continue;
+    const cur = lyBase(sy, o.k, x); if (!cur || !add.some(v => cur.includes(v))) continue;
+    const left = normParts([...cur].filter(v => !add.includes(v)).join('')); if (!left) continue;
+    x.ps = left; out.push([cur, left]);
+  }
+  return out.map(([f, t]) => tx('The line for {from} below or above is now for {to}.', { from: lyPN(f), to: lyPN(t) })).join(' ');
 }
 /* Dan 2026-12-21: a line of text inside a staff's band is that staff's (sung by its voices). Set it to voices the staff
    doesn't have (S+A band, words for S+A+T): the band's edge moves to leave the box out (bottom edge for words below the
