@@ -4438,6 +4438,15 @@ function copyVoices(n, si) {
 }
 // Re-detect one system: what detection finds where it is replaces it (kinds and voices kept when the staff count
 // matches). Looser settings are tried only when the strict ones find nothing there.
+// Re-detecting keeps the kinds and voices a system had (set by hand, or copied), but only from a system laid out
+// the same way: as many bands, piano bands in the same places. An old wrong detection (five staves read as five
+// trebles) must not pass its labels on to the right one (S A T B + piano, also five bands).
+function keepVoices(sy, o) {
+  if (!o || o.staves.length !== sy.staves.length || sy.staves.some((s, i) => (s.c === 'pf') !== (staffKind(o.staves[i]) === 'pf'))) return false;
+  if (o.staves.every(x => !x.p && staffKind(x) === 'tr') && sy.staves.some(s => s.p)) return false;   // nothing set: the old guess for an odd count
+  sy.staves.forEach((s, i) => { s.c = staffKind(o.staves[i]); s.p = o.staves[i].p; if (o.staves[i].dv) s.dv = o.staves[i].dv; });
+  return true;
+}
 async function redetectSystem(n, si) {
   const old = piece.score.systems?.[n]?.[si]; if (!old) return;
   if (pageLocked(n)) return toast(tx('Page {n} is locked. Tap its 🔒 button to unlock it.', { n: n + 1 }));
@@ -4458,7 +4467,7 @@ async function redetectIn(n, si, old) {
   } catch (e) { toast(tx('Could not read the page: {error}', { error: e.message || e }), 5000); return; }
   if (!got) { toast(tx('No staves found here. Adjust this system by hand.'), 4000); return; }
   if (piece.score.systems?.[n]?.[si] !== old) return;
-  for (const sy of got) if (sy.staves.length === old.staves.length) sy.staves.forEach((s, i) => { s.c = staffKind(old.staves[i]); s.p = old.staves[i].p; if (old.staves[i].dv) s.dv = old.staves[i].dv; });
+  for (const sy of got) keepVoices(sy, old);
   stSel = null;
   editSystems(all => { const list = all[n] || [], i = list.indexOf(old); if (i >= 0) list.splice(i, 1, ...got); });
   const ni = pageSystems(piece.score, n).indexOf(got[0]);
@@ -4891,8 +4900,8 @@ async function detectStaves(all, page) {
       for (const [n, list] of found) {
         const old = sys[n] || [];
         for (const sy of list) {
-          const t = sysTop(sy), b = sysBot(sy), o = old.find(x => x.staves.length === sy.staves.length && Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0);
-          if (o) sy.staves.forEach((s, i) => { s.c = staffKind(o.staves[i]); s.p = o.staves[i].p; if (o.staves[i].dv) s.dv = o.staves[i].dv; });
+          const t = sysTop(sy), b = sysBot(sy);
+          keepVoices(sy, old.find(x => x.staves.length === sy.staves.length && Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0));
         }
         sys[n] = list; ns += list.length;
       }
