@@ -611,6 +611,14 @@ function lyricModel(sc) {
   // so it can be timed like any other line. Shown as a dash under the label.
   const emptySec = new Set(), copies = [];
   for (const me of sects) if (!me.body.some(l => /\S/.test(lines[l]) && partLbl[l] == null && !marks[l]) && !(!hasText(me) && srcFor(me))) emptySec.add(me.li);
+  // Its first line, when that is a bar number ("[Intro]" then "[#1]"), goes on the dash row: the dash's time is that
+  // bar's. Its other bar-only lines are rows of their own (inEmpty), as no words follow for them to sit beside.
+  const ebar = new Map(), ebarOf = new Map(), inEmpty = new Set();
+  for (const me of sects) if (emptySec.has(me.li)) {
+    me.body.forEach(l => inEmpty.add(l));
+    const l0 = me.body.find(l => /\S/.test(lines[l]));
+    if (l0 != null && marks[l0] && partLbl[l0] == null && [...lines[l0].matchAll(MARK_RE)].some(x => markOf(x[1])?.k === 'bar')) { ebar.set(me.li, l0); ebarOf.set(l0, me.li); }
+  }
   const placed = new Set(), cpOf = new Map(), repOf = new Map(), repSec = new Map();
   lines.forEach((line, li) => {
     if (placed.has(li)) return;
@@ -631,6 +639,7 @@ function lyricModel(sc) {
     lineSegs[li] = [];
     const line = lines[li];
     if (emptySec.has(li) && !virt.has(li)) { const seg = { index: segs.length, line: li, ch: 0, end: 0, brk: false, empty: true, text: labels[li] }; segs.push(seg); byKey.set(li + ':0', seg.index); lineSegs[li].push(seg); return; }
+    if (ebarOf.has(li)) { const k = byKey.get(ebarOf.get(li) + ':0'); if (k != null) byKey.set(li + ':0', k); return; }   // on the dash row
     // A line of marks only ("[m.17]", "[mf]", "[#B]") can take a time too: one seg, no point in order. Notes alone don't.
     if (marks[li] && !virt.has(li) && [...line.matchAll(MARK_RE)].some(x => { const d = markOf(x[1]); return d && d.k !== 'note'; })) { const seg = { index: segs.length, line: li, ch: 0, end: 0, brk: false, empty: true, mark: true, text: line.trim() }; segs.push(seg); byKey.set(li + ':0', seg.index); lineSegs[li].push(seg); return; }
     if (labels[li] || partLbl[li] != null || marks[li]) return;
@@ -647,7 +656,7 @@ function lyricModel(sc) {
   const alts = new Map();
   for (const [vl, sl] of srcOf) (lineSegs[vl] || []).forEach(sg => { const k = byKey.get(sl + ':' + sg.ch); if (k == null) return; const g = alts.get(k) || [k]; g.push(sg.index); alts.set(k, g); alts.set(sg.index, g); });
   for (const g of new Set(alts.values())) g.sort((a, b) => a - b);
-  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, srcOf, copies, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks, emptySec, marks, lblMarks, repOf, repSec, sameSec, joinPrev, fin };
+  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, srcOf, copies, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks, emptySec, ebar, ebarOf, inEmpty, marks, lblMarks, repOf, repSec, sameSec, joinPrev, fin };
 }
 // Sections for some tracks only: does this track belong to the list? Names match the track's label, or one of its
 // voice parts ("B", "Bass" and "Basses" all match a bass or Bass 1 track; "Tutti" the full mix). No track: show it.
@@ -847,6 +856,23 @@ function markRow(line, ed, vl, sg, els, timed) {
     if (bm) { box.remove(); bm.classList.add('seg', 'mseg'); bm.dataset.i = sg.index; els[sg.index] = bm; } else els[sg.index] = box;
   }
   return d;
+}
+// Practice: a line of marks only. The first bar of a section without words ("[Intro]" "[#1]") goes on its dash row.
+// A bar-only line sits beside the next line, or is a row of its own when no line of words follows.
+function practiceMarkLine(md, li, oi, els, anchors) {
+  const line = md.lines[li];
+  if (md.ebarOf?.has(li)) {
+    const er = emptyRow(md, md.ebarOf.get(li), false, els); if (!er) return null;
+    let at = er.querySelector('.eseg').nextSibling;
+    for (const m of line.matchAll(MARK_RE)) { const d = markOf(m[1]); if (d && (d.k !== 'note' || showNotes())) er.insertBefore(markChip(d, m[0]), at); }
+    return marginBars(er);
+  }
+  const ms = md.lineSegs[li]?.[0], r = markRow(line, false, md.virt.has(li), ms, els, ms && anchors.some(a => a.line === li));
+  if (r?.classList.contains('onlybar')) {
+    const nx = md.order[oi + 1], words = nx != null && md.lineSegs[nx]?.length && !md.lineSegs[nx][0].empty;
+    if (!words) { r.classList.add('ownrow'); if (md.inEmpty?.has(li)) r.append(h('span', { class: 'edash', 'aria-hidden': 'true' }, '—')); }
+  }
+  return r;
 }
 function segOf(a, md = model) {
   if (!a || a.line == null || !md) return -1;
@@ -2985,6 +3011,15 @@ function emptyRow(md, li, ed, els) {
   if (!ed) { const b = lastBtn(md, li, sg.index); if (b) div.append(b); }
   return div;
 }
+// Edit: a section's first bar ("[#1]" under "[Intro]") shares the dash row: the dash's time, then the editable bar line.
+function ebarRow(md, li, els) {
+  const sg = md.lineSegs[md.ebarOf.get(li)]?.[0]; if (!sg?.empty) return markRow(md.lines[li], true, false, null, els);
+  const d = h('div', { class: 'mline tmark ebar', 'data-seg': sg.index });
+  const sp = h('span', { class: 'seg eseg', contenteditable: 'false', 'data-i': sg.index, title: tx('{name}: no words. This line marks when it starts.', { name: labelDisp(md.labels[sg.line]) }) }, '—');
+  d.append(gutterFor(sg.line, [sg], '', false, true), sp); els[sg.index] = sp;
+  fillText(d, md.lines[li].trim(), true, 0, 0, false);
+  return d;
+}
 /* ---------- Play the end of a long section without words ---------- */
 // Practice: a long [Intro] or [Interlude] gets a button that plays from X s before the words start.
 // X: "[Interlude] [last 8s]" on the label line ("[last off]" hides it), else Settings › Advanced (5 s; 0 = off).
@@ -3199,12 +3234,12 @@ function renderLyrics() {
     const line = model.lines[li], vl = model.virt.has(li);
     if (model.labels[li]) {
       prevLp = null;
-      if (!ed) { scoreEl.append(marginBars(h('div', { class: 'sect' }, ...sectBody(model, li), model.secTracks[li] ? h('span', { class: 'sectfor' }, model.secTracks[li].join(', ')) : null))); const er = emptyRow(model, li, false, segEls); if (er) scoreEl.append(er); return; }
+      if (!ed) { scoreEl.append(marginBars(h('div', { class: 'sect' }, ...sectBody(model, li), model.secTracks[li] ? h('span', { class: 'sectfor' }, model.secTracks[li].join(', ')) : null))); const er = model.ebar.has(li) ? null : emptyRow(model, li, false, segEls); if (er) scoreEl.append(er); return; }
       const d = h('div', { class: 'sect' + (vl ? ' virt' : '') }); fillText(d, line.trim(), true, li, 0, false);
       if (!vl && (many || model.secTracks[li])) d.append(h('span', { class: 'stk', contenteditable: 'false', role: 'button', tabindex: '0', title: tx('Which tracks have this section'), 'data-li': li, 'data-raw': line.trim() }, model.secTracks[li] ? '♪ ' + model.secTracks[li].join(', ') : tx('♪ All tracks')));
-      scoreEl.append(d); const er = emptyRow(model, li, true, segEls); if (er) scoreEl.append(er); return;
+      scoreEl.append(d); const er = model.ebar.has(li) ? null : emptyRow(model, li, true, segEls); if (er) scoreEl.append(er); return;
     }
-    if (model.marks[li]) { const ms = model.lineSegs[li]?.[0]; const r = markRow(line, ed, vl, ms, segEls, ms && piece.anchors.some(a => a.line === li)); if (r) scoreEl.append(r); return; }
+    if (model.marks[li]) { const r = ed ? (model.ebarOf.has(li) ? ebarRow(model, li, segEls) : markRow(line, ed, vl, model.lineSegs[li]?.[0], segEls)) : practiceMarkLine(model, li, oi, segEls, piece.anchors); if (r) scoreEl.append(r); return; }
     if (model.partLbl[li] != null) { const pl = model.partLbl[li]; prevLp = pl; const d = h('div', { class: 'sect plabel' + (vl ? ' virt' : ''), 'data-p': pl || 'all' }); if (ed) d.textContent = line.trim(); else d.append(partChip(pl)); if (vl && ed) d.contentEditable = 'false'; scoreEl.append(d); return; }
     const segs = model.lineSegs[li];
     if (!segs.length) { prevLp = null; const g = h('div', { class: 'gap' + (vl ? ' virt' : '') }); if (ed && !vl) g.append(h('br')); if (vl) g.contentEditable = 'false'; scoreEl.append(g); return; }
@@ -3296,7 +3331,7 @@ scoreEl.addEventListener('input', e => { if (scoreEl.isContentEditable) { lyrDir
 // A section without words shows a dash row. As soon as words are typed into it, the dash goes (hidden, so the text
 // read on commit still knows the section had it: its time and point then move to the first new line).
 function dropFilledDashes() {
-  const rows = scoreEl.querySelectorAll(':scope > .erow'); if (!rows.length) return;
+  const rows = scoreEl.querySelectorAll(':scope > .erow, :scope > .ebar'); if (!rows.length) return;
   const lines = readEditedLines(), md = lyricModel({ text: parseLyricLines(lines.map(l => l.raw)).text, breaks: [] }), full = new Set();
   lines.forEach((L, i) => {
     if (L.emark == null) return;
@@ -3484,6 +3519,7 @@ function readEditedLines() {
       if (ch.tagName === 'BR') { if (!cur) nl(); cur = null; continue; }
       if (ch.classList.contains('gtag')) { if (!cur) nl(); cur.raw += ch.dataset.prefix || ''; continue; }
       if (ch.classList.contains('stk')) continue;
+      if (ch.classList.contains('eseg') && ch.parentNode.classList.contains('ebar')) { if (!cur) nl(); cur.emark = +ch.dataset.i; continue; }   // the dash on a "[#1]" line
       if (ch.classList.contains('erow')) { const L = lines[lines.length - 1]; if (L) L.emark = +ch.dataset.seg; cur = null; continue; }
       if (ch.classList.contains('seg') && ch.dataset.i != null) { if (!cur) nl(); cur.marks.push({ pos: cur.raw.length, old: +ch.dataset.i }); walk(ch); continue; }
       if (ch.classList.contains('virt')) { cur = null; continue; }
@@ -3658,13 +3694,14 @@ function commitLyricEdits() {
   const newModel = lyricModel({ text: r.text, breaks: r.breaks });
   // r.parts are the typed lines' segments in text order: no repeated copies, no lines of sections without words.
   const typedSegs = newModel.segs.filter(x => !x.empty && x.line < newModel.realCount).sort((a, b) => a.line - b.line || a.ch - b.ch);
+  // A line of marks only ("[m.17]") keeps its time while it stays a line of marks (first:
+  // Enter at its end can copy its time span into the new line of words below).
+  lines.forEach((L, i) => { const ns = newModel.lineSegs[i]?.[0], mk = L.marks[0]; if (ns?.mark && mk && oldModel.segs[mk.old]?.mark && !oldToNew.has(mk.old)) oldToNew.set(mk.old, ns.index); });
   r.parts.forEach(([li, k], n) => {
     const L = lines[li]; let off = 0; const pieces = L.raw.split('|'); for (let q = 0; q < k; q++) off += pieces[q].length + 1;
     let mk = null; for (const m of L.marks) if (m.pos <= off) mk = m; if (!mk && k === 0) mk = L.marks[0];
     if (mk && !oldToNew.has(mk.old) && typedSegs[n]) oldToNew.set(mk.old, typedSegs[n].index);
   });
-  // A line of marks only ("[m.17]") keeps its time while it stays a line of marks.
-  lines.forEach((L, i) => { const ns = newModel.lineSegs[i]?.[0], mk = L.marks[0]; if (ns?.mark && mk && oldModel.segs[mk.old]?.mark && !oldToNew.has(mk.old)) oldToNew.set(mk.old, ns.index); });
   // A section with no words keeps its time; once words are typed into it, the time goes to its first line.
   const taken = new Set(oldToNew.values());
   lines.forEach((L, i) => {
@@ -5037,8 +5074,8 @@ async function renderComp(soft) {
       if (off.has(li)) return;
       if (!compModel.joinPrev[li]) row = null;
       const line = compModel.lines[li];
-      if (compModel.labels[li]) { compEl.append(marginBars(h('div', { class: 'sect' }, ...sectBody(compModel, li), compModel.secTracks[li] ? h('span', { class: 'sectfor' }, compModel.secTracks[li].join(', ')) : null))); const er = emptyRow(compModel, li, false, compSegEls); if (er) compEl.append(er); return; }
-      if (compModel.marks[li]) { const ms = compModel.lineSegs[li]?.[0]; const r = markRow(line, false, false, ms, compSegEls, ms && compAnchors().some(a => a.line === li)); if (r) compEl.append(r); return; }
+      if (compModel.labels[li]) { compEl.append(marginBars(h('div', { class: 'sect' }, ...sectBody(compModel, li), compModel.secTracks[li] ? h('span', { class: 'sectfor' }, compModel.secTracks[li].join(', ')) : null))); const er = compModel.ebar.has(li) ? null : emptyRow(compModel, li, false, compSegEls); if (er) compEl.append(er); return; }
+      if (compModel.marks[li]) { const r = practiceMarkLine(compModel, li, oi, compSegEls, compAnchors()); if (r) compEl.append(r); return; }
       if (compModel.partLbl[li] != null) { compEl.append(h('div', { class: 'sect plabel', 'data-p': compModel.partLbl[li] || 'all' }, partChip(compModel.partLbl[li]))); return; }
       const segs = compModel.lineSegs[li];
       if (!segs.length) { compEl.append(h('div', { class: 'gap' })); return; }
@@ -5601,6 +5638,7 @@ function autoFirstTime(textEdit) {
   if (!isLyrics() || !sg || (typeof piece.noAutoStart === 'string' && piece.noAutoStart === firstKey())) return false;
   const i0 = sg.index, i1 = model.segs.find(x => x.index > i0 && !x.mark)?.index;
   if (piece.anchors.some(a => a.line != null && segOf(a) === i0)) return false;
+  if (piece.anchors.some(a => a.line != null && a.line !== END_LINE && segOf(a) >= 0 && segOf(a) < i0)) return false;   // a timed bar line above it starts the piece
   const z = sg.empty && i1 != null ? piece.anchors.find(a => a.line != null && a.t === 0 && !a.parts && segOf(a) === i1) : null;
   // Pieces timed before empty sections could be timed: an untimed [Intro] above a 0:00 line stays as it is when opened.
   if (sg.empty && piece.anchors.some(a => a.line != null && a.t === 0) && !(textEdit && z)) return false;

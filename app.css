@@ -804,6 +804,13 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 .lyrics .line.hasbar .barm { top: .55em; }
 .lyrics .mline.onlybar { height: 0; margin: 0; }
 .lyrics .mline.onlybar .barm { top: .55em; }
+.lyrics .mline.onlybar.ownrow { height: auto; margin: .35em 0 .2em; min-height: 1.3em; }
+.lyrics .mline.onlybar.ownrow .barm { top: 0; }
+.lyrics .mline .edash { color: var(--muted); padding: 0 .45em; font-weight: 700; }
+.lyrics.editing .ebar .eseg { color: var(--muted); padding: 0 .45em 0 .1em; margin-right: .3em; font-weight: 700; cursor: pointer; }
+.lyrics.editing .ebar .eseg.cur { color: var(--hl-ink); }
+.lyrics.editing .ebar.filled .eseg { display: none; }
+.lyrics .erow .mk { vertical-align: 0; font-size: .7em; }
 /* Edit: an empty line starts where the words start, not under the time gutter */
 .lyrics.editing .gap { min-height: 1.4em; height: auto; padding-left: 7.6rem; }
 @media (max-width: 420px) { .lyrics.editing .gap { padding-left: 7.4rem; } }
