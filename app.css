@@ -231,10 +231,16 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .lyline { position: absolute; z-index: 2; pointer-events: none; box-sizing: border-box; border: 1px dashed #8a8a8a; border-radius: 3px; background: rgba(140,140,140,.06); }
 .lyline.all { z-index: 3; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .lyline.dragging { box-shadow: 0 2px 10px rgba(0,0,0,.3); }
-.lylbl { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); min-height: 0; padding: 2px 7px; border: 0; border-radius: 999px; font: 700 .7rem/1 var(--f-ui); background: rgba(255,255,255,.95); color: #333; box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: grab; touch-action: none; white-space: nowrap; }
+/* Outside the box, left of the words (Dan 2026-12-21: the box hugs the words; nothing drawn on it may cover them).
+   .up: above the box, when it starts at the margin. */
+.lylbl { position: absolute; right: calc(100% + 6px); top: 50%; transform: translateY(-50%); min-height: 0; padding: 2px 7px; border: 0; border-radius: 999px; font: 700 .7rem/1 var(--f-ui); background: rgba(255,255,255,.95); color: #333; box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: grab; touch-action: none; white-space: nowrap; }
 .lyline.all .lylbl { background: var(--accent); color: var(--accent-ink); }
-.lygrip { position: absolute; left: 62%; bottom: -30px; width: 56px; height: 30px; margin-left: -28px; padding: 0; border: 0; background: transparent; cursor: ns-resize; touch-action: none; z-index: 4; }
-.lygrip.top { left: 38%; top: -30px; bottom: auto; }
+.lylbl.up { right: 0; top: auto; bottom: calc(100% + 3px); transform: none; }
+.lylbl.pSA, .lylbl.pS, .lylbl.pA { box-shadow: 0 0 0 1.5px var(--women, #e57aa3), 0 1px 3px rgba(0,0,0,.3); }
+.lylbl.pTB, .lylbl.pT, .lylbl.pB { box-shadow: 0 0 0 1.5px var(--men, #5b8def), 0 1px 3px rgba(0,0,0,.3); }
+.lylbl.none { background: #c62828; color: #fff; }
+.lygrip { position: absolute; left: 30%; bottom: -30px; width: 56px; height: 30px; margin-left: -28px; padding: 0; border: 0; background: transparent; cursor: ns-resize; touch-action: none; z-index: 4; }
+.lygrip.top { left: 55%; top: -30px; bottom: auto; }
 .lygrip::after { content: ""; position: absolute; left: 10px; right: 10px; top: 4px; height: 6px; border-radius: 3px; background: #6f6f6f; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 .lygrip.top::after { top: auto; bottom: 4px; }
 .lyline.all .lygrip::after { background: var(--accent); }
@@ -251,7 +257,10 @@ button.lyps { pointer-events: auto; cursor: pointer; font-size: .7rem; padding: 
 .lysplit::after { content: ""; position: absolute; left: 12px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 .lygrip.side { top: 50%; bottom: auto; left: auto; width: 28px; height: 40px; margin: -20px 0 0; cursor: ew-resize; pointer-events: auto; }
 .lygrip.side.l { left: -4px; } .lygrip.side.r { right: -4px; }
-.lyline.sel .lyps { margin-left: 22px; }
+/* Chips outside the box too: left of an unpicked line; above the picked one (tap = who sings it). */
+.lyline.sel .lyps { top: auto; bottom: calc(100% + 3px); transform: none; }
+/* Where the words seem to start and end (a box added or moved by hand), until the box is let go. */
+.lysug { position: absolute; top: -4px; bottom: -4px; box-sizing: border-box; border-left: 2px dashed var(--accent); border-right: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; z-index: 2; }
 .lygrip.side::after { left: 11px; right: auto; top: 8px; bottom: 8px; width: 6px; height: auto; }
 /* Score toolbar: PDF / page tools on top of the score pane in Edit, so the bottom dock keeps only playback and timing. */
 .pdfbar { flex: none; display: flex; overflow-x: auto; scrollbar-width: none; padding: 4px max(6px, env(safe-area-inset-left, 0px)); gap: 4px; border-bottom: 1px solid var(--line); background: var(--surface); position: relative; z-index: 5; }
@@ -747,10 +756,13 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 .sync-n { font-weight: 800; font-size: .9rem; }
 .up-ic svg { display: block; }
 .pl-note, .pl-empty { padding: 6px 8px; white-space: pre-wrap; }
-.pl-menu { position: fixed; z-index: 60; min-width: 210px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 6px; box-shadow: 0 8px 28px rgba(0,0,0,.22); display: flex; flex-direction: column; }
+.pl-menu { position: fixed; z-index: 60; min-width: 210px; max-height: calc(100vh - 16px); overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 6px; box-shadow: 0 8px 28px rgba(0,0,0,.22); display: flex; flex-direction: column; }
 .pl-mi { text-align: left; background: none; border: 0; border-radius: 8px; padding: 10px 12px; color: inherit; font: inherit; }
 .pl-mi:hover, .pl-mi:focus-visible { background: var(--raise); outline: none; }
 .pl-mi.danger { color: var(--danger); }
+.pl-mi[role="menuitemradio"]::before { content: ""; display: inline-block; width: 1.3em; }
+.pl-mi.on { font-weight: 700; }
+.pl-mi.on::before { content: "✓"; }
 
 /* Text without audio: step through lines and sections by hand. */
 .steprow { margin-bottom: 6px; }
