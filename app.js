@@ -4843,6 +4843,13 @@ function findSystems(g, x0, x1, lv = DETECT_LEVELS[0]) {
       // (and still at x + 3 and x + 6, so specks and dotted scan edges left of the staff don't count)
       const on = x => st.rows.filter(r => at(x, r) || at(x, r - 1) || at(x, r + 1)).length >= 4;
       st.lx = x0; for (let x = x0; x < x1 - 6; x++) if (on(x) && on(x + 3) && on(x + 6)) { st.lx = x; break; }
+      // cx: where the music starts after the clef, key and time signature (for "Point at each system start"): the
+      // first column with ink between the lines (not the lines themselves) after a gap of at least one staff space.
+      { const lineRow = new Uint8Array(st.b - st.t + 1); for (const l of L5) for (let y = l.a - 1; y <= l.e + 1; y++) if (y >= st.t && y <= st.b) lineRow[y - st.t] = 1;
+        const inkAt = x => { let c = 0; for (let y = st.t; y <= st.b; y++) if (!lineRow[y - st.t] && dark[y * w + x]) c++; return c >= 2; };
+        const from = Math.round(st.lx + md * 2.5), to = Math.min(x1 - 1, Math.round(st.lx + md * 18)), gap = Math.round(md * 0.7);
+        st.cx = Math.min(x1 - 1, Math.round(st.lx + md * 4));
+        for (let x = from, run = 0; x < to; x++) { if (!inkAt(x)) { run++; continue; } if (run >= gap) { st.cx = Math.max(x - run, x - Math.round(md * 0.8)); break; } run = 0; } }
       // barlines: thin columns dark over the whole height of the staff
       st.bars = []; for (let x = x0; x < x1; x++) {
         let c = 0; for (let y = st.t; y <= st.b; y++) c += dark[y * w + x];
@@ -7393,6 +7400,57 @@ $('#ptUndoBtn').onclick = () => ptStep(pointsUndo, pointsRedo);
 $('#ptRedoBtn').onclick = () => ptStep(pointsRedo, pointsUndo);
 $('#stRedoBtn').onclick = () => $('#ptRedoBtn').click();
 $('#ptDelBtn').onclick = () => { if (selPoint == null || !points().length) return; editPoints(list => { list.splice(selPoint, 1); selPoint = list.length ? Math.max(0, Math.min(selPoint - 1, list.length - 1)) : null; }); };
+// Dan (Dec 21): Edit points › "+ System starts" adds a point where the music starts on each detected system (after the
+// clef and key, read from the page; else a little right of the left margin), at the middle of its top staff's lines.
+// Systems that already have a point near their start, and locked pages, are skipped. New points go in reading
+// order (page, system, x) before the first point that comes after them, so links to later points are renumbered.
+// One Undo step takes them all away. The view does not move.
+$('#ptSysBtn').onclick = e => {
+  const v = pageInView(), sc = piece?.score;
+  const items = [[tx('All pages'), () => addSystemPoints(null)]];
+  if (v && scoreEl.querySelectorAll('.page').length > 1) items.unshift([tx('This page ({n})', { n: v.n + 1 }), () => addSystemPoints(v.n)]);
+  if (!Object.values(sc?.systems || {}).some(l => l.length)) return toast(tx('No systems found yet. Detect them first: Done, then Staves › Detect.'), 5000);
+  if (items.length === 1) return addSystemPoints(null);
+  toolMenu(e.currentTarget, items);
+};
+async function addSystemPoints(only) {
+  const sc = piece.score, btn = $('#ptSysBtn');
+  const every = [...scoreEl.querySelectorAll('.page')].map(pg => +pg.dataset.p).filter(n => only == null || n === only);
+  const withSys = every.filter(n => pageSystems(sc, n).length);
+  if (!withSys.length) return toast(only == null ? tx('No systems found yet. Detect them first: Done, then Staves › Detect.') : tx('No systems on page {n} yet. Detect them first: Done, then Staves › Detect.', { n: only + 1 }), 5000);
+  const pages = withSys.filter(n => !pageLocked(n)), locked = withSys.length - pages.length;
+  if (!pages.length) return toast(only == null ? tx('Every page is locked.') : tx('Page {n} is locked. Tap its 🔒 button to unlock it.', { n: only + 1 }));
+  btn.disabled = true;
+  try {
+    const add = [];
+    for (const n of pages) {
+      const c = cropOf(sc, n), list = pageSystems(sc, n);
+      let det = null; try { det = await systemsOf(n); } catch { /* no page image: estimate x */ }
+      for (const sy of list) {
+        const t = sysTop(sy), b = sysBot(sy);
+        // The detected system at the same height gives where the music starts.
+        const d = det?.systems.find(x => Math.min(b, x[x.length - 1].b / det.H) - Math.max(t, x[0].t / det.H) > 0);
+        let x = d?.[0].cx != null ? d[0].cx / det.W : c.l + (c.r - c.l) * 0.08;
+        x = Math.round(Math.min(c.r - 0.01, Math.max(c.l, x)) * 1000) / 1000;
+        if (points().some(q => q.page === n && systemAt(sc, n, q.pt[1]) === sy && q.pt[0] < x + 0.08)) continue;
+        const l = staffLines(sy.staves[0], x), y = Math.round((l[0] + l[1]) / 2 * 1000) / 1000;
+        add.push({ id: 'q' + Math.random().toString(36).slice(2, 9), page: n, pt: [x, y] });
+      }
+    }
+    const skipped = locked ? ' ' + txn('{n} locked pages left as they were.', locked) : '';
+    if (!add.length) return toast(tx('Every system already has a point at its start.') + skipped, 4000);
+    // Reading order: page, then system (top to bottom), then x.
+    const key = q => { const i = pageSystems(sc, q.page).indexOf(systemAt(sc, q.page, q.pt[1])); return [q.page, i < 0 ? q.pt[1] * 1000 : i, q.pt[0]]; };
+    const before = (a, b) => { const A = key(a), B = key(b); for (let i = 0; i < 3; i++) if (A[i] !== B[i]) return A[i] < B[i]; return false; };
+    if (audio.paused) lastUserScroll = compUserScroll = Date.now();   // the views stay where they are
+    const selId = points()[selPoint]?.id;
+    editPoints(list => {
+      for (const q of add) { const at = list.findIndex(o => before(q, o)); list.splice(at < 0 ? list.length : at, 0, q); }
+      const i = list.findIndex(o => o.id === selId); selPoint = i >= 0 ? i : selPoint;
+    });
+    toast(txn('Added {n} points at the start of systems.', add.length) + skipped, 4000);
+  } finally { btn.disabled = false; }
+}
 const seekEl = $('#seek');
 // Touching the bar or the section buttons shows every button-to-mark line (when lines are on).
 { const dock = $('#dock'); let t = 0; const on = () => { clearTimeout(t); dock.classList.add('navtouch'); }, off = () => { clearTimeout(t); t = setTimeout(() => dock.classList.remove('navtouch'), 900); };
