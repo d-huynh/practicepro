@@ -4515,6 +4515,9 @@ function findSystems(g, x0, x1, lv = DETECT_LEVELS[0]) {
     for (let x = x0; x <= x1; x++) { if (x < x1 && dark[y * w + x]) run++; else { if (run >= R) c += run; run = 0; } }
     if (c > span * lv.row) { const l = lines[lines.length - 1]; if (l && l.e >= y - lv.gap) l.e = y; else lines.push({ a: y, e: y }); }
   }
+  // A wavy or tilted line on a scan can dip below the count for a row or two and come back: one line, not two.
+  const thick = Math.max(6, Math.round(w * 0.0045));
+  for (let i = lines.length - 1; i > 0; i--) if (lines[i].a - lines[i - 1].e <= 3 && lines[i].e - lines[i - 1].a < thick) { lines[i - 1].e = lines[i].e; lines.splice(i, 1); }
   lines.forEach(l => { l.c = (l.a + l.e) / 2; });
   const staves = [];
   for (let i = 0; i + 4 < lines.length;) {
@@ -4655,12 +4658,14 @@ function lyricCuts(systems, dark, w, H, x0, x1) {
     // width, as tall as letters, starting within a space of the others' line.
     let runs = runsAt(0.5), minCore = sp * 0.4;
     if (near != null) {
-      runs = runsAt(nearCov).filter(r => Math.abs(r.a - near) <= sp); minCore = sp * 0.6;
+      runs = runsAt(nearCov).filter(r => near === 'any' || Math.abs(r.a - near) <= sp); minCore = sp * 0.6;
+      if (near === 'any') near = -1e9;   // no lone-word search without a place to look
       // Still nothing: a lone word or two ("Yes!") there, ink with blank rows above and below, as tall as letters.
       if (!runs.some(r => r.e - r.a + 1 >= minCore && r.e - r.a + 1 <= sp * 2.5)) {
         for (let i = 0; i < n; i++) {
-          if (!cov[i] || (i && cov[i - 1])) continue;
-          let j = i; while (j + 1 < n && cov[j + 1]) j++;
+          const inked = k => cov[k] > 1.5 / BINS;   // a speck in one column (scan dust) is still a blank row
+          if (!inked(i) || (i && inked(i - 1))) continue;
+          let j = i; while (j + 1 < n && inked(j + 1)) j++;
           const hh = j - i + 1;
           if (Math.abs(i - near) <= sp && i >= sp * 0.7 && hh >= sp * 0.6 && hh <= sp * 2.5 && n - 1 - j >= sp * 0.6) { runs = [{ a: i, e: j }]; minCore = 1; break; }
         }
@@ -4725,12 +4730,22 @@ function lyricCuts(systems, dark, w, H, x0, x1) {
       const ly = textLines(A.b + 1, B.t - 1, A.sp, Math.max(A.lx, B.lx), true);
       if (ly.length) { A.lyr = ly; const e = ly[ly.length - 1].e; if (!(A.cut > e)) A.cut = Math.min(B.t - 1, e + Math.max(1, Math.min(A.sp * 0.6, (B.t - e) / 2))); }
     });
+    // No words found anywhere in the system: they may start after some bars' rest, so they cross less than half the
+    // width. Look again with 20%; lines at the same height under at least two staves are words.
+    const setLy = (A, B, ly) => { A.lyr = ly; const e = ly[ly.length - 1].e; if (!(A.cut > e)) A.cut = Math.min(B.t - 1, e + Math.max(1, Math.min(A.sp * 0.6, (B.t - e) / 2))); };
+    const pfGap = i => (sys.length === 3 || sys.length === 6) && i === sys.length - 2;   // inside the piano's grand staff (guessStaves)
+    if (sys.length > 2 && !sys.some(A => A.lyr)) {
+      const cand = sys.map((A, i) => { const B = sys[i + 1]; return B && !pfGap(i) ? textLines(A.b + 1, B.t - 1, A.sp, Math.max(A.lx, B.lx), true, 'any', 0.2) : []; });
+      const offs = cand.flatMap((ly, i) => ly.length ? [ly[0].a - sys[i].b] : []).sort((p, q) => p - q), mid = offs[offs.length >> 1];
+      const ok = i => cand[i].length && Math.abs(cand[i][0].a - sys[i].b - mid) <= sys[i].sp;
+      if (cand.filter((_, i) => ok(i)).length >= 2) sys.forEach((A, i) => { if (ok(i)) setLy(A, sys[i + 1], cand[i]); });
+    }
     // A staff with no words found while others of the system have some: look again, less strictly, where theirs are
     // (a voice whose line stops early, "year! ___  Oo ___", or a system whose words start after some bars' rest).
     const sib = sys.filter(A => A.lyr?.[0].cv), at = sib.map(A => A.lyr[0].a - A.b - 1 + Math.round(A.sp * 0.25)).sort((p, q) => p - q);
     const cvs = sib.map(A => A.lyr[0].cv).sort((p, q) => p - q), nearCov = Math.max(0.03, Math.min(0.3, cvs[cvs.length >> 1] * 0.6));   // one short word ("Yes!") covers little
     if (sib.length) sys.forEach((A, i) => {
-      const B = sys[i + 1]; if (!B || A.lyr) return;
+      const B = sys[i + 1]; if (!B || A.lyr || pfGap(i)) return;
       const ly = textLines(A.b + 1, B.t - 1, A.sp, Math.max(A.lx, B.lx), true, at[at.length >> 1], nearCov);
       if (ly.length) { A.lyr = ly; const e = ly[ly.length - 1].e; if (!(A.cut > e)) A.cut = Math.min(B.t - 1, e + Math.max(1, Math.min(A.sp * 0.6, (B.t - e) / 2))); }
     });
