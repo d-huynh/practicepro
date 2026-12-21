@@ -1800,7 +1800,7 @@ function dropPdfDoc(id) {
   for (const k of [...pageCvs.keys()]) if (k.startsWith(id + ':')) pageCvs.delete(k);
   e?.p.then(d => d.destroy?.(), () => {});
 }
-async function buildPages(root, sc, alive, urls, onImg, labels) {
+async function buildPages(root, sc, alive, urls, onImg, labels, reuseIn) {
   const todo = []; let p = 0;
   // Each page sits in a .pclip that carries its margins (data-cl/cr/ct/cb) for follow-along.
   const put = pg => { const n = +pg.dataset.p, c = cropOf(sc, n), clip = h('div', { class: 'pclip' }, pg), lbl = pg.querySelector(':scope > .lbl'); if (lbl) clip.append(lbl); setClip(clip, c); root.append(clip); };
@@ -1817,7 +1817,7 @@ async function buildPages(root, sc, alive, urls, onImg, labels) {
       for (let i = 0; i < doc.numPages; i++) {
         // A page drawn before (e.g. in the other pane) is reused, so it shows at once at its size and the view doesn't jump.
         const key = m.id + ':' + (i + 1), kept = pageCvs.get(key);
-        const pg = h('div', { class: 'page', 'data-p': p }, kept && !kept.isConnected ? kept : h('canvas'));
+        const pg = h('div', { class: 'page', 'data-p': p }, kept && (!kept.isConnected || reuseIn?.contains(kept)) ? kept : h('canvas'));
         if (labels) pg.append(h('span', { class: 'lbl' }, 'p. ' + (p + 1))); put(pg); todo.push({ pg, doc, n: i + 1, key }); p++;
       }
     } else {
@@ -2928,12 +2928,17 @@ function skip(s) { seekTo(nowMs() + s * 1000); }
 
 /* ---------- Score rendering ---------- */
 let compReady = Promise.resolve();
+// soft = { main, comp } view spots: the panes were just swapped (editOtherView), so each view is rebuilt without
+// ever emptying its pane: text is rebuilt within one task, pages are built aside and put in place in one step,
+// and the scroll spot is put back in that same step (before anything is painted).
+let softSpots = null;
 async function renderScore() {
-  const tok = ++renderToken;
-  compReady = renderComp(); renderViewCtl();
+  const tok = ++renderToken, soft = softSpots; softSpots = null;
+  compReady = renderComp(soft); renderViewCtl();
   imgURLs.forEach(u => URL.revokeObjectURL(u)); imgURLs = []; pdfDoc = null;
-  scoreEl.textContent = ''; scoreEl.className = 'gut'; scoreEl.contentEditable = 'false'; segEls = []; model = null;
-  const sc = piece.score;
+  const sc = piece.score, aside = soft && (sc?.kind === 'pdf' || sc?.kind === 'images') && scoreEl.classList.contains('pages') ? h('div') : null;
+  if (!aside) { scoreEl.textContent = ''; scoreEl.className = 'gut'; scoreEl.contentEditable = 'false'; }
+  segEls = []; model = null;
   $('#breaksTab').hidden = sc?.kind !== 'lyrics' || videoOnly();
   updateZoomLbl();
   $('#pointsTab').hidden = !isPages() || videoOnly();
@@ -2941,10 +2946,12 @@ async function renderScore() {
     scoreEl.append(h('div', { class: 'empty' }, h('p', null, tx('This piece has no lyrics or score yet.')), h('button', { class: 'btn primary', onclick: addScoreSheet }, tx('Add lyrics or score'))));
     return;
   }
-  if (sc.kind === 'lyrics') return renderLyrics();
-  scoreEl.classList.add('pages'); scoreEl.style.setProperty('--zoom', zoom); scoreEl.style.setProperty('--fit', mode === 'margins' ? 1 : fitOf(sc).f);
-  const todo = await buildPages(scoreEl, sc, () => tok === renderToken, imgURLs, () => highlight(true), true);
+  if (sc.kind === 'lyrics') { renderLyrics(); if (soft) putSpot(main, soft.main); return; }
+  const vars = () => { scoreEl.classList.add('pages'); scoreEl.style.setProperty('--zoom', zoom); scoreEl.style.setProperty('--fit', mode === 'margins' ? 1 : fitOf(sc).f); };
+  if (!aside) vars();
+  const todo = await buildPages(aside || scoreEl, sc, () => tok === renderToken, imgURLs, () => highlight(true), true, scoreEl);
   if (!todo) return;
+  if (aside) { vars(); scoreEl.replaceChildren(...aside.childNodes); putSpot(main, soft.main); }
   if (!scoreEl.children.length) scoreEl.append(h('div', { class: 'empty' }, tx('This score has no pages yet. Add a PDF or photos in Info.')));
   pdfDoc = todo.length ? todo : null;
   if (pdfDoc) drawPdfPages(tok);
@@ -4980,11 +4987,12 @@ function toggleView(it) {
   if (!splitOn()) { commitLyricEdits(); piece.noViews = true; savePiece(); renderViewCtl(); return; }
   piece.split = false; savePiece(); switchView();
 }
-async function renderComp() {
+async function renderComp(soft) {
   navSoon();
   const tok = ++compToken;
   compURLs.forEach(u => URL.revokeObjectURL(u)); compURLs = []; compPdf = null; compModel = null; compSegEls = []; compIdx = -2; compMarker = null;
-  compEl.textContent = ''; compEl.className = 'gut';
+  const asc = piece?.alt?.score, aside = soft && (asc?.kind === 'pdf' || asc?.kind === 'images') && compEl.classList.contains('pages') ? h('div') : null;
+  if (!aside) { compEl.textContent = ''; compEl.className = 'gut'; }
   $('#compZoomPill').hidden = true;
   $('#cpane').hidden = $('#divider').hidden = compMain.hidden = !splitOn(); applySplitDir();
   markEditPane();
@@ -4992,7 +5000,7 @@ async function renderComp() {
   if (compMain.hidden) return;
   const sc = piece.alt.score;
   if (sc.kind === 'lyrics') {
-    if (mode !== 'practice') return renderCompEditor();
+    if (mode !== 'practice') { const r = renderCompEditor(); if (soft) putSpot(compMain, soft.comp); return r; }
     compEl.className = 'gut lyrics'; compModel = altModel();
     const off = offTrackLines(compModel);
     let row = null;
@@ -5021,12 +5029,15 @@ async function renderComp() {
     });
     compEl.classList.toggle('hasbars', !!compEl.querySelector('.barm'));
     applyPartDim(compEl);
+    if (soft) putSpot(compMain, soft.comp);
     return compTick(nowMs(), true);
   }
-  compEl.classList.add('pages'); compZoom = piece.compZoom || 1; compEl.style.setProperty('--zoom', compZoom); compEl.style.setProperty('--fit', fitOf(sc).f);
+  const cvars = () => { compEl.classList.add('pages'); compZoom = piece.compZoom || 1; compEl.style.setProperty('--zoom', compZoom); compEl.style.setProperty('--fit', fitOf(sc).f); };
+  if (!aside) cvars();
   updateCompZoomLbl();
-  const todo = await buildPages(compEl, sc, () => tok === compToken, compURLs, () => compTick(nowMs(), true), false);
+  const todo = await buildPages(aside || compEl, sc, () => tok === compToken, compURLs, () => compTick(nowMs(), true), false, compEl);
   if (!todo) return;
+  if (aside) { cvars(); compEl.replaceChildren(...aside.childNodes); putSpot(compMain, soft.comp); }
   compPdf = todo.length ? todo : null;
   if (compPdf) drawCompPdf(tok);
   if (tok !== compToken) return;
@@ -5119,26 +5130,39 @@ function putSpot(box, s) {
   const e = el.getBoundingClientRect();
   box.scrollTop += e.top - s.y; if (el.matches('.page')) box.scrollLeft += e.left - s.x;
 }
+// The two panes change places in the data (switchView), so what each one shows is moved along with it in the same
+// step: content, classes, zoom variables, scroll and view state. Nothing is emptied, so nothing flashes.
+function swapPaneContent() {
+  const a = scoreEl, b = compEl, A = main, B = compMain;
+  const keepAttrs = el => [...el.attributes].filter(x => x.name !== 'id').map(x => [x.name, x.value]);
+  const setAttrs = (el, at) => { [...el.attributes].filter(x => x.name !== 'id').forEach(x => el.removeAttribute(x.name)); at.forEach(([n, v]) => el.setAttribute(n, v)); };
+  const ka = [...a.childNodes], kb = [...b.childNodes], aa = keepAttrs(a), ab = keepAttrs(b);
+  const sa = [A.scrollTop, A.scrollLeft], sb = [B.scrollTop, B.scrollLeft];
+  a.replaceChildren(...kb); b.replaceChildren(...ka); setAttrs(a, ab); setAttrs(b, aa);
+  A.scrollTop = sb[0]; A.scrollLeft = sb[1]; B.scrollTop = sa[0]; B.scrollLeft = sa[1];
+  [model, compModel] = [compModel, model]; [segEls, compSegEls] = [compSegEls, segEls];
+}
 function editOtherView() {
   if (!editSplit()) return;
   const toLyrics = piece.alt.score.kind === 'lyrics';
-  // Both views stay just where they are on screen: only the frame moves to the other one.
-  const spots = [[main, viewSpot(main)], [compMain, viewSpot(compMain)]];
   const pdfZ = isPages() ? zoom : compPages() ? compZoom : null;
   if (toLyrics && mode === 'points') mode = 'sync';
   if (!toLyrics && mode === 'breaks') mode = 'sync';
+  // Both views stay just where they are on screen: only the frame moves to the other one.
+  const spots = { main: viewSpot(compMain), comp: viewSpot(main) };   // after the swap, what was in the second pane is in the main one
   ls.set('splitSwap', !ls.get('splitSwap', false)); ls.set('splitPos', 1 - ls.get('splitPos', 0.5));
   switchView(true);
+  swapPaneContent(); applySplitDir();
   if (pdfZ != null) { clearTimeout(vsT); compZoom = piece.compZoom = zoom = pdfZ; updateZoomLbl(); }
   setMode(mode, true); updateLoopBtn();
+  putSpot(main, spots.main); putSpot(compMain, spots.comp);   // toolbars came or went: the panes changed height, the content stays put
+  softSpots = spots;
   (async () => {
     lastUserScroll = compUserScroll = Date.now();
     await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); tick(); highlight(true);
     vsOrient = orient();
     await compReady;
-    // the view that was in the main pane is now the second one, and the other way round
-    const put = () => { putSpot(compMain, spots[0][1]); putSpot(main, spots[1][1]); lastUserScroll = compUserScroll = Date.now(); };
-    put(); requestAnimationFrame(put);
+    lastUserScroll = compUserScroll = Date.now();
     navSoon();
   })();
 }
