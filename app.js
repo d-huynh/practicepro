@@ -3153,31 +3153,32 @@ function ptPop(seg) {
     if (!ch.size) return toast(tx('No points left to give.'));
     applyPtLinks(ch, seg); toast(txn('Filled {name} with {n} points.', ch.size, { name: mySec.name || tx('this section') }));
   };
-  // A section with no words, tagged with a bar number, up to the next such section: add its missing bar lines
-  // ("[m.18]" … one per bar) and give every bar row of this section a point, in order.
+  // A section with no words, tagged with a bar number, up to the next such section: not one line per bar number,
+  // but one line per score point that already sits between this section's point and the next section's point
+  // (several bars can share one point, e.g. a whole system). Each gets a bar number spread evenly across the range.
   const secIdx = secs.indexOf(mySec), nextSec = secIdx >= 0 ? secs[secIdx + 1] : null;
   const myBar = mySec && model.emptySec.has(mySec.li) ? sectionBarNum(mySec.li) : null;
   const nextBar = nextSec && model.emptySec.has(nextSec.li) ? sectionBarNum(nextSec.li) : null;
   const fillBars = () => {
     commitLyricEdits();
-    const lines = (piece.score.text || '').replace(/\r\n?/g, '\n').split('\n');
-    const have = new Set();
-    for (let li = mySec.li; li < nextSec.li; li++) { const line = lines[li]; if (!line || !isMarkLine(line)) continue;
-      for (const x of line.matchAll(MARK_RE)) { const d = markOf(x[1]); if (d?.k === 'bar') { const n = parseInt(d.text, 10); if (!isNaN(n)) have.add(n); } } }
-    const add = []; for (let b = myBar + 1; b < nextBar; b++) if (!have.has(b)) add.push(b);
-    if (add.length) {
-      pushUndo(); lines.splice(nextSec.li, 0, ...add.map(b => '[m.' + b + ']'));
+    const k0 = gptMap?.segPt[mySec.segs[0]] ?? -1, k1 = gptMap?.segPt[nextSec.segs[0]] ?? -1;
+    if (k0 < 0 || k1 < 0 || k1 <= k0) return toast(tx('Give “{a}” and “{b}” a point first (tap Auto on each), then try again.', { a: mySec.name || tx('this section'), b: nextSec.name || tx('the next section') }));
+    const between = k1 - k0 - 1, already = mySec.segs.length - 1, add = Math.max(0, between - already);
+    if (add) {
+      pushUndo();
+      const lines = (piece.score.text || '').replace(/\r\n?/g, '\n').split('\n');
+      const bars = []; for (let i = already + 1; i <= between; i++) bars.push(myBar + Math.round(i * (nextBar - myBar) / (between + 1)));
+      lines.splice(nextSec.li, 0, ...bars.map(b => '[m.' + b + ']'));
       piece.score = { ...piece.score, text: lines.join('\n') }; vCache = null;
       savePiece(); renderLyrics(); renderComp();
     }
     const sec2 = textSections().find(x => x.li === mySec.li);
     if (!sec2 || !gptMap) return;
-    let p0 = -1; for (let i = sec2.segs[0] - 1; i >= 0; i--) { const p = gptMap.segPt[i]; if (p >= 0) { p0 = p; break; } }
-    const ch = new Map(); let p = p0 + 1;
-    for (const i of sec2.segs) { if (p >= pts.length) break; ch.set(i, p + 1); p++; }
-    if (!ch.size) return toast(tx('No points left to give.'));
+    const ch = new Map(); let p = k0 + 1;
+    for (const i of sec2.segs.slice(1)) { if (p > k1 - 1) break; ch.set(i, p + 1); p++; }
+    if (!ch.size) return toast(tx('No points between “{a}” and “{b}”.', { a: mySec.name || tx('this section'), b: nextSec.name || tx('the next section') }));
     applyPtLinks(ch, sec2.segs[0]);
-    toast(txn('Filled {n} bars up to “{name}”, with points.', ch.size, { name: nextSec.name || tx('the next section') }));
+    toast(txn('Gave {n} points between here and “{name}” a line each.', ch.size, { name: nextSec.name || tx('the next section') }));
   };
   // Give the next few lines from here the next points in order, without opening each one.
   const nextN = h('input', { type: 'number', min: 1, max: Math.max(1, pts.length), value: '1', inputmode: 'numeric', 'aria-label': tx('How many lines') });
