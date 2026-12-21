@@ -5053,8 +5053,16 @@ function toggleView(it) {
   if (!splitOn()) { commitLyricEdits(); piece.noViews = true; savePiece(); renderViewCtl(); return; }
   piece.split = false; savePiece(); switchView();
 }
+let compShown = null;   // the score whose pages the second pane shows
 async function renderComp(soft) {
   navSoon();
+  // A redraw of the same PDF (e.g. after a text edit beside it) keeps the view where it is.
+  // While paused, the redraw doesn't follow to the current point either (it is often at the top of page 1).
+  if (!soft && compShown && compShown === piece?.alt?.score && compEl.classList.contains('pages')) {
+    soft = { comp: viewSpot(compMain), keep: [compMain.scrollTop, compMain.scrollLeft] };
+    if (audio.paused) compUserScroll = Date.now();
+  }
+  compShown = null;
   const tok = ++compToken;
   compURLs.forEach(u => URL.revokeObjectURL(u)); compURLs = []; compPdf = null; compModel = null; compSegEls = []; compIdx = -2; compMarker = null;
   const asc = piece?.alt?.score, aside = soft && (asc?.kind === 'pdf' || asc?.kind === 'images') && compEl.classList.contains('pages') ? h('div') : null;
@@ -5103,7 +5111,8 @@ async function renderComp(soft) {
   updateCompZoomLbl();
   const todo = await buildPages(aside || compEl, sc, () => tok === compToken, compURLs, () => compTick(nowMs(), true), false, compEl);
   if (!todo) return;
-  if (aside) { cvars(); compEl.replaceChildren(...aside.childNodes); putSpot(compMain, soft.comp); }
+  if (aside) { cvars(); compEl.replaceChildren(...aside.childNodes); if (soft.keep) [compMain.scrollTop, compMain.scrollLeft] = soft.keep; else putSpot(compMain, soft.comp); }
+  compShown = sc;
   compPdf = todo.length ? todo : null;
   if (compPdf) drawCompPdf(tok);
   if (tok !== compToken) return;
