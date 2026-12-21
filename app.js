@@ -3304,10 +3304,12 @@ function bracketSugs(q, lineHasText) {
   const nVerse = 1 + (model?.labels || []).filter(l => l && secInfo(l).id === 'verse').length;
   // In the reader's language: "[Strophe 2]" means the same as "[Verse 2]" and shows in each singer's language.
   const nm = id => { const x = (PPI.sections || []).find(y => y.id === id); return x ? x[PPI.lang] || x.en : id; };
-  const sect = lineHasText ? [] : [`${nm('verse')} ${nVerse}`, nm('chorus'), nm('prechorus'), nm('bridge'), nm('intro'), nm('outro'), nm('pitch')];
+  const sect = lineHasText ? [] : [`${nm('verse')} ${nVerse}`, nm('chorus'), nm('prechorus'), nm('bridge'), nm('intro'), nm('outro')];
+  // Directives that need a value: picking one writes "[Pitch: " and waits for the value and "]".
+  const dir = /^[^\s:]*$/.test(q) ? [nm('pitch'), tx('Key')] : [];
   const parts = ['All', 'S+A', 'T+B', 'S', 'A', 'T', 'B'];
   const ok = x => !q || x.toLowerCase().startsWith(q.toLowerCase());
-  return { sect: sect.filter(ok), parts: parts.filter(ok) };
+  return { sect: sect.filter(ok), dir: dir.filter(ok), parts: parts.filter(ok) };
 }
 function closeBracketPop() { document.querySelector('.bpop')?.remove(); }
 function bracketCheck(e) {
@@ -3322,13 +3324,16 @@ function bracketCheck(e) {
 function showBracketPop(c, q) {
   const hasText = /\S/.test(c.after);
   const sg = bracketSugs(q.trim(), hasText);
-  if (!sg.sect.length && !sg.parts.length) return closeBracketPop();
+  if (!sg.sect.length && !sg.parts.length && !sg.dir.length) return closeBracketPop();
   let pop = document.querySelector('.bpop');
   if (!pop) { pop = h('div', { class: 'bpop', role: 'listbox', 'aria-label': tx('Tag suggestions') }); pop.addEventListener('pointerdown', e => e.preventDefault()); document.body.append(pop); }
   pop.textContent = '';
   const row = (title, list, kind) => { if (!list.length) return; pop.append(h('div', { class: 'bpop-h' }, title));
     const r = h('div', { class: 'bpop-r' }); for (const x of list) r.append(h('button', { type: 'button', class: 'bpop-b' + (kind === 'part' ? ' part' : ''), 'data-p': kind === 'part' ? (partsOf(x) || 'all') : '', role: 'option', onclick: () => { const cc = caretLine(); if (cc) finishBracket(cc, x, false); } }, x)); pop.append(r); };
   row(tx('Section'), sg.sect, 'sect');
+  if (sg.dir.length) { pop.append(h('div', { class: 'bpop-h' }, tx('Starting note, key'))); const r = h('div', { class: 'bpop-r' });
+    for (const x of sg.dir) r.append(h('button', { type: 'button', class: 'bpop-b', role: 'option', onclick: () => { const cc = caretLine(); if (cc) startDirective(cc, x); } }, x));
+    pop.append(r); }
   row(hasText ? tx('Who sings this line') : tx('Voice part (lines below)'), sg.parts, 'part');
   const sel = getSelection(), rr = sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
   const er = c.el.getBoundingClientRect(), y = rr && rr.height ? rr : er;
@@ -3337,6 +3342,14 @@ function showBracketPop(c, q) {
   pop.style.width = w + 'px'; pop.style.left = Math.max(8, Math.min(vw - w - 8, (rr?.left ?? er.left) - 20)) + 'px';
   const hgt = pop.offsetHeight;
   pop.style.top = (y.bottom + 6 + hgt > vh - 8 ? Math.max(8, y.top - hgt - 6) : y.bottom + 6) + 'px';
+}
+// "[Pitch: " / "[Key: " written, caret after it: the singer types the value and "]" (finishBracket then reads it).
+function startDirective(c, word) {
+  closeBracketPop();
+  const d = c.node.data, start = d.lastIndexOf('[', c.off - 1); if (start < 0) return;
+  c.node.data = d.slice(0, start) + '[' + word + ': ' + d.slice(c.off);
+  const pos = start + word.length + 3, r = document.createRange(); r.setStart(c.node, pos); r.collapse(true);
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); lyrDirty = true;
 }
 // Write the tag into the line, then re-read the lyrics and put the caret back on that line.
 function finishBracket(c, name, typed) {
