@@ -29,7 +29,26 @@ const ls = { get(k, d) { try { const v = localStorage.getItem('pp.' + k); return
 
 let toastTimer;
 // act: { label, run } adds a button; a tap anywhere on the toast runs it.
-function toast(msg, ms = 3200, act) { const t = $('#toast'); t.textContent = msg; t.classList.toggle('act', !!act); t.onclick = act ? () => { t.classList.remove('show', 'act'); act.run(); } : null; if (act) t.append(h('button', { type: 'button', text: act.label })); t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms); }
+/* Dan 2026-12-21: while a staff or text box is picked in Edit › Staves, the message sits at the top or the bottom edge of
+   the score pane (whichever is farther from the picked box), centred on the pane, out of the way of what is edited. */
+let lastPick = null;   // { n, y (page fraction), t }: the staff or text box picked last in Edit › Staves
+function toastPlace(t) {
+  t.style.left = t.style.top = t.style.bottom = t.style.transform = '';
+  if (!staffOn()) return;
+  // The picked box; right after a pick closes it (stSel null) the one just let go.
+  let cy = null; const sel = scoreEl.querySelector('.lyline.sel, .staff.sel');
+  if (sel) { const r = sel.getBoundingClientRect(); cy = (r.top + r.bottom) / 2; }
+  else if (lastPick && Date.now() - lastPick.t < 15000) { const r = scoreEl.querySelector(`.page[data-p="${lastPick.n}"]`)?.getBoundingClientRect(); if (r) cy = r.top + lastPick.y * r.height; }
+  if (cy == null) return;
+  // The visible part of the pane: the score's box cut down by every scrolling or clipping parent.
+  const pr = scoreEl.getBoundingClientRect(); let top = Math.max(pr.top, 0), bot = Math.min(pr.bottom, innerHeight);
+  for (let e = scoreEl.parentElement; e && e !== document.body; e = e.parentElement) { const o = getComputedStyle(e).overflowY; if (o === 'visible') continue; const r = e.getBoundingClientRect(); top = Math.max(top, r.top); bot = Math.min(bot, r.bottom); }
+  if (bot - top < 200 || cy < top || cy > bot) return;
+  const up = cy > (top + bot) / 2;
+  t.style.left = (pr.left + pr.width / 2) + 'px'; t.style.transform = 'translateX(-50%)';
+  if (up) { t.style.top = (top + 8) + 'px'; t.style.bottom = 'auto'; } else { t.style.bottom = (innerHeight - bot + 8) + 'px'; t.style.top = 'auto'; }
+}
+function toast(msg, ms = 3200, act) { const t = $('#toast'); t.textContent = msg; t.classList.toggle('act', !!act); t.onclick = act ? () => { t.classList.remove('show', 'act'); act.run(); } : null; if (act) t.append(h('button', { type: 'button', text: act.label })); toastPlace(t); t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms); }
 
 /* ---------- Storage: IndexedDB, with an in-memory fallback ---------- */
 const idb = (() => {
@@ -4245,6 +4264,7 @@ function renderStaves() {
   if (!staffOn()) { stSel = null; stDraw = false; }
   if (stSel && !stSelEl()) stSel = null;
   syncPdfBar();
+  { const e = stSel && staffOn() ? stSelEl() : null; if (e) lastPick = { n: stSel.n, y: e.y + e.h / 2, t: Date.now() }; }
   $('#ptStaffBtn').setAttribute('aria-pressed', staffOn() ? 'true' : 'false');
   if (!staffOn()) return;
   const sc = piece.score, any = Object.values(sc.systems || {}).some(l => l.length);
