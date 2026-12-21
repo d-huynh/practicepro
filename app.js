@@ -4664,7 +4664,8 @@ function lyricCuts(systems, dark, w, H, x0, x1) {
         return bot - top + 1 > lh * 0.3;
       }).map(([p, q]) => [x0 + p, x0 + q]);
     }
-    return out;
+    // Syllables are a few spaces wide; a row of beamed notes reads as "words" ten spaces wide. Drop such lines.
+    return out.filter(l => { const ws = l.w.map(([p, q]) => q - p).sort((p, q) => p - q); return ws.length < 3 || ws[ws.length >> 1] <= sp * 7; });
   };
   const touch = (b, row, sp) => Math.min(Math.abs(b.a - row), Math.abs(b.e - row)) <= sp * 0.6;
   systems.forEach((sys, si) => {
@@ -4713,7 +4714,8 @@ function guessStaves(n) {
 function systemLayout(sys, H, sk, W) {
   // A line of text as stored: top and height (page height fractions), and its words' left and right edges (page width).
   const lyOut = l => ({ y: r3(l.a / H), h: r3((l.e - l.a + 1) / H), ...(W && l.w?.length && { w: l.w.map(([p, q]) => [r3(p / W), r3(q / W)]) }) });
-  const kinds = guessStaves(sys.length), out = [];
+  // Two staves with no words under either: a piano part (grand staff), not S+A and T+B.
+  const kinds = sys.length === 2 && !sys.some(x => x.lyr?.length) ? [['pf', '']] : guessStaves(sys.length), out = [];
   let i = 0;
   for (const [c, p] of kinds) {
     const parts = c === 'pf' ? sys.slice(i, i + 2) : [sys[i]]; i += parts.length;
