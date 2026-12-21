@@ -2723,7 +2723,7 @@ function timePop(seg, anchor) {
   const show = () => { const a = cur(); lbl.textContent = a ? fmt(a.t, true) + (a.parts ? ' · ' + partsLabel(a.parts) : '') + (badTimes().has(a) ? ' ' + tx('(out of order)') : '') : tx('No timing'); minus.disabled = plus.disabled = rm.disabled = sep.disabled = shf.disabled = !a; };
   const done = () => { deriveLinked(); savePiece(); curIdx = -2; tick(); highlight(true); refreshGutter(); };
   // Nudging moves the time and cues the audio just before it, but never starts playback.
-  const nudge = d => { const a = cur(); if (!a) return; pushUndo(); takeActive = false; a.t = Math.max(0, a.t + d); piece.anchors.sort((x, y) => x.t - y.t);
+  const nudge = d => { const a = cur(); if (!a) return; pushUndo(); takeActive = false; a.t = Math.max(0, a.t + d); delete a.auto; piece.anchors.sort((x, y) => x.t - y.t);
     // The text and the popup stay where they are: hold follow-along as if the user had just scrolled.
     lastUserScroll = Date.now(); done(); show(); seekTo(Math.max(0, a.t - 500)); };
   const minus = h('button', { type: 'button', class: 'btn', 'aria-label': tx('Earlier by a tenth of a second'), onclick: () => nudge(-100) }, '−0.1s');
@@ -3494,7 +3494,7 @@ function rawLyricLines(sc, anchors) {
   for (const b of brk.values()) b.sort((x, y) => x - y);
   const pieceOf = (li, ch) => li >= md.realCount ? Math.max(0, (md.lineSegs[li] || []).findIndex(sg => sg.ch === ch)) : (brk.get(li) || []).filter(b => b <= ch).length;
   const add = (li, ch, ord, s) => { if (li >= md.lines.length) return; const k = li + ':' + pieceOf(li, ch); if (!codes.has(k)) codes.set(k, []); codes.get(k).push([ord, s]); };
-  for (const a of [...anchors || []].sort((x, y) => x.t - y.t)) if (a.line != null) add(a.line, a.ch, a.parts ? 1 : 0, (a.parts ? a.parts.split('').join('+') + '=' : '') + fmtTs(a.t));
+  for (const a of [...anchors || []].sort((x, y) => x.t - y.t)) if (a.line != null && !(a.auto && a.t === 0)) add(a.line, a.ch, a.parts ? 1 : 0, (a.parts ? a.parts.split('').join('+') + '=' : '') + fmtTs(a.t));
   for (const l of sc.links || []) add(l.line, l.ch, 2, l.point > 0 ? '@' + l.point : '@-');
   const cs = k => codes.get(k)?.sort((x, y) => x[0] - y[0]).map(x => x[1]).join(' ');
   const out = [];
@@ -5479,7 +5479,7 @@ function tpEdit(r, op, v) {
   piece.loose = piece.loose || [];
   const drop = (list, a) => { const k = list.indexOf(a); if (k >= 0) list.splice(k, 1); };
   if (piece.anchors === lList || piece.anchors === pList) pushUndo();
-  if (op === 'nudge') { for (const a of [r.la, r.pa, r.lo]) if (a) a.t = Math.max(0, a.t + v); }
+  if (op === 'nudge') { for (const a of [r.la, r.pa, r.lo]) if (a) { a.t = Math.max(0, a.t + v); delete a.auto; } }
   else if (op === 'delete') { if (r.la) drop(lList, r.la); if (r.pa) drop(pList, r.pa); if (r.lo) drop(piece.loose, r.lo); }
   else if (op === 'line') { if (r.la) drop(lList, r.la); r.la = null; if (v !== '') { const sg = lmd.segs[+v]; r.la = { t: r.t, line: sg.line, ch: sg.ch }; lList.push(r.la); } }
   else if (op === 'point') { if (r.pa) drop(pList, r.pa); r.pa = null; if (v !== '') { const q = pts[+v]; r.pa = { t: r.t, page: q.page, pt: q.pt.slice(), pid: q.id }; pList.push(r.pa); } }
@@ -5577,6 +5577,7 @@ function undo() {
 // off until the first line changes (piece.noAutoStart holds that line's words; an older `true` no longer counts).
 // textEdit: after a text change, an [Intro] typed above a line that starts at 0:00 takes that 0:00 over.
 // Lines of marks only ("[m.17]") are skipped: the first section or words line starts.
+// That automatic 0:00 carries auto: 1 and is left out of the raw text view; a time set by hand (typed, Now, Next) has no flag.
 const firstSeg = () => model?.segs.find(x => !x.mark);
 const firstKey = () => { const sg = firstSeg(); return sg ? (sg.empty ? '[' : '') + sg.text : ''; };
 function autoFirstTime(textEdit) {
@@ -5587,7 +5588,7 @@ function autoFirstTime(textEdit) {
   const z = sg.empty && i1 != null ? piece.anchors.find(a => a.line != null && a.t === 0 && !a.parts && segOf(a) === i1) : null;
   // Pieces timed before empty sections could be timed: an untimed [Intro] above a 0:00 line stays as it is when opened.
   if (sg.empty && piece.anchors.some(a => a.line != null && a.t === 0) && !(textEdit && z)) return false;
-  piece.anchors = [{ t: 0, line: sg.line, ch: sg.ch }, ...piece.anchors.filter(a => a !== z)].sort((a, b) => a.t - b.t);
+  piece.anchors = [{ t: 0, line: sg.line, ch: sg.ch, auto: 1 }, ...piece.anchors.filter(a => a !== z)].sort((a, b) => a.t - b.t);
   if (isLinked(piece)) deriveLinked('lyrics');
   savePiece(); curIdx = -2; tick(); refreshGutter();
   return true;
