@@ -4398,9 +4398,10 @@ function barMarks(sy, pg, first) {
   const A = sy.staves[0], B = sy.staves[sy.staves.length - 1], k = Array.isArray(A.sk) ? A.sk[1] : 0;
   // A tilted scan: the lines lean as much as the staves rise.
   const lean = k && pg.offsetWidth ? `;transform:skewX(${(-Math.atan(k * pg.offsetHeight / pg.offsetWidth) * 180 / Math.PI).toFixed(2)}deg)` : '';
-  const end = sy.bars[sy.bars.length - 1];
+  const start = sy.bars[0];
   return [...sy.bars.slice(1).map(x => { const t = staffLines(A, x)[0], b = staffLines(B, x)[1]; return h('div', { class: 'sybar', 'aria-hidden': 'true', style: `left:${x * 100}%;top:${t * 100}%;height:${(b - t) * 100}%${lean}` }); }),
-    h('span', { class: 'sybars', style: `right:${(1 - end) * 100}%;bottom:${(1 - staffLines(A, end)[0]) * 100}%` }, tx('Bar {n}', { n: first }))];
+    // At the system's own left end (Dan, 2026-12-21: easier to read where a system starts than where it ends).
+    h('span', { class: 'sybars', style: `left:${start * 100}%;bottom:${(1 - staffLines(A, start)[0]) * 100}%` }, tx('Bar {n}', { n: first }))];
 }
 // Small tool bar next to the picked staff or line of text.
 function renderStCtx() {
