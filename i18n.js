@@ -1496,6 +1496,7 @@ const S = {
   'By order: the top line is verse 1, the next verse 2. Pick numbers when a line holds other verses (or several).': { de: 'Nach Reihenfolge: die oberste Zeile ist Strophe 1, die nächste Strophe 2. Nummern wählen, wenn eine Zeile andere (oder mehrere) Strophen enthält.', uk: 'За порядком: верхній рядок — куплет 1, наступний — куплет 2. Виберіть номери, якщо рядок містить інші (або кілька) куплетів.' },
   'Width': { de: 'Breite', uk: 'Ширина' },
   'Whole width': { de: 'Ganze Breite', uk: 'Уся ширина' },
+  'Fit to the words': { de: 'An die Wörter anpassen', uk: 'Підігнати до слів' },
   'Drag the handles at the ends of the line to limit it to part of the width, e.g. words that only some voices sing later in the system.': { de: 'Die Griffe an den Enden der Zeile ziehen, um sie auf einen Teil der Breite zu begrenzen, z. B. Text, den später im System nur einige Stimmen singen.', uk: 'Перетягніть ручки на кінцях рядка, щоб обмежити його частиною ширини, напр. слова, які далі в системі співають лише деякі голоси.' },
   '{n} lines of text have no voices yet (red ?): tap one, then its chip.': {
     en: { one: '{n} line of text has no voices yet (red ?): tap it, then its chip.' },

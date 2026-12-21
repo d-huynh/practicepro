@@ -3988,7 +3988,7 @@ function ghostsFor(pg, i, page, pt, sy, cls) {
   }
   const c = cropOf(piece.score, page);
   for (const { l } of lyAll(sy)) {
-    const [a, b] = lySpan(l, c); if (pt[0] < a - 0.02 || pt[0] > b + 0.01) continue;
+    const [a, b] = lyReach(l, c); if (pt[0] < a - 0.02 || pt[0] > b + 0.01) continue;
     const wd = wordAt(l.w, pt[0]);
     pg.append(h('span', { class: 'ptghost lytri' + cls, 'data-q': i, 'aria-hidden': 'true', style: `left:${(wd ? wd[0] : pt[0]) * 100}%;top:${(l.y + l.h / 2 + lyRise(l, wd ? wd[0] : pt[0])) * 100}%` }));
   }
@@ -4066,7 +4066,30 @@ const sysParts = sy => normParts(sy.staves.map(s => s.p || '').join(''));
 // in more than one gap (e.g. words between S+A and T+B and words under T+B, Dan's "Friend Like Me"): then each line
 // is guessed to be for the staves above it, back to the previous gap with words (the line under S+A and T+B → T+B).
 const lyGap = (sy, l) => { const mid = l.y + l.h / 2; let a = -1; sy.staves.forEach((s, i) => { if (s.y + s.h / 2 < mid) a = i; }); return a; };
+// Dan 2026-12-21: a staff two voices share (S+A, T+B …) with words both above and below its lines: the upper voice
+// sings the words above, the lower voice the words below. A line counts for the staff that owns it (inside its band,
+// or found under it), for a staff whose band it sits in, and a system's line for the first staff (above it) or the
+// last (below it). Follows ownership, so it sorts again when staves are moved or resized. Not for lines whose owner
+// was picked by hand (l.own): those keep the owner's parts.
+const lyMid = l => l.y + l.h / 2;
+const staffMid = (s, x) => { const [a, b] = staffLines(s, x); return (a + b) / 2; };
+function lyStaffOf(sy, o) {
+  const m = lyMid(o.l), st = sy.staves;
+  if (o.k !== '') return o.k;
+  const k = st.findIndex(s => m >= s.y && m <= s.y + s.h); if (k >= 0) return k;
+  if (m < staffMid(st[0])) return 0;
+  return m > staffMid(st[st.length - 1]) ? st.length - 1 : -1;
+}
+function splitPart(sy, l) {
+  if (!l || l.own || !sy?.staves?.length) return null;
+  const all = lyAll(sy), me = all.find(o => o.l === l); if (!me) return null;
+  const k = lyStaffOf(sy, me), s = sy.staves[k], p = normParts(s?.p || ''); if (p.length !== 2) return null;
+  const side = x => lyMid(x) < staffMid(s, x.sk?.[0]) ? 0 : 1;
+  const sides = new Set(all.filter(o => !o.l.own && lyStaffOf(sy, o) === k).map(o => side(o.l)));
+  return sides.size === 2 ? p[side(l)] : null;
+}
 function autoParts(sy, k, l) {
+  const one = splitPart(sy, l); if (one) return one;
   if (k !== '') return sy.staves[k]?.p || sysParts(sy);
   const all = sysParts(sy); if (!l || sy.staves.filter(s => s.p).length < 2) return all;
   const gaps = [...new Set([...(sy.ly || []).map(x => lyGap(sy, x)), ...sy.staves.flatMap((s, i) => s.ly?.length ? [i] : [])])].sort((a, b) => a - b);
@@ -4075,7 +4098,12 @@ function autoParts(sy, k, l) {
   return normParts(sy.staves.slice(prev + 1, g + 1).map(s => s.p || '').join('')) || all;
 }
 const lyBase = (sy, k, l) => l.ps != null ? l.ps : autoParts(sy, k, l);
-const lySpan = (l, c) => [l.x0 ?? c.l, l.x1 ?? c.r];
+// The box's ends: set by hand (x0 / x1), else hugging the detected words (Dan 2026-12-21: handles close to the
+// actual text), else the margins. lyReach: how far a point may sit and still use the line: only ends set by hand
+// limit it (a melisma often runs past the last syllable).
+const LY_PAD = 0.008;
+const lySpan = (l, c) => [l.x0 ?? (l.w?.length ? Math.max(c.l, l.w[0][0] - LY_PAD) : c.l), l.x1 ?? (l.w?.length ? Math.min(c.r, l.w[l.w.length - 1][1] + LY_PAD) : c.r)];
+const lyReach = (l, c) => [l.x0 ?? c.l, l.x1 ?? c.r];
 // The line's sections, left to right: { i, a, b, ps, auto } (i 0 = from the start of the box; i ≥ 1 = l.sp[i - 1]).
 function lySecs(sy, k, l, c) {
   const [a, b] = lySpan(l, c), out = [{ i: 0, a, b, ps: lyBase(sy, k, l), auto: l.ps == null }];
@@ -4090,7 +4118,7 @@ function lyricBand(cur, sc, t) {
   const sy = systemAt(sc, cur.page, cur.pt[1]); if (!sy) return null;
   const x = cur.pt[0], c = cropOf(sc, cur.page), part = practicePart(), div = practiceDiv(part), full = sysParts(sy) || 'SATB';
   // Lines whose box reaches the point (a little slack: points sit just before the note).
-  const all = lyAll(sy), here = all.filter(o => { const [a, b] = lySpan(o.l, c); return x >= a - 0.02 && x <= b + 0.01; });
+  const all = lyAll(sy), here = all.filter(o => { const [a, b] = lyReach(o.l, c); return x >= a - 0.02 && x <= b + 0.01; });
   const pt = o => lyPartsAt(sy, o.k, o.l, Math.max(x, lySpan(o.l, c)[0]), c);
   let mine;
   if (part) {
@@ -4468,7 +4496,11 @@ function lyricLineSheet(n, si, k, j, sec = 0) {
     h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Verse')), verseCtl,
       h('span', { class: 'muted small' }, tx('By order: the top line is verse 1, the next verse 2. Pick numbers when a line holds other verses (or several).'))),
     h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Width')),
-      line.x0 != null || line.x1 != null ? h('button', { class: 'btn', type: 'button', onclick: () => { editStaff(n, si, () => { const l = lyLine(n, si, k, j)[1]; delete l.x0; delete l.x1; }); again(); } }, tx('Whole width')) : null,
+      (() => { const cc = cropOf(piece.score, n), [p0, p1] = lySpan(line, cc), whole = p0 <= cc.l + 0.006 && p1 >= cc.r - 0.006;
+        const set = fn => () => { editStaff(n, si, () => fn(lyLine(n, si, k, j)[1])); again(); };
+        return h('div', { class: 'row' },
+          whole ? null : h('button', { class: 'btn', type: 'button', onclick: set(l => { if (l.w?.length) { l.x0 = cc.l; l.x1 = cc.r; } else { delete l.x0; delete l.x1; } }) }, tx('Whole width')),
+          line.w?.length && (line.x0 != null || line.x1 != null) ? h('button', { class: 'btn', type: 'button', onclick: set(l => { delete l.x0; delete l.x1; }) }, tx('Fit to the words')) : null); })(),
       h('span', { class: 'muted small' }, tx('Drag the handles at the ends of the line to limit it to part of the width, e.g. words that only some voices sing later in the system.'))),
     h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Words for')), ownCtl,
       h('span', { class: 'muted small' }, line.own ? tx('Picked by hand: stays with it when staves move.') : tx('By position: inside a staff = that staff, outside all staves = the whole system. Moving staves sorts it again.')),
@@ -4550,9 +4582,10 @@ const lyHxDrop = e => {
   if (!d.moved) return;
   editStaff(d.n, d.si, () => {
     const [, l] = lyLine(d.n, d.si, d.k, d.j); if (!l) return;
-    // Back at a margin = no limit on that side.
-    if (Math.abs(d.a - d.c.l) < 0.006) delete l.x0; else l.x0 = r3(d.a);
-    if (Math.abs(d.z - d.c.r) < 0.006) delete l.x1; else l.x1 = r3(d.z);
+    // Only the dragged end is set. Back at a margin = no limit on that side (kept as the margin when the box would
+    // otherwise hug the detected words).
+    if (d.what === 'l') { if (Math.abs(d.a - d.c.l) < 0.006 && !l.w?.length) delete l.x0; else l.x0 = r3(Math.abs(d.a - d.c.l) < 0.006 ? d.c.l : d.a); }
+    if (d.what === 'r') { if (Math.abs(d.z - d.c.r) < 0.006 && !l.w?.length) delete l.x1; else l.x1 = r3(Math.abs(d.z - d.c.r) < 0.006 ? d.c.r : d.z); }
     if (d.sp.length) l.sp = d.sp.sort((p, q) => p.x - q.x); else delete l.sp;
   });
 };
