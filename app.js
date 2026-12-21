@@ -4344,8 +4344,15 @@ function renderStCtx() {
     b(tx('Remove'), () => { stSel = null; editStaff(n, si, (st, s2) => { const own = k === '' ? s2 : st[k]; if (!own?.ly) return; own.ly.splice(j, 1); if (!own.ly.length) delete own.ly; }); }, 'danger')
   ];
   pg.append(h('div', { class: 'stctx' + (lyBar ? ' lybar' : ''), role: 'toolbar', 'aria-label': lyBar ? tx('Sung by') : j == null ? tx('Staff tools') : tx('Text line tools'),
+    'data-tx': j != null && stSel.tx != null ? stSel.tx : '',
     style: `left:calc(${c.l * 100}% + 4px);` + (below ? `top:calc(${bot * 100}% + ${gap}px)` : `bottom:calc(${(1 - el.y) * 100}% + ${gap}px)`) },
     ...items, lyBar ? null : h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Close'), onclick: e => { e.stopPropagation(); stSel = null; renderStaves(); } }, '✕')));
+  // A line of text tapped at x: the bar starts near there (kept on the page).
+  const bar = pg.lastElementChild, x = parseFloat(bar.dataset.tx);
+  if (bar.classList.contains('stctx') && !isNaN(x)) {
+    const W = pg.offsetWidth, w = bar.offsetWidth, px = Math.max(4, Math.min(W - w - 4, x * W - 40));
+    bar.style.left = px + 'px';
+  }
 }
 /* Dan 2026-12-21: a text box added or moved by hand: where its words start and end is looked for (the same reading of
    the page as Detect) and shown dashed while the box stays picked. Letting go of the box uses it (the box hugs those
@@ -4433,9 +4440,11 @@ function lySplit(n, si, k, j) {
   const c = cropOf(piece.score, n);
   editStaff(n, si, (st, sy) => {
     const [, l] = lyLine(n, si, k, j); if (!l) return;
-    const secs = lySecs(sy, k, l, c), w = secs.reduce((m, x) => x.b - x.a > m.b - m.a ? x : m, secs[0]);
+    const secs = lySecs(sy, k, l, c), tx0 = stSel?.tx, at = tx0 != null && secs.find(x => tx0 > x.a + 0.02 && tx0 < x.b - 0.02);
+    // Where the box was tapped (Dan 2026-12-21), else the middle of its widest section.
+    const w = at || secs.reduce((m, x) => x.b - x.a > m.b - m.a ? x : m, secs[0]);
     if (w.b - w.a < 0.04) return;
-    const x = r3((w.a + w.b) / 2);
+    const x = at ? r3(tx0) : r3((w.a + w.b) / 2);
     l.sp = [...(l.sp || []), { x, ps: w.ps }].sort((a, b) => a.x - b.x);
   });
   toast(tx('Line split. Drag the handle to where the parts change, then tap the chips to set who sings each part.'), 4500);
@@ -4776,7 +4785,7 @@ const stDrop = e => {
 };
 // First tap picks a staff or line (handles + its tool bar); a tap on the picked one opens all its settings.
 function pickSt(sel) {
-  if (stSel && ['n', 'si', 'k', 'j'].every(x => stSel[x] === sel[x])) return sel.j == null ? staffSheet(sel.n, sel.si, sel.k) : lyricLineSheet(sel.n, sel.si, sel.k, sel.j);
+  if (stSel && ['n', 'si', 'k', 'j'].every(x => stSel[x] === sel[x])) return (sel.tx != null && (stSel.tx = sel.tx)), sel.j == null ? staffSheet(sel.n, sel.si, sel.k) : lyricLineSheet(sel.n, sel.si, sel.k, sel.j);
   stSel = sel; renderStaves();
 }
 scoreEl.addEventListener('pointerup', stDrop, true); scoreEl.addEventListener('pointercancel', stDrop, true);
@@ -4789,7 +4798,8 @@ scoreEl.addEventListener('click', e => {
   if (Date.now() - drawEnd < 400 || Date.now() - pinchEnd < 450 || stPrev()) return;
   // A tap on a band or a dashed box picks it; a tap on the bare page lets go.
   const ly = e.target.closest('.lyline'), sf = e.target.closest('.staff');
-  if (ly) { const [n, si, k, j] = lyIdx(ly); pickSt({ n, si, k, j }); }
+  // Where on the box it was tapped (page x): its tool bar opens there and Split splits there (Dan 2026-12-21).
+  if (ly) { const [n, si, k, j] = lyIdx(ly), r = ly.closest('.page').getBoundingClientRect(); pickSt({ n, si, k, j, tx: r3((e.clientX - r.left) / r.width) }); }
   else if (sf) { const [n, si, k] = stIdx(sf); pickSt({ n, si, k }); }
   else if (stSel) { stSel = null; renderStaves(); }
 }, true);
