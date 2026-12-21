@@ -3129,35 +3129,54 @@ function ptPop(seg) {
   let prev = -1; for (let i = seg - 1; i >= 0; i--) { const p = gptMap.segPt[i]; if (p >= 0) { prev = p; break; } }
   const auto = prev + 1 < pts.length ? prev + 1 : -1;
   const mv = h('input', { type: 'checkbox', checked: ls.get('ptShift', true), onchange: () => ls.set('ptShift', mv.checked) });
-  const sel = h('select', { 'aria-label': tx('Score point'), onchange: () => setPtLink(seg, sel.value, mv.checked) },
+  const cur = j == null || (sg.empty && j < 0) ? 'auto' : String(j < 0 ? 0 : j + 1);
+  const pick = v => setPtLink(seg, v, mv.checked);
+  const sel = h('select', { 'aria-label': tx('Pick a point'), onchange: () => pick(sel.value) },
     // A section without words or a line of marks takes no point in order: only a chosen one.
-    h('option', { value: 'auto' }, sg.empty ? tx('No point (default)') : auto >= 0 ? tx('In order (point {n})', { n: auto + 1 }) : tx('In order (no points left)')),
+    h('option', { value: 'auto' }, tx('In order')),
     pts.map((q, i) => h('option', { value: String(i + 1) }, tx('Point {n} · p.{page}', { n: i + 1, page: q.page + 1 }))),
     sg.empty ? null : h('option', { value: '0' }, tx('No point')));
-  sel.value = j == null || (sg.empty && j < 0) ? 'auto' : String(j < 0 ? 0 : j + 1);
-  // Reuse points: copy an earlier section's points onto this section, or give points a…b to this line and the next ones.
+  sel.value = cur;
+  // Reuse points: copy an earlier section's points onto this section, or fill a section/run of lines in order.
   const secs = textSections(), mySec = secs.find(x => x.segs.includes(seg));
   const from = mySec ? secs.filter(x => x !== mySec && x.li >= 0 && x.li < mySec.li && x.segs.some(i => gptMap.segPt[i] >= 0)) : [];
   const stem = mySec?.li >= 0 ? secStem(model.labels[mySec.li]) : null;
   from.sort((a, b) => (secStem(model.labels[b.li]) === stem) - (secStem(model.labels[a.li]) === stem));
   const copyFrom = src => { const ch = new Map(); mySec.segs.forEach((d, i) => { if (i < src.segs.length) { const p = gptMap.segPt[src.segs[i]]; ch.set(d, p >= 0 ? p + 1 : 0); } }); applyPtLinks(ch, seg); toast(tx('Copied the points of {name}.', { name: src.name })); };
-  const n1 = h('input', { type: 'number', min: 1, max: pts.length, value: String((start ? k : Math.max(0, auto)) + 1), inputmode: 'numeric', 'aria-label': tx('First point') });
-  const n2 = h('input', { type: 'number', min: 1, max: pts.length, value: String(Math.min(pts.length, (start ? k : Math.max(0, auto)) + 1 + Math.max(0, (mySec?.segs.length || 1) - 1 - (mySec ? mySec.segs.indexOf(seg) : 0)))), inputmode: 'numeric', 'aria-label': tx('Last point') });
-  const useRange = () => {
-    const a = Math.round(+n1.value), b = Math.round(+n2.value);
-    if (!(a >= 1 && b >= a && b <= pts.length)) return toast(tx('Pick points between 1 and {n}.', { n: pts.length }));
-    const ch = new Map(); let p = a;
-    for (let i = seg; i < model.segs.length && p <= b; i++) { if (model.segs[i].line >= model.realCount || model.segs[i].empty) continue; ch.set(i, p++); }
-    applyPtLinks(ch, seg); toast(txn('Points {a} to {b} given to {n} lines from here.', ch.size, { a, b: p - 1 }));
+  // Fill this whole section with points in order, starting after whatever the section before it used.
+  const fillSection = () => {
+    let p0 = -1; for (let i = mySec.segs[0] - 1; i >= 0; i--) { const p = gptMap.segPt[i]; if (p >= 0) { p0 = p; break; } }
+    const ch = new Map(); let p = p0 + 1;
+    for (const i of mySec.segs) { if (model.segs[i].empty || p >= pts.length) continue; ch.set(i, p + 1); p++; }
+    if (!ch.size) return toast(tx('No points left to give.'));
+    applyPtLinks(ch, seg); toast(txn('Filled {name} with {n} points.', ch.size, { name: mySec.name || tx('this section') }));
+  };
+  // Give the next few lines from here the next points in order, without opening each one.
+  const nextN = h('input', { type: 'number', min: 1, max: Math.max(1, pts.length), value: '1', inputmode: 'numeric', 'aria-label': tx('How many lines') });
+  const fillNext = () => {
+    const n = Math.round(+nextN.value); if (!(n >= 1)) return;
+    const ch = new Map(); let p = Math.max(0, auto), count = 0;
+    for (let i = seg; i < model.segs.length && count < n; i++) {
+      if (model.segs[i].line >= model.realCount || model.segs[i].empty) continue;
+      if (p >= pts.length) break;
+      ch.set(i, p + 1); p++; count++;
+    }
+    if (!ch.size) return toast(tx('No points left to give.'));
+    applyPtLinks(ch, seg); toast(txn('Given the next point to {n} lines from here.', ch.size));
   };
   const pop = h('div', { class: 'tpop ppop', role: 'dialog', 'aria-label': tx('Score point') },
-    h('span', { class: 'tpop-t' }, start ? tx('Point {n} · page {page}', { n: k + 1, page: pts[k].page + 1 }) : tx('No score point')), sel,
-    start ? h('button', { type: 'button', class: 'btn', onclick: () => showCompPoint(k) }, tx('Show')) : null,
+    h('span', { class: 'tpop-t' }, start ? tx('Point {n} · page {page}', { n: k + 1, page: pts[k].page + 1 }) : tx('No score point')),
+    h('div', { class: 'pp-row' },
+      h('button', { type: 'button', class: 'btn' + (cur === 'auto' ? ' primary' : ''), onclick: () => pick('auto') }, auto >= 0 ? tx('Auto (point {n})', { n: auto + 1 }) : tx('Auto (none left)')),
+      sg.empty ? null : h('button', { type: 'button', class: 'btn' + (cur === '0' ? ' primary' : ''), onclick: () => pick('0') }, tx('No point')),
+      start ? h('button', { type: 'button', class: 'btn', onclick: () => showCompPoint(k) }, tx('Show')) : null),
+    h('div', { class: 'pp-row' }, h('span', { class: 'muted small' }, tx('Next in line:')), nextN, h('span', { class: 'muted small' }, tx('lines')),
+      h('button', { type: 'button', class: 'btn', onclick: fillNext }, tx('Fill'))),
+    mySec ? h('div', { class: 'pp-row' }, h('button', { type: 'button', class: 'btn', onclick: fillSection }, tx('Fill {name} with points', { name: mySec.name || tx('this section') }))) : null,
     h('label', { class: 'pp-row muted small' }, mv, tx('Later lines move along')),
     from.length ? h('div', { class: 'pp-row' }, h('span', { class: 'muted small' }, tx('Reuse points:')),
       ...from.slice(0, 4).map(src => h('button', { type: 'button', class: 'btn', onclick: () => copyFrom(src) }, tx('Copy from {name}', { name: src.name || tx('the start') })))) : null,
-    h('div', { class: 'pp-row' }, h('span', { class: 'muted small' }, tx('Points')), n1, h('span', { class: 'muted small' }, tx('to')), n2,
-      h('button', { type: 'button', class: 'btn', onclick: useRange }, tx('Use from this line'))));
+    h('div', { class: 'pp-row' }, h('span', { class: 'muted small' }, tx('Pick a point:')), sel));
   pop.dataset.seg = seg; document.body.append(pop); placePop(pop);
 }
 // Line links: 'auto' = next point in order, 0 = no point, N = point N. The line after the changed ones keeps the
