@@ -1223,7 +1223,7 @@ function linkMaps(sv, lsc, md) {
   let p = 0;
   md.segs.forEach((sg, k) => {
     const j = jumps.get(k);
-    if (j === -1 || (j == null && sg.empty)) { segPt[k] = -1; return; }
+    if (j === -1) { segPt[k] = -1; return; }
     // A repeated section's copied line uses the point of the line it copies, unless "@N" sets its own.
     const rp = j == null && md.repOf?.get(sg.line);
     if (rp) { const sl = md.lineSegs[rp.src] || [], i = (md.lineSegs[sg.line] || []).indexOf(sg), ss = sl[Math.min(i, sl.length - 1)]; const q = ss ? segPt[ss.index] : -1; segPt[k] = q ?? -1; if (q >= 0) ptSegs[q].push(k); return; }
@@ -3130,13 +3130,14 @@ function ptPop(seg) {
   let prev = -1; for (let i = seg - 1; i >= 0; i--) { const p = gptMap.segPt[i]; if (p >= 0) { prev = p; break; } }
   const auto = prev + 1 < pts.length ? prev + 1 : -1;
   const mv = h('input', { type: 'checkbox', checked: ls.get('ptShift', true), onchange: () => ls.set('ptShift', mv.checked) });
-  const cur = j == null || (sg.empty && j < 0) ? 'auto' : String(j < 0 ? 0 : j + 1);
+  const cur = j == null ? 'auto' : String(j < 0 ? 0 : j + 1);
   const pick = v => setPtLink(seg, v, mv.checked);
   const sel = h('select', { 'aria-label': tx('Pick a point'), onchange: () => pick(sel.value) },
-    // A section without words or a line of marks takes no point in order: only a chosen one.
+    // A section without words or a line of marks takes the next point in order too, same as a line with words,
+    // unless "No point" was chosen for it.
     h('option', { value: 'auto' }, tx('In order')),
     pts.map((q, i) => h('option', { value: String(i + 1) }, tx('Point {n} · p.{page}', { n: i + 1, page: q.page + 1 }))),
-    sg.empty ? null : h('option', { value: '0' }, tx('No point')));
+    h('option', { value: '0' }, tx('No point')));
   sel.value = cur;
   // Reuse points: copy an earlier section's points onto this section, or fill a section/run of lines in order.
   const secs = textSections(), mySec = secs.find(x => x.segs.includes(seg));
@@ -3148,7 +3149,7 @@ function ptPop(seg) {
   const fillSection = () => {
     let p0 = -1; for (let i = mySec.segs[0] - 1; i >= 0; i--) { const p = gptMap.segPt[i]; if (p >= 0) { p0 = p; break; } }
     const ch = new Map(); let p = p0 + 1;
-    for (const i of mySec.segs) { if (model.segs[i].empty || p >= pts.length) continue; ch.set(i, p + 1); p++; }
+    for (const i of mySec.segs) { if (p >= pts.length) continue; ch.set(i, p + 1); p++; }
     if (!ch.size) return toast(tx('No points left to give.'));
     applyPtLinks(ch, seg); toast(txn('Filled {name} with {n} points.', ch.size, { name: mySec.name || tx('this section') }));
   };
@@ -3184,7 +3185,7 @@ function ptPop(seg) {
     const n = Math.round(+nextN.value); if (!(n >= 1)) return;
     const ch = new Map(); let p = Math.max(0, auto), count = 0;
     for (let i = seg; i < model.segs.length && count < n; i++) {
-      if (model.segs[i].line >= model.realCount || model.segs[i].empty) continue;
+      if (model.segs[i].line >= model.realCount) continue;
       if (p >= pts.length) break;
       ch.set(i, p + 1); p++; count++;
     }
@@ -3195,7 +3196,7 @@ function ptPop(seg) {
     h('span', { class: 'tpop-t' }, start ? tx('Point {n} · page {page}', { n: k + 1, page: pts[k].page + 1 }) : tx('No score point')),
     h('div', { class: 'pp-row' },
       h('button', { type: 'button', class: 'btn' + (cur === 'auto' ? ' primary' : ''), onclick: () => pick('auto') }, auto >= 0 ? tx('Auto (point {n})', { n: auto + 1 }) : tx('Auto (none left)')),
-      sg.empty ? null : h('button', { type: 'button', class: 'btn' + (cur === '0' ? ' primary' : ''), onclick: () => pick('0') }, tx('No point')),
+      h('button', { type: 'button', class: 'btn' + (cur === '0' ? ' primary' : ''), onclick: () => pick('0') }, tx('No point')),
       start ? h('button', { type: 'button', class: 'btn', onclick: () => showCompPoint(k) }, tx('Show')) : null),
     h('div', { class: 'pp-row' }, h('span', { class: 'muted small' }, tx('Next in line:')), nextN, h('span', { class: 'muted small' }, tx('lines')),
       h('button', { type: 'button', class: 'btn', onclick: fillNext }, tx('Fill'))),
