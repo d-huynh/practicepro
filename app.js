@@ -2303,7 +2303,7 @@ function sourceSheet(full) {
   if (only) return openSheet(videoOnly() ? tx('Video') : tx('Track'), list);
   const [showC, exitRow] = full ? fullExtras() : [null, null];
   // Order: track, verses, then the view (Show + follow the music), then the rest.
-  openSheet(full ? piece.title : tx('Playback'), ...trackC, verseCtl, showC, followC, tapC, navC, offBtn, exitRow);
+  openSheet(full ? piece.title : tx('Playback'), ...trackC, verseCtl, showC, followC, full ? skinCtl() : null, tapC, navC, offBtn, exitRow);
 }
 // Track list, verses, follow mode and offline: shared by the playback sheet and the piece's Info sheet.
 function playbackParts(inInfo) {
@@ -2367,6 +2367,50 @@ function renderTracks() {
   // The verse playing is not shown here (Dan): the subtitle names the track, or the piece's subtitle.
   sub.textContent = many ? '♪ ' + (cur?.label || '') + ' ▾' : (piece.part || '');
   sub.hidden = !sub.textContent;
+}
+/* ---------- Player bar skin: compact (default) or large-thumb ---------- */
+// Both skins share the same buttons/select (same ids, same handlers); switching moves the real
+// nodes between the compact row (#progCompact) and the large one (#progLarge), so no state or
+// listener is duplicated. Large: speed left of the position bar, time stays right of it; track
+// picker left of the transport row, transport centred, loop at the right end; no section tabs.
+function setBarSkin(skin) { ls.set('barSkin', skin); applyBarSkin(); }
+function applyBarSkin() {
+  const large = ls.get('barSkin', 'compact') === 'large';
+  $('#dock')?.classList.toggle('skin-large', large);
+  const pc = $('#progCompact'), pl = $('#progLarge'); if (!pc || !pl) return;
+  pc.hidden = large; pl.hidden = !large;
+  if (large) {
+    $('#seekRowL').append($('#speedSel'), $('#navMarks'), $('#seek'), $('#timesBox'), $('#skinBtn'));
+    $('#trackGrpL').append($('#trackBtn'), $('#voiceBtn'));
+    $('#transportL').append($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#ffBtn'), $('#fwdBtn'));
+    $('#loopGrpL').append($('#loopBtn'));
+  } else {
+    const sr = pc.querySelector('.seekrow'), cr = pc.querySelector('.ctlrow');
+    sr.prepend($('#navMarks'), $('#seek')); sr.append($('#timesBox'), $('#skinBtn'));
+    cr.prepend($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#ffBtn'), $('#fwdBtn'), cr.querySelector('.ctlgap'));
+    cr.append($('#trackBtn'), $('#voiceBtn'), $('#speedSel'), $('#loopBtn'));
+  }
+  navMarks();
+}
+function skinPreview(large) {
+  const g = (x, y, w, h2, r, op) => `<rect x="${x}" y="${y}" width="${w}" height="${h2}" rx="${r}" fill="currentColor"${op ? ` opacity="${op}"` : ''}/>`;
+  const circ = (cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="currentColor"/>`;
+  const body = large
+    ? g(4, 8, 10, 6, 2) + g(50, 8, 10, 6, 2, .5) + g(18, 9, 28, 4, 2, .3) + circ(32, 30, 7) + circ(16, 30, 5.5) + circ(48, 30, 5.5) + g(4, 30, 2, 2, 1, 0) + g(4, 44, 10, 6, 2, .5)
+    : g(4, 6, 56, 4, 2, .3) + g(4, 20, 6, 6, 2) + g(13, 20, 6, 6, 2) + circ(26, 23, 6) + g(33, 20, 6, 6, 2) + g(42, 20, 6, 6, 2) + g(50, 21, 10, 4, 2, .5);
+  return `<svg width="64" height="52" viewBox="0 0 64 52" aria-hidden="true">${body}</svg>`;
+}
+function skinCtl() {
+  const cur = ls.get('barSkin', 'compact');
+  const seg = h('div', { class: 'segctl wrap skinpick', role: 'radiogroup', 'aria-label': tx('Playback control') });
+  for (const [k, l] of [['compact', tx('Compact')], ['large', tx('Large thumb')]]) {
+    const b = h('button', { type: 'button', role: 'radio', 'aria-selected': k === cur ? 'true' : 'false', 'aria-label': l, title: l });
+    b.innerHTML = skinPreview(k === 'large'); b.append(h('small', null, l));
+    b.onclick = e => { setBarSkin(k); [...seg.children].forEach(x => x.setAttribute('aria-selected', x === e.currentTarget ? 'true' : 'false')); };
+    seg.append(b);
+  }
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Playback control')), seg,
+    h('span', { class: 'muted small' }, tx('Large thumb: bigger buttons, speed by the position bar, no section buttons.')));
 }
 async function loadTrack(id) {
   navSoon();
@@ -7715,6 +7759,7 @@ $('#newBtn').onclick = newPieceSheet;
 $('#importBtn').onclick = () => pickFile('.zip,.ppro,.json,application/zip,application/json', importFile);
 $('#ttlBtn').onclick = () => { openTr.delete('#edit'); editToolsSheet(); };   // Edit details starts folded each time
 $('#voiceBtn').onclick = () => sourceSheet(true);
+$('#skinBtn').onclick = () => sourceSheet(true);
 $('#trackBtn').onclick = () => sourceSheet('track');
 $('#rwBtn').onclick = () => skip(-5);
 $('#ffBtn').onclick = () => skip(5);
@@ -8096,7 +8141,7 @@ function voicePrompt() {
 }
 
 (async () => {
-  voicePrompt(); showVersion(); showKeyState();
+  voicePrompt(); showVersion(); showKeyState(); applyBarSkin();
   try {
     const keys = await idb.keys('pieces');
     if (!keys.length && !ls.get('exampleMade', false)) ls.set('exampleV', 0);
