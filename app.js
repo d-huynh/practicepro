@@ -4471,7 +4471,10 @@ function findSystems(g, x0, x1, lv = DETECT_LEVELS[0]) {
   const at = (x, y) => y >= 0 && y < H && dark[y * w + x];
   const lines = [];
   for (let y = 0; y < H; y++) {
-    let c = 0; for (let x = x0; x < x1; x++) c += dark[y * w + x];
+    // count only ink in runs at least 1.5% of the width long: staff lines are long runs, while packed noteheads and
+    // chords between two lines are short ones that would otherwise blur neighbouring lines into one
+    let c = 0, run = 0; const R = Math.max(8, Math.round(span * 0.015));
+    for (let x = x0; x <= x1; x++) { if (x < x1 && dark[y * w + x]) run++; else { if (run >= R) c += run; run = 0; } }
     if (c > span * lv.row) { const l = lines[lines.length - 1]; if (l && l.e >= y - lv.gap) l.e = y; else lines.push({ a: y, e: y }); }
   }
   lines.forEach(l => { l.c = (l.a + l.e) / 2; });
@@ -4481,7 +4484,9 @@ function findSystems(g, x0, x1, lv = DETECT_LEVELS[0]) {
     if (md >= 3 && md < H * 0.03 && d.every(v => v > md * lv.lo && v < md * lv.hi)) {
       const st = { t: lines[i].a, b: lines[i + 4].e, sp: md, rows: [0, 1, 2, 3, 4].map(k => Math.round(lines[i + k].c)) };
       // left end: the first column where at least four of the five lines are dark
-      st.lx = x0; for (let x = x0; x < x1; x++) if (st.rows.filter(r => at(x, r) || at(x, r - 1) || at(x, r + 1)).length >= 4) { st.lx = x; break; }
+      // (and still at x + 3 and x + 6, so specks and dotted scan edges left of the staff don't count)
+      const on = x => st.rows.filter(r => at(x, r) || at(x, r - 1) || at(x, r + 1)).length >= 4;
+      st.lx = x0; for (let x = x0; x < x1 - 6; x++) if (on(x) && on(x + 3) && on(x + 6)) { st.lx = x; break; }
       // barlines: thin columns dark over the whole height of the staff
       st.bars = []; for (let x = x0; x < x1; x++) {
         let c = 0; for (let y = st.t; y <= st.b; y++) c += dark[y * w + x];
@@ -4497,7 +4502,8 @@ function findSystems(g, x0, x1, lv = DETECT_LEVELS[0]) {
   const joined = (A, B) => leftJoin(A, B) || A.bars.some(x => B.bars.some(y => Math.abs(x - y) <= 2) && through(A, B, Math.round(x)));
   const leftJoin = (A, B) => {
     if (Math.abs(A.lx - B.lx) > w * 0.03) return false;
-    for (let x = Math.max(0, Math.min(A.lx, B.lx) - 6); x <= Math.min(w - 1, Math.max(A.lx, B.lx) + 8); x++) {
+    // the line can sit a little right of where the staff lines start (a bracket or brace drawn left of it)
+    for (let x = Math.max(0, Math.min(A.lx, B.lx) - 6); x <= Math.min(w - 1, Math.max(A.lx, B.lx) + Math.max(8, Math.round(2 * Math.max(A.sp, B.sp)))); x++) {
       let c = 0, n = 0; for (let y = A.b; y <= B.t; y++, n++) if (at(x, y) || (x > 0 && at(x - 1, y)) || (x < w - 1 && at(x + 1, y))) c++;
       if (n && c / n > 0.88) return true;
     }
@@ -4592,24 +4598,34 @@ function lyricCuts(systems, dark, w, H, x0, x1) {
   // Lines of words in rows a..e: rows whose ink spreads over at least half the width (the letters' middle part;
   // notes, stems, beams and hairpins cover far less), joined into runs and grown by the parts of the letters that
   // reach up and down. Returns [{ a, e }] top to bottom (rows of the page as read).
-  const textLines = (a, e, sp, lx) => {
+  const textLines = (a, e, sp, lx, staffBelow, near, nearCov = 0.3) => {
     const n = e - a + 1; if (n < 3) return [];
     const thru = new Uint8Array(x1 - x0);
     for (let x = x0; x < x1; x++) { let c = 0; for (let y = a; y <= e; y++) c += dark[y * w + x]; thru[x - x0] = c > n * 0.6; }
     const cov = new Float32Array(n);
     for (let y = a; y <= e; y++) { const bins = new Uint8Array(BINS); for (let x = x0; x < x1; x++) if (dark[y * w + x] && !thru[x - x0]) bins[Math.min(BINS - 1, ((x - x0) / bw) | 0)] = 1; cov[y - a] = bins.reduce((s, v) => s + v, 0) / BINS; }
-    const runs = [];
-    for (let i = 0; i < n; i++) {
-      if (cov[i] < 0.5) continue;
-      const l = runs[runs.length - 1]; if (l && i - l.e <= 2) l.e = i; else runs.push({ a: i, e: i });
-    }
+    const runsAt = lim => {
+      const runs = [];
+      for (let i = 0; i < n; i++) {
+        if (cov[i] < lim) continue;
+        const l = runs[runs.length - 1]; if (l && i - l.e <= 2) l.e = i; else runs.push({ a: i, e: i });
+      }
+      return runs;
+    };
+    // near: where the other staves of the system have their words (rows below the staff). A line of words only partly
+    // across (a phrase ends early, or starts after rests) is looked for there only: rows with ink over nearCov of the
+    // width, as tall as letters, starting within a space of the others' line.
+    let runs = runsAt(0.5), minCore = sp * 0.4;
+    if (near != null) { runs = runsAt(nearCov).filter(r => Math.abs(r.a - near) <= sp); minCore = sp * 0.6; }
     const out = [];
     for (const r of runs) {
-      const core = r.e - r.a + 1; if (core < sp * 0.4 || core > sp * 2.5 || r.a < sp * 0.7) continue;   // too near the staff: notes hanging below it
+      const core = r.e - r.a + 1; if (core < minCore || core > sp * 2.5 || r.a < sp * 0.7) continue;   // too near the staff: notes hanging below it
+      if (staffBelow && n - 1 - r.e < sp * 0.6) continue;   // sitting on the next staff: its notes above the top line (chords)
       let t = r.a, b = r.e;
       while (t > 0 && r.a - t < core * 0.8 && cov[t - 1] >= 0.12 && !(out.length && t - 1 <= out[out.length - 1].e - a)) t--;
       while (b < n - 1 && b - r.e < core * 0.7 && cov[b + 1] >= 0.12) b++;
-      out.push({ a: a + t, e: a + b });
+      let cv = 0; for (let i = r.a; i <= r.e; i++) cv = Math.max(cv, cov[i]);
+      out.push({ a: a + t, e: a + b, cv });
     }
     // Sparse lines (long notes: a few words spread out, "Sta - la so - bi"): a strip of ink with blank rows above
     // and below, clear of both staves, as tall as text, made of at least three separate pieces across the width.
@@ -4626,7 +4642,7 @@ function lyricCuts(systems, dark, w, H, x0, x1) {
       const bins = new Uint8Array(BINS);
       for (let y = st.a; y <= st.e; y++) for (let x = xs; x < x1; x++) if (dark[y * w + x] && !thru[x - x0]) bins[Math.min(BINS - 1, ((x - x0) / bw) | 0)] = 1;
       let on = 0, pieces = 0; for (let q = 0; q < BINS; q++) if (bins[q]) { on++; if (!q || !bins[q - 1]) pieces++; }
-      if (on / BINS >= 0.12 && pieces >= 3) out.push({ a: st.a, e: st.e });
+      if (on / BINS >= 0.12 && pieces >= 3) { let cv = 0; for (let y = st.a; y <= st.e; y++) cv = Math.max(cv, cov[y - a]); out.push({ a: st.a, e: st.e, cv }); }
     }
     out.sort((p, q) => p.a - q.a);
     // A little room around each line (letters without ascenders or descenders sit tight), short of its neighbours.
@@ -4656,18 +4672,27 @@ function lyricCuts(systems, dark, w, H, x0, x1) {
       const B = sys[i + 1]; if (!B) return;
       A.cut = gapCut(dark, w, x0, x1, A, B).cut;
       // Its lyrics: lines of text under A (one per verse); the split stays below them.
-      const ly = textLines(A.b + 1, B.t - 1, A.sp, Math.max(A.lx, B.lx));
+      const ly = textLines(A.b + 1, B.t - 1, A.sp, Math.max(A.lx, B.lx), true);
+      if (ly.length) { A.lyr = ly; const e = ly[ly.length - 1].e; if (!(A.cut > e)) A.cut = Math.min(B.t - 1, e + Math.max(1, Math.min(A.sp * 0.6, (B.t - e) / 2))); }
+    });
+    // A staff with no words found while others of the system have some: look again, less strictly, where theirs are
+    // (a voice whose line stops early, "year! ___  Oo ___", or a system whose words start after some bars' rest).
+    const sib = sys.filter(A => A.lyr?.[0].cv), at = sib.map(A => A.lyr[0].a - A.b - 1 + Math.round(A.sp * 0.25)).sort((p, q) => p - q);
+    const cvs = sib.map(A => A.lyr[0].cv).sort((p, q) => p - q), nearCov = Math.max(0.15, Math.min(0.3, cvs[cvs.length >> 1] * 0.6));
+    if (sib.length) sys.forEach((A, i) => {
+      const B = sys[i + 1]; if (!B || A.lyr) return;
+      const ly = textLines(A.b + 1, B.t - 1, A.sp, Math.max(A.lx, B.lx), true, at[at.length >> 1], nearCov);
       if (ly.length) { A.lyr = ly; const e = ly[ly.length - 1].e; if (!(A.cut > e)) A.cut = Math.min(B.t - 1, e + Math.max(1, Math.min(A.sp * 0.6, (B.t - e) / 2))); }
     });
     const L = sys[sys.length - 1], N = systems[si + 1]?.[0];
     // Lyrics under a system's last staff: text lines that follow on from it (each within 5 spaces of the one above).
-    const lastLy = (lim, stop) => { const ly = []; let end = L.b; for (const t of textLines(L.b + 1, lim, L.sp, L.lx)) { if (t.a - end > L.sp * 5 || t.e >= stop) break; ly.push(t); end = t.e; } if (ly.length) { L.lyr = ly; L.lyrBelow = true; } return end; };
+    const lastLy = (lim, stop, staffBelow) => { const ly = []; let end = L.b; for (const t of textLines(L.b + 1, lim, L.sp, L.lx, staffBelow)) { if (t.a - end > L.sp * 5 || t.e >= stop) break; ly.push(t); end = t.e; } if (ly.length) { L.lyr = ly; L.lyrBelow = true; } return end; };
     if (N) {
       const g = gapCut(dark, w, x0, x1, L, N);
       L.down = g.cut; N.up = g.cut;
       if (g.endA > L.b) L.low = g.endA;
       if (g.startB < N.t) N.high = g.startB;
-      lastLy(N.t - 1, g.cut);
+      lastLy(N.t - 1, g.cut, true);
       return;
     }
     const lim = Math.min(H - 1, L.b + L.sp * 12);
