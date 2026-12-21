@@ -4023,7 +4023,7 @@ function syncDetectBtn() {
   // With a staff picked, the toolbar button re-detects that staff's system.
   if (stSel && stSel.j == null && stSelEl()) { b.textContent = tx('Re-detect system'); b.title = tx('Detect the picked system again'); return; }
   const v = pageInView(); if (!v) return;
-  if (pageLocked(v.n)) { b.textContent = tx('Page {n} locked', { n: v.n + 1 }); b.title = tx('Unlock the page (🔒 at its top right) to detect it again'); return; }
+  if (pageLocked(v.n)) { b.textContent = tx('Page {n} locked', { n: v.n + 1 }); b.title = tx('Unlock the page (its 🔒 button) to detect it again'); return; }
   const again = detectTry.has(piece.id + ':' + v.n), many = scoreEl.querySelectorAll('.page').length > 1;
   b.textContent = again ? (many ? tx('Try again, page {n}', { n: v.n + 1 }) : tx('Try again')) : (many ? tx('Detect page {n}', { n: v.n + 1 }) : tx('Detect'));
   b.title = again ? tx('Detect the staves on this page again, with looser settings') : tx('Find the staves on this page');
@@ -4061,10 +4061,11 @@ function renderStaves() {
   // Each page: a lock that keeps it out of detection.
   for (const pg of scoreEl.querySelectorAll('.page')) {
     const n = +pg.dataset.p, on = pageLocked(n);
-    pg.append(h('button', { type: 'button', class: 'stlock' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false',
+    // At the top and the bottom of the page, with its number, so it is at hand wherever the view is.
+    for (const at of ['', ' bot']) pg.append(h('button', { type: 'button', class: 'stlock' + at + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false',
       'aria-label': on ? tx('Page {n} is locked against detection. Tap to unlock.', { n: n + 1 }) : tx('Lock page {n} against detection', { n: n + 1 }),
       title: on ? tx('Locked: Detect leaves this page alone') : tx('Lock this page so Detect leaves it alone'),
-      onclick: e => { e.stopPropagation(); toggleLock(n); } }, on ? '🔒' : '🔓'));
+      onclick: e => { e.stopPropagation(); toggleLock(n); } }, h('span', { class: 'stlk-ic', 'aria-hidden': 'true' }, on ? '🔒' : '🔓'), ' ' + tx('Page {n}', { n: n + 1 })));
   }
   const allH = stHandles();
   for (const [key, list] of Object.entries(sc.systems || {})) {
@@ -4390,7 +4391,7 @@ $('#stUndoBtn').onclick = () => $('#ptUndoBtn').click();
 $('#stDetectBtn').onclick = () => {
   if (stSel && stSel.j == null && stSelEl()) return redetectSystem(stSel.n, stSel.si);
   const v = pageInView(); if (!v) return;
-  if (pageLocked(v.n)) return toast(tx('Page {n} is locked. Tap 🔒 at its top right to unlock it.', { n: v.n + 1 }));
+  if (pageLocked(v.n)) return toast(tx('Page {n} is locked. Tap its 🔒 button to unlock it.', { n: v.n + 1 }));
   detectStaves(false, v.n);
 };
 $('#stPrevBtn').onclick = () => { ls.set('stPreview', !stPrev()); renderStaves(); };
@@ -4439,7 +4440,7 @@ function copyVoices(n, si) {
 // matches). Looser settings are tried only when the strict ones find nothing there.
 async function redetectSystem(n, si) {
   const old = piece.score.systems?.[n]?.[si]; if (!old) return;
-  if (pageLocked(n)) return toast(tx('Page {n} is locked. Tap 🔒 at its top right to unlock it.', { n: n + 1 }));
+  if (pageLocked(n)) return toast(tx('Page {n} is locked. Tap its 🔒 button to unlock it.', { n: n + 1 }));
   const btn = $('#stDetectBtn'); btn.disabled = true;
   try { await redetectIn(n, si, old); } finally { btn.disabled = false; }
 }
@@ -4829,7 +4830,7 @@ async function systemsOf(n, level = 0) {
 async function detectStaves(all, page) {
   const every = all ? [...scoreEl.querySelectorAll('.page')].map(pg => +pg.dataset.p) : [page];
   const pages = every.filter(n => !pageLocked(n)), locked = every.length - pages.length;
-  if (!pages.length) { if (locked) toast(all ? tx('Every page is locked.') : tx('Page {n} is locked. Tap 🔒 at its top right to unlock it.', { n: page + 1 })); return; }
+  if (!pages.length) { if (locked) toast(all ? tx('Every page is locked.') : tx('Page {n} is locked. Tap its 🔒 button to unlock it.', { n: page + 1 })); return; }
   const btn = all ? $('#stMoreBtn') : $('#stDetectBtn'); if (btn) btn.disabled = true;
   const tk = piece.id + ':' + page, level = all ? 0 : detectTry.has(tk) ? (detectTry.get(tk) + 1) % DETECT_LEVELS.length : 0;
   if (!all) detectTry.set(tk, level);
