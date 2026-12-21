@@ -1017,7 +1017,6 @@ const S = {
   'PracticePro {v}{when}': { de: 'PracticePro {v}{when}', uk: 'PracticePro {v}{when}' },
   'Checking for updates…': { de: 'Suche nach Updates…', uk: 'Перевірка оновлень…' },
   'Up to date ({v})': { de: 'Aktuell ({v})', uk: 'Найновіша версія ({v})' },
-  'New version {v} is ready.': { de: 'Neue Version {v} ist bereit.', uk: 'Нова версія {v} готова.' },
   'Could not check for updates. Are you online?': { de: 'Suche nach Updates nicht möglich. Bist du online?', uk: 'Не вдалося перевірити оновлення. Чи є інтернет?' },
   'Updating…': { de: 'Wird aktualisiert…', uk: 'Оновлення…' },
   'update ready, close and reopen the app': { de: 'Update bereit, App schließen und neu öffnen', uk: 'оновлення готове, закрийте й знову відкрийте застосунок' },
