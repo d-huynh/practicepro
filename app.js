@@ -1255,9 +1255,11 @@ function deriveLinked(from) {
     const keep = viewAnchors(piece, lv).filter(a => { const k = segOf(a, md); return !mp.isStart(k) || (!took.has(k) && mp.ptSegs[mp.segPt[k]][0] !== k); });
     n = got.length; setViewAnchors(piece, lv, [...keep, ...got].sort((a, b) => a.t - b.t));
   } else {
-    const linkedIds = new Set(mp.ptSeg.map((s_, i) => s_ >= 0 ? pts[i].id : null).filter(Boolean));
     const got = viewAnchors(piece, lv).map(a => { const k = segOf(a, md); if (!mp.isStart(k)) return null; const q = pts[mp.segPt[k]]; return { t: a.t, page: q.page, pt: q.pt.slice(), pid: q.id, parts: anchorParts(a, md) || undefined }; }).filter(Boolean);
-    const keep = viewAnchors(piece, sv).filter(a => !a.pid || !linkedIds.has(a.pid));
+    // Only drop a point's own time when a line's own time is about to replace it: a line that merely claims the
+    // point in order (auto), with no time of its own yet, must not erase a time that point already had.
+    const gotIds = new Set(got.map(a => a.pid));
+    const keep = viewAnchors(piece, sv).filter(a => !a.pid || !gotIds.has(a.pid));
     n = got.length; setViewAnchors(piece, sv, [...keep, ...got].sort((a, b) => a.t - b.t));
   }
   compIdx = -2; vCache = null;
@@ -3258,9 +3260,11 @@ function mergeLinked() {
     if (mine.length) {
       sA = sA.filter(a => a.pid !== q.id).concat(mine.map(a => ({ t: a.t, page: q.page, pt: q.pt.slice(), pid: q.id, parts: anchorParts(a, md) || undefined })));
     } else {
+      // Only give the point's time to a line that explicitly claims this point ("@N"); a line that merely
+      // takes it in order (auto) stays without a time of its own, so the next text edit can still move it.
       const occ = new Map();
       for (const a of sA.filter(a => a.pid === q.id).sort(byT)) {
-        const kk = a.parts || '', n_ = occ.get(kk) || 0; occ.set(kk, n_ + 1); const s_ = list[n_]; if (s_ == null) continue;
+        const kk = a.parts || '', n_ = occ.get(kk) || 0; occ.set(kk, n_ + 1); const s_ = list[n_]; if (s_ == null || !mp.jumps.has(s_)) continue;
         lA.push({ t: a.t, line: md.segs[s_].line, ch: md.segs[s_].ch, parts: a.parts && a.parts !== (md.lineParts[md.segs[s_].line] || '') ? a.parts : undefined });
       }
     }
