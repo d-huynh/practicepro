@@ -250,7 +250,8 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .lyps.pSA, .lyps.pS, .lyps.pA { box-shadow: 0 0 0 1.5px var(--women, #e57aa3); }
 .lyps.pTB, .lyps.pT, .lyps.pB { box-shadow: 0 0 0 1.5px var(--men, #5b8def); }
 .lyps.none { background: #c62828; color: #fff; box-shadow: none; }
-button.lyps { pointer-events: auto; cursor: pointer; font-size: .7rem; padding: 2px 7px; }
+button.lyps { pointer-events: auto; cursor: pointer; }
+.lyline.sel button.lyps { font-size: .7rem; padding: 2px 7px; }
 .lyline.noparts { border-color: #c62828; }
 .lydiv { position: absolute; top: -3px; bottom: -3px; border-left: 2px dashed #6f6f6f; pointer-events: none; }
 .lysplit { position: absolute; top: -14px; bottom: -14px; width: 28px; margin-left: -14px; padding: 0; border: 0; background: transparent; cursor: ew-resize; touch-action: none; z-index: 5; pointer-events: auto; }
