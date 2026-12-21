@@ -630,13 +630,14 @@ function lyricModel(sc) {
   // so it can be timed like any other line. Shown as a dash under the label.
   const emptySec = new Set(), copies = [];
   for (const me of sects) if (!me.body.some(l => /\S/.test(lines[l]) && partLbl[l] == null && !marks[l]) && !(!hasText(me) && srcFor(me))) emptySec.add(me.li);
-  // Its first line, when that is a bar number ("[Intro]" then "[#1]"), goes on the dash row: the dash's time is that
-  // bar's. Its other bar-only lines are rows of their own (inEmpty), as no words follow for them to sit beside.
+  // Its first line, when that is a bar number or a key ("[Intro]" then "[#1]" or "[Key: G]"), goes on the dash row:
+  // the dash's time is that line's. Its other bar/key-only lines are rows of their own (inEmpty), as no words follow
+  // for them to sit beside.
   const ebar = new Map(), ebarOf = new Map(), inEmpty = new Set();
   for (const me of sects) if (emptySec.has(me.li)) {
     me.body.forEach(l => inEmpty.add(l));
     const l0 = me.body.find(l => /\S/.test(lines[l]));
-    if (l0 != null && marks[l0] && partLbl[l0] == null && [...lines[l0].matchAll(MARK_RE)].some(x => markOf(x[1])?.k === 'bar')) { ebar.set(me.li, l0); ebarOf.set(l0, me.li); }
+    if (l0 != null && marks[l0] && partLbl[l0] == null && [...lines[l0].matchAll(MARK_RE)].some(x => ['bar', 'key'].includes(markOf(x[1])?.k))) { ebar.set(me.li, l0); ebarOf.set(l0, me.li); }
   }
   const placed = new Set(), cpOf = new Map(), repOf = new Map(), repSec = new Map();
   lines.forEach((line, li) => {
@@ -876,7 +877,7 @@ function markRow(line, ed, vl, sg, els, timed) {
   }
   return d;
 }
-// Practice: a line of marks only. The first bar of a section without words ("[Intro]" "[#1]") goes on its dash row.
+// Practice: a line of marks only. The first bar or key of a section without words ("[Intro]" "[#1]" or "[Key: G]") goes on its dash row.
 // A bar-only line sits beside the next line, or is a row of its own when no line of words follows.
 function practiceMarkLine(md, li, oi, els, anchors) {
   const line = md.lines[li];
@@ -3035,7 +3036,7 @@ function emptyRow(md, li, ed, els) {
   if (!ed) { const b = lastBtn(md, li, sg.index); if (b) div.append(b); }
   return div;
 }
-// Edit: a section's first bar ("[#1]" under "[Intro]") shares the dash row: the dash's time, then the editable bar line.
+// Edit: a section's first bar or key ("[#1]" or "[Key: G]" under "[Intro]") shares the dash row: the dash's time, then the editable line.
 function ebarRow(md, li, els) {
   const sg = md.lineSegs[md.ebarOf.get(li)]?.[0]; if (!sg?.empty) return markRow(md.lines[li], true, false, null, els);
   const d = h('div', { class: 'mline tmark ebar', 'data-seg': sg.index });
