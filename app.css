@@ -238,6 +238,21 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .lygrip::after { content: ""; position: absolute; left: 10px; right: 10px; top: 4px; height: 6px; border-radius: 3px; background: #6f6f6f; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 .lygrip.top::after { top: auto; bottom: 4px; }
 .lyline.all .lygrip::after { background: var(--accent); }
+/* Who sings a line (or each part of a split line): small chips at the left end of each part; '?' = no voices yet. */
+.lyps { position: absolute; top: 50%; transform: translateY(-50%); z-index: 3; min-height: 0; padding: 1px 5px; border: 0; border-radius: 999px; font: 700 .62rem/1.2 var(--f-ui); background: rgba(255,255,255,.92); color: #333; box-shadow: 0 0 0 1px rgba(0,0,0,.18); white-space: nowrap; pointer-events: none; }
+.lyps.auto { font-weight: 500; color: #555; }
+.lyps.pSA, .lyps.pS, .lyps.pA { box-shadow: 0 0 0 1.5px var(--women, #e57aa3); }
+.lyps.pTB, .lyps.pT, .lyps.pB { box-shadow: 0 0 0 1.5px var(--men, #5b8def); }
+.lyps.none { background: #c62828; color: #fff; box-shadow: none; }
+button.lyps { pointer-events: auto; cursor: pointer; font-size: .7rem; padding: 2px 7px; }
+.lyline.noparts { border-color: #c62828; }
+.lydiv { position: absolute; top: -3px; bottom: -3px; border-left: 2px dashed #6f6f6f; pointer-events: none; }
+.lysplit { position: absolute; top: -14px; bottom: -14px; width: 28px; margin-left: -14px; padding: 0; border: 0; background: transparent; cursor: ew-resize; touch-action: none; z-index: 5; pointer-events: auto; }
+.lysplit::after { content: ""; position: absolute; left: 12px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.lygrip.side { top: 50%; bottom: auto; left: auto; width: 28px; height: 40px; margin: -20px 0 0; cursor: ew-resize; pointer-events: auto; }
+.lygrip.side.l { left: -4px; } .lygrip.side.r { right: -4px; }
+.lyline.sel .lyps { margin-left: 22px; }
+.lygrip.side::after { left: 11px; right: auto; top: 8px; bottom: 8px; width: 6px; height: auto; }
 /* Score toolbar: PDF / page tools on top of the score pane in Edit, so the bottom dock keeps only playback and timing. */
 .pdfbar { flex: none; display: flex; overflow-x: auto; scrollbar-width: none; padding: 4px max(6px, env(safe-area-inset-left, 0px)); gap: 4px; border-bottom: 1px solid var(--line); background: var(--surface); position: relative; z-index: 5; }
 .pdfbar::-webkit-scrollbar { display: none; }
@@ -260,7 +275,7 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 /* Points stay out of the way while staves are edited. */
 .stedit .pnum, .stedit .dot, .stedit .marker { display: none; }
 /* Preview: the layout without labels and handles. */
-.stprev .stlbl, .stprev .lylbl, .stprev .stgrip, .stprev .lygrip, .stprev .stjoin, .stprev .stctx { display: none; }
+.stprev .stlbl, .stprev .lylbl, .stprev .stgrip, .stprev .lygrip, .stprev .lysplit, .stprev .lyps, .stprev .stjoin, .stprev .stctx { display: none; }
 .stprev .staff, .stprev .lyline { pointer-events: none; border-width: 1px; }
 .pdfbar .tmore { width: auto; min-width: 30px; padding: 2px 6px; font-size: 1rem; }
 .stplus { position: absolute; z-index: 3; width: 28px; height: 28px; margin: -14px 0 0 4px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 700 1.1rem/28px var(--f-ui); box-shadow: 0 1px 4px rgba(0,0,0,.35); cursor: pointer; pointer-events: auto; }
