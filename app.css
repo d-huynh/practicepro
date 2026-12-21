@@ -834,10 +834,9 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
    and when the parts differ each part has its own chip and dims on its own. */
 .lyrics.editing .bk.jn { cursor: default; }
 /* the "|" shows at the end of the line (Dan 2026-12-16); the continuation line has ↳ */
-/* The line a soft break goes on in: a little to the right, with ↳ in front; the gutter stays in its column. */
-.lyrics.editing .line.cont { margin-left: 1.5rem; }
-.lyrics.editing .line.cont > .gtag { left: -1.5rem; }
-.lyrics.editing .line.cont::before { content: "↳ "; color: var(--accent); opacity: .8; font-weight: 700; user-select: none; -webkit-user-select: none; }
+/* The line a soft break goes on in: no indent, its words line up with the line above; ↳ hangs just left of them (Dan 2026-12-21). */
+.lyrics.editing .line.cont { position: relative; }
+.lyrics.editing .line.cont::before { content: "↳"; position: absolute; margin-left: -1.1em; color: var(--accent); opacity: .8; font-weight: 700; user-select: none; -webkit-user-select: none; pointer-events: none; }
 .lyrics .jpart.other { opacity: .38; }
 .lyrics .jpart.other:has(.seg.othcur) { opacity: .75; transition: opacity .3s; }
 .lyrics .jpart .pchip { font-size: .7em; vertical-align: .15em; }

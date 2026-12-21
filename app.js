@@ -3384,20 +3384,29 @@ scoreEl.addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.preventDefault(); closeBracketPop(); }
   else if (e.key === 'Tab' || e.key === 'Enter') { const b = pop.querySelector('.bpop-b'); if (b) { e.preventDefault(); e.stopPropagation(); b.click(); } }
 });
+// Soft break on two lines: ends this line with "|", the rest goes on a new continuation line (↳, no "|" there).
+function softBreak() {
+  const sp = caretSpot(); if (!sp || sp.off === 0 || !sp.el.classList.contains('line')) return false;
+  const c = caretLine(), before = c ? c.before : ' ';
+  if (c && !/\S/.test(before)) return false;
+  document.execCommand('insertText', false, /\s$/.test(before) ? '|' : ' |');
+  document.execCommand('insertParagraph');
+  // The new line shows ↳ at once (the re-read keeps it); it starts with no tag, time or point of its own.
+  const nl = caretSpot()?.el; if (nl && nl !== sp.el && nl.classList.contains('line')) { nl.classList.add('cont'); nl.querySelectorAll(':scope > .gtag').forEach(g => g.remove()); }
+  lyrDirty = true;
+  return true;
+}
+// Typing "|" at the end of a line does the same (Dan 2026-12-21); a "|" inside a line stays an inline break.
+scoreEl.addEventListener('beforeinput', e => {
+  if (e.inputType !== 'insertText' || e.data !== '|' || !scoreEl.isContentEditable || document.querySelector('.bpop')) return;
+  const c = caretLine(); if (!c || /\S/.test(c.after) || !/\S/.test(c.before)) return;
+  e.preventDefault(); softBreak();
+});
 // Shift+Enter: soft break on two lines (ends this line with "|", the rest goes on the next line). Backspace at the
 // start of a continuation line removes the soft break and joins the words back with a space.
 scoreEl.addEventListener('keydown', e => {
   if (!scoreEl.isContentEditable || e.defaultPrevented || e.isComposing || document.querySelector('.bpop')) return;
-  if (e.key === 'Enter' && e.shiftKey) {
-    e.preventDefault();
-    const sp = caretSpot(); if (!sp || sp.off === 0 || !sp.el.classList.contains('line')) return;
-    const c = caretLine(), before = c ? c.before : ' ';
-    if (c && !/\S/.test(before)) return;
-    document.execCommand('insertText', false, /\s$/.test(before) ? '|' : ' |');
-    document.execCommand('insertParagraph');
-    lyrDirty = true;
-    return;
-  }
+  if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); softBreak(); return; }
   if (e.key === 'Backspace' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
     const c = caretSpot(); if (!c || c.off !== 0 || !c.el.classList.contains('cont')) return;
     const prev = edLines()[c.idx - 1], jn = prev?.querySelector(':scope > .bk.jn'); if (!jn) return;
@@ -3618,9 +3627,13 @@ function renderRaw() {
   };
   rawTa.addEventListener('input', fit);
   // Shift+Enter: soft break on two lines, as in the normal editor ("words |" then the rest on the next line).
-  rawTa.addEventListener('keydown', e => { if (e.key !== 'Enter' || !e.shiftKey || e.isComposing) return; e.preventDefault();
-    const v = rawTa.value, i = rawTa.selectionStart, ls = v.lastIndexOf('\n', i - 1) + 1; if (!/\S/.test(v.slice(ls, i))) return;
-    rawTa.setRangeText((/\s$/.test(v.slice(0, i)) ? '|' : ' |') + '\n', i, rawTa.selectionEnd, 'end'); rawTa.dispatchEvent(new Event('input')); });
+  const rawBreak = () => { const v = rawTa.value, i = rawTa.selectionStart, ls = v.lastIndexOf('\n', i - 1) + 1; if (!/\S/.test(v.slice(ls, i))) return false;
+    rawTa.setRangeText((/\s$/.test(v.slice(0, i)) ? '|' : ' |') + '\n', i, rawTa.selectionEnd, 'end'); rawTa.dispatchEvent(new Event('input')); return true; };
+  rawTa.addEventListener('keydown', e => { if (e.key !== 'Enter' || !e.shiftKey || e.isComposing) return; e.preventDefault(); rawBreak(); });
+  // "|" typed at the end of a line also starts the continuation line.
+  rawTa.addEventListener('beforeinput', e => { if (e.inputType !== 'insertText' || e.data !== '|' || rawTa.selectionStart !== rawTa.selectionEnd) return;
+    const v = rawTa.value, i = rawTa.selectionStart, le = v.indexOf('\n', i); if (/\S/.test(v.slice(i, le < 0 ? v.length : le))) return;
+    if (rawBreak()) e.preventDefault(); });
   scoreEl.append(h('p', { class: 'muted small rawhint' }, tx('Times in front of a line are its timings. “T+B=0:12” is a time for some parts only, “@3” links the line to point 3, “|” splits a line. A “=” row under a repeated section is one of its copied lines. The time before “(end)” on the last row is when the last words end.')), rawTa);
   requestAnimationFrame(fit);
 }
