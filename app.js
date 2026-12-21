@@ -4502,7 +4502,10 @@ async function redetectIn(n, si, old) {
   if (piece.score.systems?.[n]?.[si] !== old) return;
   for (const sy of got) keepVoices(sy, old);
   stSel = null;
-  editSystems(all => { const list = all[n] || [], i = list.indexOf(old); if (i >= 0) list.splice(i, 1, ...got); });
+  // The new systems replace the picked one and any other old system they now cover (a system that was split in two,
+  // or a stray staff from an earlier detection), so no old staves are left lying under the new ones.
+  const covered = x => got.some(sy => Math.min(sysBot(x), sysBot(sy)) - Math.max(sysTop(x), sysTop(sy)) > 0.5 * (sysBot(x) - sysTop(x)));
+  editSystems(all => { const list = all[n] || [], i = list.indexOf(old); if (i >= 0) { list.splice(i, 1, ...got); all[n] = list.filter(x => got.includes(x) || !covered(x)); } });
   const ni = pageSystems(piece.score, n).indexOf(got[0]);
   if (ni >= 0) { stSel = { n, si: ni, k: 0 }; renderStaves(); }
   toast(got.length === 1 ? tx('System detected again. Undo puts the old one back.') : txn('Found {n} systems here. Undo puts the old one back.', got.length), 4000);
