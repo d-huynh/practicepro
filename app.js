@@ -3738,6 +3738,7 @@ function commitLyricEdits() {
   piece.anchors = [...moved.filter(a => !typed.has(a.line + ':' + a.ch)), ...r.anchors].sort((a, b) => a.t - b.t);
   vCache = null;
   if (isLinked(piece)) deriveLinked(r.anchors.length ? 'lyrics' : 'sheet');
+  if (audio.paused) lastUserScroll = Date.now();   // paused: the text stays where it is (to-do 76)
   savePiece(); renderLyrics(); dropLateVerseTimings(); autoFirstTime(true); curIdx = -2; tick(); renderComp();
   return true;
 }
@@ -5854,6 +5855,8 @@ function undo() {
   if (Array.isArray(u)) piece.anchors = u; else { piece.anchors = u.m; if (piece.alt) piece.alt.anchors = u.a || []; vCache = null; compIdx = -2; }
   if (undoStack.length <= takeDepth) takeActive = false;
   if (rerec) { if (undoStack.length < rerec.depth) rerec = null; else if (rerec.hist.length > undoStack.length - rerec.depth) { const p = rerec.hist.pop(); rerec.seg = p.seg; rerec.last = p.last; } updateRerecUi(); }
+  // Paused, the views stay where they are (Dan, to-do 76): undo doesn't scroll to the current line or point.
+  if (audio.paused) lastUserScroll = compUserScroll = Date.now();
   deriveLinked(); savePiece(); curIdx = -2; renderDots(); tick(); highlight(true); refreshGutter();
 }
 // The first lyric line (not a [Verse 1] label or a [T+B] label line), or an empty first section like [Intro], starts
@@ -7383,7 +7386,8 @@ function ptSnap(o) {
   if ('an' in o) { const lv = viewsOf(piece).lv; r.links = lv?.score.links; r.an = piece.anchors; r.loose = piece.loose; }
   return JSON.stringify(r);
 }
-function ptStep(from, to) { const s = from.pop(); if (!s) return; const o = JSON.parse(s); to.push(ptSnap(o)); if (to.length > 100) to.shift(); piece.score.points = o.pts; selPoint = o.sel; if ('sys' in o) { if (o.sys) piece.score.systems = o.sys; else delete piece.score.systems; renderStaves(); }
+function ptStep(from, to) { const s = from.pop(); if (!s) return; if (audio.paused) lastUserScroll = compUserScroll = Date.now();   // paused: neither view moves (to-do 76)
+  const o = JSON.parse(s); to.push(ptSnap(o)); if (to.length > 100) to.shift(); piece.score.points = o.pts; selPoint = o.sel; if ('sys' in o) { if (o.sys) piece.score.systems = o.sys; else delete piece.score.systems; renderStaves(); }
   if ('an' in o) { const lv = viewsOf(piece).lv; if (lv) { if (o.links) lv.score.links = o.links; else delete lv.score.links; } piece.anchors = o.an; piece.loose = o.loose || []; vCache = null; compIdx = -2; } const byId = new Map(o.pts.map(q => [q.id, q])); for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q = a.pid && byId.get(a.pid); if (q) { a.page = q.page; a.pt = q.pt.slice(); } } curIdx = -2; savePiece(); tick(); renderDots(); updatePointsHint(); setMode(mode, true); }
 $('#ptUndoBtn').onclick = () => ptStep(pointsUndo, pointsRedo);
 $('#ptRedoBtn').onclick = () => ptStep(pointsRedo, pointsUndo);
