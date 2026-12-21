@@ -64,7 +64,8 @@
       <div class="pane"><div class="pdfbar" id="pdfBar" role="toolbar" aria-label="Score tools" hidden>
         <div class="tgrp" id="ptEditRow" hidden>
           <button class="btn primary" id="ptDoneBtn" type="button">Done</button>
-          <button class="btn" id="ptUndoBtn" type="button" aria-label="Undo">↶</button>
+          <button class="btn" id="ptUndoBtn" type="button" aria-label="Undo" title="Undo">↶</button>
+          <button class="btn" id="ptRedoBtn" type="button" aria-label="Redo" title="Redo" disabled>↷</button>
           <button class="btn danger" id="ptDelBtn" type="button">Remove point</button>
           <span class="tsp"></span>
           <button class="btn" id="ptPrevBtn" type="button" title="Show where the selected point sits on each staff" aria-pressed="true">Preview</button>
@@ -79,7 +80,8 @@
         </div>
         <div class="tgrp" id="staffRow" hidden>
           <button class="btn primary" id="stDoneBtn" type="button">Done</button>
-          <button class="btn" id="stUndoBtn" type="button" aria-label="Undo">↶</button>
+          <button class="btn" id="stUndoBtn" type="button" aria-label="Undo" title="Undo">↶</button>
+          <button class="btn" id="stRedoBtn" type="button" aria-label="Redo" title="Redo" disabled>↷</button>
           <button class="btn" id="stDetectBtn" type="button" title="Find the staves on the page in view">Detect</button>
           <button class="btn" id="stPrevBtn" type="button" title="See the page without labels and handles" aria-pressed="false">Preview</button>
           <button class="btn" id="stHandlesBtn" type="button" title="Show the handles of every staff, not just the picked one" aria-pressed="false">Handles</button>

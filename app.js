@@ -1949,7 +1949,7 @@ async function openPiece(id) {
   stopAudio(); piece = p; piece.anchors = (piece.anchors || []).sort((a, b) => a.t - b.t);
   if (piece.video) { piece.videos = getVideos(piece); delete piece.video; }
   if (migrateSegs(piece) | migrateStaves(piece)) idb.put('pieces', piece);
-  rerec = null; editFor = ''; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; zoom = piece.vstate?.[orient()]?.z || piece.zoom || 1; selPoint = null; pointsUndo = [];
+  rerec = null; editFor = ''; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; zoom = piece.vstate?.[orient()]?.z || piece.zoom || 1; selPoint = null; pointsUndo = []; pointsRedo = [];
   $('#libView').hidden = true; $('#pieceView').hidden = false;
   if (!history.state?.piece) { if (history.state?.pp === 'sheet') history.replaceState({ pp: 'piece', ppd: navD(), piece: true }, ''); else navPush('piece'); }
   $('#pTitle').textContent = piece.title || tx('Untitled'); noteCue();
@@ -2267,7 +2267,7 @@ function switchView(noRender) {
   if (!piece.alt?.score) return;
   const cur = { score: piece.score, anchors: piece.anchors };
   piece.score = piece.alt.score; piece.anchors = (piece.alt.anchors || []).sort((a, b) => a.t - b.t); piece.alt = cur;
-  rerec = null; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; compIdx = -2; selPoint = null; pointsUndo = []; vCache = null;
+  rerec = null; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; compIdx = -2; selPoint = null; pointsUndo = []; pointsRedo = []; vCache = null;
   savePiece();
   if (noRender) return;
   setMode(mode); updateLoopBtn();
@@ -3743,7 +3743,7 @@ function commitLyricEdits() {
 }
 const isPages = () => !!piece?.score && piece.score.kind !== 'lyrics';
 const points = () => (isPages() && piece.score.points) || [];
-let selPoint = null, pointsUndo = [];
+let selPoint = null, pointsUndo = [], pointsRedo = [];
 // Point editing (Edit › score toolbar › Edit points, like Margins and Staves): only while it is on do taps on the
 // page add points and numbers drag; outside it taps never place points. Video-only pieces' Points mode is always on.
 let ptEdit = false;
@@ -3755,11 +3755,11 @@ function updatePointsHint() {
     : tx('Tap the page to add point {n}. Tap a number to select it, drag it to move it.', { n: n + 1 });
   $('#ptDelBtn').textContent = selPoint != null && n ? tx('Remove point {n}', { n: selPoint + 1 }) : tx('Remove point');
   $('#ptDelBtn').disabled = selPoint == null || !n;
-  $('#ptUndoBtn').disabled = $('#stUndoBtn').disabled = !pointsUndo.length;
+  $('#ptUndoBtn').disabled = $('#stUndoBtn').disabled = !pointsUndo.length; $('#ptRedoBtn').disabled = $('#stRedoBtn').disabled = !pointsRedo.length;
 }
 function editPoints(fn) {
   const lv = viewsOf(piece).lv;
-  pointsUndo.push(JSON.stringify({ pts: points(), sel: selPoint, links: lv?.score.links, an: piece.anchors, loose: piece.loose })); if (pointsUndo.length > 100) pointsUndo.shift();
+  pointsRedo = []; pointsUndo.push(JSON.stringify({ pts: points(), sel: selPoint, links: lv?.score.links, an: piece.anchors, loose: piece.loose })); if (pointsUndo.length > 100) pointsUndo.shift();
   if (!piece.score.points) piece.score.points = [];
   const ids0 = piece.score.points.map(q => q.id);
   fn(piece.score.points); renumberLinks(ids0); savePiece(); renderDots(); updatePointsHint(); setMode(mode, true);
@@ -4115,7 +4115,7 @@ function syncPdfBar() {
   $('#staffRow').hidden = !st;
   $('#marginRow').hidden = mode !== 'margins';
   $('#pdfBar').hidden = mode === 'practice' || ['#ptEditRow', '#pointsRow', '#staffRow', '#marginRow'].every(x => $(x).hidden);
-  $('#ptUndoBtn').disabled = $('#stUndoBtn').disabled = !pointsUndo.length;
+  $('#ptUndoBtn').disabled = $('#stUndoBtn').disabled = !pointsUndo.length; $('#ptRedoBtn').disabled = $('#stRedoBtn').disabled = !pointsRedo.length;
   main.classList.toggle('stedit', st);
   main.classList.toggle('stprev', st && stPrev());
   main.classList.toggle('stdraw', st && stDraw);
@@ -4269,7 +4269,7 @@ function insertStaff(st, k) {
 // Every change to the layout goes through here: one undo step, saved, redrawn. fn gets the systems by page.
 function editSystems(fn) {
   const sc = piece.score;
-  pointsUndo.push(JSON.stringify({ pts: points(), sel: selPoint, sys: sc.systems || null })); if (pointsUndo.length > 100) pointsUndo.shift();
+  pointsRedo = []; pointsUndo.push(JSON.stringify({ pts: points(), sel: selPoint, sys: sc.systems || null })); if (pointsUndo.length > 100) pointsUndo.shift();
   const all = sc.systems || {}, before = Object.fromEntries(Object.entries(all).map(([k, v]) => [k, JSON.stringify(v)]));
   fn(all);
   for (const k of Object.keys(all)) { all[k] = all[k].filter(sy => sy.staves?.length).sort((a, b) => sysTop(a) - sysTop(b)); if (!all[k].length) delete all[k]; }
@@ -7155,8 +7155,19 @@ try { navigator.mediaSession.setActionHandler('previoustrack', () => jumpPoint(-
 $('#undoBtn').onclick = undo;
 $('#rerecStop').onclick = () => stopRerec(tx('Re-recording ended.'));
 $('#nextBtn').onclick = () => isPages() ? nextPoint() : nextSeg();
-$('#ptUndoBtn').onclick = () => { const s = pointsUndo.pop(); if (!s) return; const o = JSON.parse(s); piece.score.points = o.pts; selPoint = o.sel; if ('sys' in o) { if (o.sys) piece.score.systems = o.sys; else delete piece.score.systems; renderStaves(); }
-  if ('an' in o) { const lv = viewsOf(piece).lv; if (lv) { if (o.links) lv.score.links = o.links; else delete lv.score.links; } piece.anchors = o.an; piece.loose = o.loose || []; vCache = null; compIdx = -2; } const byId = new Map(o.pts.map(q => [q.id, q])); for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q = a.pid && byId.get(a.pid); if (q) { a.page = q.page; a.pt = q.pt.slice(); } } curIdx = -2; savePiece(); tick(); renderDots(); updatePointsHint(); setMode(mode, true); };
+// Undo and Redo of point and staff edits: each step stores the state before it; stepping saves the current state
+// (same parts) on the other stack. A new edit clears Redo.
+function ptSnap(o) {
+  const r = { pts: points(), sel: selPoint };
+  if ('sys' in o) r.sys = piece.score.systems || null;
+  if ('an' in o) { const lv = viewsOf(piece).lv; r.links = lv?.score.links; r.an = piece.anchors; r.loose = piece.loose; }
+  return JSON.stringify(r);
+}
+function ptStep(from, to) { const s = from.pop(); if (!s) return; const o = JSON.parse(s); to.push(ptSnap(o)); if (to.length > 100) to.shift(); piece.score.points = o.pts; selPoint = o.sel; if ('sys' in o) { if (o.sys) piece.score.systems = o.sys; else delete piece.score.systems; renderStaves(); }
+  if ('an' in o) { const lv = viewsOf(piece).lv; if (lv) { if (o.links) lv.score.links = o.links; else delete lv.score.links; } piece.anchors = o.an; piece.loose = o.loose || []; vCache = null; compIdx = -2; } const byId = new Map(o.pts.map(q => [q.id, q])); for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q = a.pid && byId.get(a.pid); if (q) { a.page = q.page; a.pt = q.pt.slice(); } } curIdx = -2; savePiece(); tick(); renderDots(); updatePointsHint(); setMode(mode, true); }
+$('#ptUndoBtn').onclick = () => ptStep(pointsUndo, pointsRedo);
+$('#ptRedoBtn').onclick = () => ptStep(pointsRedo, pointsUndo);
+$('#stRedoBtn').onclick = () => $('#ptRedoBtn').click();
 $('#ptDelBtn').onclick = () => { if (selPoint == null || !points().length) return; editPoints(list => { list.splice(selPoint, 1); selPoint = list.length ? Math.max(0, Math.min(selPoint - 1, list.length - 1)) : null; }); };
 const seekEl = $('#seek');
 // Touching the bar or the section buttons shows every button-to-mark line (when lines are on).

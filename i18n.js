@@ -1337,6 +1337,7 @@ const S = {
   'Drag the handles to set the margins. Follow-along won’t scroll past them; the whole page still shows. Page 1 sets them for every page; other pages can have their own.': { de: 'Ziehe die Griffe, um die Ränder festzulegen. Beim Mitlesen wird nicht über sie hinaus gescrollt; die ganze Seite bleibt sichtbar. Seite 1 gilt für alle Seiten; andere Seiten können eigene Ränder haben.', uk: 'Перетягніть ручки, щоб задати поля. Під час стеження сторінка не прокручується за них; вся сторінка лишається видимою. Сторінка 1 задає їх для всіх сторінок; інші сторінки можуть мати власні.' },
   'Undo point': { de: 'Punkt rückgängig', uk: 'Скасувати точку' },
   'Undo': { de: 'Rückgängig', uk: 'Скасувати' },
+  'Redo': { de: 'Wiederholen', uk: 'Повторити' },
   'Next': { de: 'Weiter', uk: 'Далі' },
   'Stop': { de: 'Stopp', uk: 'Стоп' },
   'Back to library': { de: 'Zurück zur Bibliothek', uk: 'Назад до бібліотеки' },
