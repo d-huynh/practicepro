@@ -33,7 +33,16 @@ button { touch-action: manipulation; cursor: pointer; }
 .bar { display: flex; align-items: center; gap: 6px; padding-block: 6px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .brand { font-weight: 700; font-size: 1.25rem; letter-spacing: -.01em; flex: 1; display: flex; align-items: center; gap: 8px; }
 .brand svg { color: var(--accent); }
-.brand .byline { font-weight: 500; font-size: .72rem; color: var(--muted); letter-spacing: .01em; align-self: flex-end; margin-bottom: 3px; margin-left: -2px; }
+.brand .byline { font-weight: 500; font-size: .72rem; color: var(--muted); letter-spacing: .01em; align-self: flex-end; margin-bottom: 3px; margin-left: -2px; white-space: nowrap; }
+.brandbtn { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 40px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; }
+/* Short version + byline beside the title; stacked on narrow phones so Settings keeps its room. */
+.brandsub { display: flex; gap: 8px; align-self: flex-end; min-width: 0; }
+.brandsub .byline { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 480px) {
+  #libView .brand { min-width: 0; }
+  .brandsub { flex-direction: column; gap: 0; align-self: center; line-height: 1.15; }
+  .brandsub .byline { align-self: stretch; margin-bottom: 0; }
+}
 .ttl { flex: 1; min-width: 0; }
 .ttl > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #pTitle { font-weight: 700; }
@@ -584,6 +593,8 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .linkbtn { border: 0; background: none; color: var(--accent); font-weight: 700; padding: 4px 0; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
 #toast { position: fixed; left: 50%; bottom: calc(220px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 14px; border-radius: 10px; font-size: .92rem; max-width: min(92vw, 460px); z-index: 30; opacity: 0; pointer-events: none; transition: opacity .2s; text-align: center; }
 #toast.show { opacity: 1; }
+#toast.act.show { pointer-events: auto; cursor: pointer; }
+#toast button { margin-left: 12px; padding: 4px 2px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; }
 .sheet:not([hidden]) ~ #toast { bottom: auto; top: calc(16px + env(safe-area-inset-top, 0px)); }
 @media (min-width: 720px) { .lyrics { padding-left: 24px; padding-right: 24px; } }
 .field input[type=password] { border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 10px 12px; width: 100%; }

@@ -28,7 +28,8 @@ const slug = s => (s || 'piece').normalize('NFKD').replace(/[^\w\s-]/g, '').trim
 const ls = { get(k, d) { try { const v = localStorage.getItem('pp.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('pp.' + k, JSON.stringify(v)); } catch {} } };
 
 let toastTimer;
-function toast(msg, ms = 3200) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms); }
+// act: { label, run } adds a button; a tap anywhere on the toast runs it.
+function toast(msg, ms = 3200, act) { const t = $('#toast'); t.textContent = msg; t.classList.toggle('act', !!act); t.onclick = act ? () => { t.classList.remove('show', 'act'); act.run(); } : null; if (act) t.append(h('button', { type: 'button', text: act.label })); t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms); }
 
 /* ---------- Storage: IndexedDB, with an in-memory fallback ---------- */
 const idb = (() => {
@@ -7765,9 +7766,12 @@ setPlayIcons();
 
 // First visit: ask for the singer's voice part once (optional). It picks the track or video on every piece.
 // Version at the bottom of the library (for checking that a reload picked up the latest app).
+const shortVersion = v => 'v' + v.split('-').pop();
 function showVersion() {
   const el = $('#verInfo'); if (!el) return;
   const v = window.PP_VERSION || 'dev';
+  // Short form beside the app title: the HHMM part of the stamp (UTC), e.g. v1949.
+  const short = $('#verShort'); if (short) short.textContent = shortVersion(v);
   // Build time in the viewer's own time zone (the version id itself is UTC).
   const m = v.match(/^(\d{4})\.(\d\d)\.(\d\d)-(\d\d)(\d\d)$/);
   const at = window.PP_BUILT ? new Date(window.PP_BUILT) : m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5])) : null;
@@ -7776,6 +7780,37 @@ function showVersion() {
   el.textContent = tx('PracticePro {v}{when}', { v, when });
   navigator.serviceWorker?.getRegistration?.().then(r => { if (r?.waiting) el.textContent += ' · ' + tx('update ready, close and reopen the app'); }).catch(() => {});
 }
+// Tap on the app title: ask the site for its current version.js (app files only, no songs) and offer to reload.
+let checking = false;
+async function checkUpdate() {
+  if (checking) return;
+  checking = true;
+  toast(tx('Checking for updates…'), 10000);
+  try {
+    // ?fresh goes past the service worker, so an offline copy is never mistaken for the newest version.
+    const r = await fetch('version.js?fresh=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    const latest = r.ok && (await r.text()).match(/PP_VERSION\s*=\s*'([\d.]+-\d+)'/)?.[1];
+    if (!latest) throw new Error('no version');
+    // Stamps sort as text; an older answer is only a stale server copy.
+    if (latest <= (window.PP_VERSION || '')) toast(tx('Up to date ({v})', { v: shortVersion(window.PP_VERSION || latest) }));
+    else toast(tx('New version {v} is ready.', { v: shortVersion(latest) }), 12000, { label: tx('Update'), run: applyUpdate });
+  } catch { toast(tx('Could not check for updates. Are you online?')); }
+  finally { checking = false; }
+}
+// Lets the new service worker finish storing its files (it takes over by itself), then reloads into it.
+async function applyUpdate() {
+  toast(tx('Updating…'), 20000);
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration?.();
+    if (reg) await Promise.race([new Promise(res => setTimeout(res, 15000)), (async () => {
+      await reg.update();
+      const w = reg.installing || reg.waiting;
+      if (w) await new Promise(res => { const done = () => { if (w.state === 'activated' || w.state === 'redundant') res(); }; w.addEventListener('statechange', done); done(); });
+    })()]);
+  } catch (e) { console.warn(e); }
+  location.reload();
+}
+$('#brandBtn').addEventListener('click', checkUpdate);
 // Library footer: when this browser has stored R2 keys, a button shows whether they are unlocked in this tab
 // (sessionStorage pp.r2s, set by the Online storage page) and opens that page, which asks for the password if locked.
 // Nothing is decrypted here.

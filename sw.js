@@ -47,6 +47,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (url.origin !== location.origin) return;
+  if (url.searchParams.has('fresh')) return; // the app's own update check: network only
   const nav = req.mode === 'navigate';
   const key = nav ? pageKey(req.url) : req;
   e.respondWith((async () => {
