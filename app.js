@@ -3154,31 +3154,38 @@ function ptPop(seg) {
     applyPtLinks(ch, seg); toast(txn('Filled {name} with {n} points.', ch.size, { name: mySec.name || tx('this section') }));
   };
   // A section with no words, tagged with a bar number, up to the next such section: not one line per bar number,
-  // but one line per score point that already sits between this section's point and the next section's point
-  // (several bars can share one point, e.g. a whole system). Each gets a bar number spread evenly across the range.
+  // but one line per score point that is actually free to give it (several bars can share one point, e.g. a
+  // whole system). The next section's own point only auto-follows the one before it when nothing claims it a
+  // specific number, so finding "how many points are free" means looking past it for the first point something
+  // later already explicitly claims (or the end of the points, if nothing does), not at its current auto point.
   const secIdx = secs.indexOf(mySec), nextSec = secIdx >= 0 ? secs[secIdx + 1] : null;
   const myBar = mySec && model.emptySec.has(mySec.li) ? sectionBarNum(mySec.li) : null;
   const nextBar = nextSec && model.emptySec.has(nextSec.li) ? sectionBarNum(nextSec.li) : null;
   const fillBars = () => {
     commitLyricEdits();
-    const k0 = gptMap?.segPt[mySec.segs[0]] ?? -1, k1 = gptMap?.segPt[nextSec.segs[0]] ?? -1;
-    if (k0 < 0 || k1 < 0 || k1 <= k0) return toast(tx('Give “{a}” and “{b}” a point first (tap Auto on each), then try again.', { a: mySec.name || tx('this section'), b: nextSec.name || tx('the next section') }));
-    const between = k1 - k0 - 1, already = mySec.segs.length - 1, add = Math.max(0, between - already);
+    const k0 = gptMap?.segPt[mySec.segs[0]] ?? -1;
+    if (k0 < 0) return toast(tx('Give “{a}” a point first (tap Auto), then try again.', { a: mySec.name || tx('this section') }));
+    let cap = pts.length - 1;
+    for (const [k, j] of gptMap.jumps) if (j >= 0 && j - 1 < cap && model.segs[k] && model.segs[k].line > nextSec.li) cap = j - 1;
+    if (cap <= k0) return toast(tx('No points free after “{a}”.', { a: mySec.name || tx('this section') }));
+    const between = cap - k0 - 1, already = mySec.segs.length - 1, add = Math.max(0, between - already);
+    const nextLi0 = nextSec.li;
     if (add) {
       pushUndo();
       const lines = (piece.score.text || '').replace(/\r\n?/g, '\n').split('\n');
       const bars = []; for (let i = already + 1; i <= between; i++) bars.push(myBar + Math.round(i * (nextBar - myBar) / (between + 1)));
-      lines.splice(nextSec.li, 0, ...bars.map(b => '[m.' + b + ']'));
+      lines.splice(nextLi0, 0, ...bars.map(b => '[m.' + b + ']'));
       piece.score = { ...piece.score, text: lines.join('\n') }; vCache = null;
       savePiece(); renderLyrics(); renderComp();
     }
-    const sec2 = textSections().find(x => x.li === mySec.li);
+    const sec2 = textSections().find(x => x.li === mySec.li), nextSec2 = textSections().find(x => x.li === nextLi0 + add);
     if (!sec2 || !gptMap) return;
     const ch = new Map(); let p = k0 + 1;
-    for (const i of sec2.segs.slice(1)) { if (p > k1 - 1) break; ch.set(i, p + 1); p++; }
+    for (const i of sec2.segs.slice(1)) { ch.set(i, p + 1); p++; }
+    if (nextSec2) ch.set(nextSec2.segs[0], cap + 1);
     if (!ch.size) return toast(tx('No points between “{a}” and “{b}”.', { a: mySec.name || tx('this section'), b: nextSec.name || tx('the next section') }));
     applyPtLinks(ch, sec2.segs[0]);
-    toast(txn('Gave {n} points between here and “{name}” a line each.', ch.size, { name: nextSec.name || tx('the next section') }));
+    toast(txn('Gave {n} points between here and “{name}” a line each.', between, { name: nextSec.name || tx('the next section') }));
   };
   // Give the next few lines from here the next points in order, without opening each one.
   const nextN = h('input', { type: 'number', min: 1, max: Math.max(1, pts.length), value: '1', inputmode: 'numeric', 'aria-label': tx('How many lines') });
