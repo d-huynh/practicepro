@@ -4,8 +4,9 @@
 const getVideos = p => p ? (p.videos || (p.video ? [p.video] : [])) : [];
 // Page margins of a score: crop = { l, r, t?, b? } (fractions of the page width / height) for
 // every page, pageCrop = { page: { … } } for pages with their own. The app shows whole pages; margins guide follow-along.
-// Staff layout per page (systems of staves), see app.js migrateStaves; it travels with the margins.
-const cropOut = sc => ({ crop: sc.crop || undefined, pageCrop: sc.pageCrop && Object.keys(sc.pageCrop).length ? sc.pageCrop : undefined, systems: sc.systems && Object.keys(sc.systems).length ? sc.systems : undefined });
+// Staff layout per page (systems of staves), see app.js migrateStaves; it travels with the margins, and so do
+// lockedPages = { page: 1 }: pages kept out of staff detection.
+const cropOut = sc => ({ crop: sc.crop || undefined, pageCrop: sc.pageCrop && Object.keys(sc.pageCrop).length ? sc.pageCrop : undefined, systems: sc.systems && Object.keys(sc.systems).length ? sc.systems : undefined, lockedPages: sc.lockedPages && Object.keys(sc.lockedPages).length ? sc.lockedPages : undefined });
 const segOut = l => l?.length ? l.map(({ from, to, file }) => ({ from, ...(to != null ? { to } : {}), ...(file ? { file } : {}) })) : undefined;
 function mapJSON(p, offsetMs) {
   const scoreRef = sc => !sc ? null : sc.kind === 'lyrics' ? { kind: 'lyrics', text: sc.text, breaks: sc.breaks || [], links: sc.links || undefined, name: sc.name || undefined } : sc.kind === 'pdf' ? { kind: 'pdf', id: sc.id, name: sc.name, type: sc.type, points: sc.points || [], ...cropOut(sc) } : { kind: 'images', items: sc.items.map(({ id, name, type, pages }) => ({ id, name, type, pages })), points: sc.points || [], ...cropOut(sc) };

@@ -3899,7 +3899,7 @@ function ghostsFor(pg, i, page, pt, sy, cls) {
   }
   for (const l of [...(sy.ly || []), ...sy.staves.flatMap(s => s.ly || [])]) {
     const wd = wordAt(l.w, pt[0]);
-    pg.append(h('span', { class: 'ptghost lytri' + cls, 'data-q': i, 'aria-hidden': 'true', style: `left:${(wd ? wd[0] : pt[0]) * 100}%;top:${(l.y + l.h / 2) * 100}%` }));
+    pg.append(h('span', { class: 'ptghost lytri' + cls, 'data-q': i, 'aria-hidden': 'true', style: `left:${(wd ? wd[0] : pt[0]) * 100}%;top:${(l.y + l.h / 2 + lyRise(l, wd ? wd[0] : pt[0])) * 100}%` }));
   }
 }
 // Edit points, "All points" on (remembered on this device): every point shows its preview, fainter than the selected one's.
@@ -3926,6 +3926,7 @@ function singerStaff(cur, sc) {
 // The verse's line of words: its band, and a small triangle pointing at the current point's spot on it.
 function showLyHl(el, pg, band, x) {
   showStaffHl(el, pg, band);
+  if (band) { const v = lyTilt(band, pg, 0, 1); el.style.transform = v?.t || ''; el.style.transformOrigin = v?.o || ''; }
   if (band && x != null) el.style.setProperty('--tx', x * 100 + '%');
   el.classList.toggle('tri', !!band && x != null);
 }
@@ -3950,6 +3951,15 @@ function verseNow(t) {
 // lines), from Detect (staff.ly / system.ly). One line only: it is every verse's. More lines than verses sung: none.
 // The word (syllable) of a detected line of text that a point at x belongs to: the one under it, else the first that
 // starts a little after it (points often sit just before the note), else the nearest. w = [[left, right], …].
+// A line of text on a tilted scan (l.sk = [page x where l.y is true, rise per page width], as on staves):
+// how far it is lower at x, and the CSS that tilts its box (the page's shape turns the rise into an angle).
+const lyRise = (l, x) => Array.isArray(l?.sk) && x != null ? (x - l.sk[0]) * l.sk[1] : 0;
+function lyTilt(l, pg, x0, x1) {
+  if (!Array.isArray(l?.sk) || !l.sk[1]) return null;
+  const r = pg?.offsetWidth ? pg.offsetHeight / pg.offsetWidth : 1.414;
+  return { t: `skewY(${(Math.atan(l.sk[1] * r) * 180 / Math.PI).toFixed(3)}deg)`, o: `${((l.sk[0] - x0) / (x1 - x0) * 100).toFixed(2)}% 50%` };
+}
+const lySkew = (l, pg, x0, x1) => { const v = lyTilt(l, pg, x0, x1); return v ? `;transform:${v.t};transform-origin:${v.o}` : ''; };
 function wordAt(w, x) {
   if (!w?.length) return null;
   return w.find(([p, q]) => x >= p - 0.003 && x <= q + 0.003) || w.find(([p]) => p > x && p - x < 0.04)
@@ -3967,7 +3977,7 @@ function lyricBand(cur, sc, t) {
   // Generously taller than the detected line (its soft edges fade out), so tall letters and descenders sit inside.
   // The triangle points at the word the point sits over (detected words), else at the point itself.
   const near = wordAt(l.w, cur.pt[0]);
-  const pad = l.h * 0.55; return { top: l.y - pad, bottom: l.y + l.h + pad, x: near ? near[0] : null };
+  const pad = l.h * 0.55; return { top: l.y - pad, bottom: l.y + l.h + pad, x: near ? near[0] : null, sk: l.sk };
 }
 let staffEdit = false;
 const staffOn = () => staffEdit && (mode === 'points' || mode === 'sync') && isPages();
@@ -4004,6 +4014,7 @@ function syncPdfBar() {
   main.classList.toggle('stprev', st && stPrev());
   main.classList.toggle('stdraw', st && stDraw);
   $('#stPrevBtn').setAttribute('aria-pressed', stPrev() ? 'true' : 'false');
+  $('#stHandlesBtn').setAttribute('aria-pressed', stHandles() ? 'true' : 'false');
   if (st) syncDetectBtn();
 }
 // Staves toolbar: Detect reads the page in view and says which one; pressed again on that page it tries looser settings.
@@ -4012,20 +4023,32 @@ function syncDetectBtn() {
   // With a staff picked, the toolbar button re-detects that staff's system.
   if (stSel && stSel.j == null && stSelEl()) { b.textContent = tx('Re-detect system'); b.title = tx('Detect the picked system again'); return; }
   const v = pageInView(); if (!v) return;
+  if (pageLocked(v.n)) { b.textContent = tx('Page {n} locked', { n: v.n + 1 }); b.title = tx('Unlock the page (its 🔒 button) to detect it again'); return; }
   const again = detectTry.has(piece.id + ':' + v.n), many = scoreEl.querySelectorAll('.page').length > 1;
-  b.textContent = again ? (many ? tx('Try again, page {n}', { n: v.n }) : tx('Try again')) : (many ? tx('Detect page {n}', { n: v.n }) : tx('Detect'));
+  b.textContent = again ? (many ? tx('Try again, page {n}', { n: v.n + 1 }) : tx('Try again')) : (many ? tx('Detect page {n}', { n: v.n + 1 }) : tx('Detect'));
   b.title = again ? tx('Detect the staves on this page again, with looser settings') : tx('Find the staves on this page');
 }
 let detLblRaf = 0;
 main.addEventListener('scroll', () => { if (!staffOn() || detLblRaf) return; detLblRaf = requestAnimationFrame(() => { detLblRaf = 0; syncDetectBtn(); }); }, { passive: true });
 const stPrev = () => ls.get('stPreview', false);
+// "Handles" on (remembered on this device): every staff shows its handles, not only the picked one.
+const stHandles = () => ls.get('stHandles', false);
+// Pages locked against detection (Dan): Detect, Detect all and Re-detect system leave their staves alone.
+const pageLocked = n => !!piece?.score?.lockedPages?.[n];
+function toggleLock(n) {
+  const sc = piece.score, on = !pageLocked(n);
+  if (on) sc.lockedPages = { ...(sc.lockedPages || {}), [n]: 1 };
+  else { delete sc.lockedPages[n]; if (!Object.keys(sc.lockedPages).length) delete sc.lockedPages; }
+  savePiece(); renderStaves();
+  toast(on ? tx('Page {n} locked: detection leaves its staves as they are.', { n: n + 1 }) : tx('Page {n} unlocked.', { n: n + 1 }));
+}
 // The staff or line of text tapped in Edit › Staves: { n, si, k } (k '' = the system's own line) plus j for a line.
 let stSel = null, stDraw = false;
 const stSelEl = () => !stSel ? null : stSel.j == null ? piece.score.systems?.[stSel.n]?.[stSel.si]?.staves?.[stSel.k] : lyLine(stSel.n, stSel.si, stSel.k, stSel.j)[1];
 const isSelStaff = (n, si, k) => stSel && stSel.j == null && stSel.n === n && stSel.si === si && stSel.k === k;
 function renderStaves() {
   if (mode === 'practice') staffEdit = ptEdit = false;
-  scoreEl.querySelectorAll('.staff, .lyline, .stjoin, .stctx, .lydraft').forEach(e => e.remove());
+  scoreEl.querySelectorAll('.staff, .lyline, .stjoin, .stctx, .lydraft, .stlock').forEach(e => e.remove());
   if (!staffOn()) { stSel = null; stDraw = false; }
   if (stSel && !stSelEl()) stSel = null;
   syncPdfBar();
@@ -4035,18 +4058,28 @@ function renderStaves() {
   $('#hint').textContent = stDraw ? tx('Drag over the words that were missed to draw a box around them.')
     : any ? tx('Tap a staff or a dashed line of text for its tools; tap it again for all its settings. Drag a label to move it. A missed line of words: ⋮ › Draw a text box.')
     : tx('No staves yet. Tap Detect, or use ⋮ to detect every page or add a treble and bass staff.');
+  // Each page: a lock that keeps it out of detection.
+  for (const pg of scoreEl.querySelectorAll('.page')) {
+    const n = +pg.dataset.p, on = pageLocked(n);
+    // At the top and the bottom of the page, with its number, so it is at hand wherever the view is.
+    for (const at of ['', ' bot']) pg.append(h('button', { type: 'button', class: 'stlock' + at + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false',
+      'aria-label': on ? tx('Page {n} is locked against detection. Tap to unlock.', { n: n + 1 }) : tx('Lock page {n} against detection', { n: n + 1 }),
+      title: on ? tx('Locked: Detect leaves this page alone') : tx('Lock this page so Detect leaves it alone'),
+      onclick: e => { e.stopPropagation(); toggleLock(n); } }, h('span', { class: 'stlk-ic', 'aria-hidden': 'true' }, on ? '🔒' : '🔓'), ' ' + tx('Page {n}', { n: n + 1 })));
+  }
+  const allH = stHandles();
   for (const [key, list] of Object.entries(sc.systems || {})) {
     const n = +key, pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!pg) continue;
     const c = cropOf(sc, n);
     list.forEach((sy, si) => {
       const st = sy.staves;
       st.forEach((s, k) => {
-        const a = { 'data-n': n, 'data-s': si, 'data-k': k }, sel = isSelStaff(n, si, k);
+        const a = { 'data-n': n, 'data-s': si, 'data-k': k }, sel = isSelStaff(n, si, k), grips = sel || allH;
         // Handles only on the staff that is picked, so the page stays readable.
         pg.append(h('div', { class: 'staff' + (sel ? ' sel' : ''), ...a, 'data-p': s.p || 'acc', style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${s.y * 100}%;height:${s.h * 100}%` },
           h('button', { type: 'button', class: 'stlbl', ...a, 'aria-label': tx('Staff {n}: {part}. Drag to move, tap to change it.', { n: k + 1, part: staffLabel(s) }) }, staffLabel(s)),
-          sel ? h('button', { type: 'button', class: 'stgrip top', ...a, 'aria-label': tx('Top of staff {n}', { n: k + 1 }) }) : null,
-          sel ? h('button', { type: 'button', class: 'stgrip', ...a, 'aria-label': tx('Height of staff {n}', { n: k + 1 }) }) : null));
+          grips ? h('button', { type: 'button', class: 'stgrip top', ...a, 'aria-label': tx('Top of staff {n}', { n: k + 1 }) }) : null,
+          grips ? h('button', { type: 'button', class: 'stgrip', ...a, 'aria-label': tx('Height of staff {n}', { n: k + 1 }) }) : null));
       });
       // Lines of words: the system's own (read by all its staves) and each staff's.
       const lyEl = (l, k, j, who) => {
@@ -4054,7 +4087,7 @@ function renderStaves() {
         const sel = stSel && stSel.j === j && stSel.n === n && stSel.si === si && stSel.k === k;
         // Unpicked lines are thin frames only (tap one to pick it); the picked one gets its label and its handles,
         // which sit outside the box (top and bottom, apart sideways) so they don't crowd the lines next to it.
-        pg.append(h('div', { class: 'lyline' + (k === '' ? ' all' : '') + (sel ? ' sel' : ''), ...a, 'aria-label': sel ? null : lbl, style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${l.y * 100}%;height:${l.h * 100}%` },
+        pg.append(h('div', { class: 'lyline' + (k === '' ? ' all' : '') + (sel ? ' sel' : ''), ...a, 'aria-label': sel ? null : lbl, style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${l.y * 100}%;height:${l.h * 100}%` + lySkew(l, pg, c.l, c.r) },
           sel ? h('button', { type: 'button', class: 'lylbl', ...a, 'aria-label': tx('Line of text {n} ({who}). Drag to move, tap to change it.', { n: j + 1, who: who || tx('Whole system') }) }, lbl) : null,
           sel ? h('button', { type: 'button', class: 'lygrip top', ...a, 'aria-label': tx('Top of line of text {n}', { n: j + 1 }) }) : null,
           sel ? h('button', { type: 'button', class: 'lygrip', ...a, 'aria-label': tx('Height of line of text {n}', { n: j + 1 }) }) : null));
@@ -4067,7 +4100,7 @@ function renderStaves() {
     for (let i = 0; i + 1 < all.length; i++) {
       const A = all[i].s, B = all[i + 1].s, end = A.y + A.h;
       if (Math.abs(B.y - end) > 0.012) continue;
-      if (!stSel || stSel.j != null || stSel.n !== n || ![all[i].id, all[i + 1].id].includes(stSel.si + ':' + stSel.k)) continue;
+      if (!allH && (!stSel || stSel.j != null || stSel.n !== n || ![all[i].id, all[i + 1].id].includes(stSel.si + ':' + stSel.k))) continue;
       pg.append(h('button', { type: 'button', class: 'stjoin', 'data-n': n, 'data-a': all[i].id, 'data-b': all[i + 1].id, style: `top:${(end + B.y) / 2 * 100}%;left:${(c.l + c.r) / 2 * 100}%`, 'aria-label': tx('Border between two staves: drag to move both edges') }));
     }
   }
@@ -4117,7 +4150,7 @@ function lyStep(d, test) {
   scoreEl.querySelector('.lyline.sel')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   return true;
 }
-const addLineBelow = (n, si, k, j) => editStaff(n, si, (st, s2) => { const list = k === '' ? s2.ly : st[k]?.ly, l = list?.[j]; if (!l) return; list.splice(j + 1, 0, { y: r3(Math.min(0.995 - l.h, l.y + l.h + 0.002)), h: l.h }); stSel = { n, si, k, j: j + 1 }; });
+const addLineBelow = (n, si, k, j) => editStaff(n, si, (st, s2) => { const list = k === '' ? s2.ly : st[k]?.ly, l = list?.[j]; if (!l) return; list.splice(j + 1, 0, { y: r3(Math.min(0.995 - l.h, l.y + l.h + 0.002)), h: l.h, ...(l.sk && { sk: l.sk }) }); stSel = { n, si, k, j: j + 1 }; });
 function insertStaff(st, k) {
   const nb = st[k - 1] || st[k], hh = nb.h, gap = 0.02;
   let y;
@@ -4185,7 +4218,7 @@ function addLyricLine(n, si, k) {
     const s = st[k]; if (!s) return;
     const [, bot] = staffLines(s), lh = r3(Math.max(0.008, (bot - staffLines(s)[0]) * 0.55)), last = s.ly?.[s.ly.length - 1];
     const y = r3(Math.min(0.995 - lh, last ? last.y + last.h + 0.002 : bot + lh * 0.6));
-    s.ly = [...(s.ly || []), { y, h: lh }].sort((a, b) => a.y - b.y);
+    s.ly = [...(s.ly || []), { y, h: lh, ...(s.sk && { sk: s.sk }) }].sort((a, b) => a.y - b.y);
   });
 }
 // Tap on a line of text: whose words they are (the whole system, or one staff), add another, or remove it.
@@ -4274,12 +4307,12 @@ const stDrop = e => {
   const d = stDrag; if (!d || e.pointerId !== d.id) return;
   stDrag = null; ptDragEnd = Date.now(); e.stopPropagation();
   if (d.ly) {
-    if (d.moved) editStaff(d.n, d.si, (st, sy) => { const list = d.k === '' ? sy.ly : st[d.k]?.ly; if (!list?.[d.j]) return; const nl = { y: d.s.y, h: d.s.h }; list[d.j] = nl; list.sort((a, b) => a.y - b.y); stSel = { n: d.n, si: d.si, k: d.k, j: list.indexOf(nl) }; });
+    if (d.moved) editStaff(d.n, d.si, (st, sy) => { const list = d.k === '' ? sy.ly : st[d.k]?.ly; if (!list?.[d.j]) return; const nl = { ...list[d.j], y: d.s.y, h: d.s.h }; list[d.j] = nl; list.sort((a, b) => a.y - b.y); stSel = { n: d.n, si: d.si, k: d.k, j: list.indexOf(nl) }; });
     else if (!d.grip) pickSt({ n: d.n, si: d.si, k: d.k, j: d.j });
     return;
   }
   // A staff moved by its label takes its lines of text along.
-  if (d.moved) { editStaff(d.n, d.si, st => { const dy = d.grip ? 0 : d.s.y - st[d.k].y, ns = st[d.k] = { ...st[d.k], y: d.s.y, h: d.s.h }; if (d.s.l) ns.l = d.s.l; if (!d.grip) delete ns.l; if (dy && ns.ly) ns.ly = ns.ly.map(l => ({ y: r3(Math.min(1 - l.h, Math.max(0, l.y + dy))), h: l.h })); st.sort((a, b) => a.y - b.y); stSel = { n: d.n, si: d.si, k: st.indexOf(ns) }; }); return; }
+  if (d.moved) { editStaff(d.n, d.si, st => { const dy = d.grip ? 0 : d.s.y - st[d.k].y, ns = st[d.k] = { ...st[d.k], y: d.s.y, h: d.s.h }; if (d.s.l) ns.l = d.s.l; if (!d.grip) delete ns.l; if (dy && ns.ly) ns.ly = ns.ly.map(l => ({ ...l, y: r3(Math.min(1 - l.h, Math.max(0, l.y + dy))) })); st.sort((a, b) => a.y - b.y); stSel = { n: d.n, si: d.si, k: st.indexOf(ns) }; }); return; }
   if (!d.grip) pickSt({ n: d.n, si: d.si, k: d.k });
 };
 // First tap picks a staff or line (handles + its tool bar); a tap on the picked one opens all its settings.
@@ -4290,7 +4323,7 @@ function pickSt(sel) {
 scoreEl.addEventListener('pointerup', stDrop, true); scoreEl.addEventListener('pointercancel', stDrop, true);
 scoreEl.addEventListener('click', e => {
   if (!staffOn()) return;
-  if (e.target.closest('.stctx')) return;
+  if (e.target.closest('.stctx, .stlock')) return;
   if (e.target.closest('.stlbl, .stgrip, .stjoin, .lylbl, .lygrip')) { e.stopPropagation(); return; }
   if (Date.now() - drawEnd < 400 || Date.now() - pinchEnd < 450 || stPrev()) return;
   // A tap on a band or a dashed box picks it; a tap on the bare page lets go.
@@ -4337,7 +4370,8 @@ function addDrawnLine(n, y, hh) {
   let k = st.findIndex(s => mid >= s.y && mid <= s.y + s.h);
   if (k < 0) { st.forEach((s, i) => { if (s.y + s.h <= mid) k = i; }); if (k < 0) k = 0; }
   stDraw = false;
-  const line = { y, h: hh };
+  const line = { y, h: hh }, tilt = st[k]?.sk || st.find(s => s.sk)?.sk;
+  if (tilt) line.sk = tilt;
   editStaff(n, si, list => { const s = list[k]; s.ly = [...(s.ly || []), line].sort((a, b) => a.y - b.y); stSel = { n, si, k, j: s.ly.indexOf(line) }; });
   toast(tx('Line of text added to staff {n}. Use Words for… if it belongs to another staff or the whole system.', { n: k + 1 }), 4000);
 }
@@ -4356,9 +4390,12 @@ $('#stDoneBtn').onclick = () => { staffEdit = false; setMode(mode, true); };
 $('#stUndoBtn').onclick = () => $('#ptUndoBtn').click();
 $('#stDetectBtn').onclick = () => {
   if (stSel && stSel.j == null && stSelEl()) return redetectSystem(stSel.n, stSel.si);
-  const v = pageInView(); if (v) detectStaves(false, v.n);
+  const v = pageInView(); if (!v) return;
+  if (pageLocked(v.n)) return toast(tx('Page {n} is locked. Tap its 🔒 button to unlock it.', { n: v.n + 1 }));
+  detectStaves(false, v.n);
 };
 $('#stPrevBtn').onclick = () => { ls.set('stPreview', !stPrev()); renderStaves(); };
+$('#stHandlesBtn').onclick = () => { ls.set('stHandles', !stHandles()); renderStaves(); };
 // ⋮ menus of the score toolbar: the tools needed now and then.
 $('#ptMoreBtn').onclick = e => toolMenu(e.currentTarget, [[tx('Margins'), () => setMode('margins')]]);
 $('#stMoreBtn').onclick = e => {
@@ -4403,6 +4440,7 @@ function copyVoices(n, si) {
 // matches). Looser settings are tried only when the strict ones find nothing there.
 async function redetectSystem(n, si) {
   const old = piece.score.systems?.[n]?.[si]; if (!old) return;
+  if (pageLocked(n)) return toast(tx('Page {n} is locked. Tap its 🔒 button to unlock it.', { n: n + 1 }));
   const btn = $('#stDetectBtn'); btn.disabled = true;
   try { await redetectIn(n, si, old); } finally { btn.disabled = false; }
 }
@@ -4713,7 +4751,8 @@ function guessStaves(n) {
 // One detected system as staff bands (fractions of the page height).
 function systemLayout(sys, H, sk, W) {
   // A line of text as stored: top and height (page height fractions), and its words' left and right edges (page width).
-  const lyOut = l => ({ y: r3(l.a / H), h: r3((l.e - l.a + 1) / H), ...(W && l.w?.length && { w: l.w.map(([p, q]) => [r3(p / W), r3(q / W)]) }) });
+  // On a tilted scan the line keeps its true height and carries the tilt (sk, as on staves) instead of growing to cover it.
+  const lyOut = l => ({ y: r3(l.a / H), h: r3((l.e - l.a + 1) / H), ...(W && l.w?.length && { w: l.w.map(([p, q]) => [r3(p / W), r3(q / W)]) }), ...(sk && { sk }) });
   // Two staves with no words under either: a piano part (grand staff), not S+A and T+B.
   const kinds = sys.length === 2 && !sys.some(x => x.lyr?.length) ? [['pf', '']] : guessStaves(sys.length), out = [];
   let i = 0;
@@ -4776,7 +4815,7 @@ async function systemsOf(n, level = 0) {
   const x0 = Math.round(c.l * g.w), x1 = Math.round(c.r * g.w);
   // A tilted scan: detect on the page straightened, then make each staff tall enough to cover its slope.
   if (!g.straight) g.straight = straighten(g, x0, x1);
-  const sg = g.straight.g, find = lv => findSystems(sg, x0, x1, lv).map(sy => sy.map(st => ({ ...st, t: Math.max(0, st.t - g.straight.e), b: Math.min(g.h - 1, st.b + g.straight.e), ...(st.low != null && { low: Math.min(g.h - 1, st.low + g.straight.e) }), ...(st.high != null && { high: Math.max(0, st.high - g.straight.e) }), ...(st.lyr && { lyr: st.lyr.map(l => ({ ...l, a: Math.max(0, l.a - g.straight.e), e: Math.min(g.h - 1, l.e + g.straight.e) })) }) })));
+  const sg = g.straight.g, find = lv => findSystems(sg, x0, x1, lv).map(sy => sy.map(st => ({ ...st, t: Math.max(0, st.t - g.straight.e), b: Math.min(g.h - 1, st.b + g.straight.e), ...(st.low != null && { low: Math.min(g.h - 1, st.low + g.straight.e) }), ...(st.high != null && { high: Math.max(0, st.high - g.straight.e) }), ...(st.lyr && { lyr: st.lyr.map(l => ({ ...l })) }) })));
   // Looser tries only add: systems found with stricter settings stay, looser ones fill the gaps between them.
   let systems = find(DETECT_LEVELS[0]);
   for (let k = 1; k <= level; k++) {
@@ -4791,8 +4830,9 @@ async function systemsOf(n, level = 0) {
 // A page's layout is replaced by what was found; a system that was there before with as many staves keeps its
 // kinds and voices (set by hand, or copied). Pages where nothing is found keep their layout.
 async function detectStaves(all, page) {
-  const pages = all ? [...scoreEl.querySelectorAll('.page')].map(pg => +pg.dataset.p) : [page];
-  if (!pages.length) return;
+  const every = all ? [...scoreEl.querySelectorAll('.page')].map(pg => +pg.dataset.p) : [page];
+  const pages = every.filter(n => !pageLocked(n)), locked = every.length - pages.length;
+  if (!pages.length) { if (locked) toast(all ? tx('Every page is locked.') : tx('Page {n} is locked. Tap its 🔒 button to unlock it.', { n: page + 1 })); return; }
   const btn = all ? $('#stMoreBtn') : $('#stDetectBtn'); if (btn) btn.disabled = true;
   const tk = piece.id + ':' + page, level = all ? 0 : detectTry.has(tk) ? (detectTry.get(tk) + 1) % DETECT_LEVELS.length : 0;
   if (!all) detectTry.set(tk, level);
@@ -4812,7 +4852,7 @@ async function detectStaves(all, page) {
         sys[n] = list; ns += list.length;
       }
     });
-    toast(all ? tx('Staves found on {n} of {m} pages ({s} systems). Check them, then fix any by hand (Undo puts them back).', { n: found.size, m: pages.length, s: ns })
+    toast(all ? tx('Staves found on {n} of {m} pages ({s} systems). Check them, then fix any by hand (Undo puts them back).', { n: found.size, m: pages.length, s: ns }) + (locked ? ' ' + txn('{n} locked pages left as they were.', locked) : '')
       : txn('Found {n} systems on this page.', ns) + how, 5000);
   } catch (e) { toast(tx('Could not read the page: {error}', { error: e.message || e }), 5000); }
   finally { if (btn?.isConnected) btn.disabled = false; if (staffOn()) syncDetectBtn(); }
