@@ -4960,7 +4960,9 @@ $('#stMoreBtn').onclick = e => {
   const items = [
     [tx('Draw a text box'), () => { stDraw = true; stSel = null; renderStaves(); }],
     [tx('Detect all pages'), () => detectStaves(true)],
-    [tx('Add staves'), addStaves]
+    [tx('Add staves'), addStaves],
+    [tx('Detect bar numbers'), () => detectBars(false)],
+    ...(scoreEl.querySelectorAll('.page').length > 1 ? [[tx('Detect bar numbers (all pages)'), () => detectBars(true)]] : [])
   ];
   const sel = stSel && stSel.j == null && piece.score.systems?.[stSel.n]?.[stSel.si];
   if (sel) {
@@ -5598,6 +5600,32 @@ async function detectStaves(all, page) {
       : txn('Found {n} systems on this page.', ns) + (nb ? ' ' + txn('{n} bars', nb) + '.' : '') + how, 5000);
   } catch (e) { toast(tx('Could not read the page: {error}', { error: e.message || e }), 5000); }
   finally { if (btn?.isConnected) btn.disabled = false; if (staffOn()) syncDetectBtn(); }
+}
+// Detect bars only (Dan, 2026-12-21): re-reads the page(s) and updates each existing system's bars, without
+// touching its staff layout, kinds or voices (Detect / Re-detect system do that, and find bars too in passing).
+// Useful after a staff was moved or resized by hand, or on pieces detected before bars existed.
+async function detectBars(all) {
+  const sc = piece.score, v = pageInView(), page = all ? null : v?.n;
+  if (!all && page == null) return;
+  const every = (all ? Object.keys(sc.systems || {}).map(Number) : [page]).filter(n => pageSystems(sc, n).length);
+  const pages = every.filter(n => !pageLocked(n)), locked = every.length - pages.length;
+  if (!pages.length) return toast((locked ? (all ? tx('Every page is locked.') : tx('Page {n} is locked. Tap its 🔒 button to unlock it.', { n: page + 1 })) : tx('No systems found yet. Detect them first.')), 4000);
+  const btn = $('#stMoreBtn'); if (btn) btn.disabled = true;
+  try {
+    let ns = 0, nb = 0;
+    for (const n of pages) {
+      let r; try { r = await systemsOf(n, detectTry.get(piece.id + ':' + n) || 0); } catch { continue; }
+      if (!r) continue;
+      editSystems(sysMap => { for (const sy of sysMap[n] || []) {
+        const t = sysTop(sy) * r.H, b = sysBot(sy) * r.H;
+        const m = r.systems.find(sys => Math.min(b, sys[sys.length - 1].b) - Math.max(t, sys[0].t) > 0.5 * Math.min(b - t, sys[sys.length - 1].b - sys[0].t));
+        const bars = m?.[0].edges?.length > 1 ? m[0].edges.map(x => r3(x / r.W)) : undefined;
+        if (bars) { sy.bars = bars; ns++; nb += bars.length - 1; } else delete sy.bars;
+      } });
+    }
+    toast((ns ? txn('Found the bars of {n} systems.', ns) + ' ' + txn('{n} bars', nb) + '.' : tx('No bars found.')) + (locked ? ' ' + txn('{n} locked pages left as they were.', locked) : ''), 4000);
+  } catch (e) { toast(tx('Could not read the page: {error}', { error: e.message || e }), 5000); }
+  finally { if (btn) btn.disabled = false; }
 }
 function nextPointIndex(t) {
   const pts = points(), i = findIdx(t);
