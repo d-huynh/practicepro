@@ -3292,7 +3292,19 @@ function sectionTracksSheet(li, raw) {
 }
 // Reads the edited lyrics pane back: text, soft breaks ("|"), @N / @- marks, and keeps each line's timings.
 let lyrDirty = false;
-scoreEl.addEventListener('input', e => { if (scoreEl.isContentEditable) { lyrDirty = true; bracketCheck(e); } });
+scoreEl.addEventListener('input', e => { if (scoreEl.isContentEditable) { lyrDirty = true; bracketCheck(e); dropFilledDashes(); } });
+// A section without words shows a dash row. As soon as words are typed into it, the dash goes (hidden, so the text
+// read on commit still knows the section had it: its time and point then move to the first new line).
+function dropFilledDashes() {
+  const rows = scoreEl.querySelectorAll(':scope > .erow'); if (!rows.length) return;
+  const lines = readEditedLines(), md = lyricModel({ text: parseLyricLines(lines.map(l => l.raw)).text, breaks: [] }), full = new Set();
+  lines.forEach((L, i) => {
+    if (L.emark == null) return;
+    let k = i; while (k >= 0 && !md.labels[k]) k--;
+    if (!(k >= 0 && md.lineSegs[k]?.[0]?.empty)) full.add(L.emark);
+  });
+  rows.forEach(r => r.classList.toggle('filled', full.has(+r.dataset.seg)));
+}
 /* ---------- "[" in the lyrics editor: suggestions for section labels and voice parts ---------- */
 // Only at the start of a line (mid-line brackets stay free for chords). "]" or a tap re-reads the lyrics at once.
 function caretLine() {
@@ -3673,11 +3685,12 @@ function commitLyricEdits() {
   const typed = new Set(r.anchors.map(a => a.line + ':' + a.ch));
   pushUndo();
   const vLinks = (piece.score.links || []).filter(l => l.line >= oldModel.realCount).map(l => moveVirt(l, oldModel, newModel, lm)).filter(Boolean);
-  // Sections without words and lines of marks show no "@N" in the text: their score point links move with them.
+  // Sections without words and lines of marks show no "@N" in the text: their score point links move with them
+  // (to the first new line once words are typed into the section).
   const rk = new Set(r.links.map(l => l.line + ':' + l.ch));
   const eLinks = (piece.score.links || []).filter(l => l.line < oldModel.realCount && oldModel.segs[segOf(l, oldModel)]?.empty).map(l => {
     const n = oldToNew.get(segOf(l, oldModel)), sg = n != null ? newModel.segs[n] : null;
-    return sg?.empty && !rk.has(sg.line + ':' + sg.ch) ? { point: l.point, line: sg.line, ch: sg.ch } : null;
+    return sg && !rk.has(sg.line + ':' + sg.ch) ? { point: l.point, line: sg.line, ch: sg.ch } : null;
   }).filter(Boolean);
   piece.score = { ...piece.score, text: r.text, breaks: r.breaks, links: [...r.links, ...eLinks, ...vLinks] };
   piece.anchors = [...moved.filter(a => !typed.has(a.line + ':' + a.ch)), ...r.anchors].sort((a, b) => a.t - b.t);
