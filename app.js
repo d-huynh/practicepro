@@ -2277,11 +2277,11 @@ function switchView(noRender) {
 // voice button, used when the header is hidden (phone in landscape): it also has the views and the way out.
 function sourceSheet(full) {
   const only = full === 'track'; full = full === true;
-  const { list, trackC, verseCtl, followC, navC, offBtn } = playbackParts();
+  const { list, trackC, verseCtl, followC, tapC, navC, offBtn } = playbackParts();
   if (only) return openSheet(videoOnly() ? tx('Video') : tx('Track'), list);
   const [showC, exitRow] = full ? fullExtras() : [null, null];
   // Order: track, verses, then the view (Show + follow the music), then the rest.
-  openSheet(full ? piece.title : tx('Playback'), ...trackC, verseCtl, showC, followC, navC, offBtn, exitRow);
+  openSheet(full ? piece.title : tx('Playback'), ...trackC, verseCtl, showC, followC, tapC, navC, offBtn, exitRow);
 }
 // Track list, verses, follow mode and offline: shared by the playback sheet and the piece's Info sheet.
 function playbackParts(inInfo) {
@@ -2303,9 +2303,10 @@ function playbackParts(inInfo) {
   }
   const followC = piece.score ? followCtl(true) : null;
   const navC = mode === 'practice' ? navSettings() : null;
+  const tapC = audio.src && !videoOnly() ? tapCtl() : null;
   const trackC = src.length < 2 ? [] : [h('span', { class: 'lbl2' }, videoOnly() ? tx('Video') : tx('Track')), list,
     inInfo ? null : h('p', { class: 'muted small', style: 'margin:0' }, my ? tx('Pieces open with your part ({partsName}) when there is one. Change it in Settings.', { partsName: partsName(myParts()) }) : tx('Set your voice part in Settings and pieces will open with it.'))];
-  return { list, trackC, verseCtl, followC, navC, offBtn };
+  return { list, trackC, verseCtl, followC, tapC, navC, offBtn };
 }
 function fullExtras() {
   let show = null;
@@ -2589,7 +2590,7 @@ function autoTiming(seg) {
 }
 // ▶ left of a time in the gutter: play from that moment (the time itself opens its menu).
 function playBtn(t) {
-  const b = h('button', { type: 'button', class: 'gplay', 'aria-label': tx('Play from {time}', { time: fmt(t) }), onclick: e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); lastUserScroll = 0; seekPlay(Math.max(0, t - 300)); } });
+  const b = h('button', { type: 'button', class: 'gplay', 'aria-label': tx('Play from {time}', { time: fmt(t) }), onclick: e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); lastUserScroll = 0; playFrom(Math.max(0, t - 300)); } });
   b.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7.5-4.5z" fill="currentColor"/></svg>'; return b;
 }
 function refreshGutter() {
@@ -2948,8 +2949,12 @@ function updateTimes() {
   if (!seeking) { const sk = $('#seek'); sk.value = d ? Math.round(nowMs() / d * 1000) : 0; sk.style.setProperty('--p', sk.value / 1000); }
 }
 function seekTo(ms) { if (!audio.src) return; if (rerec?.auto) { rerec = null; updateRerecUi(); } audio.currentTime = Math.max(0, ms) / 1000; tick(); }
-// Tapping a line or a dot: go there and play, even when the player was paused.
-function seekPlay(ms) { if (!audio.src) return; seekTo(ms); if (audio.paused) audio.play().catch(() => {}); }
+// Tapping a line, a dot or a section: go there and play, even when the player was paused, unless the singer
+// chose "Tap moves only" (to-do 65): then a tap while paused only moves the position. Practice mode only.
+const tapMovesOnly = () => mode === 'practice' && ls.get('tapMove', false);
+function seekPlay(ms) { if (!audio.src) return; seekTo(ms); if (audio.paused && !tapMovesOnly()) audio.play().catch(() => {}); else if (audio.paused) highlight(true); }
+// Buttons that mean "play" (▶ in the gutter, Re-record) always play.
+function playFrom(ms) { if (!audio.src) return; seekTo(ms); if (audio.paused) audio.play().catch(() => {}); }
 function skip(s) { seekTo(nowMs() + s * 1000); }
 
 /* ---------- Score rendering ---------- */
@@ -3858,6 +3863,19 @@ const pageSystems = (sc, n) => sc?.systems?.[n] || [];
 function systemAt(sc, n, y) {
   let best = null, bd = 0.12;
   for (const sy of pageSystems(sc, n)) { const t = sysTop(sy), b = sysBot(sy), d = y < t ? t - y : y > b ? y - b : 0; if (d <= bd) { best = sy; bd = d; } }
+  return best;
+}
+// To-do 66: a tap anywhere on a page in practice goes to the nearest point of the system tapped (the staves and
+// the space around them), else to the nearest point on the page. Only the singer's own dots count.
+function nearDot(pg, e, sc) {
+  const dots = [...pg.querySelectorAll('.dot:not(.other)')]; if (!dots.length) return null;
+  const r = pg.getBoundingClientRect(); if (!r.width || !r.height) return null;
+  const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height, n = +pg.dataset.p;
+  const at = d => [parseFloat(d.style.left) / 100, parseFloat(d.style.top) / 100];
+  const sy = systemAt(sc, n, y), pool = sy ? dots.filter(d => systemAt(sc, n, at(d)[1]) === sy) : [];
+  let best = null, bd = Infinity;
+  if (pool.length) for (const d of pool) { const [dx, dy] = at(d), v = Math.abs(dx - x) * r.width + Math.abs(dy - y) * r.height * 0.1; if (v < bd) { bd = v; best = d; } }
+  else for (const d of dots) { const [dx, dy] = at(d), v = Math.hypot((dx - x) * r.width, (dy - y) * r.height * 2); if (v < bd) { bd = v; best = d; } }
   return best;
 }
 // Move per-point layouts (older pieces) onto their pages; points on the same system share one.
@@ -5248,8 +5266,9 @@ $('#cpane').addEventListener('click', e => {
 $('#editOther').addEventListener('click', e => { e.stopPropagation(); editOtherView(); });
 compEl.addEventListener('click', e => {
   if (!splitOn()) return;
-  const a = compAnchors(), d = e.target.closest('.dot');
-  if (d) { const x = a[+d.dataset.a]; if (x) { seekPlay(x.t + 5); compUserScroll = 0; } return; }
+  const a = compAnchors(), cpg = e.target.closest('.page');
+  const d = e.target.closest('.dot') || (mode === 'practice' && cpg && isSheet(piece.alt.score) ? nearDot(cpg, e, piece.alt.score) : null);
+  if (d) { const x = a[+d.dataset.a]; if (x) { lastUserScroll = 0; compUserScroll = 0; seekPlay(x.t + 5); } return; }
   const sg = e.target.closest('.seg'); if (!sg || !compModel) return;
   let i = +sg.dataset.i; const vc = verses();
   if (vc && vc.md === compModel && vc.vi.count > 1) {
@@ -5730,7 +5749,7 @@ function startRerec(seg) {
   let from = lineTiming(seg)?.t;
   if (from == null) for (let k = seg - 1; k >= 0 && from == null; k--) from = lineTiming(k)?.t;
   lastUserScroll = 0;
-  seekPlay(Math.max(0, (from ?? 0) - 2000));
+  playFrom(Math.max(0, (from ?? 0) - 2000));
   updateRerecUi(); refreshGutter(); highlight(true);
   toast(tx('Re-recording. Press Next as each marked line starts. The other times stay as they are.'), 4200);
 }
@@ -5880,8 +5899,8 @@ scoreEl.addEventListener('click', e => {
     stamp(t => ({ t, page: +pg.dataset.p, pt: [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000] }));
     return;
   }
-  const dot = e.target.closest('.dot');
-  if (dot) { const k = +dot.dataset.a; if (videoOnly()) { curIdx = k; highlight(true); setYtLink(piece.anchors[k].t, tx('Page {page}', { page: piece.anchors[k].page + 1 })); return; } seekPlay(piece.anchors[k].t + 5); lastUserScroll = 0; }
+  const dot = e.target.closest('.dot') || (mode === 'practice' && pg ? nearDot(pg, e, piece.score) : null);
+  if (dot) { const k = +dot.dataset.a; if (videoOnly()) { curIdx = k; highlight(true); setYtLink(piece.anchors[k].t, tx('Page {page}', { page: piece.anchors[k].page + 1 })); return; } lastUserScroll = 0; compUserScroll = 0; seekPlay(piece.anchors[k].t + 5); }
 });
 
 /* ---------- Loop ---------- */
@@ -6038,7 +6057,7 @@ function trackAudioBox(t) {
     updateTimes(); navSoon(); renderDots(); renderTracks(); curIdx = -2; compIdx = -2; tick(); highlight(true); draw();
     const len = trackLen(t), ls_ = box.closest('.tr-card')?.querySelector('.tr-main b .muted'); if (ls_ && len) ls_.textContent = ' · ' + fmt(len);
   };
-  const playAt = async ms => { if (t.id !== activeTrack) { piece.userTrack = t.id; savePiece(); await loadTrack(t.id); } seekPlay(ms); };
+  const playAt = async ms => { if (t.id !== activeTrack) { piece.userTrack = t.id; savePiece(); await loadTrack(t.id); } playFrom(ms); };
   const draw = () => {
     // A copy of the list in play order; any change writes it back as the explicit list.
     l = trackList(t).map(x => ({ ...x }));
@@ -6763,6 +6782,15 @@ function repeatCtl() {
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Repeated sections')),
     h('label', { for: 'expRep', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, tx('Show a repeated section in place')),
     h('span', { class: 'muted small' }, tx('When the lyrics have a label with no lines under it, like a second “[Chorus]”, its words are copied from the earlier section so you don’t have to scroll back up.')));
+}
+// To-do 65: what a tap on a line, a point or a section does while the music is paused (kept on this device).
+function tapCtl() {
+  const cur = ls.get('tapMove', false) ? 'move' : 'play';
+  const seg = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': tx('Tapping a line or point') });
+  for (const [k, l] of [['play', tx('Tap to play')], ['move', tx('Tap moves only')]])
+    seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === cur ? 'true' : 'false', onclick: e => { ls.set('tapMove', k === 'move'); [...seg.children].forEach(b => b.setAttribute('aria-selected', b === e.currentTarget ? 'true' : 'false')); } }, l));
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Tapping a line or point')), seg,
+    h('span', { class: 'muted small' }, tx('While paused, “Tap moves only” just goes there without playing. While playing, a tap always jumps and keeps playing.')));
 }
 function followCtl(compact) {
   const cur = ls.get('follow', 'needed');
