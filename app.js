@@ -3867,24 +3867,38 @@ function markerY(cur, sc, band) {
 // middle of each staff's lines at the same x), so a point tapped between staves can be checked for every voice.
 // All staves of that system get a light highlight, so it is clear which system the point belongs to.
 function showPtGhosts(pg, i, page, pt) {
-  scoreEl.querySelectorAll('.ptghost, .ptsys').forEach(g => g.remove());
+  scoreEl.querySelectorAll(`.ptghost:not(.pall), .ptsys, .pall[data-q="${i}"]`).forEach(g => g.remove());
   if (!pg || !pt) return;
   const sy = systemAt(piece.score, page, pt[1]); if (!sy) return;
   const c = cropOf(piece.score, page);
   for (const s of sy.staves) pg.append(h('div', { class: 'ptsys', 'data-q': i, 'aria-hidden': 'true', style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${s.y * 100}%;height:${s.h * 100}%` }));
   if (!ls.get('ptPreview', true)) return;
+  ghostsFor(pg, i, page, pt, sy, '');
+}
+// The preview markers of one point: the middle of each sung staff's lines at its x, and the triangle on each line of text.
+function ghostsFor(pg, i, page, pt, sy, cls) {
   const sung = sy.staves.filter(s => s.p), list = sung.length ? sung : sy.staves;
   // Staves set before the lines were stored (or edited since): look them up once per page.
   if (!ptDrag && sy.staves.some(s => !linesOk(s) || !s.sk) && !fillTried.has(piece.id + ':' + page)) fillLines(page);
   for (const s of list) {
     const l = staffLines(s, pt[0]), y = (l[0] + l[1]) / 2;
-    pg.append(h('span', { class: 'ptghost', 'data-p': s.p || 'acc', 'data-v': s.p ? staffVoices(s) : '', title: tx('Where point {n} sits on each staff in practice', { n: i + 1 }), style: `left:${pt[0] * 100}%;top:${y * 100}%` }));
+    pg.append(h('span', { class: 'ptghost' + cls, 'data-q': i, 'data-p': s.p || 'acc', 'data-v': s.p && !cls ? staffVoices(s) : '', title: tx('Where point {n} sits on each staff in practice', { n: i + 1 }), style: `left:${pt[0] * 100}%;top:${y * 100}%` }));
   }
-  // The triangle practice shows on the line of words being sung, on each line of text of the system.
   for (const l of [...(sy.ly || []), ...sy.staves.flatMap(s => s.ly || [])]) {
     const wd = wordAt(l.w, pt[0]);
-    pg.append(h('span', { class: 'ptghost lytri', 'aria-hidden': 'true', style: `left:${(wd ? wd[0] : pt[0]) * 100}%;top:${(l.y + l.h / 2) * 100}%` }));
+    pg.append(h('span', { class: 'ptghost lytri' + cls, 'data-q': i, 'aria-hidden': 'true', style: `left:${(wd ? wd[0] : pt[0]) * 100}%;top:${(l.y + l.h / 2) * 100}%` }));
   }
+}
+// Edit points, "All points" on (remembered on this device): every point shows its preview, fainter than the selected one's.
+const ptPrevAll = () => ls.get('ptPrevAll', false);
+function showAllGhosts(pts) {
+  scoreEl.querySelectorAll('.pall').forEach(g => g.remove());
+  if (!ptOn() || !ptPrevAll()) return;
+  pts.forEach((q, i) => {
+    if (i === selPoint && ls.get('ptPreview', true)) return;
+    const pg = scoreEl.querySelector(`.page[data-p="${q.page}"]`); if (!pg || !q.pt) return;
+    const sy = systemAt(piece.score, q.page, q.pt[1]); if (sy) ghostsFor(pg, i, q.page, q.pt, sy, ' pall');
+  });
 }
 // Experiment (Settings › Advanced, off by default): in practice, follow scrolls so the singer's own staff at the
 // current point is in view and gets a thin highlight. Spots with no staves, or no staff for the part, follow as before.
@@ -4319,7 +4333,11 @@ $('#ptEditBtn').onclick = () => setPtEdit(!ptEdit);
 $('#ptDoneBtn').onclick = () => setPtEdit(false);
 // Point preview (dashed markers on each staff) on/off; remembered on this device. The system highlight stays.
 $('#ptPrevBtn').onclick = () => { ls.set('ptPreview', !ls.get('ptPreview', true)); syncPtPrev(); if (piece) renderDots(); };
-function syncPtPrev() { $('#ptPrevBtn').setAttribute('aria-pressed', ls.get('ptPreview', true) ? 'true' : 'false'); }
+$('#ptPrevAllBtn').onclick = () => { ls.set('ptPrevAll', !ptPrevAll()); syncPtPrev(); if (piece) renderDots(); };
+function syncPtPrev() {
+  $('#ptPrevBtn').setAttribute('aria-pressed', ls.get('ptPreview', true) ? 'true' : 'false');
+  $('#ptPrevAllBtn').setAttribute('aria-pressed', ptPrevAll() ? 'true' : 'false');
+}
 syncPtPrev();
 $('#stDoneBtn').onclick = () => { staffEdit = false; setMode(mode, true); };
 $('#stUndoBtn').onclick = () => $('#ptUndoBtn').click();
@@ -4783,6 +4801,7 @@ function renderDots() {
       if (ptOn() && i === selPoint) showPtGhosts(pg, i, q.page, q.pt);
       pg.append(h('button', { class: 'pnum' + (ptOn() && i === selPoint ? ' sel' : '') + (timed.has(q.id) ? ' timed' : ''), 'data-q': i, 'aria-label': tx('Point {n}', { n: i + 1 }), style: `left:${q.pt[0] * 100}%;top:${q.pt[1] * 100}%` }, String(i + 1)));
     });
+    showAllGhosts(pts);
     if (mode === 'points') return;
   }
   piece.anchors.forEach((a, i) => {
