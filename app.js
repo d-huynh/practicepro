@@ -28,8 +28,26 @@ const slug = s => (s || 'piece').normalize('NFKD').replace(/[^\w\s-]/g, '').trim
 const ls = { get(k, d) { try { const v = localStorage.getItem('pp.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('pp.' + k, JSON.stringify(v)); } catch {} } };
 
 let toastTimer;
-// act: { label, run } adds a button; a tap anywhere on the toast runs it.
-function toast(msg, ms = 3200, act) { const t = $('#toast'); t.textContent = msg; t.classList.toggle('act', !!act); t.onclick = act ? () => { t.classList.remove('show', 'act'); act.run(); } : null; if (act) t.append(h('button', { type: 'button', text: act.label })); t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms); }
+/* Dan 2026-12-21: while a staff or text box is picked in Edit › Staves, the message sits at the top or the bottom edge of
+   the score pane (whichever is farther from the picked box), centred on the pane, out of the way of what is edited. */
+let lastPick = null;   // { n, y (page fraction), t }: the staff or text box picked last in Edit › Staves
+function toastPlace(t) {
+  t.style.left = t.style.top = t.style.bottom = t.style.transform = '';
+  if (!staffOn()) return;
+  // The picked box; right after a pick closes it (stSel null) the one just let go.
+  let cy = null; const sel = scoreEl.querySelector('.lyline.sel, .staff.sel');
+  if (sel) { const r = sel.getBoundingClientRect(); cy = (r.top + r.bottom) / 2; }
+  else if (lastPick && Date.now() - lastPick.t < 15000) { const r = scoreEl.querySelector(`.page[data-p="${lastPick.n}"]`)?.getBoundingClientRect(); if (r) cy = r.top + lastPick.y * r.height; }
+  if (cy == null) return;
+  // The visible part of the pane: the score's box cut down by every scrolling or clipping parent.
+  const pr = scoreEl.getBoundingClientRect(); let top = Math.max(pr.top, 0), bot = Math.min(pr.bottom, innerHeight);
+  for (let e = scoreEl.parentElement; e && e !== document.body; e = e.parentElement) { const o = getComputedStyle(e).overflowY; if (o === 'visible') continue; const r = e.getBoundingClientRect(); top = Math.max(top, r.top); bot = Math.min(bot, r.bottom); }
+  if (bot - top < 200 || cy < top || cy > bot) return;
+  const up = cy > (top + bot) / 2;
+  t.style.left = (pr.left + pr.width / 2) + 'px'; t.style.transform = 'translateX(-50%)';
+  if (up) { t.style.top = (top + 8) + 'px'; t.style.bottom = 'auto'; } else { t.style.bottom = (innerHeight - bot + 8) + 'px'; t.style.top = 'auto'; }
+}
+function toast(msg, ms = 3200) { const t = $('#toast'); t.textContent = msg; toastPlace(t); t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms); }
 
 /* ---------- Storage: IndexedDB, with an in-memory fallback ---------- */
 const idb = (() => {
@@ -612,13 +630,14 @@ function lyricModel(sc) {
   // so it can be timed like any other line. Shown as a dash under the label.
   const emptySec = new Set(), copies = [];
   for (const me of sects) if (!me.body.some(l => /\S/.test(lines[l]) && partLbl[l] == null && !marks[l]) && !(!hasText(me) && srcFor(me))) emptySec.add(me.li);
-  // Its first line, when that is a bar number ("[Intro]" then "[#1]"), goes on the dash row: the dash's time is that
-  // bar's. Its other bar-only lines are rows of their own (inEmpty), as no words follow for them to sit beside.
+  // Its first line, when that is a bar number or a key ("[Intro]" then "[#1]" or "[Key: G]"), goes on the dash row:
+  // the dash's time is that line's. Its other bar/key-only lines are rows of their own (inEmpty), as no words follow
+  // for them to sit beside.
   const ebar = new Map(), ebarOf = new Map(), inEmpty = new Set();
   for (const me of sects) if (emptySec.has(me.li)) {
     me.body.forEach(l => inEmpty.add(l));
     const l0 = me.body.find(l => /\S/.test(lines[l]));
-    if (l0 != null && marks[l0] && partLbl[l0] == null && [...lines[l0].matchAll(MARK_RE)].some(x => markOf(x[1])?.k === 'bar')) { ebar.set(me.li, l0); ebarOf.set(l0, me.li); }
+    if (l0 != null && marks[l0] && partLbl[l0] == null && [...lines[l0].matchAll(MARK_RE)].some(x => ['bar', 'key'].includes(markOf(x[1])?.k))) { ebar.set(me.li, l0); ebarOf.set(l0, me.li); }
   }
   const placed = new Set(), cpOf = new Map(), repOf = new Map(), repSec = new Map();
   lines.forEach((line, li) => {
@@ -858,7 +877,7 @@ function markRow(line, ed, vl, sg, els, timed) {
   }
   return d;
 }
-// Practice: a line of marks only. The first bar of a section without words ("[Intro]" "[#1]") goes on its dash row.
+// Practice: a line of marks only. The first bar or key of a section without words ("[Intro]" "[#1]" or "[Key: G]") goes on its dash row.
 // A bar-only line sits beside the next line, or is a row of its own when no line of words follows.
 function practiceMarkLine(md, li, oi, els, anchors) {
   const line = md.lines[li];
@@ -3017,7 +3036,7 @@ function emptyRow(md, li, ed, els) {
   if (!ed) { const b = lastBtn(md, li, sg.index); if (b) div.append(b); }
   return div;
 }
-// Edit: a section's first bar ("[#1]" under "[Intro]") shares the dash row: the dash's time, then the editable bar line.
+// Edit: a section's first bar or key ("[#1]" or "[Key: G]" under "[Intro]") shares the dash row: the dash's time, then the editable line.
 function ebarRow(md, li, els) {
   const sg = md.lineSegs[md.ebarOf.get(li)]?.[0]; if (!sg?.empty) return markRow(md.lines[li], true, false, null, els);
   const d = h('div', { class: 'mline tmark ebar', 'data-seg': sg.index });
@@ -3111,35 +3130,54 @@ function ptPop(seg) {
   let prev = -1; for (let i = seg - 1; i >= 0; i--) { const p = gptMap.segPt[i]; if (p >= 0) { prev = p; break; } }
   const auto = prev + 1 < pts.length ? prev + 1 : -1;
   const mv = h('input', { type: 'checkbox', checked: ls.get('ptShift', true), onchange: () => ls.set('ptShift', mv.checked) });
-  const sel = h('select', { 'aria-label': tx('Score point'), onchange: () => setPtLink(seg, sel.value, mv.checked) },
+  const cur = j == null || (sg.empty && j < 0) ? 'auto' : String(j < 0 ? 0 : j + 1);
+  const pick = v => setPtLink(seg, v, mv.checked);
+  const sel = h('select', { 'aria-label': tx('Pick a point'), onchange: () => pick(sel.value) },
     // A section without words or a line of marks takes no point in order: only a chosen one.
-    h('option', { value: 'auto' }, sg.empty ? tx('No point (default)') : auto >= 0 ? tx('In order (point {n})', { n: auto + 1 }) : tx('In order (no points left)')),
+    h('option', { value: 'auto' }, tx('In order')),
     pts.map((q, i) => h('option', { value: String(i + 1) }, tx('Point {n} · p.{page}', { n: i + 1, page: q.page + 1 }))),
     sg.empty ? null : h('option', { value: '0' }, tx('No point')));
-  sel.value = j == null || (sg.empty && j < 0) ? 'auto' : String(j < 0 ? 0 : j + 1);
-  // Reuse points: copy an earlier section's points onto this section, or give points a…b to this line and the next ones.
+  sel.value = cur;
+  // Reuse points: copy an earlier section's points onto this section, or fill a section/run of lines in order.
   const secs = textSections(), mySec = secs.find(x => x.segs.includes(seg));
   const from = mySec ? secs.filter(x => x !== mySec && x.li >= 0 && x.li < mySec.li && x.segs.some(i => gptMap.segPt[i] >= 0)) : [];
   const stem = mySec?.li >= 0 ? secStem(model.labels[mySec.li]) : null;
   from.sort((a, b) => (secStem(model.labels[b.li]) === stem) - (secStem(model.labels[a.li]) === stem));
   const copyFrom = src => { const ch = new Map(); mySec.segs.forEach((d, i) => { if (i < src.segs.length) { const p = gptMap.segPt[src.segs[i]]; ch.set(d, p >= 0 ? p + 1 : 0); } }); applyPtLinks(ch, seg); toast(tx('Copied the points of {name}.', { name: src.name })); };
-  const n1 = h('input', { type: 'number', min: 1, max: pts.length, value: String((start ? k : Math.max(0, auto)) + 1), inputmode: 'numeric', 'aria-label': tx('First point') });
-  const n2 = h('input', { type: 'number', min: 1, max: pts.length, value: String(Math.min(pts.length, (start ? k : Math.max(0, auto)) + 1 + Math.max(0, (mySec?.segs.length || 1) - 1 - (mySec ? mySec.segs.indexOf(seg) : 0)))), inputmode: 'numeric', 'aria-label': tx('Last point') });
-  const useRange = () => {
-    const a = Math.round(+n1.value), b = Math.round(+n2.value);
-    if (!(a >= 1 && b >= a && b <= pts.length)) return toast(tx('Pick points between 1 and {n}.', { n: pts.length }));
-    const ch = new Map(); let p = a;
-    for (let i = seg; i < model.segs.length && p <= b; i++) { if (model.segs[i].line >= model.realCount || model.segs[i].empty) continue; ch.set(i, p++); }
-    applyPtLinks(ch, seg); toast(txn('Points {a} to {b} given to {n} lines from here.', ch.size, { a, b: p - 1 }));
+  // Fill this whole section with points in order, starting after whatever the section before it used.
+  const fillSection = () => {
+    let p0 = -1; for (let i = mySec.segs[0] - 1; i >= 0; i--) { const p = gptMap.segPt[i]; if (p >= 0) { p0 = p; break; } }
+    const ch = new Map(); let p = p0 + 1;
+    for (const i of mySec.segs) { if (model.segs[i].empty || p >= pts.length) continue; ch.set(i, p + 1); p++; }
+    if (!ch.size) return toast(tx('No points left to give.'));
+    applyPtLinks(ch, seg); toast(txn('Filled {name} with {n} points.', ch.size, { name: mySec.name || tx('this section') }));
+  };
+  // Give the next few lines from here the next points in order, without opening each one.
+  const nextN = h('input', { type: 'number', min: 1, max: Math.max(1, pts.length), value: '1', inputmode: 'numeric', 'aria-label': tx('How many lines') });
+  const fillNext = () => {
+    const n = Math.round(+nextN.value); if (!(n >= 1)) return;
+    const ch = new Map(); let p = Math.max(0, auto), count = 0;
+    for (let i = seg; i < model.segs.length && count < n; i++) {
+      if (model.segs[i].line >= model.realCount || model.segs[i].empty) continue;
+      if (p >= pts.length) break;
+      ch.set(i, p + 1); p++; count++;
+    }
+    if (!ch.size) return toast(tx('No points left to give.'));
+    applyPtLinks(ch, seg); toast(txn('Given the next point to {n} lines from here.', ch.size));
   };
   const pop = h('div', { class: 'tpop ppop', role: 'dialog', 'aria-label': tx('Score point') },
-    h('span', { class: 'tpop-t' }, start ? tx('Point {n} · page {page}', { n: k + 1, page: pts[k].page + 1 }) : tx('No score point')), sel,
-    start ? h('button', { type: 'button', class: 'btn', onclick: () => showCompPoint(k) }, tx('Show')) : null,
+    h('span', { class: 'tpop-t' }, start ? tx('Point {n} · page {page}', { n: k + 1, page: pts[k].page + 1 }) : tx('No score point')),
+    h('div', { class: 'pp-row' },
+      h('button', { type: 'button', class: 'btn' + (cur === 'auto' ? ' primary' : ''), onclick: () => pick('auto') }, auto >= 0 ? tx('Auto (point {n})', { n: auto + 1 }) : tx('Auto (none left)')),
+      sg.empty ? null : h('button', { type: 'button', class: 'btn' + (cur === '0' ? ' primary' : ''), onclick: () => pick('0') }, tx('No point')),
+      start ? h('button', { type: 'button', class: 'btn', onclick: () => showCompPoint(k) }, tx('Show')) : null),
+    h('div', { class: 'pp-row' }, h('span', { class: 'muted small' }, tx('Next in line:')), nextN, h('span', { class: 'muted small' }, tx('lines')),
+      h('button', { type: 'button', class: 'btn', onclick: fillNext }, tx('Fill'))),
+    mySec ? h('div', { class: 'pp-row' }, h('button', { type: 'button', class: 'btn', onclick: fillSection }, tx('Fill {name} with points', { name: mySec.name || tx('this section') }))) : null,
     h('label', { class: 'pp-row muted small' }, mv, tx('Later lines move along')),
     from.length ? h('div', { class: 'pp-row' }, h('span', { class: 'muted small' }, tx('Reuse points:')),
       ...from.slice(0, 4).map(src => h('button', { type: 'button', class: 'btn', onclick: () => copyFrom(src) }, tx('Copy from {name}', { name: src.name || tx('the start') })))) : null,
-    h('div', { class: 'pp-row' }, h('span', { class: 'muted small' }, tx('Points')), n1, h('span', { class: 'muted small' }, tx('to')), n2,
-      h('button', { type: 'button', class: 'btn', onclick: useRange }, tx('Use from this line'))));
+    h('div', { class: 'pp-row' }, h('span', { class: 'muted small' }, tx('Pick a point:')), sel));
   pop.dataset.seg = seg; document.body.append(pop); placePop(pop);
 }
 // Line links: 'auto' = next point in order, 0 = no point, N = point N. The line after the changed ones keeps the
@@ -4245,6 +4283,7 @@ function renderStaves() {
   if (!staffOn()) { stSel = null; stDraw = false; }
   if (stSel && !stSelEl()) stSel = null;
   syncPdfBar();
+  { const e = stSel && staffOn() ? stSelEl() : null; if (e) lastPick = { n: stSel.n, y: e.y + e.h / 2, t: Date.now() }; }
   $('#ptStaffBtn').setAttribute('aria-pressed', staffOn() ? 'true' : 'false');
   if (!staffOn()) return;
   const sc = piece.score, any = Object.values(sc.systems || {}).some(l => l.length);
@@ -4349,8 +4388,15 @@ function renderStCtx() {
     b(tx('Remove'), () => { stSel = null; editStaff(n, si, (st, s2) => { const own = k === '' ? s2 : st[k]; if (!own?.ly) return; own.ly.splice(j, 1); if (!own.ly.length) delete own.ly; }); }, 'danger')
   ];
   pg.append(h('div', { class: 'stctx' + (lyBar ? ' lybar' : ''), role: 'toolbar', 'aria-label': lyBar ? tx('Sung by') : j == null ? tx('Staff tools') : tx('Text line tools'),
+    'data-tx': j != null && stSel.tx != null ? stSel.tx : '',
     style: `left:calc(${c.l * 100}% + 4px);` + (below ? `top:calc(${bot * 100}% + ${gap}px)` : `bottom:calc(${(1 - el.y) * 100}% + ${gap}px)`) },
     ...items, lyBar ? null : h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Close'), onclick: e => { e.stopPropagation(); stSel = null; renderStaves(); } }, '✕')));
+  // A line of text tapped at x: the bar starts near there (kept on the page).
+  const bar = pg.lastElementChild, x = parseFloat(bar.dataset.tx);
+  if (bar.classList.contains('stctx') && !isNaN(x)) {
+    const W = pg.offsetWidth, w = bar.offsetWidth, px = Math.max(4, Math.min(W - w - 4, x * W - 40));
+    bar.style.left = px + 'px';
+  }
 }
 /* Dan 2026-12-21: a text box added or moved by hand: where its words start and end is looked for (the same reading of
    the page as Detect) and shown dashed while the box stays picked. Letting go of the box uses it (the box hugs those
@@ -4438,9 +4484,11 @@ function lySplit(n, si, k, j) {
   const c = cropOf(piece.score, n);
   editStaff(n, si, (st, sy) => {
     const [, l] = lyLine(n, si, k, j); if (!l) return;
-    const secs = lySecs(sy, k, l, c), w = secs.reduce((m, x) => x.b - x.a > m.b - m.a ? x : m, secs[0]);
+    const secs = lySecs(sy, k, l, c), tx0 = stSel?.tx, at = tx0 != null && secs.find(x => tx0 > x.a + 0.02 && tx0 < x.b - 0.02);
+    // Where the box was tapped (Dan 2026-12-21), else the middle of its widest section.
+    const w = at || secs.reduce((m, x) => x.b - x.a > m.b - m.a ? x : m, secs[0]);
     if (w.b - w.a < 0.04) return;
-    const x = r3((w.a + w.b) / 2);
+    const x = at ? r3(tx0) : r3((w.a + w.b) / 2);
     l.sp = [...(l.sp || []), { x, ps: w.ps }].sort((a, b) => a.x - b.x);
   });
   toast(tx('Line split. Drag the handle to where the parts change, then tap the chips to set who sings each part.'), 4500);
@@ -4450,11 +4498,32 @@ function setLyParts(n, si, k, j, sec, ps) {
   let msg = '';
   editStaff(n, si, (st, sy) => {
     const [, l] = lyLine(n, si, k, j); if (!l) return;
+    const c = cropOf(piece.score, n), was = sec === 0 && !l.sp ? lyBase(sy, k, l) : null;
     if (sec === 0) { if (ps == null) delete l.ps; else l.ps = ps; }
     else if (l.sp?.[sec - 1]) l.sp[sec - 1].ps = ps || '';
-    msg = lyBandFit(sy, k, l);
+    const took = was != null && ps ? lyTakeVoices(sy, l, was, ps, c) : '';
+    msg = [lyBandFit(sy, k, l), took].filter(Boolean).join(' ');
   });
   if (msg) toast(msg, 4000);
+}
+/* Dan 2026-12-21: a line given voices it didn't have (S+A → S+A+T) takes them away from the other line of the same
+   verse in the system that had them (the T+B line under the bass staff → B), when the two lines overlap sideways.
+   Same verse: the numbers set on the lines (l.v), else the same place among the lines of its gap; a gap with one line
+   only holds every verse. A line would be left with no voices, or is split: left alone. Same undo step. */
+function lyTakeVoices(sy, l, was, now, c) {
+  const add = [...now].filter(v => !was.includes(v)); if (!add.length || now === 'SATB') return '';
+  const all = lyAll(sy), gapOf = x => lyGap(sy, x), group = x => all.filter(o => gapOf(o.l) === gapOf(x)).map(o => o.l);
+  const verses = x => x.v?.length ? x.v : [group(x).indexOf(x) + 1];
+  const [a, b] = lySpan(l, c), mine = verses(l), out = [];
+  for (const o of all) {
+    const x = o.l; if (x === l || x.sp || gapOf(x) === gapOf(l)) continue;
+    const [p, q] = lySpan(x, c); if (q <= a || p >= b) continue;
+    if (group(x).length > 1 && !verses(x).some(v => mine.includes(v))) continue;
+    const cur = lyBase(sy, o.k, x); if (!cur || !add.some(v => cur.includes(v))) continue;
+    const left = normParts([...cur].filter(v => !add.includes(v)).join('')); if (!left) continue;
+    x.ps = left; out.push([cur, left]);
+  }
+  return out.map(([f, t]) => tx('The line for {from} below or above is now for {to}.', { from: lyPN(f), to: lyPN(t) })).join(' ');
 }
 /* Dan 2026-12-21: a line of text inside a staff's band is that staff's (sung by its voices). Set it to voices the staff
    doesn't have (S+A band, words for S+A+T): the band's edge moves to leave the box out (bottom edge for words below the
@@ -4760,7 +4829,7 @@ const stDrop = e => {
 };
 // First tap picks a staff or line (handles + its tool bar); a tap on the picked one opens all its settings.
 function pickSt(sel) {
-  if (stSel && ['n', 'si', 'k', 'j'].every(x => stSel[x] === sel[x])) return sel.j == null ? staffSheet(sel.n, sel.si, sel.k) : lyricLineSheet(sel.n, sel.si, sel.k, sel.j);
+  if (stSel && ['n', 'si', 'k', 'j'].every(x => stSel[x] === sel[x])) return (sel.tx != null && (stSel.tx = sel.tx)), sel.j == null ? staffSheet(sel.n, sel.si, sel.k) : lyricLineSheet(sel.n, sel.si, sel.k, sel.j);
   stSel = sel; renderStaves();
 }
 scoreEl.addEventListener('pointerup', stDrop, true); scoreEl.addEventListener('pointercancel', stDrop, true);
@@ -4773,7 +4842,8 @@ scoreEl.addEventListener('click', e => {
   if (Date.now() - drawEnd < 400 || Date.now() - pinchEnd < 450 || stPrev()) return;
   // A tap on a band or a dashed box picks it; a tap on the bare page lets go.
   const ly = e.target.closest('.lyline'), sf = e.target.closest('.staff');
-  if (ly) { const [n, si, k, j] = lyIdx(ly); pickSt({ n, si, k, j }); }
+  // Where on the box it was tapped (page x): its tool bar opens there and Split splits there (Dan 2026-12-21).
+  if (ly) { const [n, si, k, j] = lyIdx(ly), r = ly.closest('.page').getBoundingClientRect(); pickSt({ n, si, k, j, tx: r3((e.clientX - r.left) / r.width) }); }
   else if (sf) { const [n, si, k] = stIdx(sf); pickSt({ n, si, k }); }
   else if (stSel) { stSel = null; renderStaves(); }
 }, true);
@@ -7890,7 +7960,7 @@ function showVersion() {
   el.textContent = tx('PracticePro {v}{when}', { v, when });
   navigator.serviceWorker?.getRegistration?.().then(r => { if (r?.waiting) el.textContent += ' · ' + tx('update ready, close and reopen the app'); }).catch(() => {});
 }
-// Tap on the app title: ask the site for its current version.js (app files only, no songs) and offer to reload.
+// Tap on the app title: ask the site for its current version.js (app files only, no songs) and reload into a newer one.
 let checking = false;
 async function checkUpdate() {
   if (checking) return;
@@ -7903,7 +7973,7 @@ async function checkUpdate() {
     if (!latest) throw new Error('no version');
     // Stamps sort as text; an older answer is only a stale server copy.
     if (latest <= (window.PP_VERSION || '')) toast(tx('Up to date ({v})', { v: shortVersion(window.PP_VERSION || latest) }));
-    else toast(tx('New version {v} is ready.', { v: shortVersion(latest) }), 12000, { label: tx('Update'), run: applyUpdate });
+    else await applyUpdate();
   } catch { toast(tx('Could not check for updates. Are you online?')); }
   finally { checking = false; }
 }
