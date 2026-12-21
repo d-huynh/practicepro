@@ -4264,6 +4264,9 @@ function renderStaves() {
       onclick: e => { e.stopPropagation(); toggleLock(n); } }, h('span', { class: 'stlk-ic', 'aria-hidden': 'true' }, on ? '🔒' : '🔓'), ' ' + tx('Page {n}', { n: n + 1 })));
   }
   const allH = stHandles();
+  // Bars are numbered across the whole piece, reading order (page, then system top to bottom): the chip on a
+  // system shows the number of its first bar, so a page keeps its numbers as earlier pages are detected or redrawn.
+  const firstBar = new Map(); { let bar = 1; for (const n of Object.keys(sc.systems || {}).map(Number).sort((a, b) => a - b)) for (const sy of sc.systems[n]) { firstBar.set(sy, bar); if (sy.bars?.length > 1) bar += sy.bars.length - 1; } }
   for (const [key, list] of Object.entries(sc.systems || {})) {
     const n = +key, pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!pg) continue;
     const c = cropOf(sc, n);
@@ -4277,7 +4280,7 @@ function renderStaves() {
           grips ? h('button', { type: 'button', class: 'stgrip top', ...a, 'aria-label': tx('Top of staff {n}', { n: k + 1 }) }) : null,
           grips ? h('button', { type: 'button', class: 'stgrip', ...a, 'aria-label': tx('Height of staff {n}', { n: k + 1 }) }) : null));
       });
-      pg.append(...barMarks(sy, pg));
+      pg.append(...barMarks(sy, pg, firstBar.get(sy)));
       // Lines of words: the system's own (read by all its staves) and each staff's.
       const lyEl = (l, k, j, who) => {
         const a = { 'data-n': n, 'data-s': si, 'data-k': k, 'data-j': j }, lbl = tx('Text {n}', { n: j + 1 }) + ' · ' + (who || tx('All staves'));
@@ -4314,15 +4317,17 @@ function renderStaves() {
   }
   renderStCtx();
 }
-// The barlines Detect found in a system, as faint lines from its first staff to its last, and how many bars it has.
-function barMarks(sy, pg) {
+// The barlines Detect found in a system, as faint lines from its first staff to its last, and a chip with the
+// number of its first bar (Dan, 2026-12-21: easier to find a bar from than a count), counted in reading order
+// across the whole piece (see firstBar in renderStaves).
+function barMarks(sy, pg, first) {
   if (!(sy.bars?.length > 1) || !sy.staves.length) return [];
   const A = sy.staves[0], B = sy.staves[sy.staves.length - 1], k = Array.isArray(A.sk) ? A.sk[1] : 0;
   // A tilted scan: the lines lean as much as the staves rise.
   const lean = k && pg.offsetWidth ? `;transform:skewX(${(-Math.atan(k * pg.offsetHeight / pg.offsetWidth) * 180 / Math.PI).toFixed(2)}deg)` : '';
   const end = sy.bars[sy.bars.length - 1];
   return [...sy.bars.slice(1).map(x => { const t = staffLines(A, x)[0], b = staffLines(B, x)[1]; return h('div', { class: 'sybar', 'aria-hidden': 'true', style: `left:${x * 100}%;top:${t * 100}%;height:${(b - t) * 100}%${lean}` }); }),
-    h('span', { class: 'sybars', style: `right:${(1 - end) * 100}%;bottom:${(1 - staffLines(A, end)[0]) * 100}%` }, txn('{n} bars', sy.bars.length - 1))];
+    h('span', { class: 'sybars', style: `right:${(1 - end) * 100}%;bottom:${(1 - staffLines(A, end)[0]) * 100}%` }, tx('Bar {n}', { n: first }))];
 }
 // Small tool bar next to the picked staff or line of text.
 function renderStCtx() {
