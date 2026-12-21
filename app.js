@@ -4085,9 +4085,27 @@ function defaultSystem(y) {
   const h = 0.035, gap = 0.05, tot = 2 * h + gap, top = Math.min(Math.max(y - tot / 2, 0.01), 0.99 - tot);
   return { staves: [{ c: 'tr', p: 'SA', y: r3(top), h }, { c: 'ba', p: 'TB', y: r3(top + h + gap), h }] };
 }
+// Full screen while editing points or staves: the PDF pane gets the whole window (header, text pane, player bar hidden).
+// Only the app's own panels; the view keeps its spot. Leaving point/staff editing ends it.
+let pdfFull = false;
+function syncPdfFull(on) {
+  const pv = $('#pieceView'); if (pv.classList.contains('pdffull') === on) return;
+  // The page grows or shrinks with the pane, so keep the same part of the page at the pane's top left.
+  const at = () => { const r = main.getBoundingClientRect(); for (const pg of main.querySelectorAll('.page[data-p]')) { const e = pg.getBoundingClientRect(); if (e.bottom > r.top) return { pg, r, e }; } };
+  const a = at(), fy = a && (a.r.top - a.e.top) / a.e.height, fx = a && (a.r.left - a.e.left) / a.e.width;
+  pv.classList.toggle('pdffull', on);
+  if (a) { const r = main.getBoundingClientRect(), e = a.pg.getBoundingClientRect(); main.scrollTop += e.top + fy * e.height - r.top; main.scrollLeft += e.left + fx * e.width - r.left; }
+  if (pdfDoc) drawPdfPages(++renderToken);   // the page is wider or narrower now: sharp canvases at the new size
+  for (const b of ['#ptFullBtn', '#stFullBtn']) {
+    const el = $(b), l = tx(on ? 'Leave full screen' : 'Full screen');
+    el.setAttribute('aria-pressed', on ? 'true' : 'false'); el.setAttribute('aria-label', l); el.title = l;
+  }
+}
 function syncPdfBar() {
   const st = staffOn();
   const pe = ptOn();
+  if (!(st || (pe && mode === 'sync'))) pdfFull = false;
+  syncPdfFull(pdfFull);
   $('#ptEditRow').hidden = !pe;
   $('#ptDoneBtn').hidden = mode === 'points';
   $('#pointsRow').hidden = st || !(mode === 'points' || (mode === 'sync' && isPages() && !pe));
@@ -4474,6 +4492,7 @@ function syncPtPrev() {
   $('#ptPrevAllBtn').setAttribute('aria-pressed', ptPrevAll() ? 'true' : 'false');
 }
 syncPtPrev();
+$('#ptFullBtn').onclick = $('#stFullBtn').onclick = () => { pdfFull = !pdfFull; syncPdfBar(); };
 $('#stDoneBtn').onclick = () => { staffEdit = false; setMode(mode, true); };
 $('#stUndoBtn').onclick = () => $('#ptUndoBtn').click();
 $('#stDetectBtn').onclick = () => {

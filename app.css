@@ -881,3 +881,12 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 .stlock .stlk-ic { font-size: .95rem; }
 .stlock.on { opacity: 1; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .stprev .stlock { display: none; }
+
+/* Full screen while editing points or staves: only the PDF pane and its toolbar stay. */
+.fullbtn .fs-out, .fullbtn[aria-pressed="true"] .fs-in { display: none; }
+.fullbtn[aria-pressed="true"] .fs-out { display: inline; }
+#pieceView.pdffull > header.bar, #pieceView.pdffull #editBar, #pieceView.pdffull #banner, #pieceView.pdffull #dock,
+#pieceView.pdffull .scorewrap > .divider, #pieceView.pdffull .scorewrap > .cpane, #pieceView.pdffull #tpanel,
+#pieceView.pdffull #rawBtn { display: none !important; }
+#pieceView.pdffull .scorewrap > .pane { flex: 1 1 0 !important; }
+#pieceView.pdffull .scorewrap.editsplit > .pane::after { display: none; }
