@@ -1107,9 +1107,11 @@ function navRender() {
   }
   navMarks(); navLayout(); navCur = -2; navTick(nowMs());
 }
-// Section buttons lined up with the position bar: each button starts above its mark and reaches to the next
-// section, like a strip of the song. Short sections still get a full-size button (≥ 44 px); the long ones give
-// up the room. When even that doesn't fit, the row is wider than the bar and scrolls.
+// Section buttons lined up with the position bar: each timed button starts above its mark and reaches to the next
+// section, like a strip of the song. Every button keeps a full size (≥ 44 px); crowded short sections shift just
+// enough for that. Sections with no timing in this pass take room from the timed section before them, never from the
+// marks after them; what doesn't fit is outside the bar, and the row scrolls to it.
+let navBase = 0;   // the scroll position where the buttons line up with the marks
 function navLayout() {
   const tabs = $('#navTabs'), dock = $('#dock');
   tabs.classList.remove('aligned'); tabs.style.paddingLeft = ''; dock.classList.remove('navlines');
@@ -1119,34 +1121,34 @@ function navLayout() {
   const d = (audio.duration || 0) * 1000, seek = $('#seek');
   if (tabs.hidden || !navOn('align') || !d || !seek.offsetWidth || !bs.length) return;
   const W = seek.offsetWidth - 16, off = seek.getBoundingClientRect().left - tabs.getBoundingClientRect().left + 8;
-  // Each section's share of the bar: from its start to the next section that starts later.
-  const ts = navSecs.map(x => x.t), sorted = ts.filter(t => t != null && t < d).sort((a, b) => a - b);
-  const want = ts.map(t => { if (t == null || t >= d) return 0; const n = sorted.find(u => u > t); return ((n ?? d) - t) / d * W; });
-  const lead = sorted.length ? sorted[0] / d * W : 0;
-  const min = bs.map(b => Math.max(44, b.offsetWidth));
-  const need = min.reduce((a, b) => a + b, 0);
-  let w;
-  if (need >= W) w = min;
-  else {   // water-filling: sections smaller than a button get a button; the rest share what's left by length
-    const fix = new Array(bs.length).fill(false); let leadW = lead;
-    for (let it = 0; it < bs.length + 1; it++) {
-      const fixed = min.reduce((a, m, i) => a + (fix[i] ? m : 0), 0), free = want.reduce((a, v, i) => a + (fix[i] ? 0 : v), 0) + lead;
-      const sc = free > 0 ? Math.min(1, (W - fixed) / free) : 1; let ch = false;
-      want.forEach((v, i) => { if (!fix[i] && v * sc < min[i]) { fix[i] = true; ch = true; } });
-      leadW = lead * sc; w = want.map((v, i) => fix[i] ? min[i] : v * sc);
-      if (!ch) break;
-    }
-    // Room left over (untimed or rounding): keep the strip inside the bar.
-    const tot = leadW + w.reduce((a, b) => a + b, 0); if (tot > W) leadW = Math.max(0, leadW - (tot - W));
-    w.lead = leadW;
+  const n = bs.length, min = bs.map(b => Math.max(44, b.offsetWidth)), at = navSecs.map(x => x.t != null && x.t < d ? x.t / d * W : null);
+  const timed = at.flatMap((v, i) => v == null ? [] : [i]); if (!timed.length) return;
+  const room = (i, j) => { let r = 0; for (let k = i; k < j; k++) r += min[k]; return r; };   // full-size buttons i … j-1
+  const first = timed[0], last = timed[timed.length - 1], x = new Array(n), w = [...min];
+  timed.forEach((i, q) => { x[i] = q ? Math.max(at[i], x[timed[q - 1]] + room(timed[q - 1], i)) : at[i]; });
+  // Short sections at the end of the song: move back inside the bar when all timed sections fit in it.
+  if (room(first, last + 1) <= W) for (let q = timed.length - 1, end = W; q >= 0; q--) {
+    const i = timed[q]; x[i] = Math.min(x[i], end - (q === timed.length - 1 ? min[i] : room(i, timed[q + 1]))); end = x[i];
   }
-  const strip = h('div', { class: 'navstrip' }); let x = w.lead || 0;
-  bs.forEach((b, i) => { b.style.left = x.toFixed(1) + 'px'; b.style.width = (w[i] - 3).toFixed(1) + 'px'; x += w[i]; strip.append(b); });
-  strip.style.width = Math.max(x, W).toFixed(1) + 'px';
+  timed.forEach((i, q) => {
+    const next = timed[q + 1] ?? n, end = next < n ? x[next] : W;
+    w[i] = Math.max(min[i], end - x[i] - room(i + 1, next));
+    for (let k = i + 1; k < next; k++) x[k] = x[k - 1] + w[k - 1];
+  });
+  for (let k = first - 1; k >= 0; k--) x[k] = x[k + 1] - w[k];
+  const before = Math.max(0, -x[0]);   // untimed sections ahead of the first mark, left of the bar
+  const strip = h('div', { class: 'navstrip' });
+  bs.forEach((b, i) => { b.style.left = (x[i] + before).toFixed(1) + 'px'; b.style.width = (w[i] - 3).toFixed(1) + 'px'; strip.append(b); });
+  const right = x[n - 1] + w[n - 1];
+  // Wide enough that the row can scroll until the first timed button sits on its mark.
+  strip.style.width = Math.ceil(before + Math.max(right, W, before ? tabs.clientWidth - Math.max(0, off) - 8 : 0)) + 'px';
   tabs.append(strip); tabs.classList.add('aligned'); tabs.style.paddingLeft = Math.max(0, off).toFixed(1) + 'px';
-  tabs.classList.toggle('fits', need < W);
+  tabs.classList.toggle('fits', !before && right <= W + 1);
+  navBase = before; tabs.scrollLeft = before; navMore();
   navLines();
 }
+// A small arrow at the left edge while there are section buttons scrolled out of sight there.
+function navMore() { const t = $('#navTabs'); t.classList.toggle('more', t.classList.contains('aligned') && t.scrollLeft > 4); }
 // Optional thin lines from each button down to its mark: always for the playing section, for all of them while
 // a finger is on the bar or the buttons.
 function navLines() {
@@ -1199,7 +1201,7 @@ function navTick(t) {
   let k = -1, bt = -1; navSecs.forEach((x, i) => { if (x.t != null && x.t <= t + 50 && x.t >= bt) { bt = x.t; k = i; } });
   if (k === navCur) return; navCur = k;
   document.querySelectorAll('.navtab, .navmap-b, svg.navlines path').forEach(b => b.classList.toggle('on', +b.dataset.k === k));
-  const cur = document.querySelector('.navtab.on'); if (cur) { const p = $('#navTabs'), l = cur.getBoundingClientRect().left - p.getBoundingClientRect().left + p.scrollLeft; if (l < p.scrollLeft || l + cur.offsetWidth > p.scrollLeft + p.clientWidth) p.scrollTo({ left: l - 40, behavior: 'smooth' }); }
+  const cur = document.querySelector('.navtab.on'); if (cur) { const p = $('#navTabs'), l = cur.getBoundingClientRect().left - p.getBoundingClientRect().left + p.scrollLeft; if (l < p.scrollLeft || l + cur.offsetWidth > p.scrollLeft + p.clientWidth) p.scrollTo({ left: p.classList.contains('aligned') && l >= navBase && l + cur.offsetWidth <= navBase + p.clientWidth ? navBase : l - 40, behavior: 'smooth' }); }
 }
 function navSkip(dir) {
   const t = nowMs(), ts = navSecs.map(x => x.t).filter(x => x != null).sort((a, b) => a - b);
@@ -8382,7 +8384,7 @@ const seekEl = $('#seek');
 // Touching the bar or the section buttons shows every button-to-mark line (when lines are on).
 { const dock = $('#dock'); let t = 0; const on = () => { clearTimeout(t); dock.classList.add('navtouch'); }, off = () => { clearTimeout(t); t = setTimeout(() => dock.classList.remove('navtouch'), 900); };
   for (const el of [seekEl, $('#navTabs')]) { el.addEventListener('pointerdown', on); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, off); }
-  let st = 0; $('#navTabs').addEventListener('scroll', () => { cancelAnimationFrame(st); st = requestAnimationFrame(navLines); }, { passive: true }); }
+  let st = 0; $('#navTabs').addEventListener('scroll', () => { cancelAnimationFrame(st); st = requestAnimationFrame(() => { navLines(); navMore(); }); }, { passive: true }); }
 seekEl.addEventListener('input', () => { seeking = true; seekEl.style.setProperty('--p', seekEl.value / 1000); const d = (audio.duration || 0) * 1000; $('#tCur').textContent = fmt(seekEl.value / 1000 * d); });
 seekEl.addEventListener('change', () => { const d = (audio.duration || 0) * 1000; seeking = false; seekTo(navSnap(seekEl.value / 1000 * d)); lastUserScroll = 0; });
 const sp = $('#speedSel'); SPEEDS.forEach(v => sp.append(h('option', { value: v }, (v / 100) + '×'))); sp.value = speed;
