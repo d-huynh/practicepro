@@ -477,7 +477,7 @@ function practicePart() {
   if (bases.length > 1) return bases.includes(my) ? my : '';   // a track for several parts: follow mine when it is one of them
   return my && 'SATB'.includes(my) ? my : '';
 }
-const curPart = () => mode === 'practice' ? practicePart() : editFor;
+const curPart = () => pracLook() ? practicePart() : editFor;
 // Dim lyric lines meant for other parts.
 function applyPartDim(root = scoreEl) {
   const p = curPart();
@@ -730,7 +730,7 @@ function trackInList(list, t) {
 }
 // Practice view: the lines of sections that are not for the track playing now (labels included).
 function offTrackLines(md) {
-  const out = new Set(); if (!md?.secTracks?.some(Boolean) || mode !== 'practice' || !piece) return out;
+  const out = new Set(); if (!md?.secTracks?.some(Boolean) || !pracLook() || !piece) return out;
   const t = piece.tracks.find(x => x.id === activeTrack); if (!t) return out;
   let hide = false;
   for (const li of md.order) { if (md.labels[li]) hide = !trackInList(md.secTracks[li], t); if (hide) out.add(li); }
@@ -2546,6 +2546,7 @@ function sources() {
 function switchView(noRender) {
   commitLyricEdits();
   if (!piece.alt?.score) return;
+  prevOn = false;
   const cur = { score: piece.score, anchors: piece.anchors };
   piece.score = piece.alt.score; piece.anchors = (piece.alt.anchors || []).sort((a, b) => a.t - b.t); piece.alt = cur;
   rerec = null; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; compIdx = -2; selPoint = null; pointsUndo = []; pointsRedo = []; vCache = null;
@@ -2700,7 +2701,7 @@ async function loadTrack(id) {
   renderTracks(); updateTimes(); applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); curIdx = -2; compIdx = -2; tick();
   if (swapped) { refreshGutter(); highlight(true); navSoon(); if (tpOpen) renderTPanel(); if (mode !== 'practice') toast(timingState(t)); }
   renderTrackRow();
-  if (mode === 'practice' && (model?.secTracks?.some(Boolean) || (splitOn() && compModel?.secTracks?.some(Boolean)))) { if (piece.score?.kind === 'lyrics') renderLyrics(); if (compModel) renderComp(); navSoon(); }
+  if (pracLook() && (model?.secTracks?.some(Boolean) || (splitOn() && compModel?.secTracks?.some(Boolean)))) { if (piece.score?.kind === 'lyrics') renderLyrics(); if (compModel) renderComp(); navSoon(); }
   try { navigator.mediaSession.metadata = new MediaMetadata({ title: piece.title, artist: [piece.part, stripExt(t?.name)].filter(Boolean).join(' · ') }); } catch {}
   return true;
 }
@@ -2744,7 +2745,7 @@ function nowMs() { return (audio.currentTime || 0) * 1000; }
 // so the singer can follow along while waiting for their turn.
 let othIdx = -1;
 function othIdxAt(t) {
-  if (mode !== 'practice' || !isLyrics() || !model || !curPart()) return -1;
+  if (!pracLook() || !isLyrics() || !model || !curPart()) return -1;
   const a = piece.anchors; let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
   return r > curIdx && !forPart(a[r], curPart(), model) ? r : -1;
 }
@@ -3241,7 +3242,7 @@ function wordsAt(a, i, md) {
 // Practice: once another part's words have started after a section without words, that section is over for this
 // singer too. Nothing of theirs is current (the other part's line has the soft highlight) until their own line comes.
 function introOver(a, i, t, md) {
-  if (mode !== 'practice' || !md || i < 0 || !md.segs[segOf(a[i], md)]?.empty) return false;
+  if (!pracLook() || !md || i < 0 || !md.segs[segOf(a[i], md)]?.empty) return false;
   const w = wordsAt(a, i, md); return w < a.length && a[w].t <= t;
 }
 function tick() {
@@ -3262,7 +3263,7 @@ function tick() {
 let cdEls = [];
 function cdTick(t) {
   const want = [];
-  if (piece && mode === 'practice') {
+  if (piece && pracLook()) {
     const rate = audio.playbackRate || 1;
     const add = (md, els, idx, cs, a) => {
       if (!md || cs < 0 || idx < 0 || !md.segs[cs]?.empty || md.segs[cs].mark) return;
@@ -3291,7 +3292,7 @@ function updateTimes() {
 function seekTo(ms, still) { if (!audio.src) return; if (still) followOk.clear(); else letFollow(); if (rerec?.auto) { rerec = null; updateRerecUi(); } if (manPt >= 0) { manPt = -1; highlight(true); } audio.currentTime = Math.max(0, ms) / 1000; tick(); }
 // Tapping a line, a dot or a section: go there and play, even when the player was paused, unless the singer
 // chose "Tap moves only" (to-do 65): then a tap while paused only moves the position. Practice mode only.
-const tapMovesOnly = () => mode === 'practice' && ls.get('tapMove', false);
+const tapMovesOnly = () => pracLook() && ls.get('tapMove', false);
 function seekPlay(ms) { if (!audio.src) return; seekTo(ms); if (audio.paused && !tapMovesOnly()) audio.play().catch(() => {}); else if (audio.paused) highlight(true); }
 // Buttons that mean "play" (▶ in the gutter, Re-record) always play.
 function playFrom(ms) { if (!audio.src) return; seekTo(ms); if (audio.paused) audio.play().catch(() => {}); }
@@ -3348,7 +3349,13 @@ function loadPdfJs() {
   return pdfjsPromise;
 }
 
-const lyricEditable = () => mode === 'sync' && piece?.score?.kind === 'lyrics' && !videoOnly();
+const textEdit = () => mode === 'sync' && piece?.score?.kind === 'lyrics' && !videoOnly();
+// Edit, Preview button: the text being edited shows as practice draws it, by the same code. compRender: the text as second
+// pane keeps the editor's look.
+let prevOn = false;
+const prevText = () => prevOn && !compRender && textEdit();
+const pracLook = () => mode === 'practice' || prevText();
+const lyricEditable = () => textEdit() && !prevText();
 // Lyrics editing: a gutter left of each line with its voice-part tag (tap to change) and its time (tap to hear it).
 // The "[TB] " prefix lives in the gutter (data-prefix), so the words line up; it goes back into the text on save.
 // A section with no words: a dash under its label, a line of its own that takes a time like any other.
@@ -3378,7 +3385,7 @@ function lastSecOf(md, li) {
   return md.secSet?.[li]?.last?.sec ?? lastDefault();
 }
 function lastBtn(md, li, i) {
-  if (mode !== 'practice' || noAudio() || videoOnly()) return null;
+  if (!pracLook() || noAudio() || videoOnly()) return null;
   const sec = lastSecOf(md, li); if (!sec) return null;
   // Show it only when the section is clearly longer than that (its first timing to the next one for this part).
   const an = md === model ? piece.anchors : compAnchors(), k = an.findIndex(a => segOf(a, md) === i);
@@ -3785,7 +3792,7 @@ function renderLyrics() {
   scoreEl.contentEditable = ed ? 'true' : 'false'; scoreEl.spellcheck = false; lyrDirty = false;
   if (ed) scoreEl.setAttribute('aria-label', tx('Text editor')); else scoreEl.removeAttribute('aria-label');
   model = lyricModel(piece.score);
-  const rb = compRender ? h('button') : $('#rawBtn'); rb.hidden = !ed; rb.setAttribute('aria-pressed', ed && rawOn ? 'true' : 'false'); rawTa = null;
+  if (!compRender) syncTextBtns(); rawTa = null;
   if (ed && rawOn) { renderRaw(); closeTimePop(); if (keepY != null) main.scrollTop = keepY; return; }
   scoreEl.classList.toggle('hasparts', model.lineParts.some(Boolean));
   let prevLp = null;   // practice view: a small part label above the first line of each run of tagged lines
@@ -4313,11 +4320,26 @@ function applyRawText(val, base, endA) {
   return true;
 }
 function commitRaw() { if (!applyRaw()) return false; renderLyrics(); return true; }
-function setRaw(on) {
-  if (on === rawOn) return;
-  if (on) commitLyricEdits(); else applyRaw();
-  rawOn = on; renderLyrics();
-  if (on && rawTa) rawTa.focus({ preventScroll: true });
+// The two buttons over the text: raw text with its codes, and a preview of practice. Leaving the preview goes back to the
+// look it was opened from. The line at the top of the view stays there, since rows differ in height between the looks.
+function setTextLook(raw, prev) {
+  if (!textEdit() || (raw === rawOn && prev === prevOn)) return;
+  closeBracketPop(); commitLyricEdits();
+  const top = main.getBoundingClientRect().top, y = main.scrollTop, part = y / (main.scrollHeight - main.clientHeight || 1);
+  const at = y > 0 ? segEls.findIndex(e => e?.isConnected && e.getBoundingClientRect().height && e.getBoundingClientRect().bottom > top) : -1;
+  const off = at >= 0 ? segEls[at].getBoundingClientRect().top - top : 0;
+  rawOn = raw; prevOn = prev; curIdx = -2; renderLyrics(); tick();
+  if (rawTa) rawTa.style.height = rawTa.scrollHeight + 4 + 'px';
+  if (at >= 0 && segEls[at]?.isConnected) main.scrollTop += segEls[at].getBoundingClientRect().top - top - off;
+  else main.scrollTop = part * (main.scrollHeight - main.clientHeight);
+  if (rawTa) rawTa.focus({ preventScroll: true });
+}
+function syncTextBtns() {
+  const on = textEdit(), pv = prevText();
+  for (const [id, down] of [['#rawBtn', rawOn && !pv], ['#txPrevBtn', pv]]) { $(id).hidden = !on; $(id).setAttribute('aria-pressed', on && down ? 'true' : 'false'); }
+  if (!on) return;
+  main.className = pv ? 'mode-practice' : 'mode-sync';
+  $('#hint').textContent = pv ? tx('Preview: this is how the text looks in practice. Tap the eye again to go on editing.') : HINTS.lyrics.sync;
 }
 function renderRaw() {
   scoreEl.contentEditable = 'false'; scoreEl.classList.add('rawmode');
@@ -4326,6 +4348,7 @@ function renderRaw() {
   rawTa.value = rawBase;
   // Grow with the text. Collapsing to measure would shrink the page and pull the scroll position up, so put it back.
   const fit = () => {
+    if (!rawTa) return;   // the look was switched before the next frame
     const sc = [main, document.scrollingElement].map(el => [el, el.scrollTop]);
     rawTa.style.height = 'auto'; rawTa.style.height = rawTa.scrollHeight + 4 + 'px';
     for (const [el, y] of sc) if (el.scrollTop !== y) el.scrollTop = y;
@@ -6582,10 +6605,10 @@ function highlight(force) {
   const a = piece.anchors; let cur = curIdx >= 0 ? a[curIdx] : null;
   if (piece.score.kind === 'lyrics') {
     if (!model) return;
-    const vc = mode === 'practice' ? verses() : null;
+    const pl = pracLook(), vc = pl ? verses() : null;
     let cs = cur ? routeSegs(a, model, vc && vc.v > 0 && vc.md === model ? vc.map.fwd : null)[curIdx] : -1;
     if (manualOn()) cs = manSeg < model.segs.length ? manSeg : -1;
-    if (mode !== 'sync' && isFin(model, cs)) cs = -1;   // after the end of the last line nothing is lit
+    if ((mode !== 'sync' || pl) && isFin(model, cs)) cs = -1;   // after the end of the last line nothing is lit
     const rr = mode === 'sync' && rerec;
     let ns = rr ? rerec.seg : mode === 'sync' ? nextSegFor(cs) : -1;
     if (ns >= model.segs.length) ns = -1;
@@ -6594,8 +6617,8 @@ function highlight(force) {
     const hc = rr && !rerec.auto ? -1 : cs;
     if (force || hc !== lastCs || ns !== lastNs) {
       scoreEl.querySelectorAll('.seg.cur, .seg.next, .seg.rrnext').forEach(e => e.classList.remove('cur', 'next', 'rrnext'));
-      if (hc >= 0 && mode !== 'breaks') lightRow(segEls[hc], mode === 'practice');
-      if (ns >= 0 && ns !== hc) segEls[ns]?.classList.add(rr ? 'rrnext' : 'next');
+      if (hc >= 0 && mode !== 'breaks') lightRow(segEls[hc], pl);
+      if (ns >= 0 && ns !== hc && (!pl || rr)) segEls[ns]?.classList.add(rr ? 'rrnext' : 'next');
       const target = rr ? (ns >= 0 ? segEls[ns] : null) : (cs >= 0 && mode !== 'breaks') ? segEls[cs] : (mode === 'sync' && ns >= 0 ? segEls[ns] : null);
       if (target && (rr ? ns !== lastNs || force : cs !== lastCs || force) && mode !== 'breaks') follow(target);
       lastCs = hc; lastNs = ns; markOther();
@@ -6724,6 +6747,7 @@ function setMode(m, silent) {
   if (m === 'breaks' && piece.score?.kind !== 'lyrics') m = 'practice';
   if ((m === 'points' || m === 'margins') && !isPages()) m = 'practice';
   if (m !== mode) rerec = null;
+  const leftPrev = prevOn && m !== 'sync'; if (leftPrev) prevOn = false;
   if (mode === 'practice' && m !== 'practice') letFollow();
   const leftMargins = mode === 'margins' && m !== 'margins';
   mode = m; takeActive = false; navSoon(); $('#pieceView').classList.toggle('practicing', m === 'practice');
@@ -6746,8 +6770,8 @@ function setMode(m, silent) {
   if (m !== 'sync' && m !== 'points') ptEdit = false;
   if (kind === 'pages' && m === 'sync') $('#hint').textContent = points().length ? tx('Press Next as the music reaches each point. To add, move or remove points, tap Edit points.') : tx('Tap Edit points to add numbered points, then press play and Next at each one.');
   if (ptOn()) { if (selPoint == null || selPoint >= points().length) selPoint = points().length - 1; updatePointsHint(); }
-  if (piece.score?.kind === 'lyrics' && (scoreEl.isContentEditable || !!rawTa?.isConnected) !== lyricEditable()) renderLyrics();
-  $('#rawBtn').hidden = !lyricEditable();
+  if (piece.score?.kind === 'lyrics' && (leftPrev || (scoreEl.isContentEditable || !!rawTa?.isConnected) !== lyricEditable())) renderLyrics();
+  syncTextBtns();
   if (isPages()) { renderDots(); renderMargins(); }
   if (splitOn()) { renderCompPoints(); if (piece.alt?.score?.kind === 'lyrics' && compEl.classList.contains('editing') !== (m !== 'practice')) renderComp(); }
   if (leftMargins && pdfDoc) drawPdfPages(++renderToken);   // sharper now that the kept part is wider
@@ -6903,7 +6927,8 @@ function tpFollow(force) {
   if (!viewHeld(list) && (rr.top < lr.top || rr.bottom > lr.bottom)) list.scrollTop += rr.top - lr.top - lr.height / 3;
 }
 $('#timesBtn').addEventListener('click', () => setTPanel(!tpOpen));
-$('#rawBtn').addEventListener('click', () => setRaw(!rawOn));
+$('#rawBtn').addEventListener('click', () => setTextLook(prevOn || !rawOn, false));
+$('#txPrevBtn').addEventListener('click', () => setTextLook(rawOn, !prevOn));
 $('#tpClose').addEventListener('click', () => setTPanel(false));
 $('#tpAdd').addEventListener('click', tpAdd);
 
@@ -7170,8 +7195,7 @@ scoreEl.addEventListener('click', e => {
   if (piece.score.kind === 'lyrics') {
     const w = e.target.closest('.w'), sg = e.target.closest('.seg');
     if (mode === 'breaks' && w) toggleBreak(+w.dataset.line, +w.dataset.ch);
-    else if (mode === 'sync') { /* editing the text */ }
-    else if (mode === 'practice' && sg) seekToSeg(+sg.dataset.i);
+    else if (pracLook() && sg) seekToSeg(+sg.dataset.i);
     return;
   }
   if (mode === 'margins' || staffOn() || e.target.closest('.staff')) return;

@@ -1368,6 +1368,8 @@ const S = {
   'Breaks': { de: 'Umbrüche', uk: 'Розриви' },
   'All views are hidden. Tap a view button at the top to show one.': { de: 'Alle Ansichten sind ausgeblendet. Tippe oben auf eine Ansichtstaste, um eine einzublenden.', uk: 'Усі види приховано. Торкніться кнопки виду вгорі, щоб показати його.' },
   'Timings': { de: 'Zeiten', uk: 'Мітки' },
+  'Preview as in practice': { de: 'Vorschau wie beim Üben', uk: 'Перегляд як у режимі практики' },
+  'Preview: this is how the text looks in practice. Tap the eye again to go on editing.': { de: 'Vorschau: So sieht der Text beim Üben aus. Tippe noch einmal auf das Auge, um weiter zu bearbeiten.', uk: 'Перегляд: так текст виглядає в режимі практики. Торкніться ока ще раз, щоб редагувати далі.' },
   'Text with timings': { de: 'Text mit Zeiten', uk: 'Текст з мітками' },
   'Times in front of a line are its timings. “T+B=0:12” is a time for some parts only, “@3” links the line to point 3, “|” splits a line. A “=” row under a repeated section is one of its copied lines. The time before “(end)” on the last row is when the last words end.': { de: 'Zeiten vor einer Zeile sind ihre Zeiten. „T+B=0:12“ ist eine Zeit nur für einige Stimmen, „@3“ verbindet die Zeile mit Punkt 3, „|“ teilt eine Zeile. Eine Zeile „=“ unter einem wiederholten Abschnitt ist eine seiner kopierten Zeilen. Die Zeit vor „(end)“ in der letzten Zeile ist das Ende der letzten Worte.', uk: 'Час на початку рядка — це його мітка. «T+B=0:12» — мітка лише для деяких партій, «@3» зв’язує рядок з точкою 3, «|» ділить рядок. Рядок «=» під повтореним розділом — один з його скопійованих рядків. Час перед «(end)» в останньому рядку — кінець останніх слів.' },
   'End of the piece': { de: 'Ende des Stücks', uk: 'Кінець твору' },
