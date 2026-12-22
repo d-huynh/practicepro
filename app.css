@@ -444,6 +444,18 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 #progLarge .trackbtn { flex: 1 1 0; text-align: left; }
 @media (max-width: 420px) { #progLarge .play { width: 56px; height: 56px; } #progLarge .jump { width: 40px; height: 46px; } #progLarge .btn.icon { min-width: 40px; } .transportL { gap: 4px; } }
 @media (max-width: 360px) { #progLarge .play { width: 52px; height: 52px; } #progLarge .jump { width: 34px; } .transportL { gap: 2px; } }
+/* Record times (Edit): a ring with a red dot beside Play; filled red while on. */
+.recbtn[hidden], #undoIco[hidden] { display: none !important; }
+.recdot { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--danger); display: grid; place-items: center; box-sizing: border-box; }
+.recdot::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--danger); }
+.recbtn[aria-pressed="true"] .recdot { background: var(--danger); }
+.recbtn[aria-pressed="true"] .recdot::before { background: #fff; }
+#progLarge .recdot { width: 42px; height: 42px; }
+#progLarge .recdot::before { width: 18px; height: 18px; }
+#undoIco { border: 0; background: transparent; box-shadow: none; transform: none; }
+/* Phones, large skin: with the record button in the row, the empty loop spot goes to the track name. */
+@media (max-width: 420px) { .ctlrow .recbtn { width: 36px; } #progLarge .recbtn { width: 42px; } .recdot { width: 30px; height: 30px; } #progLarge .recdot { width: 38px; height: 38px; }
+  .ctlrowL:has(#recBtn:not([hidden])) .loopgrpL { flex: 0 0 auto; } .ctlrowL:has(#recBtn:not([hidden])) .jump:not(.recbtn) { width: 36px; } .ctlrowL:has(#recBtn:not([hidden])) .transportL { gap: 2px; } }
 /* No section tabs in the large skin (Dan): more room for the bigger buttons. */
 .dock.skin-large .navtabs { display: none !important; }
 /* Playback control picker (Settings sheet): a small drawing of each skin instead of a text label. */

@@ -245,7 +245,7 @@ function useTiming(id) {
   timingReset();
   return true;
 }
-function timingReset() { rerec = null; stretchFrom = null; undoStack = []; takeActive = false; curIdx = -2; compIdx = -2; vCache = null; opCache = {}; }
+function timingReset() { rerec = null; stretchFrom = null; undoStack = []; takeActive = false; curIdx = -2; compIdx = -2; vCache = null; opCache = {}; syncUndoIco(); }
 // Score-point timings keep a copy of the point's page and place: refresh them from the points (they may have moved).
 function syncPointTimes() {
   const pts = viewsOf(piece).sv?.score.points; if (!pts) return;
@@ -467,6 +467,7 @@ function ownTimeFor(a, p) {
   if (ownKey !== an || ownMap.n !== an.length) { ownMap = new Map(); ownMap.n = an.length; ownKey = an; for (const x of an) if (x.parts && x.line != null) { const k = x.line + ':' + x.ch; ownMap.set(k, (ownMap.get(k) || '') + x.parts); } }
   const own = ownMap.get(a.line + ':' + a.ch); return !!own && overlaps(own, p);
 }
+let recOn = false, recFor = '';   // Edit: the record button is on (Next and its row show); recFor keeps the “For” choice while it is off
 let editFor = '';   // Edit mode: which part new timings are for ('' = all)
 function practicePart() {
   if (!piece) return '';
@@ -546,7 +547,7 @@ function trackTimingSheet() {
     const src = cloneJ(setsOf(s.o));
     makeOwn(t); pushUndoAll(); setLive(piece, src); syncPointTimes(); after(tx('Copied the timing of {label}. Retime it here; the others stay as they are. Undo brings back the times before.', { label: s.label }));
   };
-  const fresh = () => { makeOwn(t); pushUndoAll(); setLive(piece, {}); after(tx('{trackLabel} has its own timing now, empty. Press play and Next to sync it.', { trackLabel: trackLabel(t) })); };
+  const fresh = () => { makeOwn(t); pushUndoAll(); setLive(piece, {}); after(tx('{trackLabel} has its own timing now, empty. Tap ●, then play and Next to sync it.', { trackLabel: trackLabel(t) })); };
   const mates = groupTracks(me).filter(x => x !== t);
   openSheet(tx('Track timing'), list,
     useSrcs.length ? h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Use the timing of')), pick(use, tx('Use'), useSrcs), h('span', { class: 'muted small' }, tx('{trackLabel} follows that timing; edits change it for all of them.', { trackLabel: trackLabel(t) }) + (me === t.id && !mates.length && setsCount(setsOf(me)) ? ' ' + tx('Its own times are dropped.') : ''))) : null,
@@ -2361,7 +2362,7 @@ async function openPiece(id) {
   stopAudio(); piece = p; piece.anchors = (piece.anchors || []).sort((a, b) => a.t - b.t);
   if (piece.video) { piece.videos = getVideos(piece); delete piece.video; }
   if (migrateSegs(piece) | migrateStaves(piece) | freeUnused(piece)) idb.put('pieces', piece);
-  rerec = null; editFor = ''; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; zoom = piece.vstate?.[orient()]?.z || piece.zoom || 1; selPoint = null; pointsUndo = []; pointsRedo = [];
+  rerec = null; editFor = recFor = ''; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; zoom = piece.vstate?.[orient()]?.z || piece.zoom || 1; selPoint = null; pointsUndo = []; pointsRedo = [];
   $('#libView').hidden = true; $('#pieceView').hidden = false;
   if (!history.state?.piece) { if (history.state?.pp === 'sheet') history.replaceState({ pp: 'piece', ppd: navD(), piece: true }, ''); else navPush('piece'); }
   $('#pTitle').textContent = piece.title || tx('Untitled'); noteCue();
@@ -2774,13 +2775,13 @@ function applyBarSkin() {
   if (large) {
     $('#seekRowL').append($('#speedSel'), $('#navMarks'), $('#seek'), $('#timesBox'), $('#skinBtn'));
     $('#trackGrpL').append($('#trackBtn'), $('#voiceBtn'));
-    $('#transportL').append($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#ffBtn'), $('#fwdBtn'));
-    $('#loopGrpL').append($('#loopBtn'));
+    $('#transportL').append($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#recBtn'), $('#ffBtn'), $('#fwdBtn'));
+    $('#loopGrpL').append($('#undoIco'), $('#loopBtn'));
   } else {
     const sr = pc.querySelector('.seekrow'), cr = pc.querySelector('.ctlrow');
     sr.prepend($('#navMarks'), $('#seek')); sr.append($('#timesBox'), $('#skinBtn'));
-    cr.prepend($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#ffBtn'), $('#fwdBtn'), cr.querySelector('.ctlgap'));
-    cr.append($('#trackBtn'), $('#voiceBtn'), $('#speedSel'), $('#loopBtn'));
+    cr.prepend($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#recBtn'), $('#ffBtn'), $('#fwdBtn'), cr.querySelector('.ctlgap'));
+    cr.append($('#trackBtn'), $('#voiceBtn'), $('#speedSel'), $('#undoIco'), $('#loopBtn'));
   }
   navMarks();
 }
@@ -6920,7 +6921,7 @@ function highlight(force) {
     if (manualOn()) cs = manSeg < model.segs.length ? manSeg : -1;
     if ((mode !== 'sync' || pl) && isFin(model, cs)) cs = -1;   // after the end of the last line nothing is lit
     const rr = mode === 'sync' && rerec;
-    let ns = rr ? rerec.seg : mode === 'sync' ? nextSegFor(cs) : -1;
+    let ns = rr ? rerec.seg : recording() ? nextSegFor(cs) : -1;
     if (ns >= model.segs.length) ns = -1;
     if (mode === 'breaks') ns = -1;
     // Re-recording: the line to record next is the focus (marked and followed), not the line playing or the time just recorded.
@@ -6938,7 +6939,10 @@ function highlight(force) {
     $('#nextLbl').textContent = rr && !rerec.auto && ns >= 0 ? tx('Re-record: {text}', { text: model.segs[ns].text }) : ns >= 0 ? model.segs[ns].text : (model.segs.length ? (mode === 'sync' && onePassEnd() < model.segs.length ? tx('End of the verse') : tx('End of lyrics')) : '');
   } else {
     if (!markerEl) markerEl = h('div', { class: 'marker' });
-    if (mode === 'sync' && points().length) {
+    if (mode === 'sync' && !recOn) {
+      scoreEl.querySelectorAll('.pnum.next').forEach(e => e.classList.remove('next'));
+      if (!ptOn() && scoreEl.querySelector('.ptsys')) showPtGhosts(null);
+    } else if (mode === 'sync' && points().length) {
       const n = nextPointIndex(nowMs()), pts = points();
       scoreEl.querySelectorAll('.pnum.next').forEach(e => e.classList.remove('next'));
       scoreEl.querySelector(`.pnum[data-q="${n}"]`)?.classList.add('next');
@@ -7035,7 +7039,7 @@ function follow(el, horiz, pt, box = main, endX = null, band = null) {
 
 /* ---------- Modes ---------- */
 const HINTS = {
-  lyrics: { practice: '', sync: tx('Type [ at the start of a line for parts and sections. Enter = new line, Shift+Enter or | = soft break, @- = no score point. Press Next as each underlined line starts.'), breaks: tx('Tap a word to start a new segment there. Tap again to remove.') },
+  lyrics: { practice: '', sync: tx('Tap ● to record times. Type [ at the start of a line for parts and sections. Enter = new line, Shift+Enter or | = soft break, @- = no score point.'), breaks: tx('Tap a word to start a new segment there. Tap again to remove.') },
   pages: { practice: '', sync: tx('Tap the page where you are looking as it plays, or add Points first.'), breaks: '', points: '', margins: tx('Drag the handles to set the margins. Follow-along won’t scroll past them; the whole page still shows. Page 1 sets them for every page; other pages can have their own.') },
 };
 // Older "[Men]" / "[Women]" tags become "[T+B]" / "[S+A]" when the lyrics are edited (same meaning).
@@ -7052,6 +7056,27 @@ function renameOldPartTags() {
   });
   sc.text = lines.join('\n'); savePiece();
 }
+// Recording times: the record button beside Play shows or hides the row with Next, “For” and Undo. It never starts or
+// stops the player, so the voice can be picked and the thumb is on Next before the music starts.
+const canRec = () => mode === 'sync' && !!piece?.score && !videoOnly();
+const recording = () => recOn && mode === 'sync';
+function setRec(on) {
+  if (on === recOn || (on && !canRec())) return;
+  recOn = on; if (!on) rerec = null;
+  // “For” shows only while recording, so with recording off edits are for All; the choice comes back with the next recording.
+  const f = on ? recFor : ''; if (!on) recFor = editFor;
+  if (f !== editFor) setEditFor(f);
+  setMode(mode, true); refreshGutter(); highlight(true);
+}
+function syncRecUi() {
+  const b = $('#recBtn'), on = recording();
+  b.hidden = !canRec(); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  b.title = on ? tx('Stop recording times') : tx('Record times'); b.setAttribute('aria-label', tx('Record times'));
+  $('#syncRow').hidden = !on || !canRec();
+  syncUndoIco();
+}
+// With the recording row hidden, Undo for time changes sits in the player bar once there is something to undo.
+function syncUndoIco() { $('#undoIco').hidden = !canRec() || recOn || !undoStack.length; }
 function setMode(m, silent) {
   if (m === 'sync') renameOldPartTags();
   if (m !== 'sync') commitLyricEdits(); else if (rawTa?.isConnected) applyRaw();
@@ -7068,7 +7093,8 @@ function setMode(m, silent) {
   main.className = 'mode-' + m;
   const kind = piece.score?.kind === 'lyrics' ? 'lyrics' : 'pages';
   $('#hint').textContent = piece.score ? HINTS[kind][m] : ''; $('#hint').classList.remove('expanded'); $('#hint').setAttribute('aria-expanded', 'false');
-  $('#syncRow').hidden = m !== 'sync' || videoOnly(); updateRerecUi();
+  if (m === 'practice') recOn = false;
+  syncRecUi(); updateRerecUi();
   renderForBtn(); renderTrackRow();
   $('#loopBtn').hidden = m === 'sync';
   if (videoOnly()) $('#hint').textContent = piece.anchors.length ? '' : tx('Add timestamps like “0:45” at the start of lyric lines (⋯ › Edit lyrics) to link lines to the video.');
@@ -7079,7 +7105,8 @@ function setMode(m, silent) {
   $('#undoBtn').style.minHeight = stepper ? '' : '40px';
   syncPdfBar();
   if (m !== 'sync' && m !== 'points') ptEdit = false;
-  if (kind === 'pages' && m === 'sync') $('#hint').textContent = points().length ? tx('Press Next as the music reaches each point. To add, move or remove points, tap Edit points.') : tx('Tap Edit points to add numbered points, then press play and Next at each one.');
+  if (kind === 'lyrics' && recording()) $('#hint').textContent = tx('Press play, then Next as each underlined line starts.');
+  if (kind === 'pages' && m === 'sync') $('#hint').textContent = points().length && !recOn ? tx('Tap ● to record times. To add, move or remove points, tap Edit points.') : points().length ? tx('Press Next as the music reaches each point. To add, move or remove points, tap Edit points.') : tx('Tap Edit points to add numbered points, then press play and Next at each one.');
   if (ptOn()) { if (selPoint == null || selPoint >= points().length) selPoint = points().length - 1; updatePointsHint(); }
   if (piece.score?.kind === 'lyrics' && (leftPrev || (scoreEl.isContentEditable || !!rawTa?.isConnected) !== lyricEditable())) renderLyrics();
   syncTextBtns();
@@ -7251,7 +7278,7 @@ $('#tpAdd').addEventListener('click', tpAdd);
 // Both views' timings (copy and stretch change them all).
 const timesSnap = more => JSON.stringify({ m: piece.anchors, a: piece.alt?.anchors || [], l: piece.loose || [], ...more });
 function pushUndoAll() { undoStack.push(timesSnap()); }
-function pushUndo() { undoStack.push(timesSnap()); if (undoStack.length > 200) { undoStack.shift(); takeDepth = Math.max(0, takeDepth - 1); } }
+function pushUndo() { undoStack.push(timesSnap()); if (undoStack.length > 200) { undoStack.shift(); takeDepth = Math.max(0, takeDepth - 1); } syncUndoIco(); }
 function stamp(make) {
   if (!audio.src || !activeTrack) { toast(tx('Add a practice track first.')); return; }
   const t = Math.max(0, Math.round(nowMs() - offsetMs * (speed / 100)));
@@ -7283,7 +7310,7 @@ function stamp(make) {
 function undo() {
   commitLyricEdits();
   if (!undoStack.length) return toast(tx('Nothing to undo.'));
-  const u = JSON.parse(undoStack.pop());
+  const u = JSON.parse(undoStack.pop()); syncUndoIco();
   piece.anchors = u.m; if (piece.alt) piece.alt.anchors = u.a; if (u.l) piece.loose = u.l; vCache = null; compIdx = -2; forgetTimes();
   // Filling a section with points also added lines, and picking a point changed links: they go back too, unless the text was changed since.
   const back = u.s && isLyrics() && piece.score.text === u.now; if (back) { piece.score = { ...piece.score, ...u.s }; if (!u.s.links) delete piece.score.links; vCache = null; altMd = null; opCache = {}; model = lyricModel(piece.score); }
@@ -7384,6 +7411,7 @@ function startRerec(seg) {
   commitLyricEdits();
   if (!audio.src || !activeTrack) return toast(tx('Add a practice track first.'));
   if (!model?.segs[seg]) return;
+  if (!recOn) { recFor = editFor; setRec(true); }
   stretchFrom = null; takeActive = false;
   rerec = { seg, last: null, hist: [], depth: undoStack.length };
   // Start a little before this line (its own time, or the time of the closest timed line above it).
@@ -7526,12 +7554,12 @@ scoreEl.addEventListener('click', e => {
   }
   if (mode === 'sync' && points().length) {
     if (pn) { const i = +pn.dataset.q, q = points()[i]; lastUserScroll = 0; selPoint = i; updatePointCtx();
-      if (!audio.paused) stamp(t => ({ t, page: q.page, pt: q.pt.slice(), pid: q.id, parts: editFor || undefined }));
-      else { const a = piece.anchors.find(x => x.pid === q.id); if (a) { seekTo(a.t); highlight(true); } else toast(tx('Point {n} has no time yet. Play and tap it, or press Next, as the music reaches it.', { n: i + 1 })); } }
+      if (!audio.paused && recOn) stamp(t => ({ t, page: q.page, pt: q.pt.slice(), pid: q.id, parts: editFor || undefined }));
+      else { const a = piece.anchors.find(x => x.pid === q.id); if (a) { seekTo(a.t); highlight(true); } else toast(tx('Point {n} has no time yet. Tap ●, then play and press Next as the music reaches it.', { n: i + 1 })); } }
     else if (pg) toast(tx('To add or move points, tap Edit points.'));
     return;
   }
-  if (mode === 'sync' && pg && audio.paused) { toast(tx('To add points, tap Edit points.')); return; }
+  if (mode === 'sync' && pg && (audio.paused || !recOn)) { toast(tx('To add points, tap Edit points.')); return; }
   if (mode === 'sync' && pg) {
     const r = pg.getBoundingClientRect();
     const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
@@ -7977,7 +8005,7 @@ function setOneVerse(t, one) {
   if (!!t.oneVerse === one) return;
   if (one) t.oneVerse = true; else delete t.oneVerse;
   vCache = null; opCache = {}; savePiece(); renderTracks(); curIdx = -2; compIdx = -2; tick(); highlight(true);
-  if (one && mode === 'sync') { pushUndo(); if (!dropLateVerseTimings()) undoStack.pop(); }
+  if (one && mode === 'sync') { pushUndo(); if (!dropLateVerseTimings()) undoStack.pop(); syncUndoIco(); }
   refreshGutter(); editToolsSheet();
 }
 // The text (lyrics) as a file item: written or pasted here, opened again by tapping it in Files.
@@ -8812,7 +8840,8 @@ $('#splitBtn').onclick = () => {
 window.addEventListener('resize', () => { if (piece && splitOn()) applySplitDir(); if (piece) navSoon(); });
 $('#fwdBtn').onclick = () => navOn('skip') && navSecs.length ? navSkip(1) : stepNext();
 try { navigator.mediaSession.setActionHandler('previoustrack', stepPrev); navigator.mediaSession.setActionHandler('nexttrack', stepNext); } catch {}
-$('#undoBtn').onclick = undo;
+$('#undoBtn').onclick = $('#undoIco').onclick = undo;
+$('#recBtn').onclick = () => setRec(!recOn);
 $('#rerecStop').onclick = () => stopRerec(tx('Re-recording ended.'));
 $('#nextBtn').onclick = () => isPages() ? nextPoint() : nextSeg();
 // Undo and Redo of point and staff edits: each step stores the state before it; stepping saves the current state
@@ -9007,7 +9036,7 @@ let resizeT, lastW = 0; window.addEventListener('resize', () => { clearTimeout(r
 document.addEventListener('keydown', e => {
   if (!piece || !$('#sheet').hidden || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return;
   if (e.key === ' ') { e.preventDefault(); togglePlay(); }
-  else if (mode === 'sync' && (e.key === 'Enter' || e.key === 'ArrowDown' || e.key.toLowerCase() === 'n') && (piece.score?.kind === 'lyrics' || points().length)) { e.preventDefault(); isPages() ? nextPoint() : nextSeg(); }
+  else if (recording() && (e.key === 'Enter' || e.key === 'ArrowDown' || e.key.toLowerCase() === 'n') && (piece.score?.kind === 'lyrics' || points().length)) { e.preventDefault(); isPages() ? nextPoint() : nextSeg(); }
   else if (mode === 'sync' && (e.key === 'Backspace' || e.key === 'ArrowUp')) { e.preventDefault(); undo(); }
   else if (e.key === 'ArrowLeft') skip(-5); else if (e.key === 'ArrowRight') skip(5);
 });
