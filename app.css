@@ -301,6 +301,7 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .pdfbar .btn:has(.ti), .pdfctx .btn:has(.ti) { display: inline-flex; align-items: center; gap: 5px; }
 .pdfctx .btn[hidden]:has(.ti) { display: none; }
 .ti { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+#ctxSysBtn .ti { width: 20px; height: 20px; }
 .pdfbar .tab { font-variant-numeric: tabular-nums; }
 @media (max-width: 420px) { .pdfctx .btn, .pdfbar .btn { padding: 2px 7px; } .pdfctx .btn.icon, .pdfbar .btn.icon { min-width: 30px; } }
 /* Edit › Systems: a tap on a band or a dashed box picks it (handles + a small tool bar); drags on it still scroll. */
