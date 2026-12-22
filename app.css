@@ -726,6 +726,7 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 /* Lined up with the position bar: buttons placed by navLayout() inside a strip as wide as the bar (or wider: it scrolls). */
 .navtabs.aligned { display: block; padding-right: 8px; }
 .navstrip { position: relative; height: 30px; }
+.navtabs.aligned.more::before { content: '‹'; position: sticky; left: -8px; float: left; width: 8px; margin-left: -8px; line-height: 28px; color: var(--accent); font-weight: 700; pointer-events: none; z-index: 1; }
 /* Aligned: text starts at the section's tick; a short tick-coloured edge on the left echoes the mark below. */
 .navtabs.aligned .navtab { position: absolute; top: 0; min-width: 0; padding: 0 4px 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .navtabs.aligned .navtab::before { content: ''; position: absolute; left: 0; bottom: 0; width: 2px; height: 10px; background: var(--tick); }
