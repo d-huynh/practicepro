@@ -1387,9 +1387,12 @@ const isLinked = p => { if (!p || p.linked === false) return false; const v = vi
      timing is made here each time; it is never saved, exported or written in the text.
    - A new time on a line takes its point along (and the other way round). A time that is replaced this way, and was never
      this line's own, stays in piece.loose with the point it was for (pid), and shows as a conflict until it is settled.
+   - A section without words or a line of marks on Auto (weakSeg) never shares its time with its point: each keeps its own.
+     A point without a time follows that line's time: via: 1 on the point's side (Dan 2026-12-22, saving must not link them).
    - When a line and a point stop belonging together (a point added in between, a line inserted), both keep their time.
    Ids live only while the song is open. On opening, a linked line and point with equal times become one timestamp. */
 let tidN = 0;
+const weakSeg = (md, mp, k) => { const sg = md.segs[k]; return !!sg && !!sg.empty && !sg.fin && !mp.jumps.has(k); };
 const ownOnly = l => (l || []).filter(a => !a.via);
 const bareTimes = l => ownOnly(l).map(({ id, ...a }) => a);
 function addLoose(t, pid) { const l = piece.loose || (piece.loose = []); if (!l.some(x => x.t === t && x.pid === pid)) { l.push(pid ? { t, pid } : { t }); l.sort(byT); } }
@@ -1399,12 +1402,13 @@ function syncTimes(o = {}) {
   if (!isLinked(piece)) { for (const v of [lv, sv]) if (v) { const l = viewAnchors(piece, v); if (l.some(a => a.via)) setViewAnchors(piece, v, ownOnly(l)); } return; }
   const md = lyricModel(lv.score), pts = sv.score.points, mp = linkMaps(sv, lv.score, md);
   const was = piece._tb || null, wasT = was || new Map(), pair = piece._pair || new Set();
-  const ptIx = new Map(pts.map((q, i) => [q.id, i])), live = viewAnchors(piece, lv), S = [...viewAnchors(piece, sv)];
+  const ptIx = new Map(pts.map((q, i) => [q.id, i])), live = viewAnchors(piece, lv), S = ownOnly(viewAnchors(piece, sv));
   const byId = new Map(S.filter(s => s.id).map(s => [s.id, s])), moved = new Set();
   const setT = (a, t) => { if (a.t !== t) { a.t = t; moved.add(a); } };
   // A followed time that was nudged or shifted in the text is the point's time.
   const vias = new Map();
   for (const v of live) if (v.via) { const s = byId.get(v.id); if (s && s.t !== v.t && wasT.get(v.id) !== v.t) setT(s, v.t); vias.set(v.id + ':' + segOf(v, md), v); }
+  for (const v of viewAnchors(piece, sv)) if (v.via) { const a = live.find(x => x.id === v.id && !x.via); if (a && a.t !== v.t && wasT.get(v.id) !== v.t) a.t = v.t; }
   const L = ownOnly(live), segAt = new Map(L.map(a => [a, segOf(a, md)]));
   const lk = a => anchorParts(a, md) || '', sk = s => s.parts || '';
   const fresh = new Set();
@@ -1413,7 +1417,7 @@ function syncTimes(o = {}) {
   const joined = new Set();
   for (const a of L) {
     const s = byId.get(a.id); if (!s) continue;
-    if (joined.has(s) || mp.segPt[segAt.get(a)] !== ptIx.get(s.pid)) { pair.delete(a.id); if (s.t !== a.t) { if (wasT.get(a.id) !== a.t) fresh.add(a); else fresh.delete(a); } else { fresh.delete(a); fresh.delete(s); } a.id = 'n' + ++tidN; continue; }
+    if (joined.has(s) || weakSeg(md, mp, segAt.get(a)) || mp.segPt[segAt.get(a)] !== ptIx.get(s.pid)) { pair.delete(a.id); if (s.t !== a.t) { if (wasT.get(a.id) !== a.t) fresh.add(a); else fresh.delete(a); } else { fresh.delete(a); fresh.delete(s); } a.id = 'n' + ++tidN; continue; }
     if (a.t !== s.t) { const lc = wasT.get(a.id) !== a.t, sc = wasT.get(a.id) !== s.t; if (sc && !(lc && o.from !== 'sheet')) a.t = s.t; else s.t = a.t; }
     if (o.from === 'sheet') { if (sk(s) && sk(s) !== (md.lineParts[a.line] || '')) a.parts = sk(s); else delete a.parts; } else if (lk(a)) s.parts = lk(a); else delete s.parts;
     joined.add(a); joined.add(s); fresh.delete(a); fresh.delete(s);
@@ -1428,12 +1432,13 @@ function syncTimes(o = {}) {
   const ownAt = (k, parts) => L.find(a => segAt.get(a) === k && lk(a) === parts);
   const join = (a, s) => { a.id = s.id; pair.add(s.id); joined.add(a); joined.add(s); };
   const lost = [];
-  const drop = new Set();
+  const drop = new Set(), vs = [];
   // times set on a line
   for (const a of L) {
     if (joined.has(a)) continue;
     const k = segAt.get(a), p = k >= 0 ? mp.segPt[k] : -1; if (!(p >= 0)) continue;
     const list = mp.ptSegs[p], s = (rows.get(key(p, lk(a))) || [])[list.indexOf(k)], q = pts[p], free = s && !joined.has(s);
+    if (weakSeg(md, mp, k) && !a.auto) { if (!s) vs.push({ t: a.t, page: q.page, pt: q.pt.slice(), pid: q.id, id: a.id, via: 1, ...(lk(a) ? { parts: lk(a) } : {}) }); continue; }
     if (free && s.t === a.t) { join(a, s); delete a.auto; continue; }
     if (a.auto) { if (free) drop.add(a); continue; }   // the automatic 0:00 start gives way to a point that has a time
     if (free) {
@@ -1455,7 +1460,7 @@ function syncTimes(o = {}) {
       const k = mp.ptSegs[p][n]; if (k == null) return;
       const sg = md.segs[k], tag = parts && parts !== (md.lineParts[sg.line] || '') ? { parts } : {}, a = ownAt(k, parts);
       if (a && !drop.has(a)) {
-        if (joined.has(a) || !fresh.has(s)) return;
+        if (joined.has(a) || !fresh.has(s) || weakSeg(md, mp, k)) return;
         if (!pair.has(a.id)) lost.push([a.t, s.pid]);
         a.t = s.t; delete a.auto; join(a, s); return;
       }
@@ -1469,7 +1474,7 @@ function syncTimes(o = {}) {
   const all = new Set([...ownOnly(outL), ...outS].map(a => a.t));
   for (const [t, pid] of lost) if (!all.has(t)) addLoose(t, pid);
   for (const l of [outL, outS]) for (const a of l) if (!a.parts) delete a.parts;
-  setViewAnchors(piece, lv, outL); setViewAnchors(piece, sv, outS);
+  setViewAnchors(piece, lv, outL); setViewAnchors(piece, sv, [...outS, ...vs].sort(byT));
   hideProp(piece, '_tb', new Map([...outS, ...ownOnly(outL)].map(a => [a.id, a.t]))); hideProp(piece, '_pair', pair);
 }
 function deriveLinked(from) { if (piece) syncTimes({ from }); }
@@ -1478,8 +1483,8 @@ function linkedPoint(seg) { const { lv, sv } = viewsOf(piece); return linkMaps(s
 // Conflicts of a text line: its point has another time now, or had one before this line's time took over.
 function lineConflicts(a) {
   const { lv, sv } = viewsOf(piece); if (!a || a.via || !isLinked(piece)) return [];
-  const md = lv.active && model ? model : lyricModel(lv.score), k = segOf(a, md), p = linkMaps(sv, lv.score, md).segPt[k]; if (!(p >= 0)) return [];
-  const q = sv.score.points[p], P = anchorParts(a, md) || '', S = viewAnchors(piece, sv).filter(s => s.pid === q.id && (s.parts || '') === P), mine = S.find(s => s.id === a.id), used = new Set(viewAnchors(piece, lv).map(x => x.id));
+  const md = lv.active && model ? model : lyricModel(lv.score), k = segOf(a, md), mp = linkMaps(sv, lv.score, md), p = mp.segPt[k]; if (!(p >= 0) || weakSeg(md, mp, k)) return [];
+  const q = sv.score.points[p], P = anchorParts(a, md) || '', S = viewAnchors(piece, sv).filter(s => !s.via && s.pid === q.id && (s.parts || '') === P), mine = S.find(s => s.id === a.id), used = new Set(viewAnchors(piece, lv).map(x => x.id));
   const out = mine ? [] : S.filter(s => s.t !== a.t && !used.has(s.id)).map(s => ({ n: p + 1, t: s.t, s }));
   if (mine) for (const l of piece.loose || []) if (l.pid === q.id && l.t !== a.t) out.push({ n: p + 1, t: l.t, lo: l });
   return out;
@@ -4162,7 +4167,8 @@ const rawTextNow = () => { const t = timingsText(); return rawLyricLines(piece.s
 /* ---------- "## Timings": every timestamp of the song, one per row ----------
    0:05     point 1  Ave, ave verum corpus
    T+B=0:12 point 2  natum de Maria virgine
-   0:20     point 4  (no text)
+   0:20     point 4
+   -        point 5  (no time)
    0:33     (not linked)
    In both text views, for songs with score points or unlinked times. Only rows that were changed, added or removed count;
    the words of a row name its line (the second line with the same words has " (2)"). */
@@ -4177,13 +4183,22 @@ function timingsList() {
   const { rows, lv, sv, lmd } = tpRows(), pts = sv?.score.points || [];
   if (!pts.length && !piece.loose?.length) return [];
   const names = segLabels(lmd);
-  return rows.map(r => {
+  const out = rows.map(r => {
     const P = (r.la || r.pa)?.parts || '', code = (P ? P.split('').join('+') + '=' : '') + fmtTs(r.t), k = r.la ? segOf(r.la, lmd) : -1;
     const pt = r.pa?.pid ? pts.findIndex(q => q.id === r.pa.pid) + 1 : 0, was = loosePt(r.lo, pts), cf = r.la && !r.pa ? lineConflicts(r.la).find(c => !c.lo) : null;
-    const place = pt ? 'point ' + pt : r.pa ? 'page ' + (r.pa.page + 1) : '', words = k >= 0 ? names[k] : r.lo ? (was ? `(not linked, was point ${was})` : '(not linked)') : '(no text)';
-    const cells = [code.padEnd(8), place && place.padEnd(9), words + (cf ? `  (point ${cf.n} is at ${fmtTs(cf.t)})` : '')].filter(Boolean);
-    return { r, text: cells.join(' '), target: place + '|' + (k >= 0 ? names[k] : r.lo ? 'loose' + r.t : ''), parts: P };
+    const place = pt ? 'point ' + pt : r.pa ? 'page ' + (r.pa.page + 1) : '', words = k >= 0 ? names[k] : r.lo ? (was ? `(not linked, was point ${was})` : '(not linked)') : '';
+    const cells = [code.padEnd(8), place && (words ? place.padEnd(9) : place), words + (cf ? `  (point ${cf.n} is at ${fmtTs(cf.t)})` : '')].filter(Boolean);
+    return { r, pt, text: cells.join(' '), target: place + '|' + (k >= 0 ? names[k] : r.lo ? 'loose' + r.t : ''), parts: P };
   });
+  // Points without a time, each after the point before it ("-" stands where the time goes).
+  const timed = new Set(rows.map(r => r.pa?.pid).filter(Boolean)), mp = lv && pts.length ? linkMaps(sv, lv.score, lmd) : null;
+  pts.forEach((q, i) => {
+    if (timed.has(q.id)) return;
+    const k = mp ? mp.ptSegs[i].find(x => mp.jumps.has(x)) : null; let at = 0;
+    if (i) out.forEach((x, n) => { if (x.pt === i) at = n + 1; });
+    out.splice(at, 0, { text: '-'.padEnd(8) + ' ' + ('point ' + (i + 1)).padEnd(9) + ' ' + (k != null ? names[k] + ' ' : '') + '(no time)', pt: i + 1, untimed: true });
+  });
+  return out;
 }
 const timingsText = () => timingsList().map(x => x.text).join('\n');
 // Applies the changed rows. A row with the same point and words and another time moves that timestamp; a row that is gone
@@ -4195,16 +4210,18 @@ function applyTimings(rows) {
   const RE = new RegExp(String.raw`^(?:([SATB](?:\+?[SATB]){0,3})=)?` + TS + String.raw`(?=\s|$)\s*(?:point\s+(\d+)(?=\s|$))?\s*(page\s+\d+)?\s*(.*)$`, 'i');
   for (const row of rows) {
     const i = left.findIndex(x => x.key === row); if (i >= 0) { left.splice(i, 1); continue; }
+    const u = row.match(/^[-–—]\s+point\s+(\d+)(?=\s|$)/i); if (u && pts[u[1] - 1]) continue;   // a point without a time (its time, if it had one, goes)
     const m = row.match(RE); if (!m || (m[3] && !pts[m[3] - 1])) { bad.push(row); continue; }
-    const words = m[5].replace(/\s*\((?:no text|not linked|point)[^)]*\)\s*$/i, '').trim(), k = words ? names.indexOf(words) : -1;
+    const words = m[5].replace(/\s*\((?:no text|no time|not linked|point)[^)]*\)\s*$/i, '').trim(), k = words ? names.indexOf(words) : -1;
     if (words && k < 0) { bad.push(row); continue; }
     add.push({ t: Math.round(tsToMs(m[2])), parts: m[1] ? normParts(m[1]) : '', pt: m[3] ? +m[3] : 0, k, page: m[4] || '', target: (m[3] ? 'point ' + +m[3] : (m[4] || '').toLowerCase()) + '|' + (words || '') });
   }
+  for (let i = left.length - 1; i >= 0; i--) if (left[i].untimed) left.splice(i, 1);   // nothing to take away there
   // A row that can't be read changes nothing: while there is one, no row is taken as removed.
   if (bad.length) toast(txn('{n} rows under “Timings” could not be read: {row}', bad.length, { row: bad[0] }), 6000);
   if (!add.length && (!left.length || bad.length)) return false;
   pushUndo(); takeActive = false;
-  const lA = lv ? [...ownOnly(viewAnchors(piece, lv))] : null, sA = sv ? [...viewAnchors(piece, sv)] : null; piece.loose = piece.loose || [];
+  const lA = lv ? [...ownOnly(viewAnchors(piece, lv))] : null, sA = sv ? ownOnly(viewAnchors(piece, sv)) : null; piece.loose = piece.loose || [];
   const gone = [], jobs = [];
   for (const n of add) {
     const i = left.findIndex(x => x.target === n.target && x.parts === n.parts), o = i >= 0 ? left.splice(i, 1)[0].r : null;
@@ -4216,9 +4233,10 @@ function applyTimings(rows) {
   const mp = lv && pts.length ? linkMaps(sv, lv.score, lmd) : null;
   for (const n of jobs) {
     const old = gone.find(g => fmtTs(g.r.t) === fmtTs(n.t)), t = old ? old.r.t : n.t, q = pts[n.pt - 1], sg = n.k >= 0 ? lmd.segs[n.k] : null;   // a row that only changed its link keeps the exact time
-    if (sg) { const tag = lmd.lineParts[sg.line] || ''; lA.push({ t, line: sg.line, ch: sg.ch, ...(n.parts && n.parts !== tag ? { parts: n.parts } : {}) }); }
+    if (sg) { const tag = lmd.lineParts[sg.line] || ''; const ps = n.parts && n.parts !== tag ? n.parts : '';
+      if (!lA.some(a => a.line === sg.line && a.ch === sg.ch && a.t === t && (a.parts || '') === ps)) lA.push({ t, line: sg.line, ch: sg.ch, ...(ps ? { parts: ps } : {}) }); }
     if (q) sA.push({ t, page: q.page, pt: q.pt.slice(), pid: q.id, ...(n.parts || (sg && lmd.lineParts[sg.line]) ? { parts: n.parts || lmd.lineParts[sg.line] } : {}) });
-    if (sg && q && !sg.fin && mp.segPt[n.k] !== n.pt - 1) { links.set(sg.line + ':' + sg.ch, { point: n.pt, line: sg.line, ch: sg.ch }); linked = true; }
+    if (sg && q && !sg.fin && (mp.segPt[n.k] !== n.pt - 1 || weakSeg(lmd, mp, n.k))) { links.set(sg.line + ':' + sg.ch, { point: n.pt, line: sg.line, ch: sg.ch }); linked = true; }
     if (!sg && !q) piece.loose.push({ t });
   }
   if (lA) setViewAnchors(piece, lv, lA.sort(byT)); if (sA) setViewAnchors(piece, sv, sA.sort(byT)); piece.loose.sort(byT);
@@ -4487,7 +4505,7 @@ function renumberLinks(ids0) {
   });
   if (gone.size) {
     const an = viewAnchors(piece, sv), kept = new Set(lv ? ownOnly(viewAnchors(piece, lv)).map(a => a.id).filter(Boolean) : []);
-    piece.loose = [...(piece.loose || []).map(a => gone.has(a.pid) ? { t: a.t } : a), ...an.filter(a => gone.has(a.pid) && !kept.has(a.id)).map(a => ({ t: a.t }))].sort((a, b) => a.t - b.t);
+    piece.loose = [...(piece.loose || []).map(a => gone.has(a.pid) ? { t: a.t } : a), ...an.filter(a => gone.has(a.pid) && !a.via && !kept.has(a.id)).map(a => ({ t: a.t }))].sort((a, b) => a.t - b.t);
     setViewAnchors(piece, sv, an.filter(a => !gone.has(a.pid)));
   }
   vCache = null; compIdx = -2;
@@ -6799,8 +6817,9 @@ window.tpDirty = () => { if (!tpOpen || $('#tpanel').hidden) return; cancelAnima
 function tpRows() {
   const { lv, sv } = viewsOf(piece), rows = [];
   const lmd = lv ? (lv.active ? model || lyricModel(lv.score) : lyricModel(lv.score)) : null;
-  if (sv) for (const a of viewAnchors(piece, sv)) rows.push({ t: a.t, pa: a });
-  if (lv) for (const a of viewAnchors(piece, lv)) { const r = a.id && rows.find(x => !x.la && x.pa?.id === a.id); if (r) r.la = a; else if (!a.via) rows.push({ t: a.t, la: a }); }
+  const mp = lv && sv ? linkMaps(sv, lv.score, lmd) : null;
+  if (sv) for (const a of ownOnly(viewAnchors(piece, sv))) rows.push({ t: a.t, pa: a });
+  if (lv) for (const a of viewAnchors(piece, lv)) { const r = a.id && rows.find(x => !x.la && x.pa?.id === a.id); if (r && (!a.via || mp.jumps.has(segOf(a, lmd)))) r.la = a; else if (!a.via) rows.push({ t: a.t, la: a }); }   // a line that only follows its point (Auto) is not a link: it isn't named
   for (const a of piece.loose || []) rows.push({ t: a.t, lo: a });
   rows.sort((a, b) => a.t - b.t);
   return { rows, lv, sv, lmd };
@@ -6881,6 +6900,9 @@ function tpEdit(r, op, v) {
   else if (op === 'line') { if (r.la) drop(lList, r.la); r.la = null; if (v !== '') { const sg = lmd.segs[+v]; r.la = { t: r.t, line: sg.line, ch: sg.ch }; lList.push(r.la); } }
   else if (op === 'point') { if (r.pa) drop(pList, r.pa); r.pa = null; if (v !== '') { const q = pts[+v]; r.pa = { t: r.t, page: q.page, pt: q.pt.slice(), pid: q.id }; pList.push(r.pa); } }
   if (op === 'line' || op === 'point') { if (r.la || r.pa) { if (r.lo) drop(piece.loose, r.lo); } else if (!r.lo) piece.loose.push({ t: r.t }); }
+  // Linking a section without words to a point by hand is a real link ("@N"), as opposed to following in order.
+  if ((op === 'line' || op === 'point') && r.la && r.pa?.pid) { const mp = linkMaps(sv, lv.score, lmd), k = segOf(r.la, lmd), sg = lmd.segs[k];
+    if (weakSeg(lmd, mp, k)) lv.score.links = [...(lv.score.links || [...mp.jumps].map(([x, i]) => ({ point: i + 1, line: lmd.segs[x].line, ch: lmd.segs[x].ch }))), { point: pts.findIndex(q => q.id === r.pa.pid) + 1, line: sg.line, ch: sg.ch }]; }
   for (const l of [lList, pList, piece.loose]) l?.sort((a, b) => a.t - b.t);
   deriveLinked(op === 'point' ? 'sheet' : 'lyrics'); refreshGutter();
   savePiece(); curIdx = -2; compIdx = -2; renderDots(); tick(); renderTPanel();
@@ -7838,7 +7860,7 @@ async function editScoreFiles(change) {
   sc.points = pts.filter(q => { const np = pmap.get(q.page); if (np == null) { gone.add(q.id); return false; } q.page = np; return true; });
   const list = viewAnchors(piece, v).filter(a => !(a.page != null && pmap.get(a.page) == null)).map(a => a.page != null ? Object.assign(a, { page: pmap.get(a.page) }) : a);
   setViewAnchors(piece, v, list);
-  piece.loose = [...(piece.loose || []), ...viewAnchors(piece, v).filter(a => gone.has(a.pid)).map(a => ({ t: a.t }))];
+  piece.loose = [...(piece.loose || []), ...ownOnly(viewAnchors(piece, v)).filter(a => gone.has(a.pid)).map(a => ({ t: a.t }))];
   setViewAnchors(piece, v, viewAnchors(piece, v).filter(a => !gone.has(a.pid)));
   renumberLinks(ids0);
   vCache = null; await savePiece(true); closeSheet();
