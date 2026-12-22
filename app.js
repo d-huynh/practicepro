@@ -3905,7 +3905,7 @@ function linkTypedBars(oldSc, oldMd, lm) {
   }
   if (done.length) { const p = done[done.length - 1][1]; requestAnimationFrame(() => setTimeout(() => showCompPoint(p), 300)); }
   if (none.length) toast(txn('No point in the PDF for bar {list}.', none.length, { list: none.join(', ') }), 5000);
-  else if (unknown) { if (barHintFor !== piece.id) { barHintFor = piece.id; toast(tx('To link bar numbers to points, first use Bar › “Detect bar numbers” above the PDF.'), 6000); } }
+  else if (unknown) { if (barHintFor !== piece.id) { barHintFor = piece.id; toast(tx('To link bar numbers to points, first use Bar › Detect above the PDF.'), 6000); } }
   else if (kept.length) toast(tx('Bar {bar}: the line keeps point {n}, which was picked for it.', { bar: kept[0][0], n: kept[0][1] + 1 }), 4200);
   else if (done.length > 1) toast(changed ? txn('Linked {n} bar numbers to their points. Undo takes the links away.', done.length) : txn('{n} bar numbers match their points.', done.length), 4200);
   else if (done.length) toast(changed ? tx('Bar {bar} linked to point {n}. Undo takes the link away.', { bar: done[0][0], n: done[0][1] + 1 }) : tx('Bar {bar} is at point {n}.', { bar: done[0][0], n: done[0][1] + 1 }), 4200);
@@ -4732,6 +4732,13 @@ function pointBar(sc, q) {
 // Point = adding and moving points; the other three work on the systems drawn on the pages.
 let staffTab = 'systems';   // which of page / bar / systems is open while the systems are shown
 const ctxOn = () => isPages() && (mode === 'points' || mode === 'sync');
+// Icon + short label of a toolbar button; `name` is the full name for screen readers.
+function setTool(b, label, icon, name) {
+  const l = b.querySelector('.tl'), u = b.querySelector('use');
+  if (l.textContent !== label) l.textContent = label;
+  if (icon && u.getAttribute('href') !== '#i-' + icon) u.setAttribute('href', '#i-' + icon);
+  if (name) b.setAttribute('aria-label', name);
+}
 const activeTab = () => !ctxOn() ? null : staffOn() ? staffTab : ptOn() ? 'point' : null;
 function updatePointCtx() {
   const on = ctxOn(), tab = activeTab();
@@ -4739,13 +4746,15 @@ function updatePointCtx() {
   if (!on) return;
   const pts = points(), q = selPoint != null ? pts[selPoint] : null, bar = q && pointBar(piece.score, q);
   const page = pageInView()?.n ?? q?.page ?? 0, locked = pageLocked(page);
-  $('#ctxPageBtn').textContent = tx('Page {n}', { n: page + 1 }) + (locked ? ' 🔒' : '');
-  $('#ctxPointBtn').textContent = tx('Point {n}', { n: q ? selPoint + 1 : '–' });
-  $('#ctxBarBtn').textContent = tx('Bar {n}', { n: bar ?? '–' });
+  // Only the open tab is spelled out ("Point 2"); the others show their icon and number.
+  for (const [k, key, n, icon] of [['page', 'Page {n}', page + 1, locked ? 'lock' : 'page'], ['point', 'Point {n}', q ? selPoint + 1 : '–'], ['bar', 'Bar {n}', bar ?? '–']]) {
+    const name = tx(key, { n });
+    setTool($(`#tabRow [data-tab="${k}"]`), tab === k ? name : String(n), icon, k === 'page' && locked ? name + ' 🔒' : name);
+  }
   for (const b of $('#tabRow').querySelectorAll('.tab')) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
   for (const b of $('#ctxScroll').children) b.hidden = !tab || !b.dataset.for.split(' ').includes(tab);
   const many = scoreEl.querySelectorAll('.page').length > 1;
-  $('#ctxLockBtn').textContent = (locked ? tx('Unlock') : tx('Lock')) + (many ? ' ▾' : '');
+  setTool($('#ctxLockBtn'), (locked ? tx('Unlock') : tx('Lock')) + (many ? ' ▾' : ''), locked ? 'unlock' : 'lock');
   $('#ctxLockBtn').title = locked ? tx('Locked: Detect leaves this page alone') : tx('Lock this page so Detect leaves it alone');
   $('#stHandlesBtn').setAttribute('aria-pressed', String(stHandles()));
   $('#ptDelBtn').disabled = !q;
@@ -5251,14 +5260,14 @@ function syncPdfBar() {
   $('#stPrevBtn').setAttribute('aria-pressed', stPrev() ? 'true' : 'false');
   updatePointCtx();
 }
-// Page › Detect systems reads the page in view; pressed again on that page it tries looser settings.
+// Page › Detect reads the page in view; pressed again on that page it tries looser settings.
 function syncDetectBtn() {
   const b = $('#stDetectBtn');
   // With a staff picked, the button re-detects that staff's system.
-  if (stSel && stSel.j == null && stSelEl()) { b.textContent = tx('Re-detect system'); b.title = tx('Detect the picked system again'); return; }
+  if (stSel && stSel.j == null && stSelEl()) { setTool(b, tx('Re-detect'), 'wand', tx('Re-detect system')); b.title = tx('Detect the picked system again'); return; }
   const v = pageInView(); if (!v) return;
   const again = detectTry.has(piece.id + ':' + v.n);
-  b.textContent = again ? tx('Try again') : tx('Detect systems');
+  setTool(b, again ? tx('Retry') : tx('Detect'), 'wand', again ? tx('Try again') : tx('Detect systems'));
   b.title = pageLocked(v.n) ? tx('Unlock the page to detect it again') : again ? tx('Detect the staves on this page again, with looser settings') : tx('Find the staves on this page');
 }
 let ctxRaf = 0;
@@ -5304,7 +5313,7 @@ function renderStaves() {
   $('#hint').textContent = stDraw ? tx('Drag over the words that were missed to draw a box around them.')
     : barSel ? tx('Tap the number of a bar that should not count, such as a pickup bar. Tap it again to count it. Tap the page when done.')
     : any ? tx('Tap a staff or a dashed line of text for its tools; tap it again for all its settings. Drag a label to move it. A missed line of words: ⋮ › Draw a text box.')
-    : tx('No staves yet. Tap Page › Detect systems, or use ⋮ to detect every page or add a treble and bass staff.');
+    : tx('No staves yet. Tap Page › Detect, or use ⋮ to detect every page or add a treble and bass staff.');
   // Lines of text nobody sings yet (no voices on their staves or picked): flagged red with '?'.
   const noP = Object.entries(sc.systems || {}).reduce((m, [key, list]) => m + list.reduce((m2, sy) => m2 + lyAll(sy).filter(o => lySecs(sy, o.k, o.l, cropOf(sc, +key)).some(x => !x.ps)).length, 0), 0);
   if (noP && !stDraw && !barSel) $('#hint').textContent = txn('{n} lines of text have no voices yet (red ?): tap one, then its chip.', noP) + ' ' + $('#hint').textContent;
@@ -5399,7 +5408,7 @@ function toggleBar(n, si, i) {
 function uncountedBars() {
   const v = pageInView(); if (!v) return;
   const list = pageSystems(piece.score, v.n), has = sy => sy?.bars?.length > 1, at = systemAt(piece.score, v.n, v.y), sy = has(at) ? at : list.find(has);
-  if (!sy) return toast(tx('No bars found on this page yet. Use “Detect bar numbers” first.'), 4000);
+  if (!sy) return toast(tx('No bars found on this page yet. Use Bar › Detect first.'), 4000);
   ls.set('stPreview', false);
   pickBars(v.n, list.indexOf(sy));
 }
@@ -5948,12 +5957,12 @@ $('#ctxLockBtn').onclick = e => {
 };
 // Finding bar numbers changes little (staves, voices and text lines stay), so a locked page only asks for a second tap.
 let barArm = null;   // { all, page, timer } while waiting for it
-function disarmBars() { clearTimeout(barArm?.timer); barArm = null; const b = $('#barDetectBtn'); b.classList.remove('armed'); b.textContent = tx('Detect bar numbers'); }
+function disarmBars() { clearTimeout(barArm?.timer); barArm = null; const b = $('#barDetectBtn'); b.classList.remove('armed'); setTool(b, tx('Detect'), 'wand', tx('Detect bar numbers')); }
 function runBars(all, page) {
   const pages = (all ? Object.keys(piece.score.systems || {}).map(Number) : [page]).filter(n => pageSystems(piece.score, n).length), locked = pages.filter(pageLocked).length;
   if (!locked) return detectBars(all);
   barArm = { all, page, timer: setTimeout(disarmBars, 6000) };
-  const b = $('#barDetectBtn'); b.classList.add('armed'); b.textContent = tx('Locked: tap again');
+  const b = $('#barDetectBtn'); b.classList.add('armed'); setTool(b, tx('Locked: tap again'), 'lock', tx('Locked: tap again'));
   toast(all ? txn('{n} pages are locked. Tap again to find their bar numbers anyway; staves and text lines stay as they are.', locked) : tx('Page {n} is locked. Tap again to find its bar numbers anyway; staves and text lines stay as they are.', { n: page + 1 }), 5500);
 }
 $('#barDetectBtn').onclick = e => {
@@ -5963,12 +5972,16 @@ $('#barDetectBtn').onclick = e => {
   toolMenu(e.currentTarget, [[tx('This page ({n})', { n: v.n + 1 }), () => runBars(false, v.n)], [tx('All pages'), () => runBars(true)]]);
 };
 $('#barOffBtn').onclick = () => { if (barSel) { barSel = null; renderStaves(); } else uncountedBars(); };
-// Point preview (dashed markers on each staff) on/off; remembered on this device. The system highlight stays.
-$('#ptPrevBtn').onclick = () => { ls.set('ptPreview', !ls.get('ptPreview', true)); syncPtPrev(); if (piece) renderDots(); };
-$('#ptPrevAllBtn').onclick = () => { ls.set('ptPrevAll', !ptPrevAll()); syncPtPrev(); if (piece) renderDots(); };
+// Point preview (dashed markers on each staff): of the selected point, of every point, or off; remembered on this
+// device. The system highlight stays.
+$('#ptPrevBtn').onclick = e => {
+  const all = ptPrevAll(), one = !all && ls.get('ptPreview', true);
+  const set = (o, al) => () => { ls.set('ptPreview', o); ls.set('ptPrevAll', al); syncPtPrev(); if (piece) renderDots(); };
+  toolMenu(e.currentTarget, [[tx('Selected point'), set(true, false), one], [tx('All points'), set(true, true), all], [tx('Off'), set(false, false), !all && !one]]);
+};
 function syncPtPrev() {
-  $('#ptPrevBtn').setAttribute('aria-pressed', ls.get('ptPreview', true) ? 'true' : 'false');
-  $('#ptPrevAllBtn').setAttribute('aria-pressed', ptPrevAll() ? 'true' : 'false');
+  const b = $('#ptPrevBtn'); setTool(b, tx('Preview') + ' ▾');
+  b.setAttribute('aria-pressed', String(ptPrevAll() || ls.get('ptPreview', true)));
 }
 syncPtPrev();
 $('#ptFullBtn').onclick = () => { pdfFull = !pdfFull; syncPdfBar(); };
@@ -6036,7 +6049,7 @@ function partsBarItems(sy, el, c) {
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('All settings of this line'), title: tx('All settings of this line'), onclick: e => { e.stopPropagation(); close(); lyricLineSheet(n, si, k, j, S.i); } }, '⋯'),
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Done'), title: tx('Done'), onclick: e => { e.stopPropagation(); close(); renderStaves(); } }, '✓')].filter(Boolean);
 }
-function toolOutside(e) { if (!e.target.closest('#toolMenu') && e.target !== toolMenu.btn) closeToolMenu(); }
+function toolOutside(e) { if (!e.target.closest('#toolMenu') && !toolMenu.btn?.contains(e.target)) closeToolMenu(); }
 function toolEsc(e) { if (e.key === 'Escape') closeToolMenu(); }
 function closeToolMenu() {
   $('#toolMenu')?.remove(); toolMenu.btn?.setAttribute('aria-expanded', 'false');
@@ -8963,7 +8976,7 @@ $('#ptSysBtn').onclick = e => {
   const v = pageInView(), sc = piece?.score;
   const items = [[tx('All pages'), () => addSystemPoints(null)]];
   if (v && scoreEl.querySelectorAll('.page').length > 1) items.unshift([tx('This page ({n})', { n: v.n + 1 }), () => addSystemPoints(v.n)]);
-  if (!Object.values(sc?.systems || {}).some(l => l.length)) return toast(tx('No systems found yet. Detect them first: Page › Detect systems.'), 5000);
+  if (!Object.values(sc?.systems || {}).some(l => l.length)) return toast(tx('No systems found yet. Detect them first: Page › Detect.'), 5000);
   if (items.length === 1) return addSystemPoints(null);
   toolMenu(e.currentTarget, items);
 };
@@ -8971,7 +8984,7 @@ async function addSystemPoints(only) {
   const sc = piece.score, btn = $('#ptSysBtn');
   const every = [...scoreEl.querySelectorAll('.page')].map(pg => +pg.dataset.p).filter(n => only == null || n === only);
   const withSys = every.filter(n => pageSystems(sc, n).length);
-  if (!withSys.length) return toast(only == null ? tx('No systems found yet. Detect them first: Page › Detect systems.') : tx('No systems on page {n} yet. Detect them first: Page › Detect systems.', { n: only + 1 }), 5000);
+  if (!withSys.length) return toast(only == null ? tx('No systems found yet. Detect them first: Page › Detect.') : tx('No systems on page {n} yet. Detect them first: Page › Detect.', { n: only + 1 }), 5000);
   const pages = withSys.filter(n => !pageLocked(n)), locked = withSys.length - pages.length;
   if (!pages.length) return toast(only == null ? tx('Every page is locked.') : tx('Page {n} is locked. Tap Page › Unlock first.', { n: only + 1 }));
   btn.disabled = true;

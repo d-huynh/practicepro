@@ -61,12 +61,14 @@
     </div>
     <div id="banner" class="gut" hidden></div>
     <div class="scorewrap" id="scoreWrap">
+      <!-- Icons of the score toolbar, used with <use href="#i-…"> -->
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-page" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol><symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.7-1.5"/></symbol><symbol id="i-point" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></symbol><symbol id="i-bar" viewBox="0 0 24 24"><circle cx="5.5" cy="9" r="1.9" fill="currentColor" stroke="none"/><circle cx="5.5" cy="15" r="1.9" fill="currentColor" stroke="none"/><path d="M12 3.5v17"/><path d="M18.5 3.5v17" stroke-width="4.2" stroke-linecap="butt"/></symbol><symbol id="i-system" viewBox="0 0 24 24"><path d="M8 3H4.5v18H8" stroke-width="2.8" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M9.5 5.5H22M9.5 9H22M9.5 15H22M9.5 18.5H22" stroke-width="1.5"/></symbol><symbol id="i-wand" viewBox="0 0 24 24"><path d="M4 20 14 10M17 3v4M15 5h4M20 10v3M18.5 11.5h3M10 4v2M9 5h2"/></symbol><symbol id="i-handles" viewBox="0 0 24 24"><path d="M12 3v18M8.5 6.5 12 3l3.5 3.5M8.5 17.5 12 21l3.5-3.5"/></symbol><symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol><symbol id="i-starts" viewBox="0 0 24 24"><path d="M4 4v16M9 12h11M14.5 6.5v11"/></symbol><symbol id="i-skip" viewBox="0 0 24 24"><path d="M5 5v14M19 5v14M9 9l6 6M15 9l-6 6"/></symbol></svg>
       <div class="pane"><div class="pdfbar" id="pdfBar" role="toolbar" aria-label="Score tools" hidden>
         <div class="tgrp" id="tabRow" hidden>
-          <button class="btn tab" id="ctxPageBtn" data-tab="page" type="button" title="Lock the page, find its systems" aria-pressed="false"></button>
-          <button class="btn tab" id="ctxPointBtn" data-tab="point" type="button" title="Add, move or remove points" aria-pressed="false"></button>
-          <button class="btn tab" id="ctxBarBtn" data-tab="bar" type="button" title="Bar numbers" aria-pressed="false"></button>
-          <button class="btn tab" id="ctxSysBtn" data-tab="systems" type="button" title="Staves and lines of text on the pages" aria-pressed="false">Systems</button>
+          <button class="btn tab" id="ctxPageBtn" data-tab="page" type="button" title="Lock the page, find its systems" aria-pressed="false"><svg class="ti" aria-hidden="true"><use href="#i-page"/></svg><span class="tl"></span></button>
+          <button class="btn tab" id="ctxPointBtn" data-tab="point" type="button" title="Add, move or remove points" aria-pressed="false"><svg class="ti" aria-hidden="true"><use href="#i-point"/></svg><span class="tl"></span></button>
+          <button class="btn tab" id="ctxBarBtn" data-tab="bar" type="button" title="Bar numbers" aria-pressed="false"><svg class="ti" aria-hidden="true"><use href="#i-bar"/></svg><span class="tl"></span></button>
+          <button class="btn tab" id="ctxSysBtn" data-tab="systems" type="button" title="Staves and lines of text on the pages" aria-pressed="false"><svg class="ti" aria-hidden="true"><use href="#i-system"/></svg><span class="tl">Systems</span></button>
           <span class="tsp"></span>
           <button class="btn icon fullbtn" id="ptFullBtn" type="button" aria-label="Full screen" title="Full screen" aria-pressed="false"><svg class="fs-in" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="fs-out" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <button class="btn icon tmore" id="ptMoreBtn" type="button" aria-label="More score tools" title="More score tools" aria-haspopup="menu" aria-expanded="false">⋮</button>
@@ -77,16 +79,15 @@
         </div>
       </div><div class="pdfctx" id="ptCtxRow" role="toolbar" aria-label="Page, point and bar tools" hidden>
         <div class="ctxscroll" id="ctxScroll">
-          <button class="btn" id="ctxLockBtn" data-for="page" type="button"></button>
-          <button class="btn" id="stDetectBtn" data-for="page systems" type="button">Detect systems</button>
-          <button class="btn" id="stHandlesBtn" data-for="page systems" type="button" title="Show the handles of every staff, not just the picked one" aria-pressed="false">Handles</button>
-          <button class="btn" id="stPrevBtn" data-for="systems" type="button" title="See the page without labels and handles" aria-pressed="false">Preview</button>
-          <button class="btn danger" id="ptDelBtn" data-for="point" type="button">Remove</button>
-          <button class="btn" id="ptSysBtn" data-for="point" type="button" title="Add a point at the start of every system" aria-haspopup="menu" aria-expanded="false">+ System starts</button>
-          <button class="btn" id="ptPrevBtn" data-for="point" type="button" title="Show where the selected point sits on each staff" aria-pressed="true">Preview</button>
-          <button class="btn" id="ptPrevAllBtn" data-for="point" type="button" title="Show the preview of every point" aria-pressed="false">All points</button>
-          <button class="btn" id="barDetectBtn" data-for="bar" type="button">Detect bar numbers</button>
-          <button class="btn" id="barOffBtn" data-for="bar" type="button" title="Leave a pickup or a split bar out of the bar count" aria-pressed="false">Bars that don’t count</button>
+          <button class="btn" id="ctxLockBtn" data-for="page" type="button"><svg class="ti" aria-hidden="true"><use href="#i-lock"/></svg><span class="tl"></span></button>
+          <button class="btn" id="stDetectBtn" data-for="page systems" type="button"><svg class="ti" aria-hidden="true"><use href="#i-wand"/></svg><span class="tl">Detect</span></button>
+          <button class="btn" id="stHandlesBtn" data-for="page systems" type="button" title="Show the handles of every staff, not just the picked one" aria-pressed="false"><svg class="ti" aria-hidden="true"><use href="#i-handles"/></svg><span class="tl">Handles</span></button>
+          <button class="btn" id="stPrevBtn" data-for="systems" type="button" title="See the page without labels and handles" aria-pressed="false"><svg class="ti" aria-hidden="true"><use href="#i-eye"/></svg><span class="tl">Preview</span></button>
+          <button class="btn danger" id="ptDelBtn" data-for="point" type="button"><svg class="ti" aria-hidden="true"><use href="#i-trash"/></svg><span class="tl">Remove</span></button>
+          <button class="btn" id="ptSysBtn" data-for="point" type="button" title="Add a point at the start of every system" aria-haspopup="menu" aria-expanded="false"><svg class="ti" aria-hidden="true"><use href="#i-starts"/></svg><span class="tl">Starts</span></button>
+          <button class="btn" id="ptPrevBtn" data-for="point" type="button" title="Show where the selected point sits on each staff" aria-pressed="true" aria-haspopup="menu" aria-expanded="false"><svg class="ti" aria-hidden="true"><use href="#i-eye"/></svg><span class="tl">Preview</span></button>
+          <button class="btn" id="barDetectBtn" data-for="bar" type="button" aria-label="Detect bar numbers" title="Detect bar numbers"><svg class="ti" aria-hidden="true"><use href="#i-wand"/></svg><span class="tl">Detect</span></button>
+          <button class="btn" id="barOffBtn" data-for="bar" type="button" title="Leave a pickup or a split bar out of the bar count" aria-pressed="false"><svg class="ti" aria-hidden="true"><use href="#i-skip"/></svg><span class="tl">Skip bars</span></button>
         </div>
         <button class="btn icon" id="ptUndoBtn" type="button" aria-label="Undo" title="Undo">↶</button>
         <button class="btn icon" id="ptRedoBtn" type="button" aria-label="Redo" title="Redo" disabled>↷</button>
