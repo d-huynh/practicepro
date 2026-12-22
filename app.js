@@ -477,7 +477,7 @@ function practicePart() {
   if (bases.length > 1) return bases.includes(my) ? my : '';   // a track for several parts: follow mine when it is one of them
   return my && 'SATB'.includes(my) ? my : '';
 }
-const curPart = () => mode === 'practice' ? practicePart() : editFor;
+const curPart = () => pracLook() ? practicePart() : editFor;
 // Dim lyric lines meant for other parts.
 function applyPartDim(root = scoreEl) {
   const p = curPart();
@@ -728,7 +728,7 @@ function trackInList(list, t) {
 }
 // Practice view: the lines of sections that are not for the track playing now (labels included).
 function offTrackLines(md) {
-  const out = new Set(); if (!md?.secTracks?.some(Boolean) || mode !== 'practice' || !piece) return out;
+  const out = new Set(); if (!md?.secTracks?.some(Boolean) || !pracLook() || !piece) return out;
   const t = piece.tracks.find(x => x.id === activeTrack); if (!t) return out;
   let hide = false;
   for (const li of md.order) { if (md.labels[li]) hide = !trackInList(md.secTracks[li], t); if (hide) out.add(li); }
@@ -1387,9 +1387,12 @@ const isLinked = p => { if (!p || p.linked === false) return false; const v = vi
      timing is made here each time; it is never saved, exported or written in the text.
    - A new time on a line takes its point along (and the other way round). A time that is replaced this way, and was never
      this line's own, stays in piece.loose with the point it was for (pid), and shows as a conflict until it is settled.
+   - A section without words or a line of marks on Auto (weakSeg) never shares its time with its point: each keeps its own.
+     A point without a time follows that line's time: via: 1 on the point's side (Dan 2026-12-22, saving must not link them).
    - When a line and a point stop belonging together (a point added in between, a line inserted), both keep their time.
    Ids live only while the song is open. On opening, a linked line and point with equal times become one timestamp. */
 let tidN = 0;
+const weakSeg = (md, mp, k) => { const sg = md.segs[k]; return !!sg && !!sg.empty && !sg.fin && !mp.jumps.has(k); };
 const ownOnly = l => (l || []).filter(a => !a.via);
 const bareTimes = l => ownOnly(l).map(({ id, ...a }) => a);
 function addLoose(t, pid) { const l = piece.loose || (piece.loose = []); if (!l.some(x => x.t === t && x.pid === pid)) { l.push(pid ? { t, pid } : { t }); l.sort(byT); } }
@@ -1399,12 +1402,13 @@ function syncTimes(o = {}) {
   if (!isLinked(piece)) { for (const v of [lv, sv]) if (v) { const l = viewAnchors(piece, v); if (l.some(a => a.via)) setViewAnchors(piece, v, ownOnly(l)); } return; }
   const md = lyricModel(lv.score), pts = sv.score.points, mp = linkMaps(sv, lv.score, md);
   const was = piece._tb || null, wasT = was || new Map(), pair = piece._pair || new Set();
-  const ptIx = new Map(pts.map((q, i) => [q.id, i])), live = viewAnchors(piece, lv), S = [...viewAnchors(piece, sv)];
+  const ptIx = new Map(pts.map((q, i) => [q.id, i])), live = viewAnchors(piece, lv), S = ownOnly(viewAnchors(piece, sv));
   const byId = new Map(S.filter(s => s.id).map(s => [s.id, s])), moved = new Set();
   const setT = (a, t) => { if (a.t !== t) { a.t = t; moved.add(a); } };
   // A followed time that was nudged or shifted in the text is the point's time.
   const vias = new Map();
   for (const v of live) if (v.via) { const s = byId.get(v.id); if (s && s.t !== v.t && wasT.get(v.id) !== v.t) setT(s, v.t); vias.set(v.id + ':' + segOf(v, md), v); }
+  for (const v of viewAnchors(piece, sv)) if (v.via) { const a = live.find(x => x.id === v.id && !x.via); if (a && a.t !== v.t && wasT.get(v.id) !== v.t) a.t = v.t; }
   const L = ownOnly(live), segAt = new Map(L.map(a => [a, segOf(a, md)]));
   const lk = a => anchorParts(a, md) || '', sk = s => s.parts || '';
   const fresh = new Set();
@@ -1413,7 +1417,7 @@ function syncTimes(o = {}) {
   const joined = new Set();
   for (const a of L) {
     const s = byId.get(a.id); if (!s) continue;
-    if (joined.has(s) || mp.segPt[segAt.get(a)] !== ptIx.get(s.pid)) { pair.delete(a.id); if (s.t !== a.t) { if (wasT.get(a.id) !== a.t) fresh.add(a); else fresh.delete(a); } else { fresh.delete(a); fresh.delete(s); } a.id = 'n' + ++tidN; continue; }
+    if (joined.has(s) || weakSeg(md, mp, segAt.get(a)) || mp.segPt[segAt.get(a)] !== ptIx.get(s.pid)) { pair.delete(a.id); if (s.t !== a.t) { if (wasT.get(a.id) !== a.t) fresh.add(a); else fresh.delete(a); } else { fresh.delete(a); fresh.delete(s); } a.id = 'n' + ++tidN; continue; }
     if (a.t !== s.t) { const lc = wasT.get(a.id) !== a.t, sc = wasT.get(a.id) !== s.t; if (sc && !(lc && o.from !== 'sheet')) a.t = s.t; else s.t = a.t; }
     if (o.from === 'sheet') { if (sk(s) && sk(s) !== (md.lineParts[a.line] || '')) a.parts = sk(s); else delete a.parts; } else if (lk(a)) s.parts = lk(a); else delete s.parts;
     joined.add(a); joined.add(s); fresh.delete(a); fresh.delete(s);
@@ -1428,12 +1432,13 @@ function syncTimes(o = {}) {
   const ownAt = (k, parts) => L.find(a => segAt.get(a) === k && lk(a) === parts);
   const join = (a, s) => { a.id = s.id; pair.add(s.id); joined.add(a); joined.add(s); };
   const lost = [];
-  const drop = new Set();
+  const drop = new Set(), vs = [];
   // times set on a line
   for (const a of L) {
     if (joined.has(a)) continue;
     const k = segAt.get(a), p = k >= 0 ? mp.segPt[k] : -1; if (!(p >= 0)) continue;
     const list = mp.ptSegs[p], s = (rows.get(key(p, lk(a))) || [])[list.indexOf(k)], q = pts[p], free = s && !joined.has(s);
+    if (weakSeg(md, mp, k) && !a.auto) { if (!s) vs.push({ t: a.t, page: q.page, pt: q.pt.slice(), pid: q.id, id: a.id, via: 1, ...(lk(a) ? { parts: lk(a) } : {}) }); continue; }
     if (free && s.t === a.t) { join(a, s); delete a.auto; continue; }
     if (a.auto) { if (free) drop.add(a); continue; }   // the automatic 0:00 start gives way to a point that has a time
     if (free) {
@@ -1455,7 +1460,7 @@ function syncTimes(o = {}) {
       const k = mp.ptSegs[p][n]; if (k == null) return;
       const sg = md.segs[k], tag = parts && parts !== (md.lineParts[sg.line] || '') ? { parts } : {}, a = ownAt(k, parts);
       if (a && !drop.has(a)) {
-        if (joined.has(a) || !fresh.has(s)) return;
+        if (joined.has(a) || !fresh.has(s) || weakSeg(md, mp, k)) return;
         if (!pair.has(a.id)) lost.push([a.t, s.pid]);
         a.t = s.t; delete a.auto; join(a, s); return;
       }
@@ -1469,7 +1474,7 @@ function syncTimes(o = {}) {
   const all = new Set([...ownOnly(outL), ...outS].map(a => a.t));
   for (const [t, pid] of lost) if (!all.has(t)) addLoose(t, pid);
   for (const l of [outL, outS]) for (const a of l) if (!a.parts) delete a.parts;
-  setViewAnchors(piece, lv, outL); setViewAnchors(piece, sv, outS);
+  setViewAnchors(piece, lv, outL); setViewAnchors(piece, sv, [...outS, ...vs].sort(byT));
   hideProp(piece, '_tb', new Map([...outS, ...ownOnly(outL)].map(a => [a.id, a.t]))); hideProp(piece, '_pair', pair);
 }
 function deriveLinked(from) { if (piece) syncTimes({ from }); }
@@ -1478,8 +1483,8 @@ function linkedPoint(seg) { const { lv, sv } = viewsOf(piece); return linkMaps(s
 // Conflicts of a text line: its point has another time now, or had one before this line's time took over.
 function lineConflicts(a) {
   const { lv, sv } = viewsOf(piece); if (!a || a.via || !isLinked(piece)) return [];
-  const md = lv.active && model ? model : lyricModel(lv.score), k = segOf(a, md), p = linkMaps(sv, lv.score, md).segPt[k]; if (!(p >= 0)) return [];
-  const q = sv.score.points[p], P = anchorParts(a, md) || '', S = viewAnchors(piece, sv).filter(s => s.pid === q.id && (s.parts || '') === P), mine = S.find(s => s.id === a.id), used = new Set(viewAnchors(piece, lv).map(x => x.id));
+  const md = lv.active && model ? model : lyricModel(lv.score), k = segOf(a, md), mp = linkMaps(sv, lv.score, md), p = mp.segPt[k]; if (!(p >= 0) || weakSeg(md, mp, k)) return [];
+  const q = sv.score.points[p], P = anchorParts(a, md) || '', S = viewAnchors(piece, sv).filter(s => !s.via && s.pid === q.id && (s.parts || '') === P), mine = S.find(s => s.id === a.id), used = new Set(viewAnchors(piece, lv).map(x => x.id));
   const out = mine ? [] : S.filter(s => s.t !== a.t && !used.has(s.id)).map(s => ({ n: p + 1, t: s.t, s }));
   if (mine) for (const l of piece.loose || []) if (l.pid === q.id && l.t !== a.t) out.push({ n: p + 1, t: l.t, lo: l });
   return out;
@@ -2578,6 +2583,7 @@ function sources() {
 function switchView(noRender) {
   commitLyricEdits();
   if (!piece.alt?.score) return;
+  prevOn = false;
   const cur = { score: piece.score, anchors: piece.anchors };
   piece.score = piece.alt.score; piece.anchors = (piece.alt.anchors || []).sort((a, b) => a.t - b.t); piece.alt = cur;
   rerec = null; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; compIdx = -2; selPoint = null; pointsUndo = []; pointsRedo = []; vCache = null;
@@ -2732,7 +2738,7 @@ async function loadTrack(id) {
   renderTracks(); updateTimes(); applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); curIdx = -2; compIdx = -2; tick();
   if (swapped) { refreshGutter(); highlight(true); navSoon(); if (tpOpen) renderTPanel(); if (mode !== 'practice') toast(timingState(t)); }
   renderTrackRow();
-  if (mode === 'practice' && (model?.secTracks?.some(Boolean) || (splitOn() && compModel?.secTracks?.some(Boolean)))) { if (piece.score?.kind === 'lyrics') renderLyrics(); if (compModel) renderComp(); navSoon(); }
+  if (pracLook() && (model?.secTracks?.some(Boolean) || (splitOn() && compModel?.secTracks?.some(Boolean)))) { if (piece.score?.kind === 'lyrics') renderLyrics(); if (compModel) renderComp(); navSoon(); }
   try { navigator.mediaSession.metadata = new MediaMetadata({ title: piece.title, artist: [piece.part, stripExt(t?.name)].filter(Boolean).join(' · ') }); } catch {}
   return true;
 }
@@ -2776,7 +2782,7 @@ function nowMs() { return (audio.currentTime || 0) * 1000; }
 // so the singer can follow along while waiting for their turn.
 let othIdx = -1;
 function othIdxAt(t) {
-  if (mode !== 'practice' || !isLyrics() || !model || !curPart()) return -1;
+  if (!pracLook() || !isLyrics() || !model || !curPart()) return -1;
   const a = piece.anchors; let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
   return r > curIdx && !forPart(a[r], curPart(), model) ? r : -1;
 }
@@ -3273,7 +3279,7 @@ function wordsAt(a, i, md) {
 // Practice: once another part's words have started after a section without words, that section is over for this
 // singer too. Nothing of theirs is current (the other part's line has the soft highlight) until their own line comes.
 function introOver(a, i, t, md) {
-  if (mode !== 'practice' || !md || i < 0 || !md.segs[segOf(a[i], md)]?.empty) return false;
+  if (!pracLook() || !md || i < 0 || !md.segs[segOf(a[i], md)]?.empty) return false;
   const w = wordsAt(a, i, md); return w < a.length && a[w].t <= t;
 }
 function tick() {
@@ -3294,7 +3300,7 @@ function tick() {
 let cdEls = [];
 function cdTick(t) {
   const want = [];
-  if (piece && mode === 'practice') {
+  if (piece && pracLook()) {
     const rate = audio.playbackRate || 1;
     const add = (md, els, idx, cs, a) => {
       if (!md || cs < 0 || idx < 0 || !md.segs[cs]?.empty || md.segs[cs].mark) return;
@@ -3323,7 +3329,7 @@ function updateTimes() {
 function seekTo(ms, still) { if (!audio.src) return; if (still) followOk.clear(); else letFollow(); if (rerec?.auto) { rerec = null; updateRerecUi(); } if (manPt >= 0) { manPt = -1; highlight(true); } audio.currentTime = Math.max(0, ms) / 1000; tick(); }
 // Tapping a line, a dot or a section: go there and play, even when the player was paused, unless the singer
 // chose "Tap moves only" (to-do 65): then a tap while paused only moves the position. Practice mode only.
-const tapMovesOnly = () => mode === 'practice' && ls.get('tapMove', false);
+const tapMovesOnly = () => pracLook() && ls.get('tapMove', false);
 function seekPlay(ms) { if (!audio.src) return; seekTo(ms); if (audio.paused && !tapMovesOnly()) audio.play().catch(() => {}); else if (audio.paused) highlight(true); }
 // Buttons that mean "play" (▶ in the gutter, Re-record) always play.
 function playFrom(ms) { if (!audio.src) return; seekTo(ms); if (audio.paused) audio.play().catch(() => {}); }
@@ -3380,7 +3386,13 @@ function loadPdfJs() {
   return pdfjsPromise;
 }
 
-const lyricEditable = () => mode === 'sync' && piece?.score?.kind === 'lyrics' && !videoOnly();
+const textEdit = () => mode === 'sync' && piece?.score?.kind === 'lyrics' && !videoOnly();
+// Edit, Preview button: the text being edited shows as practice draws it, by the same code. compRender: the text as second
+// pane keeps the editor's look.
+let prevOn = false;
+const prevText = () => prevOn && !compRender && textEdit();
+const pracLook = () => mode === 'practice' || prevText();
+const lyricEditable = () => textEdit() && !prevText();
 // Lyrics editing: a gutter left of each line with its voice-part tag (tap to change) and its time (tap to hear it).
 // The "[TB] " prefix lives in the gutter (data-prefix), so the words line up; it goes back into the text on save.
 // A section with no words: a dash under its label, a line of its own that takes a time like any other.
@@ -3413,7 +3425,7 @@ function lastSecOf(md, li) {
   return md.secSet?.[li]?.last?.sec ?? lastDefault();
 }
 function lastBtn(md, li, i) {
-  if (mode !== 'practice' || noAudio() || videoOnly()) return null;
+  if (!pracLook() || noAudio() || videoOnly()) return null;
   const sec = lastSecOf(md, li); if (!sec) return null;
   // Show it only when the section is clearly longer than that (its first timing to the next one for this part).
   const an = md === model ? piece.anchors : compAnchors(), k = an.findIndex(a => segOf(a, md) === i);
@@ -3820,7 +3832,7 @@ function renderLyrics() {
   scoreEl.contentEditable = ed ? 'true' : 'false'; scoreEl.spellcheck = false; lyrDirty = false;
   if (ed) scoreEl.setAttribute('aria-label', tx('Text editor')); else scoreEl.removeAttribute('aria-label');
   model = lyricModel(piece.score);
-  const rb = compRender ? h('button') : $('#rawBtn'); rb.hidden = !ed; rb.setAttribute('aria-pressed', ed && rawOn ? 'true' : 'false'); rawTa = null;
+  if (!compRender) syncTextBtns(); rawTa = null;
   if (ed && rawOn) { renderRaw(); closeTimePop(); if (keepY != null) main.scrollTop = keepY; return; }
   scoreEl.classList.toggle('hasparts', model.lineParts.some(Boolean));
   let prevLp = null;   // practice view: a small part label above the first line of each run of tagged lines
@@ -4265,7 +4277,8 @@ const rawTextNow = () => { const t = timingsText(); return rawLyricLines(piece.s
 /* ---------- "## Timings": every timestamp of the song, one per row ----------
    0:05     point 1  Ave, ave verum corpus
    T+B=0:12 point 2  natum de Maria virgine
-   0:20     point 4  (no text)
+   0:20     point 4
+   -        point 5  (no time)
    0:33     (not linked)
    In both text views, for songs with score points or unlinked times. Only rows that were changed, added or removed count;
    the words of a row name its line (the second line with the same words has " (2)"). */
@@ -4280,13 +4293,22 @@ function timingsList() {
   const { rows, lv, sv, lmd } = tpRows(), pts = sv?.score.points || [];
   if (!pts.length && !piece.loose?.length) return [];
   const names = segLabels(lmd);
-  return rows.map(r => {
+  const out = rows.map(r => {
     const P = (r.la || r.pa)?.parts || '', code = (P ? P.split('').join('+') + '=' : '') + fmtTs(r.t), k = r.la ? segOf(r.la, lmd) : -1;
     const pt = r.pa?.pid ? pts.findIndex(q => q.id === r.pa.pid) + 1 : 0, was = loosePt(r.lo, pts), cf = r.la && !r.pa ? lineConflicts(r.la).find(c => !c.lo) : null;
-    const place = pt ? 'point ' + pt : r.pa ? 'page ' + (r.pa.page + 1) : '', words = k >= 0 ? names[k] : r.lo ? (was ? `(not linked, was point ${was})` : '(not linked)') : '(no text)';
-    const cells = [code.padEnd(8), place && place.padEnd(9), words + (cf ? `  (point ${cf.n} is at ${fmtTs(cf.t)})` : '')].filter(Boolean);
-    return { r, text: cells.join(' '), target: place + '|' + (k >= 0 ? names[k] : r.lo ? 'loose' + r.t : ''), parts: P };
+    const place = pt ? 'point ' + pt : r.pa ? 'page ' + (r.pa.page + 1) : '', words = k >= 0 ? names[k] : r.lo ? (was ? `(not linked, was point ${was})` : '(not linked)') : '';
+    const cells = [code.padEnd(8), place && (words ? place.padEnd(9) : place), words + (cf ? `  (point ${cf.n} is at ${fmtTs(cf.t)})` : '')].filter(Boolean);
+    return { r, pt, text: cells.join(' '), target: place + '|' + (k >= 0 ? names[k] : r.lo ? 'loose' + r.t : ''), parts: P };
   });
+  // Points without a time, each after the point before it ("-" stands where the time goes).
+  const timed = new Set(rows.map(r => r.pa?.pid).filter(Boolean)), mp = lv && pts.length ? linkMaps(sv, lv.score, lmd) : null;
+  pts.forEach((q, i) => {
+    if (timed.has(q.id)) return;
+    const k = mp ? mp.ptSegs[i].find(x => mp.jumps.has(x)) : null; let at = 0;
+    if (i) out.forEach((x, n) => { if (x.pt === i) at = n + 1; });
+    out.splice(at, 0, { text: '-'.padEnd(8) + ' ' + ('point ' + (i + 1)).padEnd(9) + ' ' + (k != null ? names[k] + ' ' : '') + '(no time)', pt: i + 1, untimed: true });
+  });
+  return out;
 }
 const timingsText = () => timingsList().map(x => x.text).join('\n');
 // Applies the changed rows. A row with the same point and words and another time moves that timestamp; a row that is gone
@@ -4298,16 +4320,18 @@ function applyTimings(rows) {
   const RE = new RegExp(String.raw`^(?:([SATB](?:\+?[SATB]){0,3})=)?` + TS + String.raw`(?=\s|$)\s*(?:point\s+(\d+)(?=\s|$))?\s*(page\s+\d+)?\s*(.*)$`, 'i');
   for (const row of rows) {
     const i = left.findIndex(x => x.key === row); if (i >= 0) { left.splice(i, 1); continue; }
+    const u = row.match(/^[-–—]\s+point\s+(\d+)(?=\s|$)/i); if (u && pts[u[1] - 1]) continue;   // a point without a time (its time, if it had one, goes)
     const m = row.match(RE); if (!m || (m[3] && !pts[m[3] - 1])) { bad.push(row); continue; }
-    const words = m[5].replace(/\s*\((?:no text|not linked|point)[^)]*\)\s*$/i, '').trim(), k = words ? names.indexOf(words) : -1;
+    const words = m[5].replace(/\s*\((?:no text|no time|not linked|point)[^)]*\)\s*$/i, '').trim(), k = words ? names.indexOf(words) : -1;
     if (words && k < 0) { bad.push(row); continue; }
     add.push({ t: Math.round(tsToMs(m[2])), parts: m[1] ? normParts(m[1]) : '', pt: m[3] ? +m[3] : 0, k, page: m[4] || '', target: (m[3] ? 'point ' + +m[3] : (m[4] || '').toLowerCase()) + '|' + (words || '') });
   }
+  for (let i = left.length - 1; i >= 0; i--) if (left[i].untimed) left.splice(i, 1);   // nothing to take away there
   // A row that can't be read changes nothing: while there is one, no row is taken as removed.
   if (bad.length) toast(txn('{n} rows under “Timings” could not be read: {row}', bad.length, { row: bad[0] }), 6000);
   if (!add.length && (!left.length || bad.length)) return false;
   pushUndo(); takeActive = false;
-  const lA = lv ? [...ownOnly(viewAnchors(piece, lv))] : null, sA = sv ? [...viewAnchors(piece, sv)] : null; piece.loose = piece.loose || [];
+  const lA = lv ? [...ownOnly(viewAnchors(piece, lv))] : null, sA = sv ? ownOnly(viewAnchors(piece, sv)) : null; piece.loose = piece.loose || [];
   const gone = [], jobs = [];
   for (const n of add) {
     const i = left.findIndex(x => x.target === n.target && x.parts === n.parts), o = i >= 0 ? left.splice(i, 1)[0].r : null;
@@ -4319,9 +4343,10 @@ function applyTimings(rows) {
   const mp = lv && pts.length ? linkMaps(sv, lv.score, lmd) : null;
   for (const n of jobs) {
     const old = gone.find(g => fmtTs(g.r.t) === fmtTs(n.t)), t = old ? old.r.t : n.t, q = pts[n.pt - 1], sg = n.k >= 0 ? lmd.segs[n.k] : null;   // a row that only changed its link keeps the exact time
-    if (sg) { const tag = lmd.lineParts[sg.line] || ''; lA.push({ t, line: sg.line, ch: sg.ch, ...(n.parts && n.parts !== tag ? { parts: n.parts } : {}) }); }
+    if (sg) { const tag = lmd.lineParts[sg.line] || ''; const ps = n.parts && n.parts !== tag ? n.parts : '';
+      if (!lA.some(a => a.line === sg.line && a.ch === sg.ch && a.t === t && (a.parts || '') === ps)) lA.push({ t, line: sg.line, ch: sg.ch, ...(ps ? { parts: ps } : {}) }); }
     if (q) sA.push({ t, page: q.page, pt: q.pt.slice(), pid: q.id, ...(n.parts || (sg && lmd.lineParts[sg.line]) ? { parts: n.parts || lmd.lineParts[sg.line] } : {}) });
-    if (sg && q && !sg.fin && mp.segPt[n.k] !== n.pt - 1) { links.set(sg.line + ':' + sg.ch, { point: n.pt, line: sg.line, ch: sg.ch }); linked = true; }
+    if (sg && q && !sg.fin && (mp.segPt[n.k] !== n.pt - 1 || weakSeg(lmd, mp, n.k))) { links.set(sg.line + ':' + sg.ch, { point: n.pt, line: sg.line, ch: sg.ch }); linked = true; }
     if (!sg && !q) piece.loose.push({ t });
   }
   if (lA) setViewAnchors(piece, lv, lA.sort(byT)); if (sA) setViewAnchors(piece, sv, sA.sort(byT)); piece.loose.sort(byT);
@@ -4431,11 +4456,26 @@ function applyRawText(val, base, endA) {
   return true;
 }
 function commitRaw() { if (!applyRaw()) return false; renderLyrics(); return true; }
-function setRaw(on) {
-  if (on === rawOn) return;
-  if (on) commitLyricEdits(); else applyRaw();
-  rawOn = on; renderLyrics();
-  if (on && rawTa) rawTa.focus({ preventScroll: true });
+// The two buttons over the text: raw text with its codes, and a preview of practice. Leaving the preview goes back to the
+// look it was opened from. The line at the top of the view stays there, since rows differ in height between the looks.
+function setTextLook(raw, prev) {
+  if (!textEdit() || (raw === rawOn && prev === prevOn)) return;
+  closeBracketPop(); commitLyricEdits();
+  const top = main.getBoundingClientRect().top, y = main.scrollTop, part = y / (main.scrollHeight - main.clientHeight || 1);
+  const at = y > 0 ? segEls.findIndex(e => e?.isConnected && e.getBoundingClientRect().height && e.getBoundingClientRect().bottom > top) : -1;
+  const off = at >= 0 ? segEls[at].getBoundingClientRect().top - top : 0;
+  rawOn = raw; prevOn = prev; curIdx = -2; renderLyrics(); tick();
+  if (rawTa) rawTa.style.height = rawTa.scrollHeight + 4 + 'px';
+  if (at >= 0 && segEls[at]?.isConnected) main.scrollTop += segEls[at].getBoundingClientRect().top - top - off;
+  else main.scrollTop = part * (main.scrollHeight - main.clientHeight);
+  if (rawTa) rawTa.focus({ preventScroll: true });
+}
+function syncTextBtns() {
+  const on = textEdit(), pv = prevText();
+  for (const [id, down] of [['#rawBtn', rawOn && !pv], ['#txPrevBtn', pv]]) { $(id).hidden = !on; $(id).setAttribute('aria-pressed', on && down ? 'true' : 'false'); }
+  if (!on) return;
+  main.className = pv ? 'mode-practice' : 'mode-sync';
+  $('#hint').textContent = pv ? tx('Preview: this is how the text looks in practice. Tap the eye again to go on editing.') : HINTS.lyrics.sync;
 }
 function renderRaw() {
   scoreEl.contentEditable = 'false'; scoreEl.classList.add('rawmode');
@@ -4444,6 +4484,7 @@ function renderRaw() {
   rawTa.value = rawBase;
   // Grow with the text. Collapsing to measure would shrink the page and pull the scroll position up, so put it back.
   const fit = () => {
+    if (!rawTa) return;   // the look was switched before the next frame
     const sc = [main, document.scrollingElement].map(el => [el, el.scrollTop]);
     rawTa.style.height = 'auto'; rawTa.style.height = rawTa.scrollHeight + 4 + 'px';
     for (const [el, y] of sc) if (el.scrollTop !== y) el.scrollTop = y;
@@ -4584,7 +4625,7 @@ function renumberLinks(ids0) {
   });
   if (gone.size) {
     const an = viewAnchors(piece, sv), kept = new Set(lv ? ownOnly(viewAnchors(piece, lv)).map(a => a.id).filter(Boolean) : []);
-    piece.loose = [...(piece.loose || []).map(a => gone.has(a.pid) ? { t: a.t } : a), ...an.filter(a => gone.has(a.pid) && !kept.has(a.id)).map(a => ({ t: a.t }))].sort((a, b) => a.t - b.t);
+    piece.loose = [...(piece.loose || []).map(a => gone.has(a.pid) ? { t: a.t } : a), ...an.filter(a => gone.has(a.pid) && !a.via && !kept.has(a.id)).map(a => ({ t: a.t }))].sort((a, b) => a.t - b.t);
     setViewAnchors(piece, sv, an.filter(a => !gone.has(a.pid)));
   }
   vCache = null; compIdx = -2;
@@ -6702,10 +6743,10 @@ function highlight(force) {
   const a = piece.anchors; let cur = curIdx >= 0 ? a[curIdx] : null;
   if (piece.score.kind === 'lyrics') {
     if (!model) return;
-    const vc = mode === 'practice' ? verses() : null;
+    const pl = pracLook(), vc = pl ? verses() : null;
     let cs = cur ? routeSegs(a, model, vc && vc.v > 0 && vc.md === model ? vc.map.fwd : null)[curIdx] : -1;
     if (manualOn()) cs = manSeg < model.segs.length ? manSeg : -1;
-    if (mode !== 'sync' && isFin(model, cs)) cs = -1;   // after the end of the last line nothing is lit
+    if ((mode !== 'sync' || pl) && isFin(model, cs)) cs = -1;   // after the end of the last line nothing is lit
     const rr = mode === 'sync' && rerec;
     let ns = rr ? rerec.seg : mode === 'sync' ? nextSegFor(cs) : -1;
     if (ns >= model.segs.length) ns = -1;
@@ -6714,8 +6755,8 @@ function highlight(force) {
     const hc = rr && !rerec.auto ? -1 : cs;
     if (force || hc !== lastCs || ns !== lastNs) {
       scoreEl.querySelectorAll('.seg.cur, .seg.next, .seg.rrnext').forEach(e => e.classList.remove('cur', 'next', 'rrnext'));
-      if (hc >= 0 && mode !== 'breaks') lightRow(segEls[hc], mode === 'practice');
-      if (ns >= 0 && ns !== hc) segEls[ns]?.classList.add(rr ? 'rrnext' : 'next');
+      if (hc >= 0 && mode !== 'breaks') lightRow(segEls[hc], pl);
+      if (ns >= 0 && ns !== hc && (!pl || rr)) segEls[ns]?.classList.add(rr ? 'rrnext' : 'next');
       const target = rr ? (ns >= 0 ? segEls[ns] : null) : (cs >= 0 && mode !== 'breaks') ? segEls[cs] : (mode === 'sync' && ns >= 0 ? segEls[ns] : null);
       if (target && (rr ? ns !== lastNs || force : cs !== lastCs || force) && mode !== 'breaks') follow(target);
       lastCs = hc; lastNs = ns; markOther();
@@ -6844,6 +6885,7 @@ function setMode(m, silent) {
   if (m === 'breaks' && piece.score?.kind !== 'lyrics') m = 'practice';
   if ((m === 'points' || m === 'margins') && !isPages()) m = 'practice';
   if (m !== mode) rerec = null;
+  const leftPrev = prevOn && m !== 'sync'; if (leftPrev) prevOn = false;
   if (mode === 'practice' && m !== 'practice') letFollow();
   const leftMargins = mode === 'margins' && m !== 'margins';
   mode = m; takeActive = false; navSoon(); $('#pieceView').classList.toggle('practicing', m === 'practice');
@@ -6866,8 +6908,8 @@ function setMode(m, silent) {
   if (m !== 'sync' && m !== 'points') ptEdit = false;
   if (kind === 'pages' && m === 'sync') $('#hint').textContent = points().length ? tx('Press Next as the music reaches each point. To add, move or remove points, tap Edit points.') : tx('Tap Edit points to add numbered points, then press play and Next at each one.');
   if (ptOn()) { if (selPoint == null || selPoint >= points().length) selPoint = points().length - 1; updatePointsHint(); }
-  if (piece.score?.kind === 'lyrics' && (scoreEl.isContentEditable || !!rawTa?.isConnected) !== lyricEditable()) renderLyrics();
-  $('#rawBtn').hidden = !lyricEditable();
+  if (piece.score?.kind === 'lyrics' && (leftPrev || (scoreEl.isContentEditable || !!rawTa?.isConnected) !== lyricEditable())) renderLyrics();
+  syncTextBtns();
   if (isPages()) { renderDots(); renderMargins(); }
   if (splitOn()) { renderCompPoints(); if (piece.alt?.score?.kind === 'lyrics' && compEl.classList.contains('editing') !== (m !== 'practice')) renderComp(); }
   if (leftMargins && pdfDoc) drawPdfPages(++renderToken);   // sharper now that the kept part is wider
@@ -6895,8 +6937,9 @@ window.tpDirty = () => { if (!tpOpen || $('#tpanel').hidden) return; cancelAnima
 function tpRows() {
   const { lv, sv } = viewsOf(piece), rows = [];
   const lmd = lv ? (lv.active ? model || lyricModel(lv.score) : lyricModel(lv.score)) : null;
-  if (sv) for (const a of viewAnchors(piece, sv)) rows.push({ t: a.t, pa: a });
-  if (lv) for (const a of viewAnchors(piece, lv)) { const r = a.id && rows.find(x => !x.la && x.pa?.id === a.id); if (r) r.la = a; else if (!a.via) rows.push({ t: a.t, la: a }); }
+  const mp = lv && sv ? linkMaps(sv, lv.score, lmd) : null;
+  if (sv) for (const a of ownOnly(viewAnchors(piece, sv))) rows.push({ t: a.t, pa: a });
+  if (lv) for (const a of viewAnchors(piece, lv)) { const r = a.id && rows.find(x => !x.la && x.pa?.id === a.id); if (r && (!a.via || mp.jumps.has(segOf(a, lmd)))) r.la = a; else if (!a.via) rows.push({ t: a.t, la: a }); }   // a line that only follows its point (Auto) is not a link: it isn't named
   for (const a of piece.loose || []) rows.push({ t: a.t, lo: a });
   rows.sort((a, b) => a.t - b.t);
   return { rows, lv, sv, lmd };
@@ -6977,6 +7020,9 @@ function tpEdit(r, op, v) {
   else if (op === 'line') { if (r.la) drop(lList, r.la); r.la = null; if (v !== '') { const sg = lmd.segs[+v]; r.la = { t: r.t, line: sg.line, ch: sg.ch }; lList.push(r.la); } }
   else if (op === 'point') { if (r.pa) drop(pList, r.pa); r.pa = null; if (v !== '') { const q = pts[+v]; r.pa = { t: r.t, page: q.page, pt: q.pt.slice(), pid: q.id }; pList.push(r.pa); } }
   if (op === 'line' || op === 'point') { if (r.la || r.pa) { if (r.lo) drop(piece.loose, r.lo); } else if (!r.lo) piece.loose.push({ t: r.t }); }
+  // Linking a section without words to a point by hand is a real link ("@N"), as opposed to following in order.
+  if ((op === 'line' || op === 'point') && r.la && r.pa?.pid) { const mp = linkMaps(sv, lv.score, lmd), k = segOf(r.la, lmd), sg = lmd.segs[k];
+    if (weakSeg(lmd, mp, k)) lv.score.links = [...(lv.score.links || [...mp.jumps].map(([x, i]) => ({ point: i + 1, line: lmd.segs[x].line, ch: lmd.segs[x].ch }))), { point: pts.findIndex(q => q.id === r.pa.pid) + 1, line: sg.line, ch: sg.ch }]; }
   for (const l of [lList, pList, piece.loose]) l?.sort((a, b) => a.t - b.t);
   deriveLinked(op === 'point' ? 'sheet' : 'lyrics'); refreshGutter();
   savePiece(); curIdx = -2; compIdx = -2; renderDots(); tick(); renderTPanel();
@@ -7023,7 +7069,8 @@ function tpFollow(force) {
   if (!viewHeld(list) && (rr.top < lr.top || rr.bottom > lr.bottom)) list.scrollTop += rr.top - lr.top - lr.height / 3;
 }
 $('#timesBtn').addEventListener('click', () => setTPanel(!tpOpen));
-$('#rawBtn').addEventListener('click', () => setRaw(!rawOn));
+$('#rawBtn').addEventListener('click', () => setTextLook(prevOn || !rawOn, false));
+$('#txPrevBtn').addEventListener('click', () => setTextLook(rawOn, !prevOn));
 $('#tpClose').addEventListener('click', () => setTPanel(false));
 $('#tpAdd').addEventListener('click', tpAdd);
 
@@ -7290,8 +7337,7 @@ scoreEl.addEventListener('click', e => {
   if (piece.score.kind === 'lyrics') {
     const w = e.target.closest('.w'), sg = e.target.closest('.seg');
     if (mode === 'breaks' && w) toggleBreak(+w.dataset.line, +w.dataset.ch);
-    else if (mode === 'sync') { /* editing the text */ }
-    else if (mode === 'practice' && sg) seekToSeg(+sg.dataset.i);
+    else if (pracLook() && sg) seekToSeg(+sg.dataset.i);
     return;
   }
   if (mode === 'margins' || staffOn() || e.target.closest('.staff')) return;
@@ -7934,7 +7980,7 @@ async function editScoreFiles(change) {
   sc.points = pts.filter(q => { const np = pmap.get(q.page); if (np == null) { gone.add(q.id); return false; } q.page = np; return true; });
   const list = viewAnchors(piece, v).filter(a => !(a.page != null && pmap.get(a.page) == null)).map(a => a.page != null ? Object.assign(a, { page: pmap.get(a.page) }) : a);
   setViewAnchors(piece, v, list);
-  piece.loose = [...(piece.loose || []), ...viewAnchors(piece, v).filter(a => gone.has(a.pid)).map(a => ({ t: a.t }))];
+  piece.loose = [...(piece.loose || []), ...ownOnly(viewAnchors(piece, v)).filter(a => gone.has(a.pid)).map(a => ({ t: a.t }))];
   setViewAnchors(piece, v, viewAnchors(piece, v).filter(a => !gone.has(a.pid)));
   renumberLinks(ids0);
   vCache = null; await savePiece(true); closeSheet();

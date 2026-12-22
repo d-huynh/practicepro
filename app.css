@@ -449,6 +449,8 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 /* Raw text toggle: fixed top-right corner of the text pane (left of the section map when it shows), independent of the zoom pill. */
 .rawfab { position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); top: 8px; z-index: 6; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); box-shadow: 0 2px 10px rgba(0,0,0,.2); cursor: pointer; }
 .pane.hasmap .rawfab { right: calc(clamp(84px, 24%, 150px) + 8px); }
+/* Preview: beside it, on the left. */
+.rawfab.prevfab { margin-right: 52px; }
 .rawfab[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .timesbtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 #timesBtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -975,12 +977,12 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 .fullbtn[aria-pressed="true"] .fs-out { display: inline; }
 #pieceView.pdffull > header.bar, #pieceView.pdffull #editBar, #pieceView.pdffull #banner, #pieceView.pdffull #dock,
 #pieceView.pdffull .scorewrap > .divider, #pieceView.pdffull .scorewrap > .cpane, #pieceView.pdffull #tpanel,
-#pieceView.pdffull #rawBtn { display: none !important; }
+#pieceView.pdffull .rawfab { display: none !important; }
 #pieceView.pdffull .scorewrap > .pane { flex: 1 1 0 !important; }
 #pieceView.pdffull .scorewrap.editsplit > .pane::after { display: none; }
 /* Same, from the Points row: playback and timing controls (the dock) stay, since sync timing needs them. */
 #pieceView.pdffull-pr > header.bar, #pieceView.pdffull-pr #editBar, #pieceView.pdffull-pr #banner,
 #pieceView.pdffull-pr .scorewrap > .divider, #pieceView.pdffull-pr .scorewrap > .cpane, #pieceView.pdffull-pr #tpanel,
-#pieceView.pdffull-pr #rawBtn { display: none !important; }
+#pieceView.pdffull-pr .rawfab { display: none !important; }
 #pieceView.pdffull-pr .scorewrap > .pane { flex: 1 1 0 !important; }
 #pieceView.pdffull-pr .scorewrap.editsplit > .pane::after { display: none; }
