@@ -3995,7 +3995,7 @@ document.addEventListener('click', e => {
   if (mode !== 'sync' || !scoreEl.isContentEditable || !scoreEl.contains(e.target) || e.target.closest('.gtag') || !getSelection().isCollapsed) return;
   const row = e.target.closest('.erow, .ebar, .dashed'); if (!row || rowWords(row)) return;
   if (!e.target.closest('.rodash') && !row.classList.contains('erow') && !caretDash()?.after) return;
-  scoreEl.focus({ preventScroll: true }); caretAfterDash(row);
+  scoreEl.focus({ preventScroll: true }); caretAfterDash(row); if (!lyrDirty) edCaretEl = row;
 });
 // Backspace after a dash steps back before it, Delete never pulls a dash up into the line above, Enter goes on below the dash.
 let dashEnter = false;
