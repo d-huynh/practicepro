@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Builds the review version into next/: `npm run build:next`.
+// Builds the preview version into next/: `npm run build:next`.
 // It is the current app with the TypeScript files of src/next/app/ in place of the ones with the same name in src/app/.
 // Until the switch those must stay the same program: with the types taken away, each has to match its .js file, so a bug
 // fixed in one place and not in the other stops the build.
-// The review version lives on the same site as the current app, and browsers keep one storage per site. Every storage name
+// The preview version lives on the same site as the current app, and browsers keep one storage per site. Every storage name
 // is therefore renamed here, to one of the same length (the code cuts names by length) that the current app never cleans up.
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -28,7 +28,7 @@ const strip = (code, loader) => transformSync(code, { loader, target: 'es2023', 
 const parts = names.map(f => {
   if (!has(f)) return read(`src/app/${f}`);
   const a = strip(read(`src/app/${f}`), 'js'), b = strip(read(`src/next/app/${f.replace(/\.js$/, '.ts')}`), 'ts');
-  if (a !== b) { const x = a.split('\n'), y = b.split('\n'), i = x.findIndex((l, n) => l !== y[n]); fail(`src/next/app/${f.replace(/\.js$/, '.ts')} no longer matches src/app/${f}:\n  current: ${x[i]}\n  review:  ${y[i]}`); }
+  if (a !== b) { const x = a.split('\n'), y = b.split('\n'), i = x.findIndex((l, n) => l !== y[n]); fail(`src/next/app/${f.replace(/\.js$/, '.ts')} no longer matches src/app/${f}:\n  current: ${x[i]}\n  preview: ${y[i]}`); }
   return b;
 });
 
@@ -46,20 +46,20 @@ function put(f, s) {
 }
 put('app.js', "(() => {\n'use strict';\n" + parts.join('') + '})();\n');
 for (const f of ['theme.js', 'i18n.js', 'format.js', 'cloud.js']) put(f, read(f));
-put('review.js', read('src/next/review.js'));
+put('preview.js', read('src/next/preview.js'));
 put('sw.js', read('sw.js'));
 const swap = (s, a, b) => s.includes(a) ? s.replace(a, b) : fail(`index.html: "${a}" not found, update tools/build-next.mjs`);
 let html = read('index.html');
-html = swap(html, '<title>PracticePro</title>', '<title>PracticePro Review</title>\n<meta name="robots" content="noindex">');
-html = swap(html, 'content="PracticePro">', 'content="PP Review">');
+html = swap(html, '<title>PracticePro</title>', '<title>PracticePro Preview</title>\n<meta name="robots" content="noindex">');
+html = swap(html, 'content="PracticePro">', 'content="PP Preview">');
 html = swap(html, '<a href="admin.html" style="opacity:.7">Upload to your cloud storage</a><a class="btn keybtn" id="keyBtn" href="admin.html" hidden></a>', '<a class="btn keybtn" id="keyBtn" hidden></a>');
-html = swap(html, '<script src="cloud.js"></script>', '<script src="cloud.js"></script>\n<script src="review.js"></script>');
+html = swap(html, '<script src="cloud.js"></script>', '<script src="cloud.js"></script>\n<script src="preview.js"></script>');
 put('index.html', html);
-const mf = JSON.parse(read('manifest.webmanifest')); mf.name = 'PracticePro Review'; mf.short_name = 'PP Review'; delete mf.file_handlers;
+const mf = JSON.parse(read('manifest.webmanifest')); mf.name = 'PracticePro Preview'; mf.short_name = 'PP Preview'; delete mf.file_handlers;
 writeFileSync(join(out, 'manifest.webmanifest'), JSON.stringify(mf, null, 2) + '\n');
 
 // 3. Version stamp with the hash of every file, as tools/stamp-version.sh makes it for the current app.
-const files = ['index.html', 'app.css', 'themes.css', 'theme.js', 'i18n.js', 'format.js', 'app.js', 'cloud.js', 'review.js', 'config.js', 'vendor/fflate.js', 'vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
+const files = ['index.html', 'app.css', 'themes.css', 'theme.js', 'i18n.js', 'format.js', 'app.js', 'cloud.js', 'preview.js', 'config.js', 'vendor/fflate.js', 'vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
 const now = new Date().toISOString(), v = now.slice(0, 16).replace(/-/g, '.').replace('T', '-').replace(':', '');
 writeFileSync(join(out, 'version.js'), `// Set by tools/build-next.mjs.\nself.PP_VERSION = '${v}';\nself.PP_BUILT = '${now.slice(0, 19)}Z';\nself.PP_FILES = {\n${files.map(f => existsSync(join(out, f)) ? `  '${f}': '${createHash('sha256').update(readFileSync(join(out, f))).digest('hex').slice(0, 16)}',\n` : fail('missing ' + f)).join('')}};\n`);
-console.log(`review version ${v}, ${ts.length} of ${names.length} files in TypeScript`);
+console.log(`preview version ${v}, ${ts.length} of ${names.length} files in TypeScript`);

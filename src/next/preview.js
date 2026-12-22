@@ -1,4 +1,4 @@
-// Only in the review version (next/): a label, and a button that copies the songs of the current app.
+// Only in the preview version (next/): a label, and a button that copies the songs of the current app.
 // The current app's data is only ever read here.
 (() => {
 'use strict';
@@ -44,9 +44,9 @@ async function copySheet() {
         copySettings(); db.close(); location.reload();
       } catch (e) { go.disabled = false; go.textContent = 'Try again'; renderLibrary(); toast('Copying stopped: ' + (e?.message || e), 6000); }
     } }, `Copy ${songs.length} ${songs.length === 1 ? 'song' : 'songs'} (${fmtSize(size)})`);
-    openSheet('Copy my songs', h('p', { style: 'margin:0' }, 'Copies the songs, playlists and settings of the current app into this review version. The current app stays as it is, and changes made here don’t go back.'), go, h('button', { class: 'btn', type: 'button', onclick: closeSheet }, 'Cancel'));
+    openSheet('Copy my songs', h('p', { style: 'margin:0' }, 'Copies the songs, playlists and settings of the current app into this preview version. The current app stays as it is, and changes made here don’t go back.'), go, h('button', { class: 'btn', type: 'button', onclick: closeSheet }, 'Cancel'));
   } catch (e) { db.close(); toast('Copying stopped: ' + (e?.message || e), 6000); }
 }
-document.querySelector('.lib-inner').prepend(h('div', { class: 'note', id: 'reviewNote', style: 'display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between' },
-  h('span', null, h('b', null, 'Review version. '), 'It has its own copy of your songs and can’t upload.'), h('button', { class: 'btn', type: 'button', onclick: copySheet }, 'Copy my songs')));
+document.querySelector('.lib-inner').prepend(h('div', { class: 'note', id: 'previewNote', style: 'display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between' },
+  h('span', null, h('b', null, 'Preview version. '), 'It has its own copy of your songs and can’t upload.'), h('button', { class: 'btn', type: 'button', onclick: copySheet }, 'Copy my songs')));
 })();

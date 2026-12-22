@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { existsSync } from 'node:fs';
-// Every test runs against the live app; with a built review version (next/) also against that one.
+// Every test runs against the live app; with a built preview version (next/) also against that one.
 const port = 4173, origin = `http://localhost:${port}`;
 const use = path => ({ baseURL: `${origin}${path}`, viewport: { width: 1100, height: 800 } });
 export default defineConfig({

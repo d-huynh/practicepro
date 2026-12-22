@@ -69,9 +69,9 @@ All translations live in one file, `i18n.js`. Each entry is `'English text': { d
 
 `app.js` is joined from the files in `src/app/`, in name order. **Edit those, never `app.js`.** They are pieces of one script and share one scope. `tools/join-app.sh` joins them; `tools/stamp-version.sh` runs it too. If `app.js` was changed by hand or by a merge, the script stops and says so.
 
-## Review version (`next/`)
+## Preview version (`next/`)
 
-The code migration grows in a review version, while the current app keeps running. `npm run build:next` builds it into `next/`, which is not committed: `.github/workflows/pages.yml` builds it on GitHub and publishes both versions on every push to `main` (Settings › Pages › Source is set to **GitHub Actions**). It is the current app with the TypeScript files of `src/next/app/` in place of the same-named ones in `src/app/`. The build checks all types, and stops when a TypeScript file and its `.js` file are no longer the same program, so a bug fix has to go into both.
+The code migration grows in a preview version, while the current app keeps running. `npm run build:next` builds it into `next/`, which is not committed: `.github/workflows/pages.yml` builds it on GitHub and publishes both versions on every push to `main` (Settings › Pages › Source is set to **GitHub Actions**). It is the current app with the TypeScript files of `src/next/app/` in place of the same-named ones in `src/app/`. The build checks all types, and stops when a TypeScript file and its `.js` file are no longer the same program, so a bug fix has to go into both.
 
 It has its own storage names (see `tools/build-next.mjs`), because both versions share the browser's storage for the site, and it can't upload. **Copy my songs** copies the current app's songs into it; nothing goes back.
 

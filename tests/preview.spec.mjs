@@ -1,4 +1,4 @@
-// The review version (next/) shares the browser's storage with the current app, and must leave that alone.
+// The preview version (next/) shares the browser's storage with the current app, and must leave that alone.
 import { existsSync } from 'node:fs';
 import { test, expect, song } from './helpers.mjs';
 
@@ -15,7 +15,7 @@ const everything = page => page.evaluate(async () => {
   db.close(); return out;
 });
 
-test('the review version leaves the current app alone', async ({ page }) => {
+test('the preview version leaves the current app alone', async ({ page }) => {
   await page.context().route(u => u.hostname !== 'localhost', r => r.abort());
   await page.goto(LIVE); await ready(page);
   await page.evaluate(async s => {
@@ -29,13 +29,13 @@ test('the review version leaves the current app alone', async ({ page }) => {
   expect(Object.keys(before.files).length).toBe(1);
 
   await page.goto(NEXT); await ready(page);
-  await expect(page.locator('#reviewNote')).toBeVisible();
+  await expect(page.locator('#previewNote')).toBeVisible();
   await expect(page.locator('#pieceList')).not.toContainText('Test song');
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await page.reload(); await ready(page);
   expect(await everything(page)).toEqual(before);
 
-  await page.locator('#reviewNote button').click();
+  await page.locator('#previewNote button').click();
   await page.getByRole('button', { name: /^Copy 1 song/ }).click();
   await expect(page.locator('#pieceList')).toContainText('Test song');
   await ready(page);
@@ -46,19 +46,19 @@ test('the review version leaves the current app alone', async ({ page }) => {
   expect(await everything(page)).toEqual(before);
 });
 
-test('opening the review version first does not break the current app', async ({ page }) => {
+test('opening the preview version first does not break the current app', async ({ page }) => {
   await page.context().route(u => u.hostname !== 'localhost', r => r.abort());
   await page.goto(NEXT); await ready(page);
-  await page.locator('#reviewNote button').click();
+  await page.locator('#previewNote button').click();
   await expect(page.locator('#toast')).toContainText('no songs');
   await page.goto(LIVE); await ready(page);
   await expect(page.locator('#pieceList')).toContainText('Jingle Bells');
-  // The current app's own clean-up leaves the review version's files in place.
+  // The current app's own clean-up leaves the preview version's files in place.
   const n = await page.evaluate(async () => (await caches.keys()).filter(k => k.startsWith('pn-')).length);
   expect(n).toBeGreaterThan(0);
 });
 
-test('the review version offers no uploads', async ({ page }) => {
+test('the preview version offers no uploads', async ({ page }) => {
   await page.goto(NEXT); await ready(page);
   expect(await page.locator('a[href*="admin"]').count()).toBe(0);
   expect(await page.evaluate(async () => (await (await fetch('app.js')).text() + await (await fetch('cloud.js')).text()).includes("'admin.html"))).toBe(false);

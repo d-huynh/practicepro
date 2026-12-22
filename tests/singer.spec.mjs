@@ -147,3 +147,49 @@ for (const [lang, word] of [['en', 'New piece'], ['de', 'Neues Stück'], ['uk', 
   if (word) await expect(page.locator('#newBtn')).toHaveText(word); else await expect(page.locator('#newBtn')).not.toHaveText('New piece');
   expect(errors).toEqual([]);
 });
+
+test.describe('nothing gets lost', () => {
+  test('dragging a point moves it and keeps its time', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'a mouse drag; phones move points with the same code');
+    await start(page); await openExample(page);
+    await page.locator('#editBtn').click(); await inApp(page, 'setPtEdit(true)');
+    const at = () => inApp(page, `(q => ({ id: q.id, pt: q.pt, t: piece.anchors.find(a => a.pid === q.id)?.t }))(points()[1])`), was = await at();
+    const b = await page.locator('.pnum[data-q="1"]').first().boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
+    await page.mouse.move(b.x + 40, b.y + 30, { steps: 4 }); await page.mouse.up();
+    const now2 = await at(); expect(now2.id).toBe(was.id); expect(now2.t).toBe(was.t); expect(now2.pt).not.toEqual(was.pt);
+    await inApp(page, `$('#ptUndoBtn').onclick()`); expect((await at()).pt).toEqual(was.pt);
+  });
+  test('duplicating, replacing and removing a track keeps the times', async ({ page }) => {
+    await start(page); await openExample(page);
+    const times = () => inApp(page, `piece.anchors.map(a => a.t)`), was = await times(), n = await inApp(page, 'piece.tracks.length');
+    await inApp(page, 'duplicateTrack(piece.tracks[0])'); expect(await inApp(page, 'piece.tracks.length')).toBe(n + 1);
+    await inApp(page, `(async () => { const b = (await idb.get('media', piece.tracks[0].id)).blob; await replaceTrackAudio(piece.tracks[1], new File([b, new Uint8Array(64)], 'Tenor.mp3', { type: b.type })); })()`);
+    expect(await inApp(page, 'piece.tracks.length')).toBe(n + 1); expect(await times()).toEqual(was);
+    await inApp(page, 'removeTrack(piece.tracks[1].id)');
+    expect(await inApp(page, 'piece.tracks.length')).toBe(n); expect(await times()).toEqual(was);
+    expect((await stored(page, EXAMPLE)).tracks.length).toBe(n);
+  });
+  test('re-recording replaces only the marked line', async ({ page }) => {
+    await start(page); const ex = await stored(page, EXAMPLE);
+    await openSong(page, song({ tracks: [ex.tracks[0]] }));
+    await page.locator('#editBtn').click();
+    const list = () => inApp(page, 'piece.anchors.map(a => [a.line, a.parts || "", a.t])'), was = await list();
+    await inApp(page, 'startRerec(segOf({ line: 6, ch: 0 }))');
+    await inApp(page, 'audio.pause()'); await inApp(page, 'seekTo(12600)'); await page.locator('#nextBtn').click();
+    const now2 = await list(); expect(now2.length).toBe(was.length);
+    const changed = now2.filter(x => !was.some(y => JSON.stringify(y) === JSON.stringify(x)));
+    expect(changed.length).toBe(1); expect(changed[0][0]).toBe(6);
+  });
+  for (const [pick, title, count] of [['Keep mine', 'Mine now', 1], ['Use the file’s', 'Test song', 1], ['Keep both', 'Mine now', 2]]) test(`a changed song asks which version to keep: ${pick}`, async ({ page }) => {
+    await start(page); await openSong(page, song());
+    const f = await inApp(page, 'JSON.stringify(mapJSON(piece))');
+    await page.evaluate(async () => { const p = await PP.idb.get('pieces', 'test-song'); p.title = 'Mine now'; p.updated = Date.now(); await PP.idb.put('pieces', p); });
+    await page.reload(); await page.waitForFunction(() => window.PPBoot?.started());
+    page.evaluate(j => window.__pp('importFile')(new File([j], 'song.json', { type: 'application/json' })), f).catch(() => {});
+    await page.locator('.sheet button', { hasText: pick }).first().click();
+    await expect(page.locator('#pieceView')).toBeVisible();
+    const all = await page.evaluate(async () => (await PP.idb.all('pieces')).filter(p => !p.demo).map(p => [p.id, p.title]));
+    expect(all.length).toBe(count); expect(all.find(x => x[0] === 'test-song')[1]).toBe(title);
+  });
+});
