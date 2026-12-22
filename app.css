@@ -399,8 +399,9 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .seekrow:has(.navmarks.labels:not([hidden])) .navmarks { top: 9px; }
 /* Position bar: thin, borderless, all accent (played part full, the rest a faint tint). The input stays 40px tall
    (negative margins keep the row slim) so it is easy to grab; the 16px thumb matches navMarks()' 8px insets.
+   It sits above the section ticks, so the thumb covers them.
    --p (0..1) is set by updateTimes() and while dragging. */
-#seek { --p: 0; flex: 1; width: 100%; min-width: 0; height: 40px; margin: -10px 0; padding: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
+#seek { --p: 0; position: relative; z-index: 1; flex: 1; width: 100%; min-width: 0; height: 40px; margin: -10px 0; padding: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
 #seek:focus { outline: none; }
 #seek:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
 #seek::-webkit-slider-runnable-track { height: 4px; border: 0; border-radius: 2px;
@@ -467,7 +468,8 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 #progLarge .trackbtn { flex: 1 1 0; text-align: left; }
 @media (max-width: 420px) { #progLarge .play { width: 56px; height: 56px; } #progLarge .jump { width: 40px; height: 46px; } #progLarge .btn.icon { min-width: 40px; } .transportL { gap: 4px; } }
 @media (max-width: 360px) { #progLarge .play { width: 52px; height: 52px; } #progLarge .jump { width: 34px; } .transportL { gap: 2px; } }
-/* Record times (Edit): a ring with a red dot beside Play; filled red while on. */
+/* Record times (Edit): a ring with a red dot; filled red while on. Large skin: at the left end, so Play stays centred
+   and the right end stays empty. */
 .recbtn[hidden], #undoIco[hidden] { display: none !important; }
 .recdot { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--danger); display: grid; place-items: center; box-sizing: border-box; }
 .recdot::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--danger); }
@@ -476,9 +478,10 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 #progLarge .recdot { width: 42px; height: 42px; }
 #progLarge .recdot::before { width: 18px; height: 18px; }
 #undoIco { border: 0; background: transparent; box-shadow: none; transform: none; }
-/* Phones, large skin: with the record button in the row, the empty loop spot goes to the track name. */
-@media (max-width: 420px) { .ctlrow .recbtn { width: 36px; } #progLarge .recbtn { width: 42px; } .recdot { width: 30px; height: 30px; } #progLarge .recdot { width: 38px; height: 38px; }
-  .ctlrowL:has(#recBtn:not([hidden])) .loopgrpL { flex: 0 0 auto; } .ctlrowL:has(#recBtn:not([hidden])) .jump:not(.recbtn) { width: 36px; } .ctlrowL:has(#recBtn:not([hidden])) .transportL { gap: 2px; } }
+#progLarge .trackgrpL:has(#recBtn:not([hidden])) .trackbtn { flex: 0 1 auto; }
+/* Phones, large skin: in Edit the record button and Undo take the track name's place (the title row has the track too). */
+@media (max-width: 420px) { .ctlrow .recbtn { width: 36px; } .recdot { width: 30px; height: 30px; } #progLarge .recbtn { width: 38px; } #progLarge .recdot { width: 36px; height: 36px; }
+  .trackgrpL:has(#recBtn:not([hidden])) :is(#trackBtn, #voiceBtn) { display: none !important; } #progLarge .trackgrpL #undoIco { min-width: 32px; padding: 0; } }
 /* Playback control picker (Settings sheet): a small drawing of each skin instead of a text label. */
 .skinpick button { flex: 1; display: flex; align-items: center; justify-content: center; padding: 8px 10px; }
 .skinpick svg { color: var(--muted); }
@@ -543,7 +546,9 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 /* Sheets */
 .sheet { position: fixed; inset: 0; z-index: 20; background: rgba(8,10,20,.45); display: flex; align-items: flex-end; justify-content: center; }
 .sheet-panel { background: var(--surface); width: 100%; max-width: 640px; max-height: 88%; overflow-y: auto; border-radius: 16px 16px 0 0; padding-block: 16px calc(20px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 14px; }
-.sheet-head { display: flex; align-items: center; gap: 8px; }
+/* The title row stays at the top while the sheet scrolls, so Close is always in reach. */
+.sheet-panel { scroll-padding-top: 72px; }
+.sheet-head { position: sticky; top: -16px; z-index: 5; flex: none; margin-top: -16px; padding-block: 12px 8px; background: var(--surface); display: flex; align-items: center; gap: 8px; }
 .sheet-head h2 { flex: 1; margin: 0; font-size: 1.2rem; }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field label, .lbl2 { font-weight: 700; font-size: .92rem; }
@@ -673,7 +678,7 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .pw-lines .gapl { height: .5em; }
 .linkbtn { border: 0; background: none; color: var(--accent); font-weight: 700; padding: 4px 0; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
 /* --dock-h: height of the player bar, 0 while it is hidden (app.js), so messages sit above the playback controls. */
-#toast { position: fixed; left: 50%; width: max-content; bottom: max(24px + env(safe-area-inset-bottom, 0px), var(--dock-h, 0px) + 10px); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 14px; border-radius: 10px; font-size: .92rem; max-width: min(92vw, 460px); z-index: 30; opacity: 0; pointer-events: none; transition: opacity .2s; text-align: center; }
+#toast { position: fixed; left: 50%; width: max-content; bottom: max(24px + env(safe-area-inset-bottom, 0px), var(--dock-h, 0px) + 10px); transform: translateX(-50%); background: var(--hl); color: var(--hl-ink); border: 1px solid color-mix(in srgb, var(--hl) 78%, var(--hl-ink)); box-shadow: 0 4px 16px rgba(0,0,0,.25); padding: 10px 14px; border-radius: 10px; font-size: .92rem; max-width: min(92vw, 460px); z-index: 30; opacity: 0; pointer-events: none; transition: opacity .2s; text-align: center; }
 #toast.show { opacity: 1; }
 .sheet:not([hidden]) ~ #toast { bottom: auto; top: calc(16px + env(safe-area-inset-top, 0px)); }
 @media (min-width: 720px) { .lyrics { padding-left: 24px; padding-right: 24px; } }
@@ -773,7 +778,8 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .navstrip { position: relative; height: 30px; }
 .navtabs.aligned.more::before { content: '‹'; position: sticky; left: -8px; float: left; width: 8px; margin-left: -8px; line-height: 28px; color: var(--accent); font-weight: 700; pointer-events: none; z-index: 1; }
 /* Aligned: text starts at the section's tick; a short tick-coloured edge on the left echoes the mark below. */
-.navtabs.aligned .navtab { position: absolute; top: 0; min-width: 0; padding: 0 4px 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.navtabs .navtab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.navtabs.aligned .navtab { position: absolute; top: 0; min-width: 0; padding: 0 4px 0 6px; text-align: left; }
 .navtabs.aligned .navtab::before { content: ''; position: absolute; left: 0; bottom: 0; width: 2px; height: 10px; background: var(--tick); }
 .navtabs.aligned .navtab.on::before { background: var(--accent); }
 .navtab.untimed:not(.on) { border-style: dashed; color: var(--muted); background: transparent; }
@@ -787,13 +793,12 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 /* Large-thumb skin: the same row as blocks a thumb can hit. Lined up with the position bar when every section fits
    above it; otherwise navLayout() leaves a plain row across the full width that scrolls. */
 .dock.skin-large .navtabs { gap: 4px; }
-.dock.skin-large .navstrip { height: 44px; }
-.dock.skin-large .navtabs .navtab { min-height: 44px; min-width: 52px; padding: 0 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 7%, transparent); color: var(--ink); font-size: .95rem; }
-.dock.skin-large .navtabs.aligned .navtab { min-width: 0; padding: 0 6px 0 10px; }
+.dock.skin-large .navstrip { height: 36px; }
+.dock.skin-large .navtabs .navtab { min-height: 36px; padding: 0 6px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 7%, transparent); color: var(--ink); font-size: .76rem; }
+.dock.skin-large .navtabs.aligned .navtab { text-align: center; }
 .dock.skin-large .navtabs.aligned .navtab::before { display: none; }
-.dock.skin-large .navtabs .navtab.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); border-radius: 10px; }
-.dock.skin-large .navtabs.aligned.more::before { line-height: 42px; }
-@media (max-height: 520px) { .dock.skin-large .navstrip { height: 36px; } .dock.skin-large .navtabs .navtab { min-height: 36px; } }
+.dock.skin-large .navtabs .navtab.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); border-radius: 9px; }
+.dock.skin-large .navtabs.aligned.more::before { line-height: 34px; }
 /* Vertical section map: a quiet list that fades into the text view (no buttons).
    Full section names in a small font, a thin line between sections, a soft gradient on its left edge. */
 .navmap { --mapw: clamp(84px, 24%, 150px); position: absolute; right: 0; top: 0; bottom: 0; width: var(--mapw); box-sizing: border-box; padding: 8px max(6px, env(safe-area-inset-right, 0px)) 8px 22px; display: flex; flex-direction: column; overflow-y: auto; z-index: 4; scrollbar-width: none;

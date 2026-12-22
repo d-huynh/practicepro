@@ -1325,24 +1325,41 @@ function navRender() {
 // section, like a strip of the song. Every button keeps a full size (≥ 44 px); crowded short sections shift just
 // enough for that. Sections with no timing in this pass take room from the timed section before them, never from the
 // marks after them; what doesn't fit is outside the bar, and the row scrolls to it.
+// Names are written out wherever the button has the room, and shortened (V1, C) only where it hasn't.
+const NAV_MIN = 44, NAV_GAP = 3;   // smallest button (a thumb's tap) and the space between two, px
 let navBase = 0;   // the scroll position where the buttons line up with the marks
 function navLayout() {
   const tabs = $('#navTabs'), dock = $('#dock');
   tabs.classList.remove('aligned'); tabs.style.paddingLeft = ''; dock.classList.remove('navlines');
   const inner0 = tabs.querySelector('.navstrip'); if (inner0) tabs.append(...inner0.children), inner0.remove();
   const bs = [...tabs.children]; bs.forEach(b => { b.style.left = ''; b.style.width = ''; b.style.flexGrow = ''; });
+  // How wide each button must be for its full and its short name.
+  const natural = key => { bs.forEach((b, i) => { b.textContent = navSecs[i][key]; b.style.minWidth = '0'; }); return bs.map(b => Math.ceil(b.getBoundingClientRect().width) + 1); };
+  const full = tabs.hidden ? [] : natural('name'), short = tabs.hidden ? [] : natural('short');
+  bs.forEach(b => { b.style.minWidth = ''; });
+  const write = room => bs.forEach((b, i) => { b.textContent = full[i] <= room[i] ? navSecs[i].name : navSecs[i].short; });
+  const sum = a => a.reduce((x, y) => x + y, 0);
+  // A plain row over the full width: buttons as wide as their stretch of the bar (`len`) when that fits on screen;
+  // otherwise room goes to full names first, then to the sections by how long they last.
+  const plainRow = len => {
+    const gaps = 2 + 6 * (bs.length - 1), least = short.map(v => Math.max(NAV_MIN, v)), long = least.map((v, i) => Math.max(v, len?.[i] || 0));
+    const w = [...(sum(long) + gaps <= tabs.clientWidth ? long : least)]; let left = tabs.clientWidth - gaps - sum(w);
+    bs.map((_, i) => i).sort((a, b) => (full[a] - w[a]) - (full[b] - w[b])).forEach(i => { const need = full[i] - w[i]; if (need > 0 && need <= left) { w[i] = full[i]; left -= need; } });
+    bs.forEach((b, i) => { b.style.width = w[i].toFixed(1) + 'px'; if (len) b.style.flexGrow = len[i].toFixed(1); });
+    write(w);
+  };
   navLines();
   const d = (audio.duration || 0) * 1000, seek = $('#seek');
-  if (tabs.hidden || !navOn('align') || !d || !seek.offsetWidth || !bs.length) return;
+  if (tabs.hidden || !navOn('align') || !d || !seek.offsetWidth || !bs.length) { if (!tabs.hidden && bs.length) plainRow(); return; }
   const W = seek.offsetWidth - 16, off = seek.getBoundingClientRect().left - tabs.getBoundingClientRect().left + 8;
-  const n = bs.length, min = bs.map(b => Math.max(44, b.offsetWidth)), at = navSecs.map(x => x.t != null && x.t < d ? x.t / d * W : null);
-  const timed = at.flatMap((v, i) => v == null ? [] : [i]); if (!timed.length) return;
-  // Large thumb: its position bar is short (speed and time sit beside it), so when the bigger buttons don't all fit
-  // above it they stay a plain row over the full width instead of starting halfway and drifting off their marks.
-  // Room left over goes to the sections by how long they last.
-  if (dock.classList.contains('skin-large') && min.reduce((a, b) => a + b, 0) > W) {
-    timed.forEach((i, q) => { bs[i].style.flexGrow = Math.max(0, (at[timed[q + 1]] ?? W) - at[i]).toFixed(1); });
-    return;
+  const n = bs.length, slot = a => a.map(v => Math.max(NAV_MIN, v + NAV_GAP)), roomy = sum(slot(full)) <= W, min = slot(roomy ? full : short), at = navSecs.map(x => x.t != null && x.t < d ? x.t / d * W : null);
+  const timed = at.flatMap((v, i) => v == null ? [] : [i]); if (!timed.length) return plainRow();
+  // Large thumb: its position bar is short (speed and time sit beside it), so when the full names don't all fit above
+  // it the buttons become a plain row over the full width instead of starting halfway and drifting off their marks. Longer
+  // sections still get the wider buttons.
+  if (dock.classList.contains('skin-large') && !roomy) {
+    const len = bs.map(() => 0); timed.forEach((i, q) => { len[i] = Math.max(0, (at[timed[q + 1]] ?? W) - at[i]); });
+    return plainRow(len);
   }
   const room = (i, j) => { let r = 0; for (let k = i; k < j; k++) r += min[k]; return r; };   // full-size buttons i … j-1
   const first = timed[0], last = timed[timed.length - 1], x = new Array(n), w = [...min];
@@ -1359,7 +1376,8 @@ function navLayout() {
   for (let k = first - 1; k >= 0; k--) x[k] = x[k + 1] - w[k];
   const before = Math.max(0, -x[0]);   // untimed sections ahead of the first mark, left of the bar
   const strip = h('div', { class: 'navstrip' });
-  bs.forEach((b, i) => { b.style.left = (x[i] + before).toFixed(1) + 'px'; b.style.width = (w[i] - 3).toFixed(1) + 'px'; strip.append(b); });
+  bs.forEach((b, i) => { b.style.left = (x[i] + before).toFixed(1) + 'px'; b.style.width = (w[i] - NAV_GAP).toFixed(1) + 'px'; strip.append(b); });
+  write(w.map(v => v - NAV_GAP));
   const right = x[n - 1] + w[n - 1];
   // Wide enough that the row can scroll until the first timed button sits on its mark.
   strip.style.width = Math.ceil(before + Math.max(right, W, before ? tabs.clientWidth - Math.max(0, off) - 8 : 0)) + 'px';
@@ -2791,7 +2809,7 @@ function renderTracks() {
 // Both skins share the same buttons/select (same ids, same handlers); switching moves the real
 // nodes between the compact row (#progCompact) and the large one (#progLarge), so no state or
 // listener is duplicated. Large: speed left of the position bar, time stays right of it; track
-// picker left of the transport row, transport centred, loop at the right end; bigger section buttons.
+// picker left of the transport row, transport centred, loop at the right end (Edit: record and undo on the left); bigger section buttons.
 function setBarSkin(skin) { ls.set('barSkin', skin); applyBarSkin(); }
 function applyBarSkin() {
   const large = ls.get('barSkin', 'large') === 'large';
@@ -2800,13 +2818,13 @@ function applyBarSkin() {
   pc.hidden = large; pl.hidden = !large;
   if (large) {
     $('#seekRowL').append($('#speedSel'), $('#navMarks'), $('#seek'), $('#timesBox'), $('#skinBtn'));
-    $('#trackGrpL').append($('#trackBtn'), $('#voiceBtn'));
-    $('#transportL').append($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#recBtn'), $('#ffBtn'), $('#fwdBtn'));
-    $('#loopGrpL').append($('#undoIco'), $('#loopBtn'));
+    $('#trackGrpL').append($('#recBtn'), $('#trackBtn'), $('#voiceBtn'), $('#undoIco'));
+    $('#transportL').append($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#ffBtn'), $('#fwdBtn'));
+    $('#loopGrpL').append($('#loopBtn'));
   } else {
     const sr = pc.querySelector('.seekrow'), cr = pc.querySelector('.ctlrow');
     sr.prepend($('#navMarks'), $('#seek')); sr.append($('#timesBox'), $('#skinBtn'));
-    cr.prepend($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#recBtn'), $('#ffBtn'), $('#fwdBtn'), cr.querySelector('.ctlgap'));
+    cr.prepend($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#ffBtn'), $('#fwdBtn'), $('#recBtn'), cr.querySelector('.ctlgap'));
     cr.append($('#trackBtn'), $('#voiceBtn'), $('#speedSel'), $('#undoIco'), $('#loopBtn'));
   }
   navMarks(); navSoon();   // the section buttons have another size and another bar to line up with
