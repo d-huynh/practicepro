@@ -3902,12 +3902,22 @@ function updatePointsHint() {
   $('#ptUndoBtn').disabled = $('#stUndoBtn').disabled = !pointsUndo.length; $('#ptRedoBtn').disabled = $('#stRedoBtn').disabled = !pointsRedo.length;
   updatePointCtx();
 }
-// The selected point's bar number, from its system's detected bars (sy.bars), 1-based; null when not detected.
+// The selected point's bar number, counted across the whole score (every page, top to bottom, in order), not
+// just within its own system. Uses each system's detected bars (sy.bars); null when some system before it, or
+// its own, has none detected, since the running count would then be wrong.
 function pointBar(sc, q) {
-  const sy = systemAt(sc, q.page, q.pt[1]), bars = sy?.bars; if (!bars || bars.length < 2) return null;
-  const x = q.pt[0];
-  for (let i = 0; i < bars.length - 1; i++) if (x <= bars[i + 1]) return i + 1;
-  return bars.length - 1;
+  const pages = Object.keys(sc?.systems || {}).map(Number).sort((a, b) => a - b);
+  let total = 0, ok = true, cur = null;
+  outer: for (const n of pages) {
+    for (const sy of pageSystems(sc, n).slice().sort((a, b) => sysTop(a) - sysTop(b))) {
+      if (n === q.page && sy === systemAt(sc, n, q.pt[1])) { cur = sy; break outer; }
+      if (!sy.bars) ok = false; else total += sy.bars.length - 1;
+    }
+  }
+  if (!ok || !cur?.bars || cur.bars.length < 2) return null;
+  const x = q.pt[0], bars = cur.bars;
+  for (let i = 0; i < bars.length - 1; i++) if (x <= bars[i + 1]) return total + i + 1;
+  return total + bars.length - 1;
 }
 // A context toolbar below the main one, for the selected point: page, point number, bar.
 // Shown in Edit points, and in Sync (timing) too, where tapping a point picks it for display.
@@ -7824,6 +7834,8 @@ function jumpPoint(dir) {
   if (dir < 0 && k < 0) return seekTo(0);
   if (k >= a.length) return toast(tx('That was the last timing.'));
   lastUserScroll = 0; compUserScroll = 0; seekTo(a[k].t + 5);
+  // Landing on a score point: select it too, like tapping its number does.
+  if (isPages() && a[k].pid) { const pi = points().findIndex(q => q.id === a[k].pid); if (pi >= 0) { selPoint = pi; updatePointCtx(); } }
 }
 // PDF points in practice (to-do 68): Previous / Next go point by point. A point with a timing for the singer seeks
 // there (playing or not, as before); a point with no timing yet (no audio, or not timed) gets the marker by hand:
@@ -7850,12 +7862,12 @@ function stepPoint(dir) {
   if (k < 0) return toast(tx('This is the first point.'));
   if (k >= pts.length) return toast(tx('That was the last point.'));
   const x = ptTiming(pts[k]);
-  if (x && !noAudio()) { manPt = -1; lastUserScroll = 0; compUserScroll = 0; seekTo(x.t + 5); return highlight(true); }
+  if (x && !noAudio()) { manPt = -1; lastUserScroll = 0; compUserScroll = 0; selPoint = k; updatePointCtx(); seekTo(x.t + 5); return highlight(true); }
   setManPt(k, x?.t);
 }
 function setManPt(k, t) {
   if (!audio.paused) audio.pause();
-  manPt = k; lastUserScroll = 0; compUserScroll = 0;
+  manPt = k; lastUserScroll = 0; compUserScroll = 0; selPoint = k; updatePointCtx();
   if (t != null && activeTrack === SILENT) { try { audio.currentTime = (t + 5) / 1000; } catch {} updateTimes(); }
   highlight(true);
 }
