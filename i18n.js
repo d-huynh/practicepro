@@ -850,6 +850,7 @@ const S = {
   'Text removed.': { de: 'Text entfernt.', uk: 'Текст видалено.' },
   'Score removed.': { de: 'Noten entfernt.', uk: 'Ноти видалено.' },
   'Tutti': { de: 'Tutti', uk: 'Tutti' },
+  'Pronunciation': { de: 'Aussprache', uk: 'Вимова' },
   'Divisi': { de: 'Divisi', uk: 'Divisi' },
   'Divisi (S1, T2…)': { de: 'Divisi (S1, T2…)', uk: 'Divisi (S1, T2…)' },
   'My voice part': { de: 'Meine Stimme', uk: 'Моя партія' },

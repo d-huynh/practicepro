@@ -794,7 +794,7 @@ function tidyGroups(md) {
 // voice parts ("B", "Bass" and "Basses" all match a bass or Bass 1 track; "Tutti" the full mix). No track: show it.
 function trackInList(list, t) {
   if (!list || !t) return true;
-  const lab = trackLabel(t).toLowerCase(), codes = trackParts(t);
+  const lab = trackName(t).toLowerCase(), codes = trackParts(t);
   return list.some(x => {
     if (x.toLowerCase() === lab) return true;
     const d = nameParts(x)[0]; if (!d) return false;
@@ -1580,9 +1580,11 @@ function lineConflicts(a) {
 }
 
 /* ---------- Voice parts ---------- */
-const PART_NAMES = { S: 'Soprano', A: 'Alto', T: 'Tenor', B: 'Bass', F: 'All parts' };
-const PART_WORDS = { S: ['soprano', 'sopran', 'sopr', 'sop', 'treble', 's1', 's2'], A: ['alto', 'alt', 'contralto', 'mezzo', 'a1', 'a2'], T: ['tenor', 'tenore', 'ten', 't1', 't2'], B: ['bass', 'basso', 'bas', 'baritone', 'bari', 'b1', 'b2'], F: ['full', 'all', 'tutti', 'satb', 'choir', 'complete', 'everyone', 'together', 'mix'] };
+const PART_NAMES = { S: 'Soprano', A: 'Alto', T: 'Tenor', B: 'Bass', F: 'All parts', P: 'Pronunciation' };
+const PART_WORDS = { S: ['soprano', 'sopran', 'sopr', 'sop', 'treble', 's1', 's2'], A: ['alto', 'alt', 'contralto', 'mezzo', 'a1', 'a2'], T: ['tenor', 'tenore', 'ten', 't1', 't2'], B: ['bass', 'basso', 'bas', 'baritone', 'bari', 'b1', 'b2'], F: ['full', 'all', 'tutti', 'satb', 'choir', 'complete', 'everyone', 'together', 'mix'], P: ['pronunciation', 'pronounciation', 'aussprache', 'вимова'] };
+const PRON_RE = new RegExp(PART_WORDS.P.join('|'), 'i');
 function partOf(name) {
+  if (PRON_RE.test(name || '')) return 'P';   // first: "Tenor pronunciation" is not a Tenor track
   const raw = (name || '').toLowerCase(), toks = raw.split(/[^a-z0-9]+/).filter(Boolean);
   for (const k of ['S', 'A', 'T', 'B', 'F']) if (toks.some(t => PART_WORDS[k].includes(t))) return k;
   const br = raw.match(/[\[(]\s*([satb])\s*[\])]/);
@@ -1590,8 +1592,9 @@ function partOf(name) {
   const single = toks.length <= 2 && toks.find(t => /^[satb]$/.test(t));
   return single ? single.toUpperCase() : null;
 }
-// Part codes: S A T B, divisi S1 S2 A1 … B2, and F = Tutti (all parts together, the full mix).
-const PART_CODES = ['S', 'S1', 'S2', 'A', 'A1', 'A2', 'T', 'T1', 'T2', 'B', 'B1', 'B2', 'F'];
+// Part codes: S A T B, divisi S1 S2 A1 … B2, F = Tutti (all parts together, the full mix) and P = pronunciation (the
+// words spoken): a track type beside the voices, never opened by itself while the piece has another track.
+const PART_CODES = ['S', 'S1', 'S2', 'A', 'A1', 'A2', 'T', 'T1', 'T2', 'B', 'B1', 'B2', 'F', 'P'];
 for (const c of 'SATB') for (const n of '12') PART_NAMES[c + n] = PART_NAMES[c] + ' ' + n;
 const partName = c => c === 'F' ? 'Tutti' : PART_NAMES[c] || c;
 // The same name in the chosen language, for display only (track labels keep the English names above).
@@ -1600,7 +1603,7 @@ const sortParts = l => [...new Set(l || [])].filter(c => PART_CODES.includes(c))
 const partsName = l => { l = sortParts(l); return l.length === 1 ? partName(l[0]) : l.map(c => c === 'F' ? 'Tutti' : c).join(' + '); };
 // Divisi in a name: "Tenor 1", "T2", "Bass II", "Sopran1" give T1, T2, B2, S1.
 function divOf(name) {
-  const k = partOf(name); if (!k || k === 'F') return null;
+  const k = partOf(name); if (!k || k === 'F' || k === 'P') return null;
   const toks = (name || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i], m = t.match(/^([a-z]+)([12])$/);
@@ -1617,10 +1620,10 @@ function nameParts(name) {
 }
 // A track's voice parts: chosen in Info › Tracks (an empty list = none), else read from its name.
 const trackParts = t => Array.isArray(t?.parts) ? sortParts(t.parts) : nameParts(t ? t.label || stripExt(t.name) : '');
-// Tracks in voice order for display: Tutti, then S A T B (divisi after their part), tracks with no part last; ties keep their order.
+// Tracks in voice order for display: Tutti, then S A T B (divisi after their part), tracks with no part, pronunciation last; ties keep their order.
 // The stored order (piece.tracks) is not changed.
 const VOICE_ORDER = ['F', 'S', 'S1', 'S2', 'A', 'A1', 'A2', 'T', 'T1', 'T2', 'B', 'B1', 'B2'];
-const voiceRank = codes => { const r = (codes || []).map(c => VOICE_ORDER.indexOf(c)).filter(i => i >= 0); return r.length ? Math.min(...r) : VOICE_ORDER.length; };
+const voiceRank = codes => { if ((codes || []).includes('P')) return VOICE_ORDER.length + 1; const r = (codes || []).map(c => VOICE_ORDER.indexOf(c)).filter(i => i >= 0); return r.length ? Math.min(...r) : VOICE_ORDER.length; };
 const byVoice = (list, partsOf = trackParts) => (list || []).map((x, i) => ({ x, i, r: voiceRank(partsOf(x)) })).sort((a, b) => a.r - b.r || a.i - b.i).map(o => o.x);
 // The singer's part from Settings, with divisi (e.g. T1) when set.
 function myParts() { const my = ls.get('myPart', ''); if (!my) return []; if (my === 'F') return ['F']; const d = ls.get('myDiv', ''); return [d ? my + d : my]; }
@@ -1631,7 +1634,11 @@ function partScore(codes, mine = myParts()) {
   return s;
 }
 function pickMine(list, codesOf) { const mine = myParts(); if (!mine.length) return undefined; let best, bs = 0; for (const x of list) { const s = partScore(codesOf(x), mine); if (s > bs) { bs = s; best = x; } } return best; }
-const trackLabel = t => t.label || stripExt(t.name);
+const trackName = t => t.label || stripExt(t.name);   // as stored: for text format, section lists and matching
+// For display: the name "Pronunciation" (stored in English) shows in the app's language.
+const trackLabel = t => t.label === PART_NAMES.P ? tx(PART_NAMES.P) : trackName(t);
+const isPron = t => trackParts(t).includes('P');
+const firstTrack = p => p.tracks.find(t => !isPron(t)) || p.tracks[0];
 // Split a file name like "Ave Verum - Bass.mp3" into its voice part (B) and the title without it ("Ave Verum").
 // Only a part word at the very start or end is taken off; plain spaces count as a separator only for S/A/T/B words,
 // so a title such as "O Come All" keeps its last word.
@@ -1825,9 +1832,9 @@ function pieceToPower(p) {
     out.push('', '## Tracks');
     const po = t => realSegs(t.segments) && !hasFileRows(t) ? playOrderText(t.segments) : '', same = p.tracks.length > 1 && p.tracks.every(t => po(t) === po(p.tracks[0]));
     if (same && po(p.tracks[0])) out.push('Play order: ' + po(p.tracks[0]));
-    for (const t of p.tracks) { out.push(`${trackLabel(t)}: ${t.name}${t.oneVerse ? ' (one verse)' : ''}`); if (!same && po(t)) out.push('Play order: ' + po(t)); }
+    for (const t of p.tracks) { out.push(`${trackName(t)}: ${t.name}${t.oneVerse ? ' (one verse)' : ''}`); if (!same && po(t)) out.push('Play order: ' + po(t)); }
   }
-  if (getVideos(p).length) { out.push('', '## Videos'); for (const v of getVideos(p)) { const tr = v.track && p.tracks.find(t => t.id === v.track); out.push(`${tr ? trackLabel(tr) : v.name}: ${v.url || ytUrl(v.id)}`); } }
+  if (getVideos(p).length) { out.push('', '## Videos'); for (const v of getVideos(p)) { const tr = v.track && p.tracks.find(t => t.id === v.track); out.push(`${tr ? trackName(tr) : v.name}: ${v.url || ytUrl(v.id)}`); } }
   const lv = lyricsView(p);
   if (lv) {
     out.push('', '## Lyrics');
@@ -1941,7 +1948,7 @@ function powerSheet(existing, lyricsOnly) {
       if (realSegs(l)) x.segments = l; else if (!hasFileRows(x)) delete x.segments;
     }
     // A video keeps its track; a new one goes with the track of the same voice part.
-    for (const v of r.videos) { const o = oldV.find(y => y.id === v.id), tr = piece.tracks.find(t => trackLabel(t).toLowerCase() === (v.name || '').toLowerCase()); if (tr) v.track = tr.id; else if (o?.track && piece.tracks.some(t => t.id === o.track)) v.track = o.track; }
+    for (const v of r.videos) { const o = oldV.find(y => y.id === v.id), tr = piece.tracks.find(t => trackName(t).toLowerCase() === (v.name || '').toLowerCase()); if (tr) v.track = tr.id; else if (o?.track && piece.tracks.some(t => t.id === o.track)) v.track = o.track; }
     if (r.videos.length) piece.videos = r.videos; else delete piece.videos;
     applySegs();
     { const nt = splitTimings(ta.value); if (nt.rows && nt.rows.join('\n') !== (full0.rows || []).join('\n') && applyTimings(nt.rows)) undoStack.pop(); }
@@ -2039,7 +2046,7 @@ function youtubeId(url) {
 const ytUrl = (id, ms) => `https://www.youtube.com/watch?v=${id}` + (ms > 0 ? `&t=${Math.floor(ms / 1000)}s` : '');
 const getVideos = p => p ? (p.videos || (p.video ? [p.video] : [])) : [];
 const videoOnly = () => !!(piece && getVideos(piece).length && !piece.tracks.length);
-function curVideo() { const v = getVideos(piece), tv = !videoOnly() && v.find(x => x.track && x.track === activeTrack); if (tv) return tv; return v.find(x => x.id === piece.activeVideo) || pickMine(v, x => nameParts(x.name)) || v[0]; }
+function curVideo() { const v = getVideos(piece), tv = !videoOnly() && v.find(x => x.track && x.track === activeTrack); if (tv) return tv; return v.find(x => x.id === piece.activeVideo) || pickMine(v, x => nameParts(x.name)) || v.find(x => !nameParts(x.name).includes('P')) || v[0]; }
 function videosToText(vs) { return vs.map(v => (v.name ? v.name + ' ' : '') + (v.url || ytUrl(v.id))).join('\n'); }
 function parseVideoLines(text) {
   const out = [], bad = [];
@@ -2083,13 +2090,13 @@ async function renderLibrary() {
   for (const p of pieces) {
     const ids = [...p.tracks.map(t => t.id), ...allScoreIds(p)];
     const size = ids.reduce((s, id) => s + (media.get(id)?.size || 0), 0);
-    const dur = p.tracks[0] ? trackLen(p.tracks[0]) : undefined;
+    const t0 = firstTrack(p), dur = t0 ? trackLen(t0) : undefined;
     // Which voice parts the piece has (from its track or video names), instead of counts.
     const srcs = p.tracks.length ? byVoice(p.tracks).map(trackLabel) : getVideos(p).map(v => v.name || '');
     const codes = sortParts(p.tracks.length ? p.tracks.flatMap(trackParts) : getVideos(p).flatMap(v => nameParts(v.name)));
     // Short form (Dan): "SATB", "S1 S2 A T B", "Tutti SATB"; names only when the tracks have no voice parts.
-    const sc = codes.filter(c => c !== 'F'), short = [codes.includes('F') ? tx(partName('F')) : null, sc.length ? sc.join(sc.every(c => c.length === 1) ? '' : ' ') : null].filter(Boolean).join(' ');
-    const parts = codes.length ? [short] : srcs.length > 1 ? srcs : [];
+    const sc = codes.filter(c => c !== 'F' && c !== 'P'), short = [codes.includes('F') ? tx(partName('F')) : null, sc.length ? sc.join(sc.every(c => c.length === 1) ? '' : ' ') : null].filter(Boolean).join(' ');
+    const parts = codes.length ? [short, codes.includes('P') ? tx(partName('P')) : null].filter(Boolean) : srcs.length > 1 ? srcs : [];
     const meta = [p.part, dur ? fmt(dur) : null, parts.length ? parts.join(', ') : null, size ? fmtSize(size) : null, p.anchors.length ? null : tx('Not synced yet')].filter(Boolean).join(' · ');
     const more = h('button', { class: 'pl-ib pl-more', type: 'button', title: tx('Song menu'), 'aria-label': tx('Song menu'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => { if ($('#libMenu')) return closeLibMenu(); libMenu(e.currentTarget, p); } }, '⋮');
     // data-t: when it was last worked on; cloud.js slots the playlists in among the songs by it (newest on top).
@@ -2575,7 +2582,9 @@ async function addTrackFile(f, quiet) {
   const m = await addMedia(f);
   if (piece.tracks.some(t => t.id === m.id)) { if (!quiet) toast(tx('That track is already here.')); return false; }
   const t = { id: m.id, name: m.name, type: m.type }, pc = nameParts(stripExt(f.name));
-  if (pc.length && !piece.tracks.some(x => partsName(trackParts(x)) === partsName(pc))) { t.parts = pc; t.label = partsName(pc); }
+  // "Tenor pronunciation" keeps its whole name, so it can be told from the other voices' pronunciation tracks.
+  if (pc[0] === 'P' && partOf(stripExt(f.name).replace(PRON_RE, ' '))) t.parts = pc;
+  else if (pc.length && !piece.tracks.some(x => partsName(trackParts(x)) === partsName(pc))) { t.parts = pc; t.label = partsName(pc); }
   // Timing: a recording as long as one already here (within 1.5 s) shares its timing; any other starts with none.
   const d = await audioDur(f); if (d) t.durationMs = d;
   if (piece.tracks.length) {
@@ -2587,10 +2596,12 @@ async function addTrackFile(f, quiet) {
   if (!quiet) { await loadTrack(m.id); toast(tx('Added “{trackLabel}”. {timingState}', { trackLabel: trackLabel(t), timingState: timingState(t) })); }
   return true;
 }
+// Sung tracks first: they set the shared timing, and a pronunciation track of another length gets its own.
+const pronLast = fs => { const p = f => nameParts(stripExt(f.name)).includes('P'); return [...fs].sort((a, b) => p(a) - p(b)); };
 // Add one or more audio files to the open piece, then show the Info sheet again so more can be added.
 async function addTrackFiles(fs) {
-  let n = 0; for (const f of fs) if (await addTrackFile(f, true)) n++;
-  if (n && (!activeTrack || activeTrack === SILENT)) await loadTrack(piece.tracks[0].id);
+  let n = 0; for (const f of pronLast(fs)) if (await addTrackFile(f, true)) n++;
+  if (n && (!activeTrack || activeTrack === SILENT)) await loadTrack(firstTrack(piece).id);
   toast(n ? txn('Added {n} tracks. They use the same timings.', n) : tx('Those tracks are already here.'));
   editToolsSheet();
 }
@@ -2747,7 +2758,7 @@ function renderVoiceBtn() {
   const b = $('#voiceBtn'); if (!b || !piece) return;
   const cur = sources().find(x => x.cur), vc = verses(), vn = vc ? vc.vi.count : 1;
   const pc = cur?.parts || [];
-  const name = cur ? (pc.length ? pc.map(c => c === 'F' ? tx('All') : c).join('+').slice(0, 5) : cur.label.slice(0, 4)) : '♪';
+  const name = cur ? (pc.length && pc[0] !== 'P' ? pc.map(c => c === 'F' ? tx('All') : c).join('+').slice(0, 5) : cur.label.slice(0, 4)) : '♪';
   const tb = $('#trackBtn'), many = !videoOnly() && sources().length > 1;
   if (tb) {   // track button: one tap to the list of tracks
     tb.hidden = !many; tb.textContent = '♪ ' + (cur?.label || name);
@@ -4034,7 +4045,7 @@ function sectionTracksSheet(li, raw) {
   const lines = (piece.score.text || '').replace(/\r\n?/g, '\n').split('\n');
   if ((lines[li] || '').trim() !== raw) { const k = lines.findIndex(l => l.trim() === raw); if (k < 0) return toast(tx('Could not find that section. Try again.')); li = k; }
   const md = lyricModel(piece.score), name = md.labels[li] || tx('Section'), cur = md.secTracks[li] || null;
-  const tracks = byVoice(piece.tracks).map(t => ({ t, name: trackLabel(t).replace(/[,|\]\[]/g, ' ').trim() }));
+  const tracks = byVoice(piece.tracks).map(t => ({ t, name: trackName(t).replace(/[,|\]\[]/g, ' ').trim() }));
   const boxes = tracks.map(x => { const c = h('input', { type: 'checkbox' }); c.checked = !!cur && trackInList(cur, x.t); return { ...x, c }; });
   const write = list => {
     pushUndo();
@@ -4050,7 +4061,7 @@ function sectionTracksSheet(li, raw) {
   };
   openSheet(tx('Tracks for “{name}”', { name }),
     h('p', { class: 'muted', style: 'margin-top:0' }, tx('Pick the tracks that have this section, for example starting pitches that only one track plays. Singers on other tracks won’t see it. None picked = all tracks.')),
-    h('div', { class: 'alist' }, ...boxes.map(b => h('label', { class: 'opt' }, h('div', null, h('b', { text: b.name })), b.c))),
+    h('div', { class: 'alist' }, ...boxes.map(b => h('label', { class: 'opt' }, h('div', null, h('b', { text: trackLabel(b.t) })), b.c))),
     cur && !tracks.length ? h('p', { class: 'muted small' }, tx('Now: {join}', { join: cur.join(', ') })) : null,
     h('div', { class: 'row' },
       h('button', { class: 'btn', style: 'flex:1', onclick: () => write([]) }, tx('All tracks')),
@@ -7942,7 +7953,7 @@ function editToolsSheet(isNew) {
     if (!open) return h('div', { class: 'tr-card' + (t.id === activeTrack ? ' cur' : '') }, head);
     const lab = h('input', { type: 'text', value: trackLabel(t), 'aria-label': tx('Name of {name}', { name: t.name }), class: 'tr-lab' });
     const relabel = () => { lab.value = trackLabel(t); const ti = lab.closest('.tr-card')?.querySelector('.tr-title'); if (ti) ti.textContent = trackLabel(t); savePiece(); renderTracks(); renderTrackRow(); };
-    lab.onchange = () => { const v = lab.value.trim(); if (v && v !== stripExt(t.name)) t.label = v; else if (t.parts?.length) t.label = partsName(t.parts); else delete t.label; relabel(); };
+    lab.onchange = () => { let v = lab.value.trim(); if (v === tx(PART_NAMES.P)) v = PART_NAMES.P; if (v && v !== stripExt(t.name)) t.label = v; else if (t.parts?.length) t.label = partsName(t.parts); else delete t.label; relabel(); };
     const picker = trackPartsPicker(t, (old, now) => {
       // The name follows the parts while it is still the automatic one.
       if (!t.label || t.label === partsName(old) || nameParts(t.label).join() === old.join()) { if (now.length) t.label = partsName(now); else delete t.label; }
@@ -8132,8 +8143,8 @@ async function addPieceFiles(fs) {
   for (const f of fs) { const n = (f.name || '').toLowerCase(), ty = (await sniffFile(f)) || f.type || guessType(n); (ty.startsWith('audio/') || /\.(mp3|m4a|wav|ogg|aac|flac)$/.test(n) ? aud : /pdf/.test(ty) || ty.startsWith('image/') ? sheet : txt).push(f); }
   let msg = [];
   if (aud.length) {
-    let n = 0; for (const f of aud) if (await addTrackFile(f, true)) n++;
-    if (n && (!activeTrack || activeTrack === SILENT)) await loadTrack(piece.tracks[0].id);
+    let n = 0; for (const f of pronLast(aud)) if (await addTrackFile(f, true)) n++;
+    if (n && (!activeTrack || activeTrack === SILENT)) await loadTrack(firstTrack(piece).id);
     if (n) msg.push(txn('{n} tracks added', n));
     if (!piece.title && aud[0]) { piece.title = splitPartName(aud[0].name).title; $('#pTitle').textContent = piece.title; savePiece(); }
   }
@@ -8272,20 +8283,20 @@ async function addScoreFiles(fl) {
   const add = []; for (const f of files) { const m = await addMedia(f); add.push({ id: m.id, name: m.name, type: m.type }); }
   await editScoreFiles(l => l.push(...add));
 }
-// Voice parts of a track: any mix of S A T B, divisi (S1 … B2) and Tutti (the full mix).
+// Voice parts of a track: any mix of S A T B, divisi (S1 … B2); or Tutti (the full mix), or Pronunciation.
 function trackPartsPicker(t, onChange) {
   let showDiv = trackParts(t).some(c => c.length === 2);
   const box = h('div', { class: 'partpick' });
   const btn = (c, label) => { const on = trackParts(t).includes(c); return h('button', { type: 'button', 'aria-pressed': String(on), 'aria-selected': String(on), 'aria-label': partNameT(c), title: partNameT(c), onclick: () => {
     const old = trackParts(t); let l = old.slice();
     if (on) l = l.filter(x => x !== c);
-    else if (c === 'F') l = ['F'];   // Tutti is the full mix: not together with single parts
-    else { l = l.filter(x => x !== 'F' && !(x[0] === c[0] && (x.length === 1) !== (c.length === 1))); l.push(c); }   // Tenor replaces Tenor 1/2 and back
+    else if (c === 'F' || c === 'P') l = [c];   // Tutti is the full mix, Pronunciation a type of its own: not together with single parts
+    else { l = l.filter(x => x !== 'F' && x !== 'P' && !(x[0] === c[0] && (x.length === 1) !== (c.length === 1))); l.push(c); }   // Tenor replaces Tenor 1/2 and back
     t.parts = l = sortParts(l);
     onChange(old, l); paint();
   } }, label); };
   const paint = () => {
-    box.replaceChildren(h('div', { class: 'segctl wrap parts', role: 'group', 'aria-label': tx('Voice parts') }, ...'SATB'.split('').map(c => btn(c, c)), btn('F', tx('Tutti'))),
+    box.replaceChildren(h('div', { class: 'segctl wrap parts', role: 'group', 'aria-label': tx('Voice parts') }, ...'SATB'.split('').map(c => btn(c, c)), btn('F', tx('Tutti')), btn('P', tx('Pronunciation'))),
       showDiv ? h('div', { class: 'segctl wrap parts', role: 'group', 'aria-label': tx('Divisi') }, ...PART_CODES.filter(c => c.length === 2).map(c => btn(c, c))) :
         h('button', { class: 'linkbtn', type: 'button', style: 'padding:0', onclick: () => { showDiv = true; paint(); } }, tx('Divisi (S1, T2…)')));
   };
@@ -8529,7 +8540,7 @@ async function removeTrack(id) {
   const rt = piece.tracks.find(t => t.id === id); if (rt) releaseOwner(rt);
   for (const v of getVideos(piece)) if (v.track === id) delete v.track;
   piece.tracks = piece.tracks.filter(t => t.id !== id); if (piece.userTrack === id) delete piece.userTrack;
-  if (piece.mapTrack === id) piece.mapTrack = piece.tracks[0]?.id || null;
+  if (piece.mapTrack === id) piece.mapTrack = firstTrack(piece)?.id || null;
   await savePiece(true); closeSheet(); await gcMedia([id, ...(rt?.more || []).map(m => m.id)]); await checkMissing(); renderTracks();
   const nt = initialTrack(); if (nt) await loadTrack(nt.id); else { audio.removeAttribute('src'); activeTrack = null; delete piece.activeTrack; updateTimes(); renderTrackRow(); }
   if (mode !== 'practice') editToolsSheet();

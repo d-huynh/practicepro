@@ -26,6 +26,8 @@ function toast(msg, ms = 3200) { const t = $('#toast'); t.textContent = msg; t.c
 const fmtSize = b => b > 1e6 ? (b / 1e6).toLocaleString(PPI.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
 const stripExt = n => (n || '').replace(/\.[a-z0-9]{2,4}$/i, '');
 const trackLabel = t => t.label || stripExt(t.name);
+// For display: the track name "Pronunciation" (stored in English) shows in the app's language.
+const trackLabelT = t => t.label === 'Pronunciation' ? tx('Pronunciation') : trackLabel(t);
 // The app's library (same IndexedDB database, same origin).
 const idb = (() => {
   let dbp;
@@ -276,7 +278,7 @@ async function refreshSongs(songs, report) {
     if (m.format === 'practicepro-sealed') { report?.push({ s, err: tx('encrypted, and this playlist has no key for it') }); return; }
     const { sizes, ...e } = await entryFromMap(m);
     // Tracks the map lists without an audio file online (their audio was never uploaded).
-    report?.push({ s, noFile: (m.tracks || []).filter(t => !m.files?.[t.id]).map(t => t.label || P.trackLabel(t)) });
+    report?.push({ s, noFile: (m.tracks || []).filter(t => !m.files?.[t.id]).map(trackLabelT) });
     const newer = e.rev ? e.rev !== s.rev : (e.updated || 0) > updAtOf(s);
     const before = JSON.stringify(s);
     Object.assign(s, { ...e, title: e.title || s.title, updated: e.updated || s.updated });
@@ -380,7 +382,7 @@ async function publishPiece(id, onProgress, opt = {}) {
     // Replacing another version: make sure the files this copy reuses are still in the bucket.
     if (media[ref.id] && replacing && !(await s3('HEAD', media[ref.id]).then(() => true, () => false))) { delete prev[ref.id]; delete media[ref.id]; }
     if (!media[ref.id]) {
-      const m = await blobOf(ref.id); if (!m) { const own = p.tracks.find(t => t === ref || (t.more || []).includes(ref)); missing.push(own ? P.trackLabel(own) : ref.name || ref.id); continue; }
+      const m = await blobOf(ref.id); if (!m) { const own = p.tracks.find(t => t === ref || (t.more || []).includes(ref)); missing.push(own ? trackLabelT(own) : ref.name || ref.id); continue; }
       onProgress?.(k, refs.length);
       const own = p.tracks.find(t => t === ref || (t.more || []).includes(ref));
       const tl = own ? codeName(P.trackLabel(own)).slice(0, 20).replace(/-+$/, '') : '';
@@ -902,14 +904,14 @@ async function editPlPage(code) {
     // Copies from before version stamps (ed null): compare with the song's map online, read when the playlist opened.
     const om = seenMap.get(s.key), differs = own && ed === null && om ? PPF.fp(P.mapJSON(lp)) !== PPF.fp(om) : false;
     const changed = own && (legacy || ed === true || differs || (ed === null && lp.pub?.key === s.key && (lp.updated || 0) > (lp.pub.up || 0)));
-    const noFile = om ? (om.tracks || []).filter(t => !om.files?.[t.id]).map(t => t.label || P.trackLabel(t)) : [];
+    const noFile = om ? (om.tracks || []).filter(t => !om.files?.[t.id]).map(trackLabelT) : [];
     const gaps = om && /\.json$/.test(s.key) ? missingOnline(om) : [];
     // Audio this device has that the song online lacks (a track without a file online, or not online at all).
     const onDev = [], notHere = [];
     if (lp && om && /\.json$/.test(s.key)) {
       for (const t of lp.tracks || []) {
         if (om.files?.[t.id]) continue;
-        ((await P.idb.get('media', t.id)) ? onDev : notHere).push(P.trackLabel(t));
+        ((await P.idb.get('media', t.id)) ? onDev : notHere).push(trackLabelT(t));
       }
       for (const lbl of noFile) if (!onDev.includes(lbl) && !notHere.includes(lbl)) notHere.push(lbl);
     }
@@ -1125,7 +1127,7 @@ async function addSheet(code) {
 function missingOnline(m) {
   const out = [];
   for (const t of m.tracks || []) {
-    const lbl = t.label || P.trackLabel(t), more = t.more || [];
+    const lbl = trackLabelT(t), more = t.more || [];
     if (!m.files?.[t.id]) out.push({ id: t.id, label: lbl, name: t.name });
     more.forEach((x, n) => { if (!m.files?.[x.id]) out.push({ id: x.id, label: tx('{track}, file {n}', { track: lbl, n: n + 2 }), name: x.name }); });
   }
@@ -1167,7 +1169,7 @@ async function fillMissing(s, picks, onProgress) {
   if (m.format === 'practicepro-sealed') throw new Error(tx('Not uploaded: could not read the version online.'));
   m.files = m.files || {}; m.sizes = m.sizes || {};
   const slug = codeName(m.title || s.title || '').slice(0, 30).replace(/-+$/, ''), pre = slug ? slug + '-' : '';
-  const label = id => { for (const t of m.tracks || []) if (t.id === id || (t.more || []).some(x => x.id === id)) return t.label || P.trackLabel(t); return ''; };
+  const label = id => { for (const t of m.tracks || []) if (t.id === id || (t.more || []).some(x => x.id === id)) return trackLabelT(t); return ''; };
   const todo = [...picks].filter(([id]) => !m.files[id]);
   const linked = (await P.idb.all('pieces')).filter(lp => lp.id === s.id || lp.src?.key === s.key || lp.pub?.key === s.key);
   const hasTrack = id => linked.some(lp => (lp.tracks || []).some(t => t.id === id || (t.more || []).some(x => x.id === id)));
@@ -1219,7 +1221,7 @@ function diffMaps(mine, on) {
   const out = [];
   if (!on) return [tx('Not online yet: everything is uploaded.')];
   if ((mine.title || '') !== (on.title || '')) out.push(tx('Title: “{a}” → “{b}”', { a: on.title || '', b: mine.title || '' }));
-  const lab = t => t.label || P.trackLabel(t);
+  const lab = trackLabelT;
   const onT = new Map((on.tracks || []).map(t => [t.id, t])), myT = new Map((mine.tracks || []).map(t => [t.id, t]));
   const added = [...myT.values()].filter(t => !onT.has(t.id)).map(lab), removed = [...onT.values()].filter(t => !myT.has(t.id)).map(lab);
   const renamed = [...myT.values()].filter(t => onT.has(t.id) && lab(onT.get(t.id)) !== lab(t)).map(t => `${lab(onT.get(t.id))} → ${lab(t)}`);

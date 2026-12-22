@@ -326,7 +326,7 @@ async function songManifest(s) {
     const j = await fetchMap(s.key, s.v, s.k);
     return { tracks: trackFiles(j.tracks, j.sizes), score: scoreIds(j).reduce((a, id) => a + (j.sizes?.[id] || 0), 0) };
   } catch {
-    const tracks = P.byVoice((s.tracks || []).map(t => ({ id: t.id, label: t.label || '', codes: Array.isArray(t.parts) ? P.sortParts(t.parts) : P.nameParts(t.label), ids: [t.id], bytes: t.size || 0 })), x => x.codes);
+    const tracks = P.byVoice((s.tracks || []).map(t => ({ id: t.id, label: t.label ? P.trackLabel(t) : '', codes: Array.isArray(t.parts) ? P.sortParts(t.parts) : P.nameParts(t.label), ids: [t.id], bytes: t.size || 0 })), x => x.codes);
     return { tracks, score: scoreBytes(s) };
   }
 }
@@ -372,10 +372,10 @@ async function dlSheet(code, j, states) {
   const paintChips = () => {
     const have = P.sortParts(man.flatMap(m => m ? m.tracks.flatMap(t => t.codes) : []));
     const codes = have.length ? have : ['S', 'A', 'T', 'B', 'F'];
-    chips.replaceChildren(...codes.map(c => { const on = sel.includes(c); return P.h('button', { type: 'button', 'aria-pressed': String(on), 'aria-selected': String(on), title: P.partName(c), onclick: () => {
+    chips.replaceChildren(...codes.map(c => { const on = sel.includes(c); return P.h('button', { type: 'button', 'aria-pressed': String(on), 'aria-selected': String(on), title: tx(P.partName(c)), onclick: () => {
       if (busy) return; sel = on ? sel.filter(x => x !== c) : P.sortParts([...sel, c]); P.ls.set('dlParts', sel);
       filePick.forEach(f => f.clear()); songPick.fill(null); paint();
-    } }, c === 'F' ? tx('Tutti') : c); }));
+    } }, c === 'F' || c === 'P' ? tx(P.partName(c)) : c); }));
   };
   const paint = () => {
     paintChips();
@@ -395,7 +395,7 @@ async function dlSheet(code, j, states) {
         ...m.tracks.map(t => {
           const dev = onDev[i].has(t.id), fc = P.h('input', { type: 'checkbox', id: `dl-${i}-${t.id}`, disabled: dev || busy || undefined }); fc.checked = fileOn(i, t);
           fc.onchange = () => { filePick[i].set(t.id, fc.checked); if (fc.checked) songPick[i] = true; paint(); };
-          return P.h('label', { class: 'dl-file', for: `dl-${i}-${t.id}` }, P.h('span', null, P.h('span', { text: t.label }), P.h('span', { class: 'muted small' }, [t.codes.length ? P.partsName(t.codes) !== t.label ? P.partsName(t.codes) : null : null, size(t.bytes), dev ? tx('On this device') : null].filter(Boolean).map(x => ' · ' + x).join(''))), fc);
+          return P.h('label', { class: 'dl-file', for: `dl-${i}-${t.id}` }, P.h('span', null, P.h('span', { text: t.label }), P.h('span', { class: 'muted small' }, [t.codes.length && P.partsName(t.codes) !== t.label && tx(P.partsName(t.codes)) !== t.label ? tx(P.partsName(t.codes)) : null, size(t.bytes), dev ? tx('On this device') : null].filter(Boolean).map(x => ' · ' + x).join(''))), fc);
         }));
       return P.h('div', null, row, files);
     }));
