@@ -1656,6 +1656,7 @@ function powerSheet(existing, lyricsOnly) {
     } else prev.append(h('span', { class: 'muted small' }, tx('No lyrics yet.')));
     return r;
   };
+  hashInBox(ta);
   let tmr; ta.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(draw, 150); });
   draw();
   const save = h('button', { class: 'btn primary', onclick: async () => {
@@ -1729,7 +1730,7 @@ function powerSheet(existing, lyricsOnly) {
         h('li', null, tx('“[Key: G]” (or [Tonart: G], [Тональність: G]) shows the key; a later one marks a key change, on its own line, after a section name (“[Verse 3] [Key: A]”) or inside a line.')),
         h('li', null, tx('A section line can carry marks after the name: “[Verse 2] [! Goes up a tone] [m.33] [#B]”.')),
         h('li', null, tx('“[Interlude] [last 8s]”: in practice, the section without words gets a button that plays its last 8 seconds (Settings › Advanced sets the default, 5 s). “[last off]” hides the button.')),
-        h('li', null, tx('Marks change no timing: [#17] or [m.17] bar number (shown in the left margin), [mf] [p] dynamics, [cresc.] [rit.] [a tempo], [↑] [↓], [~ any direction] in italics. Words like [hum] or [slower] work inside a line.')),
+        h('li', null, tx('Marks change no timing: [#17] or [m.17] bar number (shown in the left margin; typing #17 and a space writes it), [mf] [p] dynamics, [cresc.] [rit.] [a tempo], [↑] [↓], [~ any direction] in italics. Words like [hum] or [slower] work inside a line.')),
         h('li', null, tx('“[! Verse 2 goes up]” (or “[Note: …]”) shows a note to the singers. On its own line it is a note box; inside a line a small note.')),
         h('li', null, tx('“[Starting pitches | Bass, Tenor]”: a section only for those tracks (track names or voice parts). Singers on other tracks don’t see it. In Edit, the ♪ chip next to a section picks the tracks.')),
         h('li', null, tx('A time like 0:12 or [1:02:10] at the start of a line sets when it starts. Times are taken out of the text when you save and kept as the piece’s timings.')),
@@ -3279,8 +3280,9 @@ function ptCell(segs, vl) {
   const sv = viewsOf(piece).sv, pts = sv.score.points || [], timed = new Set((piece.alt.anchors || []).map(a => a.pid).filter(Boolean));
   for (const s_ of segs) {
     const k = gptMap.segPt[s_.index], j = gptMap.jumps.get(s_.index), start = k >= 0 && gptMap.isStart(s_.index);
-    const b = h('button', { type: 'button', class: 'gpt' + (start ? '' : ' none') + (j != null ? ' set' : '') + (start && timed.has(pts[k].id) ? ' timed' : ''), 'data-seg': s_.index,
-      'aria-label': start ? tx('Point {n}. Show it and change', { n: k + 1 }) : tx('No score point. Change') }, start ? String(k + 1) : '–');
+    const nb = gptMap.noBar?.get(s_.index);
+    const b = h('button', { type: 'button', class: 'gpt' + (nb != null ? ' nobar' : '') + (start ? '' : ' none') + (j != null ? ' set' : '') + (start && timed.has(pts[k].id) ? ' timed' : ''), 'data-seg': s_.index,
+      'aria-label': start ? tx('Point {n}. Show it and change', { n: k + 1 }) : tx('No score point. Change'), title: nb != null ? txn('No point in the PDF for bar {list}.', 1, { list: nb }) : null }, start ? String(k + 1) : '–');
     b.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); ptPop(s_.index); };
     box.append(b);
   }
@@ -3343,6 +3345,7 @@ function ptPop(seg) {
   };
   const pop = h('div', { class: 'tpop ppop', role: 'dialog', 'aria-label': tx('Score point') },
     h('span', { class: 'tpop-t' }, start ? tx('Point {n} · page {page}', { n: k + 1, page: pts[k].page + 1 }) : tx('No score point')),
+    gptMap?.noBar?.has(seg) ? h('span', { class: 'muted small' }, txn('No point in the PDF for bar {list}.', 1, { list: gptMap.noBar.get(seg) })) : null,
     h('div', { class: 'pp-row' },
       h('button', { type: 'button', class: 'btn' + (cur === 'auto' ? ' primary' : ''), onclick: () => pick('auto') }, auto >= 0 ? tx('Auto (point {n})', { n: auto + 1 }) : tx('Auto (none left)')),
       h('button', { type: 'button', class: 'btn' + (cur === '0' ? ' primary' : ''), onclick: () => pick('0') }, tx('No point')),
@@ -3498,6 +3501,129 @@ function fillToPoint(sec, next, k0, end) {
   vCache = null; savePiece(); renderLyrics(); renderComp(); curIdx = -2; tick(); navSoon();
   toast(txn('Filled {name} with {n} points.', Math.min(want, mine.length), { name: sec.name || tx('this section') }));
 }
+/* ---------- Bar numbers typed in the text: the line goes to the PDF point in that bar ---------- */
+// The bar each point stands in (null = not known) and the last bar known. Counting stops at the first system whose bars
+// were not detected (or a page with points but no systems): every number after it would be wrong.
+function scoreBars(sc) {
+  const pts = sc.points || [], first = firstBars(sc), good = new Set(); let max = 0, all = true;
+  const pages = [...new Set([...Object.keys(sc.systems || {}).map(Number), ...pts.map(q => q.page)])].sort((a, b) => a - b);
+  for (const n of pages) {
+    const sys = pageSystems(sc, n); if (!sys.length && pts.some(q => q.page === n)) all = false;
+    for (const sy of sys) { if (!(sy.bars?.length > 1)) all = false; if (!all) break; good.add(sy); max = first.get(sy) + sy.bars.length - 2; }
+    if (!all) break;
+  }
+  return { of: pts.map(q => good.has(systemAt(sc, q.page, q.pt[1])) ? barAtPoint(sc, q) : null), max, all };
+}
+// The bar numbers that name where a line starts: {n, li: the line the number is written on, seg}. "[#17] words", "[#17]" on
+// its own line, or on a section's label ("[Verse 1] [#17]": its first line). Numbers after the first words don't count.
+function lineBarNums(md) {
+  const out = []; let lab = null;
+  const lead = s => { for (const x of s.matchAll(MARK_RE)) { if (s.slice(0, x.index).replace(MARK_RE, '').trim()) return null; const d = markOf(x[1]); if (d?.k === 'bar') return parseInt(d.text, 10); } return null; };
+  for (let li = 0; li < md.realCount; li++) {
+    const line = md.lines[li];
+    if (md.labels[li]) { const n = lead(md.lblMarks[li] || ''); lab = n == null ? null : { n, li }; if (lab && md.lineSegs[li]?.[0]) { out.push({ ...lab, seg: md.lineSegs[li][0].index }); lab = null; } continue; }
+    if (md.marks[li]) { const n = lead(line), k = md.byKey.get(li + ':0'); if (n != null && k != null) { out.push({ n, li, seg: k }); lab = null; } continue; }
+    (md.lineSegs[li] || []).forEach((sg, i) => { const n = lead(line.slice(sg.ch, sg.end)); if (n != null) out.push({ n, li, seg: sg.index }); else if (i === 0 && lab) out.push({ ...lab, seg: sg.index }); lab = null; });
+  }
+  return out;
+}
+// The detected bar a written number stands for. Detection can be off (a pickup counts as a bar), so the nearest numbered line
+// with a point picked for it (jumps) tells by how much; a line whose own bar has no point tells nothing.
+function detectedBar(b, nums, jumps, bars) {
+  let off = 0, best = Infinity;
+  for (const x of nums) { const j = jumps.get(x.seg), at = j >= 0 ? bars.of[j] : null, d = Math.abs(x.n - b.n); if (x.seg === b.seg || at == null || !bars.of.includes(x.n) || d >= best) continue; best = d; off = at - x.n; }
+  return b.n + off;
+}
+// Lines whose bar is known but has no point in the PDF: seg → bar number (marked in the points column).
+function barsWithoutPoint(sc, md, mp) {
+  const out = new Map(), nums = lineBarNums(md); if (!nums.length) return out;
+  const bars = scoreBars(sc);
+  for (const b of nums) { const n = detectedBar(b, nums, mp.jumps, bars); if (n <= bars.max && mp.jumps.get(b.seg) == null && !bars.of.includes(n)) out.set(b.seg, b.n); }
+  return out;
+}
+let barHintFor = null;
+// After a text edit (piece.score is the new text, oldSc/oldMd the one before, lm = lineMap of their lines): lines whose bar
+// number is new or changed are linked to the first point in that bar. A line that already gets a point there in order stays
+// on Auto. A point the user picked, or "No point", is kept. One step of Undo of its own.
+function linkTypedBars(oldSc, oldMd, lm) {
+  if (!isLinked(piece)) return;
+  const { lv, sv } = viewsOf(piece), sc = sv.score, md = lyricModel(lv.score), nums = lineBarNums(md); if (!nums.length) return;
+  const oldNums = lineBarNums(oldMd), inv = new Map(); lm.forEach((j, i) => { if (j >= 0) inv.set(j, i); });
+  // A number that was only moved with its line is not a typed one.
+  const gone = oldNums.filter(x => !(lm[x.li] >= 0)).map(x => x.n);
+  const typed = nums.filter(b => { const i = inv.get(b.li); if (i != null) return !oldNums.some(x => x.li === i && x.n === b.n); const g = gone.indexOf(b.n); if (g >= 0) gone.splice(g, 1); return g < 0; });
+  if (!typed.length) return;
+  const bars = scoreBars(sc), key = k => md.segs[k].line + ':' + md.segs[k].ch;
+  const was = linkMaps(sv, oldSc, oldMd), before = linkMaps(sv, lv.score, md);
+  const links = new Map((lv.score.links || [...before.jumps].map(([k, p]) => ({ point: p + 1, line: md.segs[k].line, ch: md.segs[k].ch }))).map(l => [l.line + ':' + l.ch, l]));
+  const maps = () => linkMaps(sv, { links: [...links.values()] }, md), set = (k, p) => links.set(key(k), { point: p + 1, line: md.segs[k].line, ch: md.segs[k].ch });
+  const done = [], none = [], kept = []; let unknown = 0, changed = false;
+  for (const b of typed) {
+    const mp = maps(), n = detectedBar(b, nums, mp.jumps, bars), cur = mp.segPt[b.seg], j = mp.jumps.get(b.seg);
+    if (j === -1) continue;
+    if (cur >= 0 && bars.of[cur] === n) { done.push([b.n, cur]); continue; }
+    if (j != null && !oldNums.some(x => x.li === inv.get(b.li))) { kept.push([b.n, j]); continue; }
+    if (n > bars.max && !bars.all) { unknown++; continue; }
+    const p = bars.of.indexOf(n); if (p < 0) { none.push(b.n); continue; }
+    set(b.seg, p); done.push([b.n, p]); changed = true;
+    // "Later lines move along" off: the next line keeps its point.
+    if (!ls.get('ptShift', true)) { const nx = md.segs.find(sg => sg.index > b.seg && !sg.fin && sg.line < md.realCount); if (nx && !links.has(key(nx.index)) && mp.segPt[nx.index] >= 0) set(nx.index, mp.segPt[nx.index]); }
+  }
+  // Other numbered lines that stood on a point in their own bar stay there.
+  for (const b of nums) {
+    if (typed.includes(b)) continue;
+    const i = inv.get(b.li), o = i == null ? null : oldNums.find(x => x.li === i && x.n === b.n), p = o ? was.segPt[o.seg] : -1; if (!(p >= 0)) continue;
+    const mp = maps(); if (mp.segPt[b.seg] === p || mp.jumps.has(b.seg) || bars.of[p] !== detectedBar(b, nums, mp.jumps, bars)) continue;
+    set(b.seg, p); changed = true;
+  }
+  if (changed) {
+    undoStack.push(timesSnap({ s: { links: piece.score.links || null }, now: piece.score.text })); takeActive = false;
+    piece.score = { ...piece.score, links: [...links.values()] }; model = md;
+    // As when a point is picked by hand (applyPtLinks): a line with a time of its own brings it along, and the conflict is shown.
+    // A line without one just follows its new point's time; nothing is written on it.
+    const now = linkMaps(sv, piece.score, md), own = new Set(ownOnly(viewAnchors(piece, lv)).map(x => segOf(x, md)));
+    syncTimes({ from: 'lyrics', relink: new Set([...own].filter(k => k >= 0 && now.segPt[k] !== before.segPt[k])) });
+  }
+  if (done.length) { const p = done[done.length - 1][1]; requestAnimationFrame(() => setTimeout(() => showCompPoint(p), 300)); }
+  if (none.length) toast(txn('No point in the PDF for bar {list}.', none.length, { list: none.join(', ') }), 5000);
+  else if (unknown) { if (barHintFor !== piece.id) { barHintFor = piece.id; toast(tx('To link bar numbers to points, first use “Detect bar numbers (all pages)” in the PDF’s Staves menu.'), 6000); } }
+  else if (kept.length) toast(tx('Bar {bar}: the line keeps point {n}, which was picked for it.', { bar: kept[0][0], n: kept[0][1] + 1 }), 4200);
+  else if (done.length > 1) toast(changed ? txn('Linked {n} bar numbers to their points. Undo takes the links away.', done.length) : txn('{n} bar numbers match their points.', done.length), 4200);
+  else if (done.length) toast(changed ? tx('Bar {bar} linked to point {n}. Undo takes the link away.', { bar: done[0][0], n: done[0][1] + 1 }) : tx('Bar {bar} is at point {n}.', { bar: done[0][0], n: done[0][1] + 1 }), 4200);
+}
+/* ---------- "#17" typed in the text becomes "[#17]" ---------- */
+const HASH_BAR = /(^|\s)#(\d{1,4}[a-z]?)(\s*)$/i;
+// Before the caret, once a space or Enter ends the number. Written with insertText, so Ctrl+Z gives the plain "#17" back.
+let hashBusy = false;
+function hashToBar(needSpace) {
+  const c = caretLine(); if (!c || !HASH_BAR.test(c.before)) return false;
+  const d = c.node.data.slice(0, c.off), m = d.match(HASH_BAR); if (!m || (needSpace ? m[3].length !== 1 : m[3].length > 0)) return false;
+  // Two single inserts, never a replacement: replacing a whole line's words makes Chrome drop the line's hidden "@N" and its time.
+  const at = n => { const r = document.createRange(); r.setStart(c.node, n); r.collapse(true); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); };
+  const tail = c.node.data.length - c.off;
+  hashBusy = true;
+  at(c.off - m[3].length); document.execCommand('insertText', false, ']');
+  at(m.index + m[1].length); document.execCommand('insertText', false, '[');
+  hashBusy = false;
+  at(c.node.data.length - tail); return true;
+}
+// Left at the end of an edited line without a space after it: written when the text is read.
+function hashEnds() {
+  const had = new Set(model.lines.map(l => l.trim()));
+  for (const el of edLines()) {
+    const t = edText(el); if (!HASH_BAR.test(t) || had.has(t.trim())) continue;
+    const tn = []; const walk = n => { for (const c of n.childNodes) { if (c.nodeType === 3) { if (/\S/.test(c.data)) tn.push(c); } else if (c.nodeType === 1 && !edSkip(c) && c.isContentEditable !== false) walk(c); } }; walk(el);
+    const l = tn.pop(); if (l) l.data = l.data.replace(HASH_BAR, '$1[#$2]$3');
+  }
+}
+// The same in a plain text box (the </> view, the whole piece as text).
+function hashInBox(ta) {
+  ta.addEventListener('input', e => {
+    if (e.isComposing || !/^insert(Text|LineBreak|Paragraph)$/.test(e.inputType || '') || ta.selectionStart !== ta.selectionEnd) return;
+    const i = ta.selectionStart, ls0 = ta.value.lastIndexOf('\n', i - 2) + 1, m = ta.value.slice(ls0, i).match(HASH_BAR); if (!m || m[3].length !== 1) return;
+    ta.setRangeText('[#' + m[2] + ']' + m[3], ls0 + m.index + m[1].length, i, 'end');
+  });
+}
 function lineTagSheet(li, g, lp, own) {
   let cur = lp; const inh = own ? null : lp;
   openSheet(tx('Who sings this line?'), partsToggles(cur, v => { cur = v; }, null, true),
@@ -3523,7 +3649,7 @@ function renderLyrics() {
   scoreEl.classList.toggle('hasparts', model.lineParts.some(Boolean));
   let prevLp = null;   // practice view: a small part label above the first line of each run of tagged lines
   const mp = ed && isLinked(piece) ? linkMaps(viewsOf(piece).sv, piece.score, model) : null;
-  gptMap = mp && ptsColOn() ? mp : null; scoreEl.classList.toggle('haspts', !!gptMap);
+  gptMap = mp && ptsColOn() ? mp : null; if (gptMap) gptMap.noBar = barsWithoutPoint(viewsOf(piece).sv.score, model, mp); scoreEl.classList.toggle('haspts', !!gptMap);
   const off = ed ? new Set() : offTrackLines(model), many = piece.tracks.length > 1;
   let row = null;   // practice: the line that a "|"-joined next line goes on in
   model.order.forEach((li, oi) => {
@@ -3625,7 +3751,11 @@ function sectionTracksSheet(li, raw) {
 }
 // Reads the edited lyrics pane back: text, soft breaks ("|"), @N / @- marks, and keeps each line's timings.
 let lyrDirty = false;
-scoreEl.addEventListener('input', e => { if (scoreEl.isContentEditable) { lyrDirty = true; bracketCheck(e); dropFilledDashes(); } });
+scoreEl.addEventListener('input', e => { if (scoreEl.isContentEditable && !hashBusy) { lyrDirty = true; if (!e.isComposing && e.inputType === 'insertText' && /^\s$/.test(e.data || '')) hashToBar(true); bracketCheck(e); dropFilledDashes(); } });
+scoreEl.addEventListener('beforeinput', e => {
+  if (e.inputType !== 'insertParagraph' || !scoreEl.isContentEditable || e.isComposing || document.querySelector('.bpop')) return;
+  if (hashToBar(false)) { e.preventDefault(); document.execCommand('insertParagraph'); }
+});
 // A section without words shows a dash row. As soon as words are typed into it, the dash goes (hidden, so the text
 // read on commit still knows the section had it: its time and point then move to the first new line).
 function dropFilledDashes() {
@@ -3793,7 +3923,7 @@ function placeCaret(idx, off) {
 }
 let edCaretEl = null, edComposing = false;
 scoreEl.addEventListener('compositionstart', () => { edComposing = true; });
-scoreEl.addEventListener('compositionend', () => { edComposing = false; });
+scoreEl.addEventListener('compositionend', () => { edComposing = false; setTimeout(() => { if (scoreEl.isContentEditable && !document.querySelector('.bpop')) hashToBar(true); }, 0); });
 document.addEventListener('selectionchange', () => {
   if (!scoreEl.isContentEditable) { edCaretEl = null; return; }
   const c = caretSpot(); if (!c) return;
@@ -3947,14 +4077,15 @@ function moveVirt(a, om, nm, lm) {
 // Reads the raw text back. Unchanged lines keep their text, breaks, timings and links exactly; changed lines are parsed.
 function applyRaw() {
   if (!rawTa || !piece?.score || piece.score.kind !== 'lyrics') return false;
-  const val = rawTa.value.replace(/\r\n?/g, '\n').replace(/\s+$/, ''), base = rawBase;
+  const base = rawBase; let val = rawTa.value.replace(/\r\n?/g, '\n').replace(/\s+$/, '');
   if (val === base) return false;
+  { const had = new Set(base.split('\n')), cut = splitTimings(val).text.length; val = val.slice(0, cut).split('\n').map(l => had.has(l) ? l : l.replace(HASH_BAR, '$1[#$2]$3')).join('\n') + val.slice(cut); }
   rawBase = val;
   const nt = splitTimings(val), bt = splitTimings(base);
   const tim = nt.rows && nt.rows.join('\n') !== (bt.rows || []).join('\n') ? applyTimings(nt.rows) : false;
   if (nt.text === bt.text) return tim;
   const depth = undoStack.length, ok = applyRawLyrics(nt.text, bt.text);
-  if (tim && ok && undoStack.length > depth) undoStack.pop();   // one step back undoes both
+  if (tim && ok && undoStack.length > depth) undoStack.splice(depth, 1);   // one step back undoes both
   return ok || tim;
 }
 function applyRawLyrics(val, base) {
@@ -4021,6 +4152,7 @@ function applyRawText(val, base, endA) {
   vCache = null; altMd = null; opCache = {}; model = lyricModel(piece.score);
   // "@N" typed on a line: like picking the point in the points column.
   syncTimes({ from: tA.length ? 'lyrics' : 'sheet', relink: new Set([...typed(r.links), ...vL].map(l => segOf(l)).filter(k => k >= 0)) });
+  linkTypedBars(sc, oldMd, lineMap(oldMd.lines.slice(0, oldMd.realCount), newT));
   savePiece(); dropLateVerseTimings(); autoFirstTime(true); curIdx = -2; tick(); renderComp();
   return true;
 }
@@ -4047,7 +4179,7 @@ function renderRaw() {
       if (over > 0) main.scrollTop += over;
     }
   };
-  rawTa.addEventListener('input', fit);
+  hashInBox(rawTa); rawTa.addEventListener('input', fit);
   // Shift+Enter: soft break on two lines, as in the normal editor ("words |" then the rest on the next line).
   const rawBreak = () => { const v = rawTa.value, i = rawTa.selectionStart, ls = v.lastIndexOf('\n', i - 1) + 1; if (!/\S/.test(v.slice(ls, i))) return false;
     rawTa.setRangeText((/\s$/.test(v.slice(0, i)) ? '|' : ' |') + '\n', i, rawTa.selectionEnd, 'end'); rawTa.dispatchEvent(new Event('input')); return true; };
@@ -4062,9 +4194,9 @@ function renderRaw() {
 function commitLyricEdits() {
   if (rawTa?.isConnected) return commitRaw();
   if (!lyrDirty || !scoreEl.isContentEditable || piece?.score?.kind !== 'lyrics') return false;
-  lyrDirty = false;
+  lyrDirty = false; hashEnds();
   const lines = readEditedLines(), r = parseLyricLines(lines.map(l => l.raw));
-  const oldModel = model, oldToNew = new Map();
+  const oldModel = model, oldScore = piece.score, oldToNew = new Map();
   const newModel = lyricModel({ text: r.text, breaks: r.breaks });
   // r.parts are the typed lines' segments in text order: no repeated copies, no lines of sections without words.
   const typedSegs = newModel.segs.filter(x => !x.empty && x.line < newModel.realCount).sort((a, b) => a.line - b.line || a.ch - b.ch);
@@ -4107,6 +4239,7 @@ function commitLyricEdits() {
   piece.anchors = [...moved.filter(a => !typed.has(a.line + ':' + a.ch)), ...r.anchors].sort((a, b) => a.t - b.t);
   vCache = null;
   if (isLinked(piece)) deriveLinked(r.anchors.length ? 'lyrics' : 'sheet');
+  linkTypedBars(oldScore, oldModel, lm);
   if (audio.paused) lastUserScroll = Date.now();   // paused: the text stays where it is (to-do 76)
   savePiece(); renderLyrics(); dropLateVerseTimings(); autoFirstTime(true); curIdx = -2; tick(); renderComp();
   return true;

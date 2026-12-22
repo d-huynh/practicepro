@@ -863,6 +863,8 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 .gpt { width: 28px; height: 28px; margin-top: 1px; border-radius: 50%; border: 2px solid var(--accent); background: var(--surface); color: var(--pt-ink, var(--accent)); font: 700 .72rem/1 var(--f-ui); padding: 0; cursor: pointer; }
 .gpt.timed { background: var(--pt-bg, #dfe4ff); }
 .gpt.set { border-style: double; border-width: 3px; }
+.gpt.nobar { position: relative; }
+.gpt.nobar::after { content: '!'; position: absolute; top: -7px; right: -7px; width: 14px; height: 14px; border-radius: 50%; background: var(--danger, #b3261e); color: #fff; font: 700 10px/14px var(--f-ui); text-align: center; }
 .gpt.none { border: 1px dashed var(--line); color: var(--muted); background: none; }
 #comp .pnum { pointer-events: none; }
 .ppop select { min-height: 36px; max-width: 14rem; }
