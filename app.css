@@ -431,7 +431,9 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 #progLarge .jump.seek5 svg { width: 28px; height: 28px; }
 #progLarge .btn.icon { min-width: 46px; min-height: 46px; font-size: .95rem; }
 #progLarge .btn.icon svg { width: 24px; height: 24px; }
-#progLarge select { min-height: 46px; font-size: 1rem; }
+/* Negative margins keep the speed's tap area tall without pushing the position bar away from the buttons. */
+#progLarge select { min-height: 40px; margin-block: -8px; font-size: 1rem; }
+.dock.skin-large:has(#syncRow:not([hidden])) #progLarge { margin-bottom: 12px; }
 #progLarge .trackbtn { flex: 1 1 0; text-align: left; }
 @media (max-width: 420px) { #progLarge .play { width: 56px; height: 56px; } #progLarge .jump { width: 40px; height: 46px; } #progLarge .btn.icon { min-width: 40px; } .transportL { gap: 4px; } }
 @media (max-width: 360px) { #progLarge .play { width: 52px; height: 52px; } #progLarge .jump { width: 34px; } .transportL { gap: 2px; } }
