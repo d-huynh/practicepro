@@ -1,0 +1,55 @@
+# Publishes the current app at / and the review version at /next/. The review version is built here, never committed.
+# Needs Settings › Pages › Source = "GitHub Actions". With "Deploy from a branch" the deploy job is skipped.
+name: Publish
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      source: ${{ steps.source.outputs.type }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - id: source
+        run: echo "type=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" | tee -a "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: The current app, exactly as committed
+        run: mkdir _site && git archive HEAD | tar -x -C _site
+      # A problem in the review version must never hold back a fix in the current app.
+      - name: The review version
+        id: review
+        continue-on-error: true
+        run: npm ci && npm run build:next && cp -r next _site/next
+      - if: steps.review.outcome == 'failure'
+        run: echo "::warning::The review version did not build, so /next/ is missing from this release."
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+  deploy:
+    needs: build
+    if: needs.build.outputs.source == 'workflow'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
