@@ -4739,6 +4739,8 @@ function setTool(b, label, icon, name) {
   if (icon && u.getAttribute('href') !== '#i-' + icon) u.setAttribute('href', '#i-' + icon);
   if (name) b.setAttribute('aria-label', name);
 }
+const pageNums = () => [...scoreEl.querySelectorAll('.page')].map(pg => +pg.dataset.p);
+const narrow = matchMedia('(max-width: 420px)');
 const activeTab = () => !ctxOn() ? null : staffOn() ? staffTab : ptOn() ? 'point' : null;
 function updatePointCtx() {
   const on = ctxOn(), tab = activeTab();
@@ -4748,21 +4750,26 @@ function updatePointCtx() {
   const page = pageInView()?.n ?? q?.page ?? 0, locked = pageLocked(page);
   // Only the open tab is spelled out ("Point 2"); the others show their icon and number. With no point or bar
   // picked they read Points and Bars (Dan).
+  const nums = pageNums(), many = nums.length > 1;
   for (const [k, key, n, icon] of [['page', 'Page {n}', page + 1, locked ? 'lock' : 'page'], ['point', 'Point {n}', q ? selPoint + 1 : null], ['bar', 'Bar {n}', bar ?? null]]) {
     const none = n == null, name = none ? (k === 'bar' ? tx('Bars') : tx('Points')) : tx(key, { n });
-    setTool($(`#tabRow [data-tab="${k}"]`), tab === k || none ? name : String(n), icon, k === 'page' && locked ? name + ' 🔒' : name);
+    setTool($(`#tabRow [data-tab="${k}"]`), tab === k && k === 'page' && many ? (narrow.matches ? ((name + nums.length).length > 7 ? n : name) + '/' + nums.length : tx('Page {n} of {m}', { n, m: nums.length })) : tab === k || none ? name : String(n), icon, k === 'page' && locked ? name + ' 🔒' : name);
   }
   for (const b of $('#tabRow').querySelectorAll('.tab')) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
   for (const b of $('#ctxScroll').children) b.hidden = !tab || !b.dataset.for.split(' ').includes(tab);
-  const many = scoreEl.querySelectorAll('.page').length > 1;
-  setTool($('#ctxLockBtn'), (locked ? tx('Unlock') : tx('Lock')) + (many ? ' ▾' : ''), locked ? 'unlock' : 'lock');
+  $('#ptCtxRow').dataset.tab = tab || ''; $('#ptCtxRow').classList.toggle('many', many);
+  const open = nums.filter(n => !pageLocked(n)).length;
+  if (!many) $('#ctxPagesBtn').hidden = true;
+  setTool($('#ctxPagesBtn'), (open ? tx('{n} unlocked', { n: open }) : tx('All locked')) + ' ▾', null, txn('{n} of {m} pages unlocked. Show the list of pages.', open, { m: nums.length }));
+  setTool($('#ctxLockBtn'), (locked ? tx('Unlock') : tx('Lock')) + (many ? ' ▾' : ''), locked ? 'unlock' : 'lock', locked ? tx('Unlock') : tx('Lock'));
   $('#ctxLockBtn').title = locked ? tx('Locked: Detect leaves this page alone') : tx('Lock this page so Detect leaves it alone');
   $('#stHandlesBtn').setAttribute('aria-pressed', String(stHandles()));
   $('#ptDelBtn').disabled = !q;
   $('#ptDelBtn').setAttribute('aria-label', q ? tx('Remove point {n}', { n: selPoint + 1 }) : tx('Remove point'));
   $('#barOffBtn').setAttribute('aria-pressed', String(!!barSel));
-  if (barArm && (tab !== 'bar' || (!barArm.all && barArm.page !== page))) disarmBars();
+  if (barArm && (tab !== 'bar' || (barArm.pages.length === 1 && barArm.pages[0] !== page))) disarmBars();
   $('#ptUndoBtn').disabled = !pointsUndo.length; $('#ptRedoBtn').disabled = !pointsRedo.length;
+  if (!barArm) setTool($('#barDetectBtn'), tx('Detect') + (many ? ' ▾' : ''), 'wand', tx('Detect bar numbers'));
   syncDetectBtn();
 }
 function setTab(which) {
@@ -4891,6 +4898,8 @@ const kindName = c => c === 'ba' ? tx('Bass clef') : c === 'pf' ? tx('Piano') : 
 const staffKind = s => s.c || (s.p === '' ? 'pf' : s.p === 'B' || s.p === 'TB' ? 'ba' : 'tr');
 // dv = divisi of the staff ('1' / '2'): its voices are S1, A1… (absent: the whole part).
 const staffVoices = s => s.dv && s.p ? s.p.split('').map(c => c + s.dv).join('+') : tx(partsLabel(s.p));
+// On the page a staff says who sings it, without its clef (Dan); one nobody sings keeps its kind (Piano).
+const staffShort = s => s.p ? staffVoices(s) : kindName(staffKind(s));
 const staffLabel = s => s.p ? kindName(staffKind(s)) + ' · ' + staffVoices(s) : kindName(staffKind(s));
 const r3 = v => Math.round(v * 1000) / 1000;
 const sysTop = sy => Math.min(...sy.staves.map(s => s.y));
@@ -5020,13 +5029,24 @@ function markerY(cur, sc, band) {
 // middle of each staff's lines at the same x), so a point tapped between staves can be checked for every voice.
 // All staves of that system get a light highlight, so it is clear which system the point belongs to.
 function showPtGhosts(pg, i, page, pt) {
-  scoreEl.querySelectorAll(`.ptghost:not(.pall), .ptsys, .pall[data-q="${i}"]`).forEach(g => g.remove());
+  scoreEl.querySelectorAll(`.ptghost:not(.pall), .ptsys, .ptly, .pall[data-q="${i}"]`).forEach(g => g.remove());
   if (!pg || !pt) return;
   const sy = systemAt(piece.score, page, pt[1]); if (!sy) return;
   const c = cropOf(piece.score, page);
-  for (const s of sy.staves) pg.append(h('div', { class: 'ptsys', 'data-q': i, 'aria-hidden': 'true', style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${s.y * 100}%;height:${s.h * 100}%` }));
+  for (const s of sy.staves) pg.append(h('div', { class: 'ptsys', 'data-q': i, 'data-p': s.p || 'acc', 'aria-hidden': 'true', style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${s.y * 100}%;height:${s.h * 100}%` }));
   if (!ls.get('ptPreview', true)) return;
+  if (ptOn()) showPtLyrics(pg, i, sy, c);
   ghostsFor(pg, i, page, pt, sy, '');
+}
+// Its lines of text too, boxed and labelled with who sings them like in Edit › Systems, but only to look at. The
+// labels go to the right of the words when there is room: points at the start of a system would cover them on the left.
+function showPtLyrics(pg, i, sy, c) {
+  for (const { l, k } of lyAll(sy)) {
+    const [x0, x1] = lySpan(l, c), secs = lySecs(sy, k, l, c), w = Math.max(0.001, x1 - x0), at = x => ((x - x0) / w * 100).toFixed(2) + '%';
+    pg.append(h('div', { class: 'ptly' + (k === '' ? ' all' : '') + (secs.some(x => !x.ps) ? ' noparts' : ''), 'data-q': i, 'aria-hidden': 'true', style: `left:${x0 * 100}%;right:${(1 - x1) * 100}%;top:${l.y * 100}%;height:${l.h * 100}%` + lySkew(l, pg, x0, x1) },
+      ...secs.map(x => h('span', { class: 'lyps' + (x.auto ? ' auto' : '') + (x.ps ? '' : ' none') + (x.ps && x.ps !== 'SATB' ? ' p' + x.ps : ''), style: secs.length === 1 && x1 < c.r - 0.06 ? 'left:calc(100% + 3px)' : x.i || x0 < c.l + 0.06 ? `left:calc(${at(x.a)} + 3px)` : 'right:calc(100% + 3px)' }, lyPN(x.ps) + (l.v?.length && !x.i ? ' · ' + tx('V{n}', { n: l.v.join(',') }) : ''))),
+      ...secs.slice(1).map(x => h('span', { class: 'lydiv', style: `left:${at(x.a)}` }))));
+  }
 }
 // The preview markers of one point: the middle of each sung staff's lines at its x, and the triangle on each line of text.
 function ghostsFor(pg, i, page, pt, sy, cls) {
@@ -5256,9 +5276,9 @@ function syncPdfBar() {
   $('#marginRow').hidden = mode !== 'margins';
   $('#pdfBar').hidden = !(ctxOn() || mode === 'margins');
   main.classList.toggle('stedit', st);
-  main.classList.toggle('stprev', st && stPrev());
+  // Systems › Show: labels that are switched off (the Bar tab always shows its numbers).
+  for (const k of ['clef', 'lyr', 'bars']) main.classList.toggle('sthide-' + k, st && !stShow(k) && !(k === 'bars' && staffTab === 'bar'));
   main.classList.toggle('stdraw', st && stDraw);
-  $('#stPrevBtn').setAttribute('aria-pressed', stPrev() ? 'true' : 'false');
   updatePointCtx();
 }
 // Page › Detect reads the page in view; pressed again on that page it tries looser settings.
@@ -5268,12 +5288,15 @@ function syncDetectBtn() {
   if (stSel && stSel.j == null && stSelEl()) { setTool(b, tx('Re-detect'), 'wand', tx('Re-detect system')); b.title = tx('Detect the picked system again'); return; }
   const v = pageInView(); if (!v) return;
   const again = detectTry.has(piece.id + ':' + v.n);
-  setTool(b, again ? tx('Retry') : tx('Detect'), 'wand', again ? tx('Try again') : tx('Detect systems'));
+  // Several pages: a menu asks which ones.
+  const many = pageNums().length > 1;
+  setTool(b, many ? tx('Detect') + ' ▾' : again ? tx('Retry') : tx('Detect'), 'wand', again && !many ? tx('Try again') : tx('Detect systems'));
   b.title = pageLocked(v.n) ? tx('Unlock the page to detect it again') : again ? tx('Detect the staves on this page again, with looser settings') : tx('Find the staves on this page');
 }
 let ctxRaf = 0;
 main.addEventListener('scroll', () => { if (ctxRaf || !ctxOn()) return; ctxRaf = requestAnimationFrame(() => { ctxRaf = 0; if (piece) updatePointCtx(); }); }, { passive: true });
-const stPrev = () => ls.get('stPreview', false);
+// Systems › Show: 'clef' (staff labels), 'lyr' (labels of the lines of text), 'bars' (bar numbers); on unless switched off.
+const stShow = k => ls.get('stShow.' + k, true);
 // "Handles" on (remembered on this device): every staff shows its handles, not only the picked one.
 const stHandles = () => ls.get('stHandles', false);
 // Pages locked against detection (Dan): Detect, Detect all and Re-detect system leave their staves alone.
@@ -5314,7 +5337,7 @@ function renderStaves() {
   $('#hint').textContent = stDraw ? tx('Drag over the words that were missed to draw a box around them.')
     : barSel ? tx('Tap the number of a bar that should not count, such as a pickup bar. Tap it again to count it. Tap the page when done.')
     : any ? tx('Tap a staff or a dashed line of text for its tools; tap it again for all its settings. Drag a label to move it. A missed line of words: ⋮ › Draw a text box.')
-    : tx('No staves yet. Tap Page › Detect, or use ⋮ to detect every page or add a treble and bass staff.');
+    : tx('No staves yet. Tap Page › Detect, or use ⋮ to add a treble and bass staff.');
   // Lines of text nobody sings yet (no voices on their staves or picked): flagged red with '?'.
   const noP = Object.entries(sc.systems || {}).reduce((m, [key, list]) => m + list.reduce((m2, sy) => m2 + lyAll(sy).filter(o => lySecs(sy, o.k, o.l, cropOf(sc, +key)).some(x => !x.ps)).length, 0), 0);
   if (noP && !stDraw && !barSel) $('#hint').textContent = txn('{n} lines of text have no voices yet (red ?): tap one, then its chip.', noP) + ' ' + $('#hint').textContent;
@@ -5339,7 +5362,7 @@ function renderStaves() {
         const a = { 'data-n': n, 'data-s': si, 'data-k': k }, sel = isSelStaff(n, si, k), grips = sel || allH;
         // Handles only on the staff that is picked, so the page stays readable.
         pg.append(h('div', { class: 'staff' + (sel ? ' sel' : ''), ...a, 'data-p': s.p || 'acc', style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${s.y * 100}%;height:${s.h * 100}%` },
-          h('button', { type: 'button', class: 'stlbl', ...a, 'aria-label': tx('Staff {n}: {part}. Drag to move, tap to change it.', { n: k + 1, part: staffLabel(s) }) }, staffLabel(s)),
+          h('button', { type: 'button', class: 'stlbl', ...a, 'aria-label': tx('Staff {n}: {part}. Drag to move, tap to change it.', { n: k + 1, part: staffLabel(s) }) }, staffShort(s)),
           grips ? h('button', { type: 'button', class: 'stgrip top', ...a, 'aria-label': tx('Top of staff {n}', { n: k + 1 }) }) : null,
           grips ? h('button', { type: 'button', class: 'stgrip', ...a, 'aria-label': tx('Height of staff {n}', { n: k + 1 }) }) : null));
       });
@@ -5410,7 +5433,6 @@ function uncountedBars() {
   const v = pageInView(); if (!v) return;
   const list = pageSystems(piece.score, v.n), has = sy => sy?.bars?.length > 1, at = systemAt(piece.score, v.n, v.y), sy = has(at) ? at : list.find(has);
   if (!sy) return toast(tx('No bars found on this page yet. Use Bar › Detect first.'), 4000);
-  ls.set('stPreview', false);
   pickBars(v.n, list.indexOf(sy));
 }
 // Small tool bar next to the picked staff or line of text.
@@ -5884,7 +5906,7 @@ scoreEl.addEventListener('click', e => {
   if (e.target.closest('.stlbl, .stgrip, .stjoin, .lylbl, .lygrip, .lysplit')) { e.stopPropagation(); return; }
   const chip = e.target.closest('.lyps[data-sec]');
   if (chip) { e.stopPropagation(); const [n, si, k, j] = lyIdx(chip); partsBar(n, si, k, j, +chip.dataset.sec); return; }
-  if (Date.now() - drawEnd < 400 || Date.now() - pinchEnd < 450 || stPrev()) return;
+  if (Date.now() - drawEnd < 400 || Date.now() - pinchEnd < 450) return;
   // A tap on a band or a dashed box picks it; a tap on the bare page lets go.
   const ly = e.target.closest('.lyline'), sf = e.target.closest('.staff');
   // Where on the box it was tapped (page x): its tool bar opens there and Split splits there (Dan 2026-12-21).
@@ -5896,7 +5918,7 @@ scoreEl.addEventListener('click', e => {
    The box goes to the staff it sits in (lyrics under a staff are inside its band), else the staff above it. */
 let lyDraw = null, drawEnd = 0;
 scoreEl.addEventListener('pointerdown', e => {
-  if (!staffOn() || stPrev() || e.button > 0 || e.target.closest('button, .stctx')) return;
+  if (!staffOn() || e.button > 0 || e.target.closest('button, .stctx')) return;
   if (!stDraw && e.pointerType !== 'mouse') return;
   const pg = e.target.closest('.page'); if (!pg) return;
   const r = pg.getBoundingClientRect();
@@ -5957,20 +5979,20 @@ $('#ctxLockBtn').onclick = e => {
   toolMenu(e.currentTarget, [...set(on), ...other]);
 };
 // Finding bar numbers changes little (staves, voices and text lines stay), so a locked page only asks for a second tap.
-let barArm = null;   // { all, page, timer } while waiting for it
-function disarmBars() { clearTimeout(barArm?.timer); barArm = null; const b = $('#barDetectBtn'); b.classList.remove('armed'); setTool(b, tx('Detect'), 'wand', tx('Detect bar numbers')); }
-function runBars(all, page) {
-  const pages = (all ? Object.keys(piece.score.systems || {}).map(Number) : [page]).filter(n => pageSystems(piece.score, n).length), locked = pages.filter(pageLocked).length;
-  if (!locked) return detectBars(all);
-  barArm = { all, page, timer: setTimeout(disarmBars, 6000) };
+let barArm = null;   // { pages, timer } while waiting for it
+function disarmBars() { clearTimeout(barArm?.timer); barArm = null; const b = $('#barDetectBtn'); b.classList.remove('armed'); setTool(b, tx('Detect') + (pageNums().length > 1 ? ' ▾' : ''), 'wand', tx('Detect bar numbers')); }
+function runBars(every) {
+  const locked = every.filter(n => pageSystems(piece.score, n).length && pageLocked(n)).length;
+  if (!locked) return detectBars(every);
+  barArm = { pages: every, timer: setTimeout(disarmBars, 6000) };
   const b = $('#barDetectBtn'); b.classList.add('armed'); setTool(b, tx('Locked: tap again'), 'lock', tx('Locked: tap again'));
-  toast(all ? txn('{n} pages are locked. Tap again to find their bar numbers anyway; staves and text lines stay as they are.', locked) : tx('Page {n} is locked. Tap again to find its bar numbers anyway; staves and text lines stay as they are.', { n: page + 1 }), 5500);
+  toast(every.length > 1 ? txn('{n} pages are locked. Tap again to find their bar numbers anyway; staves and text lines stay as they are.', locked) : tx('Page {n} is locked. Tap again to find its bar numbers anyway; staves and text lines stay as they are.', { n: every[0] + 1 }), 5500);
 }
 $('#barDetectBtn').onclick = e => {
-  if (barArm) { const { all } = barArm; disarmBars(); return detectBars(all, true); }
+  if (barArm) { const { pages } = barArm; disarmBars(); return detectBars(pages, true); }
   const v = pageInView(); if (!v) return;
-  if (scoreEl.querySelectorAll('.page').length < 2) return runBars(false, v.n);
-  toolMenu(e.currentTarget, [[tx('This page ({n})', { n: v.n + 1 }), () => runBars(false, v.n)], [tx('All pages'), () => runBars(true)]]);
+  if (pageNums().length < 2) return runBars([v.n]);
+  toolMenu(e.currentTarget, pageRanges(v, runBars));
 };
 $('#barOffBtn').onclick = () => { if (barSel) { barSel = null; renderStaves(); } else uncountedBars(); };
 // Point preview (dashed markers on each staff): of the selected point, of every point, or off; remembered on this
@@ -5981,25 +6003,42 @@ $('#ptPrevBtn').onclick = e => {
   toolMenu(e.currentTarget, [[tx('Selected point'), set(true, false), one], [tx('All points'), set(true, true), all], [tx('Off'), set(false, false), !all && !one]]);
 };
 function syncPtPrev() {
-  const b = $('#ptPrevBtn'); setTool(b, tx('Preview') + ' ▾');
-  b.setAttribute('aria-pressed', String(ptPrevAll() || ls.get('ptPreview', true)));
+  setTool($('#ptPrevBtn'), tx('Preview') + ' ▾');
 }
 syncPtPrev();
 $('#ptFullBtn').onclick = () => { pdfFull = !pdfFull; syncPdfBar(); };
-$('#stDetectBtn').onclick = () => {
+$('#stDetectBtn').onclick = e => {
   if (stSel && stSel.j == null && stSelEl()) return redetectSystem(stSel.n, stSel.si);
   const v = pageInView(); if (!v) return;
-  if (pageLocked(v.n)) return toast(tx('Page {n} is locked. Tap Page › Unlock first.', { n: v.n + 1 }));
-  detectStaves(false, v.n);
+  const run = every => detectStaves(every, every.length === 1);
+  if (pageNums().length < 2) return run([v.n]);
+  toolMenu(e.currentTarget, pageRanges(v, run, detectTry.has(piece.id + ':' + v.n) ? tx('This page again ({n})', { n: v.n + 1 }) : null));
 };
-$('#stPrevBtn').onclick = () => { ls.set('stPreview', !stPrev()); renderStaves(); };
-$('#stHandlesBtn').onclick = () => { ls.set('stHandles', !stHandles()); if (stHandles()) ls.set('stPreview', false); renderStaves(); };
+$('#stShowBtn').onclick = e => toolMenu(e.currentTarget, [['clef', tx('Staff labels')], ['lyr', tx('Lyrics labels')], ['bars', tx('Bar numbers')]]
+  .map(([k, l]) => [l, () => { ls.set('stShow.' + k, !stShow(k)); syncPdfBar(); }, stShow(k), true]));
+// Page › the list of pages with their locks; a tap jumps there.
+function jumpPage(n) {
+  const pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!pg) return;
+  lastUserScroll = Date.now(); main.scrollTop += pg.getBoundingClientRect().top - main.getBoundingClientRect().top - 4; updatePointCtx();
+}
+$('#ctxPagesBtn').onclick = e => {
+  const v = pageInView(); if (!v) return;
+  const nums = pageNums(), free = nums.filter(n => !pageLocked(n) && n !== v.n), next = free.find(n => n > v.n) ?? free[0];
+  const row = n => { const s = h('span', { class: 'pgrow' + (pageLocked(n) ? ' lk' : '') }); s.innerHTML = `<svg class="ti" aria-hidden="true"><use href="#i-${pageLocked(n) ? 'lock' : 'unlock'}"/></svg>`; s.append(tx('Page {n}', { n: n + 1 }), h('small', {}, pageLocked(n) ? tx('locked') : tx('unlocked'))); return s; };
+  toolMenu(e.currentTarget, [...(next != null ? [[tx('Next unlocked: page {n}', { n: next + 1 }), () => jumpPage(next)]] : []), ...nums.map(n => [row(n), () => jumpPage(n), n === v.n])]);
+};
+// This page / From this page on / All pages, for tools that can work on a range: fn(pages).
+function pageRanges(v, fn, one, all = tx('All pages')) {
+  const nums = pageNums(), on = nums.filter(n => n >= v.n);
+  return [[one || tx('This page ({n})', { n: v.n + 1 }), () => fn([v.n])],
+    ...(v.n > 0 && on.length > 1 ? [[tx('From this page on'), () => fn(on)]] : []), [all, () => fn(nums)]];
+}
+$('#stHandlesBtn').onclick = () => { ls.set('stHandles', !stHandles()); renderStaves(); };
 // ⋮ menu of the score toolbar: the tools needed now and then. Those that work on the systems show them first.
 $('#ptMoreBtn').onclick = e => {
   const sys = fn => () => { if (!staffOn()) setTab('systems'); fn(); };
   const items = [
     [tx('Draw a text box'), sys(() => { stDraw = true; stSel = null; renderStaves(); })],
-    [tx('Detect all pages'), sys(() => detectStaves(true))],
     [tx('Add staves'), sys(addStaves)]
   ];
   const sel = stSel && stSel.j == null && piece.score.systems?.[stSel.n]?.[stSel.si];
@@ -6013,8 +6052,10 @@ $('#ptMoreBtn').onclick = e => {
 function toolMenu(btn, items) {
   if ($('#toolMenu')) return closeToolMenu();
   const m = h('div', { class: 'pl-menu', role: 'menu', id: 'toolMenu' },
-    // [label, fn, on]: on true/false = a choice of several (ticked when on).
-    items.map(([label, fn, on]) => h('button', { class: 'pl-mi' + (on ? ' on' : ''), role: on == null ? 'menuitem' : 'menuitemradio', ...(on != null && { 'aria-checked': String(!!on) }), onclick: () => { closeToolMenu(); fn(); } }, label)));
+    // [label, fn, on, multi]: on true/false = a choice of several (ticked when on); multi = each ticked by itself, the menu stays open.
+    items.map(([label, fn, on, multi]) => h('button', { class: 'pl-mi' + (on ? ' on' : ''), role: on == null ? 'menuitem' : multi ? 'menuitemcheckbox' : 'menuitemradio', ...(on != null && { 'aria-checked': String(!!on) }),
+      onclick: e => { if (multi) { const b = e.currentTarget; b.setAttribute('aria-checked', String(b.classList.toggle('on'))); } else closeToolMenu(); fn(); } }, label)));
+  if (items.length > 8) m.style.maxHeight = '60vh';
   document.body.append(m);
   const r = btn.getBoundingClientRect(), w = m.offsetWidth, mh = m.offsetHeight;
   m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
@@ -6611,11 +6652,11 @@ async function systemsOf(n, level = 0) {
 // Detect all: every page. Each page's own button (Detect, then Try again with looser settings): that page only.
 // A page's layout is replaced by what was found; a system that was there before with as many staves keeps its
 // kinds and voices (set by hand, or copied). Pages where nothing is found keep their layout.
-async function detectStaves(all, page) {
-  const every = all ? [...scoreEl.querySelectorAll('.page')].map(pg => +pg.dataset.p) : [page];
+async function detectStaves(every, one) {
+  const all = !one, page = every[0];
   const pages = every.filter(n => !pageLocked(n)), locked = every.length - pages.length;
   if (!pages.length) { if (locked) toast(all ? tx('Every page is locked.') : tx('Page {n} is locked. Tap Page › Unlock first.', { n: page + 1 })); return; }
-  const btn = all ? $('#ptMoreBtn') : $('#stDetectBtn'); if (btn) btn.disabled = true;
+  const btn = $('#stDetectBtn'); btn.disabled = true;
   const tk = piece.id + ':' + page, level = all ? 0 : detectTry.has(tk) ? (detectTry.get(tk) + 1) % DETECT_LEVELS.length : 0;
   if (!all) detectTry.set(tk, level);
   try {
@@ -6644,13 +6685,11 @@ async function detectStaves(all, page) {
 // Detect bars only (Dan, 2026-12-21): re-reads the page(s) and updates each existing system's bars, without
 // touching its staff layout, kinds or voices (Detect / Re-detect system do that, and find bars too in passing).
 // Useful after a staff was moved or resized by hand, or on pieces detected before bars existed.
-async function detectBars(all, force) {
-  const sc = piece.score, v = pageInView(), page = all ? null : v?.n;
-  if (!all && page == null) return;
-  const every = (all ? Object.keys(sc.systems || {}).map(Number) : [page]).filter(n => pageSystems(sc, n).length);
+async function detectBars(range, force) {
+  const sc = piece.score, all = range.length > 1, page = range[0], every = range.filter(n => pageSystems(sc, n).length);
   const pages = every.filter(n => force || !pageLocked(n)), locked = every.length - pages.length;
   if (!pages.length) return toast((locked ? (all ? tx('Every page is locked.') : tx('Page {n} is locked. Tap Page › Unlock first.', { n: page + 1 })) : tx('No systems found yet. Detect them first.')), 4000);
-  const btn = $('#ptMoreBtn'); if (btn) btn.disabled = true;
+  const btn = $('#barDetectBtn'); btn.disabled = true;
   try {
     let ns = 0, nb = 0;
     for (const n of pages) {
@@ -6691,7 +6730,7 @@ function nextPoint() {
 }
 function renderDots() {
   if (!piece.score || piece.score.kind === 'lyrics') return;
-  scoreEl.querySelectorAll('.dot, .pnum, .ptghost, .ptsys').forEach(d => d.remove());
+  scoreEl.querySelectorAll('.dot, .pnum, .ptghost, .ptsys, .ptly').forEach(d => d.remove());
   renderStaves();
   const pts = points();
   if ((mode === 'points' || mode === 'sync') && pts.length) {
@@ -8899,9 +8938,21 @@ function setManPt(k, t) {
   if (t != null && activeTrack === SILENT) { try { audio.currentTime = (t + 5) / 1000; } catch {} updateTimes(); }
   highlight(true);
 }
-const stepPrev = () => isPages() && mode === 'practice' && points().length ? stepPoint(-1) : jumpPoint(-1);
-const stepNext = () => isPages() && mode === 'practice' && points().length ? stepPoint(1) : jumpPoint(1);
-$('#prevBtn').onclick = () => navOn('skip') && navSecs.length ? navSkip(-1) : stepPrev();
+// Edit points: Previous / Next select point by point, timed or not (Dan). A timed one also moves the audio to its
+// time, as before; an untimed one leaves the audio alone and only scrolls into view.
+function stepSel(dir) {
+  const pts = points(), k = selPoint == null ? (dir > 0 ? 0 : pts.length - 1) : selPoint + dir;
+  if (k < 0) return toast(tx('This is the first point.'));
+  if (k >= pts.length) return toast(tx('That was the last point.'));
+  const q = pts[k], x = noAudio() ? null : ptTiming(q);
+  selPoint = k; renderDots(); updatePointsHint();
+  if (x) { lastUserScroll = 0; compUserScroll = 0; seekTo(x.t + 5); }
+  const pg = scoreEl.querySelector(`.page[data-p="${q.page}"]`); if (pg) follow(pg, true, q.pt);
+}
+const stepsSel = () => ptOn() && points().length > 0;
+const stepPrev = () => stepsSel() ? stepSel(-1) : isPages() && mode === 'practice' && points().length ? stepPoint(-1) : jumpPoint(-1);
+const stepNext = () => stepsSel() ? stepSel(1) : isPages() && mode === 'practice' && points().length ? stepPoint(1) : jumpPoint(1);
+$('#prevBtn').onclick = () => navOn('skip') && navSecs.length && !stepsSel() ? navSkip(-1) : stepPrev();
 // Side by side or one above the other: follows the screen until the person picks one (remembered).
 const splitRow = () => getComputedStyle($('#scoreWrap')).flexDirection === 'row';
 function applySplitDir() {
@@ -8948,7 +8999,7 @@ $('#splitBtn').onclick = () => {
   clearTimeout(resizeT); resizeT = setTimeout(() => { if (pdfDoc) drawPdfPages(++renderToken); if (compPdf) drawCompPdf(++compToken); highlight(true); compTick(nowMs(), true); }, 150);
 };
 window.addEventListener('resize', () => { if (piece && splitOn()) applySplitDir(); if (piece) navSoon(); });
-$('#fwdBtn').onclick = () => navOn('skip') && navSecs.length ? navSkip(1) : stepNext();
+$('#fwdBtn').onclick = () => navOn('skip') && navSecs.length && !stepsSel() ? navSkip(1) : stepNext();
 try { navigator.mediaSession.setActionHandler('previoustrack', stepPrev); navigator.mediaSession.setActionHandler('nexttrack', stepNext); } catch {}
 $('#undoBtn').onclick = $('#undoIco').onclick = undo;
 $('#recBtn').onclick = () => setRec(!recOn);
@@ -8974,16 +9025,14 @@ $('#ptDelBtn').onclick = () => { if (selPoint == null || !points().length) retur
 // order (page, system, x) before the first point that comes after them, so links to later points are renumbered.
 // One Undo step takes them all away. The view does not move.
 $('#ptSysBtn').onclick = e => {
-  const v = pageInView(), sc = piece?.score;
-  const items = [[tx('All pages'), () => addSystemPoints(null)]];
-  if (v && scoreEl.querySelectorAll('.page').length > 1) items.unshift([tx('This page ({n})', { n: v.n + 1 }), () => addSystemPoints(v.n)]);
-  if (!Object.values(sc?.systems || {}).some(l => l.length)) return toast(tx('No systems found yet. Detect them first: Page › Detect.'), 5000);
-  if (items.length === 1) return addSystemPoints(null);
-  toolMenu(e.currentTarget, items);
+  const v = pageInView(); if (!v) return;
+  if (!Object.values(piece?.score?.systems || {}).some(l => l.length)) return toast(tx('No systems found yet. Detect them first: Page › Detect.'), 5000);
+  // Always a menu, so one stray tap adds nothing (Dan). Every choice only fills in systems without a point at their start.
+  const items = pageRanges(v, addSystemPoints, null, tx('All missing systems'));
+  toolMenu(e.currentTarget, pageNums().length > 1 ? items : items.slice(-1));
 };
-async function addSystemPoints(only) {
-  const sc = piece.score, btn = $('#ptSysBtn');
-  const every = [...scoreEl.querySelectorAll('.page')].map(pg => +pg.dataset.p).filter(n => only == null || n === only);
+async function addSystemPoints(every) {
+  const sc = piece.score, btn = $('#ptSysBtn'), only = every.length === 1 ? every[0] : null;
   const withSys = every.filter(n => pageSystems(sc, n).length);
   if (!withSys.length) return toast(only == null ? tx('No systems found yet. Detect them first: Page › Detect.') : tx('No systems on page {n} yet. Detect them first: Page › Detect.', { n: only + 1 }), 5000);
   const pages = withSys.filter(n => !pageLocked(n)), locked = withSys.length - pages.length;

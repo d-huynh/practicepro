@@ -241,12 +241,11 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .sybars.open::before { inset: -6px 0; }
 .sybars.open.off { background: #555; color: #fff; }
 .sybaroff { position: absolute; z-index: 1; pointer-events: none; background: repeating-linear-gradient(135deg, rgba(90,90,90,.34) 0 3px, transparent 3px 8px); }
-.stprev .sybars, .stprev .sybaroff { display: none; }
 .staff.dragging { box-shadow: 0 2px 10px rgba(0,0,0,.3); }
 .stlbl, .stdel, .stgrip, .lylbl, .lygrip { pointer-events: auto; }
 /* Lines of text found under staves (Edit › Systems): dashed boxes; the system's own (words for all staves) in the accent. */
-.lyline { position: absolute; z-index: 2; pointer-events: none; box-sizing: border-box; border: 1px dashed #8a8a8a; border-radius: 3px; background: rgba(140,140,140,.06); }
-.lyline.all { z-index: 3; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.lyline, .ptly { position: absolute; z-index: 2; pointer-events: none; box-sizing: border-box; border: 1px dashed #8a8a8a; border-radius: 3px; background: rgba(140,140,140,.06); }
+:is(.lyline, .ptly).all { z-index: 3; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .lyline.dragging { box-shadow: 0 2px 10px rgba(0,0,0,.3); }
 /* Outside the box, left of the words (Dan 2026-12-21: the box hugs the words; nothing drawn on it may cover them).
    .up: above the box, when it starts at the margin. */
@@ -269,7 +268,7 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .lyps.none { background: #c62828; color: #fff; box-shadow: none; }
 button.lyps { pointer-events: auto; cursor: pointer; }
 .lyline.sel button.lyps { font-size: .7rem; padding: 2px 7px; }
-.lyline.noparts { border-color: #c62828; }
+:is(.lyline, .ptly).noparts { border-color: #c62828; }
 .lydiv { position: absolute; top: -3px; bottom: -3px; border-left: 2px dashed #6f6f6f; pointer-events: none; }
 .lysplit { position: absolute; top: -14px; bottom: -14px; width: 28px; margin-left: -14px; padding: 0; border: 0; background: transparent; cursor: ew-resize; touch-action: none; z-index: 5; pointer-events: auto; }
 .lysplit::after { content: ""; position: absolute; left: 12px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
@@ -302,6 +301,8 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .pdfctx .btn[hidden]:has(.ti) { display: none; }
 .ti { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
 #ctxSysBtn .ti { width: 20px; height: 20px; }
+/* Phones, Page tab with several pages: Lock and Handles show only their icon, so everything fits. */
+@media (max-width: 420px) { #ptCtxRow.many[data-tab="page"] :is(#ctxLockBtn, #stHandlesBtn) .tl { display: none; } #ptCtxRow.many[data-tab="page"] #ctxLockBtn::after { content: "▾"; } }
 /* Phones: "Page 1", Points, Bars and Systems fit beside Full screen and ⋮. */
 @media (max-width: 420px) { .pdfbar { gap: 3px; } #tabRow { gap: 3px; } #tabRow .tab { padding: 2px 5px; gap: 3px; font-size: .78rem; } #tabRow .tab .ti { width: 16px; } #tabRow .btn.icon { padding: 2px 4px; min-width: 28px; } }
 .pdfbar .tab { font-variant-numeric: tabular-nums; }
@@ -322,13 +323,15 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .stdraw .page { touch-action: none; cursor: crosshair; }
 .stdraw .staff, .stdraw .lyline { cursor: crosshair; }
 /* Points stay out of the way while staves are edited. */
-.stedit .pnum, .stedit .dot, .stedit .marker, .stedit .ptghost, .stedit .ptsys { display: none; }
-/* Preview: the layout without labels and handles. */
-.stprev .stlbl, .stprev .lylbl, .stprev .stgrip, .stprev .lygrip, .stprev .lysplit, .stprev .lyps, .stprev .stjoin, .stprev .stctx { display: none; }
-.stprev .staff, .stprev .lyline { pointer-events: none; border-width: 1px; }
+.stedit .pnum, .stedit .dot, .stedit .marker, .stedit .ptghost, .stedit .ptsys, .stedit .ptly { display: none; }
+/* Systems › Show: labels switched off; a picked staff or line keeps its own. */
+.sthide-clef .staff:not(.sel) .stlbl, .sthide-lyr .lyline:not(.sel) :is(.lylbl, .lyps), .sthide-bars .sybars:not(.open) { display: none; }
 .pdfbar .tmore { width: auto; min-width: 30px; padding: 2px 6px; font-size: 1rem; }
 .stplus { position: absolute; z-index: 3; width: 28px; height: 28px; margin: -14px 0 0 4px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 700 1.1rem/28px var(--f-ui); box-shadow: 0 1px 4px rgba(0,0,0,.35); cursor: pointer; pointer-events: auto; }
-.stlbl { position: absolute; left: 40px; top: 50%; transform: translateY(-50%); min-width: 34px; min-height: 28px; padding: 2px 8px; border: 0; border-radius: 999px; font: 700 .75rem/1 var(--f-ui); background: var(--men-bg, #dbe8ff); color: var(--men-ink, #1d4aa8); box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: grab; touch-action: none; white-space: nowrap; }
+.stlbl { position: absolute; left: 40px; top: 50%; transform: translateY(-50%); min-width: 24px; min-height: 0; padding: 3px 7px; border: 0; border-radius: 999px; font: 600 .7rem/1.1 var(--f-ui); background: var(--men-bg, #dbe8ff); color: var(--men-ink, #1d4aa8); opacity: .88; cursor: grab; touch-action: none; white-space: nowrap; }
+/* Small to look at, still easy to hit. */
+.stlbl::before { content: ''; position: absolute; inset: -7px -8px; }
+.staff.sel .stlbl { opacity: 1; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 .staff[data-p="S"] .stlbl, .staff[data-p="A"] .stlbl, .staff[data-p="SA"] .stlbl { background: var(--women-bg, #ffe1ec); color: var(--women-ink, #a3285a); }
 .staff[data-p="SATB"] .stlbl, .staff[data-p="acc"] .stlbl { background: rgba(255,255,255,.95); color: #222; }
 .stdel { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.92); color: #a33; font: 700 .8rem/26px var(--f-ui); box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: pointer; }
@@ -340,9 +343,15 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .stjoin { position: absolute; z-index: 3; width: 44px; height: 28px; margin: -14px 0 0 -22px; padding: 0; border: 0; border-radius: 999px; background: var(--accent); box-shadow: 0 1px 4px rgba(0,0,0,.35); cursor: ns-resize; touch-action: none; pointer-events: auto; }
 .stjoin::before, .stjoin::after { content: ""; position: absolute; left: 11px; right: 11px; height: 2px; border-radius: 1px; background: var(--accent-ink); }
 .stjoin::before { top: 10px; } .stjoin::after { top: 16px; }
-.ptsys { position: absolute; pointer-events: none; z-index: 0; border-radius: 4px; background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
-.ptghost { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; box-sizing: border-box; border: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 30%, transparent); box-shadow: 0 0 0 2px rgba(255,255,255,.7); pointer-events: none; z-index: 1; }
-.ptghost::after { content: attr(data-v); position: absolute; left: 26px; top: 50%; transform: translateY(-50%); padding: 2px 5px; border-radius: 999px; font: 700 .68rem/1 var(--f-ui); background: var(--accent); color: var(--accent-ink); white-space: nowrap; }
+/* The staves of a point, in the same colours per voice as Edit › Systems (Dan): --vc line, --vb label, --vi label text. */
+.ptsys, .ptghost { --vc: var(--men, #6f97e8); --vb: var(--men-bg, #dbe8ff); --vi: var(--men-ink, #1d4aa8); }
+:is(.ptsys, .ptghost):is([data-p="S"], [data-p="A"], [data-p="SA"]) { --vc: var(--women, #e57aa3); --vb: var(--women-bg, #ffe1ec); --vi: var(--women-ink, #a3285a); }
+:is(.ptsys, .ptghost)[data-p="SATB"] { --vc: var(--accent); --vb: var(--accent); --vi: var(--accent-ink); }
+:is(.ptsys, .ptghost)[data-p="acc"] { --vc: #8a8a8a; --vb: #fff; --vi: #222; }
+.ptly, .ptly.all { z-index: 0; }
+.ptsys { position: absolute; pointer-events: none; z-index: 0; border-radius: 4px; background: color-mix(in srgb, var(--vc) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vc) 55%, transparent); }
+.ptghost { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; box-sizing: border-box; border: 2px dashed var(--vc); background: color-mix(in srgb, var(--vc) 30%, transparent); box-shadow: 0 0 0 2px rgba(255,255,255,.7); pointer-events: none; z-index: 1; }
+.ptghost::after { content: attr(data-v); position: absolute; left: 26px; top: 50%; transform: translateY(-50%); padding: 2px 5px; border-radius: 999px; font: 700 .68rem/1 var(--f-ui); background: var(--vb); color: var(--vi); white-space: nowrap; }
 .ptghost[data-v=""]::after { display: none; }
 /* Score highlight colours (Dan 2026-12-19). The page is white in dark mode too, so marks on it use the theme's deep
    (light-mode) accent --pa and a highlight --ph that shows on white. Settings > Look > Score highlight:
@@ -863,8 +872,12 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 .pl-mi { text-align: left; background: none; border: 0; border-radius: 8px; padding: 10px 12px; color: inherit; font: inherit; }
 .pl-mi:hover, .pl-mi:focus-visible { background: var(--raise); outline: none; }
 .pl-mi.danger { color: var(--danger); }
-.pl-mi[role="menuitemradio"]::before { content: ""; display: inline-block; width: 1.3em; }
+.pl-mi[role="menuitemradio"]::before, .pl-mi[role="menuitemcheckbox"]::before { content: ""; display: inline-block; width: 1.3em; }
 .pl-mi.on { font-weight: 700; }
+.pl-mi:has(.pgrow) { display: flex; align-items: center; flex: none; }
+.pgrow { flex: 1; display: flex; align-items: center; gap: 8px; }
+.pgrow small { margin-left: auto; padding-left: 16px; font-weight: 400; color: var(--muted); }
+.pgrow.lk { color: var(--muted); }
 .pl-mi.on::before { content: "✓"; }
 
 /* Text without audio: step through lines and sections by hand. */
@@ -1014,7 +1027,6 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 .stlock.bot { top: auto; bottom: 6px; }
 .stlock .stlk-ic { font-size: .95rem; }
 .stlock.on { opacity: 1; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.stprev .stlock { display: none; }
 
 /* Full screen while editing points or staves: only the PDF pane and its toolbar stay. */
 .fullbtn .fs-out, .fullbtn[aria-pressed="true"] .fs-in { display: none; }
