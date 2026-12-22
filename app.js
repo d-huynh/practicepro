@@ -655,7 +655,12 @@ function lyricModel(sc) {
   lines.forEach((line, li) => { if (labels[li]) { cs = { name: labels[li], li, body: [] }; sects.push(cs); } else if (cs) cs.body.push(li); });
   const hasText = sc_ => sc_.body.some(l => /\S/.test(lines[l]) && !marks[l]);
   const sameOf = li => secSet[li]?.same || null;
-  const srcFor = me => { const prev = sects.filter(x => x.li < me.li && hasText(x)), nm = secInfo(me.name);
+  // Two or more lines with a bar number are the section's own lines (words still to come), so it repeats nothing, unless
+  // it says "[=]" (Dan 2026-12-22). One bar number alone only says where the repeat starts.
+  const isBarRow = l => !!marks[l] && [...lines[l].matchAll(MARK_RE)].some(x => markOf(x[1])?.k === 'bar');
+  const ownRows = me => !sameOf(me.li) && me.body.filter(isBarRow).length > 1;
+  const srcFor = me => ownRows(me) ? null : repeatOf(me);
+  const repeatOf = me => { const prev = sects.filter(x => x.li < me.li && hasText(x)), nm = secInfo(me.name);
     const sm = sameOf(me.li);
     if (sm?.from) {   // "[= Chorus 1]": that section by name, or the n-th one of that kind
       const f = sm.from.toLowerCase(), byName = prev.find(x => x.name.toLowerCase() === f || secInfo(x.name).disp.toLowerCase() === f);
@@ -676,14 +681,16 @@ function lyricModel(sc) {
     const l0 = me.body.find(l => /\S/.test(lines[l]) && !setOnly[l]);
     if (l0 != null && marks[l0] && partLbl[l0] == null && [...lines[l0].matchAll(MARK_RE)].some(x => ['bar', 'key'].includes(markOf(x[1])?.k))) { ebar.set(me.li, l0); ebarOf.set(l0, me.li); }
   }
-  const placed = new Set(), cpOf = new Map(), repOf = new Map(), repSec = new Map();
+  const placed = new Set(), cpOf = new Map(), repOf = new Map(), repSec = new Map(), unused = new Set();
   lines.forEach((line, li) => {
     if (placed.has(li)) return;
     order.push(li);
     if (!expand || !labels[li]) return;
     const me = sects.find(x => x.li === li); if (!me || hasText(me)) return;
-    const src = srcFor(me);
+    const src = repeatOf(me);
     if (!src) return;
+    // It was shown as a repeat before: its copied lines keep their numbers (unused), so times stored on later repeats stay put.
+    if (ownRows(me)) { const b = src.body.filter(l => !marks[l]); while (b.length && !/\S/.test(lines[b[b.length - 1]])) b.pop(); b.forEach(() => { unused.add(lines.length); lines.push(''); }); return; }
     const cp = { li, src: src.li, same: !!sameOf(li), lines: [] }; copies.push(cp);
     // The repeat's own marks and notes ("[! Softer this time]") come before the copied words.
     for (const l of me.body) if (marks[l]) { order.push(l); placed.add(l); }
@@ -713,7 +720,7 @@ function lyricModel(sc) {
   const alts = new Map();
   for (const [vl, sl] of srcOf) (lineSegs[vl] || []).forEach(sg => { const k = byKey.get(sl + ':' + sg.ch); if (k == null) return; const g = alts.get(k) || [k]; g.push(sg.index); alts.set(k, g); alts.set(sg.index, g); });
   for (const g of new Set(alts.values())) g.sort((a, b) => a - b);
-  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, srcOf, copies, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks, emptySec, ebar, ebarOf, marks, lblMarks, secVoice, secSet, tagAt, voiceLbl, noteOff, repOf, repSec, sameSec, joinPrev, fin };
+  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, srcOf, copies, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks, emptySec, ebar, ebarOf, marks, lblMarks, secVoice, secSet, tagAt, voiceLbl, noteOff, repOf, repSec, sameSec, joinPrev, unused, fin };
 }
 // Sections for some tracks only: does this track belong to the list? Names match the track's label, or one of its
 // voice parts ("B", "Bass" and "Basses" all match a bass or Bass 1 track; "Tutti" the full mix). No track: show it.
@@ -2260,12 +2267,24 @@ function oldVersionBtn() {
 }
 
 /* ---------- Opening a piece ---------- */
+// Times given to a section's copied lines while it still counted as a repeat (see ownRows): kept as unlinked times,
+// unless a point has that time already.
+function freeUnused(p) {
+  const { lv, sv } = viewsOf(p); if (!lv) return false;
+  const { unused } = lyricModel(lv.score), an = viewAnchors(p, lv), old = an.filter(a => unused.has(a.line)); if (!old.length && !lv.score.links?.some(l => unused.has(l.line))) return false;
+  const has = new Set([...(sv ? viewAnchors(p, sv) : []), ...(p.loose || [])].map(a => a.t));
+  setViewAnchors(p, lv, an.filter(a => !unused.has(a.line)));
+  for (const a of old) if (!has.has(a.t)) { has.add(a.t); (p.loose = p.loose || []).push({ t: a.t }); }
+  p.loose?.sort((a, b) => a.t - b.t);
+  if (lv.score.links) lv.score.links = lv.score.links.filter(l => !unused.has(l.line));
+  return true;
+}
 async function openPiece(id) {
   const p = await idb.get('pieces', id); if (!p) return toast(tx('That piece is gone.'));
   await keepOld(p);
   stopAudio(); piece = p; piece.anchors = (piece.anchors || []).sort((a, b) => a.t - b.t);
   if (piece.video) { piece.videos = getVideos(piece); delete piece.video; }
-  if (migrateSegs(piece) | migrateStaves(piece)) idb.put('pieces', piece);
+  if (migrateSegs(piece) | migrateStaves(piece) | freeUnused(piece)) idb.put('pieces', piece);
   rerec = null; editFor = ''; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; zoom = piece.vstate?.[orient()]?.z || piece.zoom || 1; selPoint = null; pointsUndo = []; pointsRedo = [];
   $('#libView').hidden = true; $('#pieceView').hidden = false;
   if (!history.state?.piece) { if (history.state?.pp === 'sheet') history.replaceState({ pp: 'piece', ppd: navD(), piece: true }, ''); else navPush('piece'); }
