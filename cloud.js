@@ -918,7 +918,7 @@ function recheck(keys) {
 }
 
 window.PPX = {
-  recheck, offlineSheet, addToPlaylist, songNotes, onlineMap, onlinePlaylist, isAdmin: () => isAdmin(),
+  recheck, offlineSheet, saveAudio, addToPlaylist, songNotes, onlineMap, onlinePlaylist, isAdmin: () => isAdmin(),
   mediaUrl: k => base() + '/' + k, streamBlob,
   settingsItems: () => [...(isAdmin() ? [P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Online storage')), P.h('span', { class: 'muted' }, tx('Upload pieces to your R2 bucket and share playlists by code.'))), P.h('a', { class: 'btn', href: 'admin.html', style: 'text-decoration:none' }, tx('Open')))] : []), checkCtl()],
   start() {

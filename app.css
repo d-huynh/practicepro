@@ -441,12 +441,12 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 /* Narrow phones: slimmer transport buttons so the row still fits one line. */
 @media (max-width: 420px) { .ctlrow { gap: 2px; } .ctlrow .jump { width: 32px; } .play { width: 40px; height: 40px; } .prog .btn.icon { min-width: 34px; padding: 0 4px; } .prog select { padding: 2px 1px; } .seekrow { gap: 4px; } }
 @media (max-width: 340px) { .seekrow .tsep, #tDur { display: none; } .ctlrow .jump { width: 29px; } .play { width: 38px; height: 38px; } .prog .btn.icon { min-width: 32px; padding: 0 2px; } }
-/* Small button that opens the playback settings, so the skin (compact/large) can be changed; sits
+/* Viewing options (an eye with a gear behind it): opens the sheet with track, layout, view only, player style…; sits
    at the end of the position-bar row (the panel's top-right corner, visually). */
-.skinbtn { flex: none; width: auto; min-width: 26px !important; min-height: 26px !important; padding: 0 !important; color: var(--muted); border: 0; background: transparent; }
-.skinbtn svg { width: 16px; height: 16px; }
+.skinbtn { flex: none; width: auto; min-width: 36px !important; min-height: 36px !important; margin-block: -6px; padding: 0 !important; color: var(--muted); border: 0; background: transparent; box-shadow: none; }
+.prog .btn.icon.skinbtn svg, .skinbtn svg { width: 26px; height: 26px; }
 .skinbtn:active { background: var(--raise); }
-/* Large-thumb player bar: speed left of the position bar, track picker left of the transport row,
+/* Comfortable player bar (.skin-large): speed left of the position bar, track picker left of the transport row,
    the transport centred, loop at the right end. Bigger tap targets throughout. */
 #progLarge { display: flex; flex-direction: column; gap: 2px; }
 .seekrowL #speedSel { order: -1; }
@@ -479,7 +479,7 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 #progLarge .recdot::before { width: 18px; height: 18px; }
 #undoIco { border: 0; background: transparent; box-shadow: none; transform: none; }
 #progLarge .trackgrpL:has(#recBtn:not([hidden])) .trackbtn { flex: 0 1 auto; }
-/* Phones, large skin: in Edit the record button and Undo take the track name's place (the title row has the track too). */
+/* Phones, Comfortable skin: in Edit the record button and Undo take the track name's place (the title row has the track too). */
 @media (max-width: 420px) { .ctlrow .recbtn { width: 36px; } .recdot { width: 30px; height: 30px; } #progLarge .recbtn { width: 38px; } #progLarge .recdot { width: 36px; height: 36px; }
   .trackgrpL:has(#recBtn:not([hidden])) :is(#trackBtn, #voiceBtn) { display: none !important; } #progLarge .trackgrpL #undoIco { min-width: 32px; padding: 0; } }
 /* Playback control picker (Settings sheet): a small drawing of each skin instead of a text label. */
@@ -790,7 +790,7 @@ svg.navlines path { fill: none; stroke: var(--muted); stroke-width: 1.2; opacity
 svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 .dock.navtouch svg.navlines path { opacity: .55; }
 .dock.navtouch svg.navlines path.on { opacity: 1; }
-/* Large-thumb skin: the same row as blocks a thumb can hit. Lined up with the position bar when every section fits
+/* Comfortable skin: the same row as blocks a thumb can hit. Lined up with the position bar when every section fits
    above it; otherwise navLayout() leaves a plain row across the full width that scrolls. */
 .dock.skin-large .navtabs { gap: 4px; }
 .dock.skin-large .navstrip { height: 36px; }
@@ -1047,3 +1047,27 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 #pieceView.pdffull-pr .rawfab { display: none !important; }
 #pieceView.pdffull-pr .scorewrap > .pane { flex: 1 1 0 !important; }
 #pieceView.pdffull-pr .scorewrap.editsplit > .pane::after { display: none; }
+
+/* View only: the player gives way to one row of step buttons. */
+.dock.viewonly .prog, .dock.viewonly .steprow, .dock.viewonly #ytBar { display: none !important; }
+.viewrow { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.viewrow[hidden] { display: none; }
+.viewrow .vaudio, .viewrow .skinbtn { min-width: 46px !important; min-height: 46px !important; margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; transform: none; color: var(--muted); }
+.vsteps { flex: 1; display: flex; justify-content: center; gap: 8px; max-width: 420px; }
+.vbtn { flex: 1; min-width: 44px; height: 52px; border: 0; border-radius: 12px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); touch-action: manipulation; }
+.vbtn:active { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+@media (max-height: 520px) { .vbtn { height: 42px; } .viewrow .vaudio, .viewrow .skinbtn { min-height: 42px !important; } }
+.sysbar { position: absolute; width: 6px; border-radius: 0 4px 4px 0; background: var(--pa); pointer-events: none; z-index: 2; }
+/* Viewing options sheet: layouts, and one line per track. */
+.showopts { display: flex; gap: 6px; }
+.showopts .laybtn { flex: 1 1 0; min-width: 0; padding: 8px 2px; gap: 4px; font-size: .74rem; line-height: 1.15; }
+.showopts .laybtn svg { color: var(--muted); }
+.showopts .laybtn[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.showopts .laybtn[aria-pressed="true"] svg { color: var(--accent); }
+.showopts .vonly:only-child { flex: 0 0 110px; }
+.opt.trk { padding: 0; gap: 0; background: var(--surface); }
+.trkpick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 8px 12px; border: 0; background: none; color: inherit; text-align: left; }
+.trkpick b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trkpick .muted { white-space: nowrap; }
+.trkoff { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 48px; min-height: 46px; padding: 0 12px; border: 0; background: none; color: var(--accent); font-size: .85rem; }
+.trkoff.saved { color: var(--muted); }

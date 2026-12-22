@@ -409,7 +409,7 @@ function trackSegs() {
     const o = { from, dur: rowFile(t, { file })?.durationMs }; if (to != null) o.to = to; if (file) o.src = extraURLs.get(file); return o;
   });
 }
-const applySegs = () => audio.setSegments(trackSegs());
+const applySegs = () => audio.setSegments(viewSrc ? null : trackSegs());   // view only: one silent file as long as the track
 async function prepExtras(t) {
   for (const u of extraURLs.values()) if (u.startsWith('blob:')) URL.revokeObjectURL(u);
   extraURLs = new Map();
@@ -419,6 +419,7 @@ const extraIds = p => (p?.tracks || []).flatMap(t => (t.more || []).map(m => m.i
 const main = $('#scoreMain');
 let scoreEl = $('#score');   // renderCompEditor points it at the second pane for a moment
 let piece = null, mode = 'practice', curIdx = -2, model = null, segEls = [];
+let viewSrc = false;   // the loaded "audio" is View only's silent stand-in
 let audioURL = null, activeTrack = null, imgURLs = [], raf = 0, seeking = false;
 let rerec = null; // Re-recording: { seg: line to record next, last: time just recorded, hist: steps for Undo, depth }
 let stretchFrom = null, undoStack = [], takeActive = false, takeDepth = 0, loopA = null, loopB = null, lastUserScroll = 0;
@@ -1298,9 +1299,9 @@ function navLoop(k) {
 // Tap jumps; holding (when turned on) loops the section.
 function navBtn(k, cls, label) {
   const x = navSecs[k];
-  const b = h('button', { type: 'button', class: cls, 'data-k': k, 'aria-label': (navOn('hold') ? tx('{name}. Hold to loop it', { name: x.name }) : x.name), title: x.name }, label);
+  const b = h('button', { type: 'button', class: cls, 'data-k': k, 'aria-label': (navOn('hold') && !viewOn() ? tx('{name}. Hold to loop it', { name: x.name }) : x.name), title: x.name }, label);
   let tm = 0;
-  b.addEventListener('pointerdown', () => { if (!navOn('hold')) return; clearTimeout(tm); tm = setTimeout(() => { navHeld = Date.now(); if (navigator.vibrate) try { navigator.vibrate(15); } catch {} navLoop(k); }, 550); });
+  b.addEventListener('pointerdown', () => { if (!navOn('hold') || viewOn()) return; clearTimeout(tm); tm = setTimeout(() => { navHeld = Date.now(); if (navigator.vibrate) try { navigator.vibrate(15); } catch {} navLoop(k); }, 550); });
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearTimeout(tm));
   b.addEventListener('contextmenu', e => e.preventDefault());
   b.onclick = () => { if (Date.now() - navHeld < 700) return; navJump(k); };
@@ -1354,7 +1355,7 @@ function navLayout() {
   const W = seek.offsetWidth - 16, off = seek.getBoundingClientRect().left - tabs.getBoundingClientRect().left + 8;
   const n = bs.length, slot = a => a.map(v => Math.max(NAV_MIN, v + NAV_GAP)), roomy = sum(slot(full)) <= W, min = slot(roomy ? full : short), at = navSecs.map(x => x.t != null && x.t < d ? x.t / d * W : null);
   const timed = at.flatMap((v, i) => v == null ? [] : [i]); if (!timed.length) return plainRow();
-  // Large thumb: its position bar is short (speed and time sit beside it), so when the full names don't all fit above
+  // Comfortable: its position bar is short (speed and time sit beside it), so when the full names don't all fit above
   // it the buttons become a plain row over the full width instead of starting halfway and drifting off their marks. Longer
   // sections still get the wider buttons.
   if (dock.classList.contains('skin-large') && !roomy) {
@@ -2406,6 +2407,7 @@ async function openPiece(id) {
   $('#libView').hidden = true; $('#pieceView').hidden = false;
   if (!history.state?.piece) { if (history.state?.pp === 'sheet') history.replaceState({ pp: 'piece', ppd: navD(), piece: true }, ''); else navPush('piece'); }
   $('#pTitle').textContent = piece.title || tx('Untitled'); noteCue();
+  viewBusy = true;   // the track is loaded below, not by setMode
   setMode('practice', true);
   await checkMissing();
   renderTracks();
@@ -2413,6 +2415,7 @@ async function openPiece(id) {
   const first = initialTrack();
   manSeg = -1; manPt = -1;
   if (first) await loadTrack(first.id); else { activeTrack = null; audio.removeAttribute('src'); audio.load(); }
+  viewBusy = false;
   deriveLinked();
   await renderScore();
   await ensureClock();
@@ -2492,7 +2495,7 @@ async function checkMissing() {
   const rows = [];
   if (!piece.tracks.length && !getVideos(piece).length) rows.push([tx('No practice track yet. You can still step through the text, or time it with a clock in Edit.'), tx('Add track'), () => pickFile('audio/*,.mp3,.m4a,.wav', f => addTrackFile(f)), 'notrack']);
   // A singer may keep only their own part: other missing tracks are simply left out of the track list. Ask for audio only when none can play.
-  if (piece.tracks.length && piece.tracks.every(t => missing.includes(t.id))) for (const t of piece.tracks) rows.push([tx('Needs the audio file “{name}”.', { name: t.name }), tx('Add file'), () => pickFile('audio/*,.mp3,.m4a,.wav', f => fillTrack(t, f))]);
+  if (!viewOn() && piece.tracks.length && piece.tracks.every(t => missing.includes(t.id))) for (const t of piece.tracks) rows.push([tx('Needs the audio file “{name}”.', { name: t.name }), tx('Add file'), () => pickFile('audio/*,.mp3,.m4a,.wav', f => fillTrack(t, f))]);
   for (const sc of [piece.score, piece.alt?.score]) {
     if (sc?.kind === 'pdf' && missing.includes(sc.id)) rows.push([tx('Needs the score “{name}”.', { name: sc.name }), tx('Add file'), () => pickFile('application/pdf,.pdf', f => fillScore(sc, f))]);
     if (sc?.kind === 'images') sc.items.forEach((it, i) => { if (missing.includes(it.id)) rows.push([isPdfFile(it) ? tx('Needs the score “{name}”.', { name: it.name }) : tx('Needs page image {page}, “{name}”.', { page: i + 1, name: it.name }), tx('Add file'), () => pickFile('image/*', f => fillScore(it, f))]); });
@@ -2651,7 +2654,7 @@ function applyVideoMode() {
 const SILENT = 'silent';
 let manSeg = -1, manPt = -1, clockURL = null, clockLen = 0;
 const noAudio = () => !!piece && !piece.tracks.length && !videoOnly();
-const manualOn = () => noAudio() && mode === 'practice' && manSeg >= 0 && audio.paused;
+const manualOn = () => (noAudio() || viewOn()) && mode === 'practice' && manSeg >= 0 && audio.paused;
 function silentWav(sec) {
   const rate = 8000, n = Math.round(sec * rate), b = new Uint8Array(44 + n), v = new DataView(b.buffer);
   const str = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
@@ -2691,8 +2694,8 @@ function setManual(i, t) {
   if (!model) return;
   i = timeSeg(model, Math.max(0, Math.min(i, model.fin - 1)));
   if (!audio.paused) audio.pause();
-  manSeg = i; lastUserScroll = 0;
-  if (t != null && activeTrack === SILENT) { try { audio.currentTime = t / 1000; } catch {} updateTimes(); }
+  manSeg = i; lastUserScroll = 0; if (viewOn()) clearSys();
+  if (t != null && (activeTrack === SILENT || viewSrc)) { try { audio.currentTime = t / 1000; } catch {} updateTimes(); }
   highlight(true); renderStepRow();
   const k = navSecs.findIndex(x => x.segs.includes(i)); navCur = k; document.querySelectorAll('.navtab, .navmap-b').forEach(b => b.classList.toggle('on', +b.dataset.k === k));
 }
@@ -2711,14 +2714,147 @@ $('#linePrev').onclick = () => stepLine(-1);
 $('#secNext').onclick = () => stepSection(1);
 $('#secPrev').onclick = () => stepSection(-1);
 
+/* ---------- View only (Dan 2026-12-22) ---------- */
+// Practice without the audio: no player, just the pages and text with the section buttons, Previous / Next (point or
+// line) and Up / Down (system on the score, screen in a text). Kept on this device for every piece until turned off.
+// The position is still a time: a silent file as long as the track stands in for the recording (viewSrc), so the
+// marker, both views and the sections work as in practice, and no audio file is needed or loaded.
+const viewOn = () => !!piece && mode === 'practice' && ls.get('viewOnly', false) && !videoOnly();
+const viewLen = t => { const last = [...(piece.anchors || []), ...(piece.alt?.anchors || [])].reduce((m, a) => Math.max(m, a.t), 0); return Math.ceil(Math.max((trackLen(t) || 0), last + 10000) / 1000); };
+let viewLock = null, viewLockWant = false;
+function viewAwake(on) {   // nothing plays, so the screen would go dark while singing
+  viewLockWant = on;
+  if (!on) { try { viewLock?.release(); } catch {} viewLock = null; return; }
+  if (viewLock && !viewLock.released) return;
+  try { navigator.wakeLock?.request('screen').then(w => { if (viewLockWant) viewLock = w; else w.release(); }).catch(() => {}); } catch {}
+}
+async function setViewOnly(on) {
+  ls.set('viewOnly', on); audio.pause(); loopA = loopB = null; updateLoopBtn(); clearSys();
+  await checkMissing(); await syncViewOnly(); renderStepRow(); highlight(true);
+}
+// Shows the right row and loads the silent stand-in or the recording, whichever the mode needs now.
+let viewBusy = false;
+async function syncViewOnly() {
+  const on = viewOn(), dock = $('#dock');
+  if (dock.classList.contains('viewonly') !== on) { dock.classList.toggle('viewonly', on); $('#viewRow').hidden = !on; applyBarSkin(); }
+  viewAwake(on); if (!on) clearSys();
+  if (viewBusy) return; viewBusy = true;
+  try {
+    while (piece && activeTrack && activeTrack !== SILENT && viewSrc !== viewOn()) {
+      const p = piece, want = viewOn(), t = p.tracks.find(x => x.id === activeTrack && (want || !missing.includes(x.id))) || initialTrack();
+      if (t && await loadTrack(t.id)) continue;
+      if (piece !== p) break;
+      audio.removeAttribute('src'); audio.load(); activeTrack = null; viewSrc = false; updateTimes(); renderTracks();
+    }
+    if (piece && !activeTrack && viewOn() && piece.tracks.length) await loadTrack(initialTrack().id);   // the audio was missing; View only doesn't need it
+  } finally { viewBusy = false; }
+}
+// Past the last timing of a verse (one recorded verse, several to sing): on to the next chosen verse, from its start.
+function viewVerse(dir) {
+  const vc = verses(); if (!vc || vc.vi.count < 2) return false;
+  const sel = chosenVerses(vc.vi.count), v = (piece.verse || 0) % vc.vi.count, to = dir > 0 ? sel.find(x => x > v) : [...sel].reverse().find(x => x < v);
+  if (to == null) return false;
+  setVerse(to);
+  const an = viewSteps(); if (!an.length) return true;
+  seekTo(an[dir > 0 ? 0 : an.length - 1] + 5); return true;
+}
+// Times Previous / Next stop at: the points of the score when it is shown, else the lines of the text.
+function viewSteps() {
+  const sets = [[piece.anchors, isPages() ? null : model]];
+  if (splitOn()) sets.push([compAnchors(), compPages() ? null : compModel]);
+  for (const [a, md] of sets) { const p = partIn(md), l = a.filter(x => forPart(x, p, md)).map(x => x.t); if (l.length) return l; }
+  return [];
+}
+function viewStep(dir) {
+  clearSys(); lastUserScroll = 0; compUserScroll = 0;
+  if (isPages()) manSeg = -1;   // left over from the text on its own
+  if (manualOn() || (noAudio() && !isPages())) return stepLine(dir);
+  if (manPtOn()) return stepPoint(dir);
+  const ts = viewSteps(), t = nowMs(), to = dir > 0 ? ts.find(x => x > t + 30) : [...ts].reverse().find(x => x < t - 30);
+  if (to != null) {
+    seekTo(to + 5);
+    if (isPages()) { const a = piece.anchors.find(x => x.t === to && x.pid), k = a ? points().findIndex(q => q.id === a.pid) : -1; if (k >= 0) { selPoint = k; updatePointCtx(); } }
+    return highlight(true);
+  }
+  if (ts.length && viewVerse(dir)) return;
+  if (isPages() && points().length) return stepPoint(dir);
+  if (!isPages() && model && (dir > 0 || !ts.length)) return stepLine(dir);
+  if (!ts.length) return viewSystem(dir);
+  if (dir < 0) return seekTo(0);
+  toast(tx('That was the last timing.'));
+}
+// The score pane on screen, and its systems from top to bottom. Pages with no detected systems use the rows their
+// points make; a page with neither counts as one.
+function sysPane() {
+  if (piece.noViews) return null;
+  if (isPages()) return { root: scoreEl, box: main, sc: piece.score, an: piece.anchors, cur: () => manPtOn() ? points()[manPt] : piece.anchors[curIdx] };
+  if (splitOn() && compPages()) return { root: compEl, box: compMain, sc: piece.alt.score, an: compAnchors(), cur: () => compAnchors()[compIdx] };
+  return null;
+}
+function sysRows(P) {
+  const out = []; let any = false;
+  for (const pg of P.root.querySelectorAll('.page[data-p]')) {
+    const n = +pg.dataset.p, c = pg.closest('.pclip')?.dataset, l = +(c?.cl ?? 0);
+    let rows = pageSystems(P.sc, n).filter(sy => sy.staves?.length).map(sy => ({ top: sysTop(sy), bot: Math.max(...sy.staves.map(s => s.y + s.h)) }));
+    if (!rows.length) {
+      for (const y of (P.sc.points || []).filter(q => q.page === n && q.pt).map(q => q.pt[1]).sort((a, b) => a - b)) {
+        const r = rows[rows.length - 1]; if (r && y - r.y < 0.05) r.bot = y + 0.055; else rows.push({ y, top: Math.max(0, y - 0.055), bot: y + 0.055 });
+      }
+    }
+    if (rows.length) any = true; else rows = [{ top: 0, bot: 1 }];
+    rows.sort((a, b) => a.top - b.top); for (const r of rows) out.push({ ...r, pg, n, l });
+  }
+  return any ? out : [];
+}
+let sysAt = null, sysBar = null, viewScrolled = 0;   // sysAt: the system Up / Down went to last { pg, top, key }
+for (const box of [main, compMain]) for (const ev of ['touchmove', 'wheel']) box.addEventListener(ev, () => { viewScrolled = Date.now(); }, { passive: true });
+const posKey = () => Math.round(nowMs()) + '|' + manPt + '|' + manSeg;
+function clearSys() { sysAt = null; sysBar?.remove(); viewScrolled = 0; }
+function viewSystem(dir) {
+  const P = sysPane();
+  const rows = P ? sysRows(P) : [];
+  if (!rows.length) { const box = P?.box || main; if (box === main) lastUserScroll = Date.now(); glide(box, box.scrollTop + dir * box.clientHeight * 0.8, box.scrollLeft); return; }
+  const br = P.box.getBoundingClientRect(), yOf = r => { const q = r.pg.getBoundingClientRect(); return q.top + r.top * q.height - br.top; };
+  // Where we are: the system reached last, else the one with the marker, else (after scrolling by hand) the one at the top.
+  let k = -1;
+  if (!viewScrolled) {
+    if (sysAt && sysAt.key === posKey()) k = rows.findIndex(r => r.pg === sysAt.pg && r.top === sysAt.top);
+    const c = k < 0 ? P.cur() : null;
+    if (c?.pt) { const on = rows.map((r, i) => ({ i, d: r.n !== c.page ? 9 : Math.max(r.top - c.pt[1], c.pt[1] - r.bot, 0) })).sort((a, b) => a.d - b.d)[0]; if (on.d < 9) k = on.i; }
+  }
+  if (k < 0) rows.forEach((r, i) => { if (yOf(r) <= br.height * 0.12) k = i; });
+  k += dir;
+  if (k < 0) return toast(tx('This is the first system.'));
+  if (k >= rows.length) return toast(tx('That was the last system.'));
+  const r = rows[k], inRow = q => q.page === r.n && q.pt && q.pt[1] >= r.top - 0.01 && q.pt[1] <= r.bot + 0.01, t = nowMs(), p = curPart();
+  // Move the position there too, so the text and the section buttons come along. Music sung more than once has several
+  // times: the nearest one in the direction of travel.
+  const here = P.an.filter(a => inRow(a) && forPart(a, p, null)), x0 = Math.min(...here.map(a => a.pt[0]));
+  const ts = here.filter(a => a.pt[0] < x0 + 0.02).map(a => a.t).sort((a, b) => a - b);
+  const to = dir > 0 ? ts.find(x => x > t) ?? ts[0] : [...ts].reverse().find(x => x < t) ?? ts[0];
+  if (to != null) { compUserScroll = lastUserScroll = 0; seekTo(to + 5); }
+  else if (isPages()) { const q = points().map((q, i) => ({ q, i })).filter(o => inRow(o.q)).sort((a, b) => a.q.pt[0] - b.q.pt[0])[0]; if (q) setManPt(q.i); }
+  if (P.box === main) lastUserScroll = Date.now(); else compUserScroll = Date.now();   // this scroll, not follow-along's
+  sysBar = sysBar || h('div', { class: 'sysbar', 'aria-hidden': 'true' });
+  Object.assign(sysBar.style, { left: r.l * 100 + '%', top: r.top * 100 + '%', height: (r.bot - r.top) * 100 + '%' }); r.pg.append(sysBar);
+  const q = r.pg.getBoundingClientRect();
+  glide(P.box, P.box.scrollTop + yOf(r) - Math.min(40, br.height * 0.08), P.box.scrollWidth > P.box.clientWidth + 4 ? Math.max(0, P.box.scrollLeft + q.left + r.l * q.width - br.left - 6) : 0);
+  sysAt = { pg: r.pg, top: r.top, key: posKey() }; viewScrolled = 0;
+}
+$('#vPrev').onclick = () => viewStep(-1);
+$('#vNext').onclick = () => viewStep(1);
+$('#vUp').onclick = () => viewSystem(-1);
+$('#vDown').onclick = () => viewSystem(1);
+$('#vAudio').onclick = () => setViewOnly(false);
+
 /* ---------- Tracks and audio ---------- */
 function initialTrack() {
-  const avail = byVoice(piece.tracks.filter(t => !missing.includes(t.id)));
+  const avail = byVoice(piece.tracks.filter(t => viewOn() || !missing.includes(t.id)));
   return avail.find(t => t.id === piece.userTrack) || pickMine(avail, trackParts) || avail[0];
 }
 function sources() {
   if (videoOnly()) return byVoice(getVideos(piece), v => nameParts(v.name)).map(v => ({ id: v.id, label: v.name, parts: nameParts(v.name), cur: v.id === curVideo().id }));
-  return byVoice(piece.tracks.filter(t => !missing.includes(t.id))).map(t => ({ id: t.id, label: trackLabel(t), parts: trackParts(t), cur: t.id === activeTrack, offline: !!piece.src && !streamed.has(t.id), own: ownerOf(t) !== null }));
+  return byVoice(piece.tracks.filter(t => viewOn() || !missing.includes(t.id))).map(t => ({ id: t.id, label: trackLabel(t), parts: trackParts(t), cur: t.id === activeTrack, offline: !!piece.src && !streamed.has(t.id), own: ownerOf(t) !== null }));
 }
 function switchView(noRender) {
   commitLyricEdits();
@@ -2736,25 +2872,24 @@ function switchView(noRender) {
 // voice button, used when the header is hidden (phone in landscape): it also has the views and the way out.
 function sourceSheet(full) {
   const only = full === 'track'; full = full === true;
-  const { list, trackC, verseCtl, followC, tapC, navC, offBtn } = playbackParts();
+  const { list, trackC, verseCtl, followC, tapC, navC } = playbackParts();
   if (only) return openSheet(videoOnly() ? tx('Video') : tx('Track'), list);
   const [showC, exitRow] = full ? fullExtras() : [null, null];
   // Order: track, verses, then the view (Show + follow the music), then the rest.
-  openSheet(full ? piece.title : tx('Playback'), ...trackC, verseCtl, showC, followC, full ? skinCtl() : null, tapC, navC, offBtn, exitRow);
+  openSheet(full ? tx('Viewing options') : tx('Playback'), ...trackC, verseCtl, showC, followC, full && !viewOn() ? skinCtl() : null, viewOn() ? null : tapC, navC, exitRow);
 }
 // Track list, verses, follow mode and offline: shared by the playback sheet and the piece's Info sheet.
 function playbackParts(inInfo) {
   const src = sources(), vc = verses(), vn = vc ? vc.vi.count : 1, onl = hasOnline();
-  const my = ls.get('myPart', '');
-  const offBtn = onl ? h('button', { class: 'btn', onclick: () => window.PPX.offlineSheet(piece.id) }, tx('Available offline…')) : null;
-  const list = h('div', { class: 'alist' });
+  const list = h('div', { class: 'alist', role: 'group', 'aria-label': videoOnly() ? tx('Video') : tx('Track') });
   for (const s of src) {
-    const mineHere = partScore(s.parts) > 0;
-    list.append(h('button', { class: 'opt' + (s.cur ? ' sel' : ''), style: 'text-align:left;background:var(--surface);width:100%', onclick: async () => {
+    const note = s.own && mode !== 'practice' ? timingState(piece.tracks.find(x => x.id === s.id), true) : '';
+    list.append(h('div', { class: 'opt trk' + (s.cur ? ' sel' : '') }, h('button', { class: 'trkpick', type: 'button', 'aria-pressed': s.cur ? 'true' : 'false', onclick: async () => {
       closeSheet();
       if (videoOnly()) { piece.activeVideo = s.id; savePiece(); renderTracks(); setYtLink(ytMs, ytLabel); }
       else { piece.userTrack = s.id; savePiece(); await loadTrack(s.id); }
-    } }, h('span', { class: 'check', 'aria-hidden': 'true' }), h('div', null, h('b', { text: s.label }), mineHere || s.offline || (s.own && mode !== 'practice') ? h('span', { class: 'muted' }, [mineHere ? tx('Your voice part') : '', s.offline ? tx('Available offline') : '', s.own && mode !== 'practice' ? timingState(piece.tracks.find(x => x.id === s.id), true) : ''].filter(Boolean).join(' · ')) : null)));
+    } }, h('span', { class: 'check', 'aria-hidden': 'true' }), h('b', { text: s.label }), note ? h('span', { class: 'muted' }, note) : null),
+    onl && !videoOnly() && piece.src.files[s.id] ? offlineMark(s) : null));
   }
   let verseCtl = null;
   if (vn > 1) {
@@ -2763,18 +2898,49 @@ function playbackParts(inInfo) {
   const followC = piece.score ? followCtl(true) : null;
   const navC = mode === 'practice' ? navSettings() : null;
   const tapC = audio.src && !videoOnly() ? tapCtl() : null;
-  const trackC = src.length < 2 ? [] : [h('span', { class: 'lbl2' }, videoOnly() ? tx('Video') : tx('Track')), list,
-    inInfo ? null : h('p', { class: 'muted small', style: 'margin:0' }, my ? tx('Pieces open with your part ({partsName}) when there is one. Change it in Settings.', { partsName: partsName(myParts()) }) : tx('Set your voice part in Settings and pieces will open with it.'))];
-  return { list, trackC, verseCtl, followC, tapC, navC, offBtn };
+  const trackC = src.length > 1 || (onl && src.length) ? [list] : [];   // no title (Dan): the names say what it is
+  return { list, trackC, verseCtl, followC, tapC, navC };
+}
+// Right end of a track's row, for songs from a playlist: "Offline" when the track is on this device (a tap opens the
+// sheet where it can be removed again), else a button that downloads it.
+const ICON_DL = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ICON_OK = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function offlineMark(s) {
+  const p = piece, b = h('button', { type: 'button', class: 'trkoff' });
+  const paint = saved => {
+    b.classList.toggle('saved', saved); b.disabled = false; b.innerHTML = saved ? ICON_OK : ICON_DL; if (saved) b.append(tx('Offline'));
+    b.title = saved ? tx('Saved on this device') : tx('Download'); b.setAttribute('aria-label', saved ? tx('{track}: saved on this device. Change', { track: s.label }) : tx('Download {track} to this device', { track: s.label }));
+    b.onclick = saved ? () => window.PPX.offlineSheet(p.id) : async () => {
+      b.disabled = true; b.textContent = tx('Saving…');
+      let ok = false;
+      try { await window.PPX.saveAudio(p.id, new Set([s.id])); ok = true; } catch (e) { toast(tx('Could not save: {message}', { message: e.message }), 5000); }
+      if (piece === p) await checkMissing();
+      paint(ok);
+    };
+  };
+  paint(s.offline); return b;
+}
+// Show: the four layouts (when the piece has a score and text), the video, and View only.
+const HEADPHONES = '<path d="M4 17v-4a8 8 0 0 1 16 0v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="3" y="14" width="4.5" height="7" rx="1.8" fill="currentColor"/><rect x="16.5" y="14" width="4.5" height="7" rx="1.8" fill="currentColor"/>';
+const NO_AUDIO = HEADPHONES + '<path d="M4 3l17 18" stroke="var(--surface)" stroke-width="5"/><path d="M4 3l17 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
+function showCtl() {
+  const box = h('div', { class: 'showopts', role: 'group', 'aria-label': tx('Show') });
+  const add = (label, svg, on, fn, cls = '') => {
+    const b = h('button', { type: 'button', class: 'laybtn' + cls, 'aria-pressed': on ? 'true' : 'false', onclick: async () => { await fn(); paint(); } });
+    b.innerHTML = `<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>`; b.append(h('span', null, label)); box.append(b);
+  };
+  const paint = () => {
+    if (!piece) return; box.textContent = '';
+    const cur = piece.noViews ? '' : splitOn() ? (splitRow() ? 'row' : 'col') : piece.score?.kind === 'lyrics' ? 'lyrics' : 'score';
+    if (piece.alt?.score) for (const [k, label, svg] of LAYOUTS) add(label, svg, k === cur, () => k === cur ? null : applyLayout(k));
+    if (!videoOnly() && getVideos(piece).length) add(tx('Video'), '<rect x="2" y="5" width="20" height="14" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 9v6l5-3z" fill="currentColor"/>', videoShown(), () => toggleView({ video: true }));
+    if (mode === 'practice' && piece.score && !videoOnly()) add(tx('View only'), NO_AUDIO, viewOn(), () => { closeSheet(); return setViewOnly(!viewOn()); }, ' vonly');
+  };
+  paint();
+  return box.children.length ? h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Show')), box) : null;
 }
 function fullExtras() {
-  let show = null;
-  const vc = $('#viewCtl');
-  if (!vc.hidden && vc.children.length) {
-    const copy = h('div', { class: 'segctl views', role: 'group', 'aria-label': tx('Show') });
-    const fill = () => { copy.textContent = ''; [...vc.children].forEach((b, i) => { const c = b.cloneNode(true); c.onclick = () => { vc.children[i]?.click(); fill(); }; copy.append(c); }); };
-    fill(); show = h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Show')), copy);
-  }
+  const show = showCtl();
   return [show, h('div', { class: 'row' },
     h('button', { class: 'btn', style: 'flex:1', onclick: () => { closeSheet(); goLibrary(); } }, tx('‹ Library')),
     h('button', { class: 'btn', style: 'flex:1', onclick: () => editToolsSheet() }, tx('Info')),
@@ -2805,7 +2971,7 @@ function renderTracks() {
   sub.textContent = many ? '♪ ' + (cur?.label || '') + ' ▾' : (piece.part || '');
   sub.hidden = !sub.textContent;
 }
-/* ---------- Player bar skin: large-thumb (default) or compact ---------- */
+/* ---------- Player bar skin: Comfortable (default, key 'large') or Compact ---------- */
 // Both skins share the same buttons/select (same ids, same handlers); switching moves the real
 // nodes between the compact row (#progCompact) and the large one (#progLarge), so no state or
 // listener is duplicated. Large: speed left of the position bar, time stays right of it; track
@@ -2827,6 +2993,7 @@ function applyBarSkin() {
     cr.prepend($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#ffBtn'), $('#fwdBtn'), $('#recBtn'), cr.querySelector('.ctlgap'));
     cr.append($('#trackBtn'), $('#voiceBtn'), $('#speedSel'), $('#undoIco'), $('#loopBtn'));
   }
+  if (viewOn()) $('#viewRow').append($('#skinBtn'));   // View only has its own row; the options button goes along
   navMarks(); navSoon();   // the section buttons have another size and another bar to line up with
 }
 function skinPreview(large) {
@@ -2840,20 +3007,21 @@ function skinPreview(large) {
 function skinCtl() {
   const cur = ls.get('barSkin', 'large');
   const seg = h('div', { class: 'segctl wrap skinpick', role: 'radiogroup', 'aria-label': tx('Playback control') });
-  for (const [k, l] of [['large', tx('Large thumb')], ['compact', tx('Compact')]]) {
+  for (const [k, l] of [['large', tx('Comfortable')], ['compact', tx('Compact')]]) {
     const b = h('button', { type: 'button', role: 'radio', 'aria-selected': k === cur ? 'true' : 'false', 'aria-label': l, title: l });
     b.innerHTML = skinPreview(k === 'large');
     b.onclick = e => { setBarSkin(k); [...seg.children].forEach(x => x.setAttribute('aria-selected', x === e.currentTarget ? 'true' : 'false')); };
     seg.append(b);
   }
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Playback control')), seg,
-    h('span', { class: 'muted small' }, tx('Large thumb: bigger buttons, speed by the position bar.')));
+    h('span', { class: 'muted small' }, tx('Comfortable: bigger buttons, speed by the position bar.')));
 }
 async function loadTrack(id) {
   navSoon();
-  const m = await idb.get('media', id), url = m ? null : remoteUrl(id); if (!m && !url) return false;
-  let blob = m?.blob;
-  if (!m && piece.src?.k) { toast(tx('Loading this part…'), 2500); blob = await sealedBlob(id); if (!blob) return false; }
+  const view = viewOn(), vt = view && piece.tracks.find(x => x.id === id); if (view && !vt) return false;
+  const m = view ? null : await idb.get('media', id), url = view || m ? null : remoteUrl(id); if (!view && !m && !url) return false;
+  let blob = view ? silentWav(viewLen(vt)) : m?.blob;
+  if (!view && !m && piece.src?.k) { toast(tx('Loading this part…'), 2500); blob = await sealedBlob(id); if (!blob) return false; }
   const pos = audio.currentTime || 0, wasPlaying = !audio.paused;
   if (audioURL) URL.revokeObjectURL(audioURL);
   audioURL = blob ? URL.createObjectURL(blob) : null; activeTrack = id; piece.activeTrack = id;
@@ -2861,20 +3029,22 @@ async function loadTrack(id) {
   let posMs = pos * 1000; const fromA = piece.anchors[findIdx(posMs)];
   const swapped = useTiming(id);
   if (swapped) { const to = fromA && piece.anchors.find(a => timingKey(a) === timingKey(fromA)); posMs = to ? Math.max(0, to.t + posMs - fromA.t) : posMs; }
+  viewSrc = view; if (view) audio.setSegments(null);
   audio.src = audioURL || url;
   await new Promise(r => { const done = () => { audio.removeEventListener('loadedmetadata', done); audio.removeEventListener('error', done); r(); }; audio.addEventListener('loadedmetadata', done); audio.addEventListener('error', done); });
   if (!blob && audio.error) toast(navigator.onLine === false ? tx('You’re offline and this part isn’t saved on this device. Turn on “Available offline” for it next time.') : tx('Could not load this part from the server.'), 5000);
   applySpeed();
   const t = piece.tracks.find(x => x.id === id);
-  if (t && isFinite(audio.fileDuration) && Math.round(audio.fileDuration * 1000) !== t.durationMs) { t.durationMs = Math.round(audio.fileDuration * 1000); savePiece(); }
-  await prepExtras(t); applySegs();
+  if (!view && t && isFinite(audio.fileDuration) && Math.round(audio.fileDuration * 1000) !== t.durationMs) { t.durationMs = Math.round(audio.fileDuration * 1000); savePiece(); }
+  if (!view) await prepExtras(t);
+  applySegs();
   if (posMs) try { audio.currentTime = posMs / 1000; } catch {}
-  if (t && isFinite(audio.fileDuration)) {
+  if (!view && t && isFinite(audio.fileDuration)) {
     const d = Math.round(audio.fileDuration * 1000);
     const ref = piece.tracks.find(x => x.id === piece.mapTrack);
     if (ref && ref.id !== id && ownerOf(t) === null && ownerOf(ref) === null && ref.durationMs && Math.abs(ref.durationMs - d) > 1000 && piece.anchors.length) toast((d > ref.durationMs ? tx('This track is {time} longer than the one the timings were made with, so they may drift.', { time: fmt(Math.abs(ref.durationMs - d)) }) : tx('This track is {time} shorter than the one the timings were made with, so they may drift.', { time: fmt(Math.abs(ref.durationMs - d)) })), 5000);
   }
-  if (wasPlaying) audio.play().catch(() => {});
+  if (wasPlaying && !view) audio.play().catch(() => {});
   renderTracks(); updateTimes(); applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); lastAlso = null; curIdx = -2; compIdx = -2; tick();
   if (swapped) { refreshGutter(); highlight(true); navSoon(); if (tpOpen) renderTPanel(); if (mode !== 'practice') toast(timingState(t)); }
   renderTrackRow();
@@ -2885,6 +3055,7 @@ async function loadTrack(id) {
 function applySpeed() { const r = speed / 100; audio.defaultPlaybackRate = r; audio.playbackRate = r; try { audio.preservesPitch = true; audio.webkitPreservesPitch = true; } catch {} }
 function stopAudio() { audio.pause(); takeActive = false; }
 function togglePlay() {
+  if (viewOn()) return;
   if (!audio.src || !activeTrack) { toast(piece?.tracks.length ? tx('Add the missing audio file first.') : tx('Add a practice track first.')); return; }
   if (activeTrack === SILENT && mode === 'practice' && !piece.anchors.length) { toast(tx('No timings yet: use Next line, or time the text with the clock in Edit.')); return; }
   if (audio.paused) audio.play().catch(e => toast(tx('Could not play: {message}', { message: e.message }))); else audio.pause();
@@ -2911,7 +3082,7 @@ audio.addEventListener('durationchange', () => { updateTimes(); navSoon(); });
 function setPlayIcons() { const p = !audio.paused; for (const b of [$('#playBtn')]) { b.innerHTML = p ? ICON_PAUSE : ICON_PLAY; b.setAttribute('aria-label', p ? tx('Pause') : tx('Play')); } }
 function loopTick() { cancelAnimationFrame(raf); const f = () => { tick(); if (!audio.paused) raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); }
 try {
-  navigator.mediaSession.setActionHandler('play', () => audio.play());
+  navigator.mediaSession.setActionHandler('play', () => { if (!viewOn()) audio.play(); });
   navigator.mediaSession.setActionHandler('pause', () => audio.pause());
   navigator.mediaSession.setActionHandler('seekbackward', () => skip(-5));
   navigator.mediaSession.setActionHandler('seekforward', () => skip(5));
@@ -3477,10 +3648,10 @@ function updateTimes() {
   if (!seeking) { const sk = $('#seek'); sk.value = d ? Math.round(nowMs() / d * 1000) : 0; sk.style.setProperty('--p', sk.value / 1000); }
 }
 // still: the seek is part of an edit (nudging a time), so the views stay.
-function seekTo(ms, still) { if (!audio.src) return; if (still) followOk.clear(); else letFollow(); if (rerec?.auto) { rerec = null; updateRerecUi(); } if (manPt >= 0) { manPt = -1; highlight(true); } audio.currentTime = Math.max(0, ms) / 1000; tick(); }
+function seekTo(ms, still) { if (!audio.src) return; if (still) followOk.clear(); else letFollow(); if (rerec?.auto) { rerec = null; updateRerecUi(); } if (viewSrc) { manSeg = -1; clearSys(); } if (manPt >= 0) { manPt = -1; highlight(true); } audio.currentTime = Math.max(0, ms) / 1000; tick(); }
 // Tapping a line, a dot or a section: go there and play, even when the player was paused, unless the singer
 // chose "Tap moves only" (to-do 65): then a tap while paused only moves the position. Practice mode only.
-const tapMovesOnly = () => pracLook() && ls.get('tapMove', false);
+const tapMovesOnly = () => viewOn() || pracLook() && ls.get('tapMove', false);
 function seekPlay(ms) { if (!audio.src) return; seekTo(ms); if (audio.paused && !tapMovesOnly()) audio.play().catch(() => {}); else if (audio.paused) highlight(true); }
 // Buttons that mean "play" (▶ in the gutter, Re-record) always play.
 function playFrom(ms) { if (!audio.src) return; seekTo(ms); if (audio.paused) audio.play().catch(() => {}); }
@@ -3576,7 +3747,7 @@ function lastSecOf(md, li) {
   return md.secSet?.[li]?.last?.sec ?? lastDefault();
 }
 function lastBtn(md, li, i) {
-  if (!pracLook() || noAudio() || videoOnly()) return null;
+  if (!pracLook() || noAudio() || viewOn() || videoOnly()) return null;
   const sec = lastSecOf(md, li); if (!sec) return null;
   // Show it only when the section is clearly longer than that (its first timing to the next one for this part).
   const an = md === model ? piece.anchors : compAnchors(), k = an.findIndex(a => segOf(a, md) === i);
@@ -7392,7 +7563,7 @@ function setMode(m, silent) {
   if (leftMargins && pdfDoc) drawPdfPages(++renderToken);   // sharper now that the kept part is wider
   if (m !== 'practice') autoFirstTime();
   markEditPane();
-  renderStepRow(); ensureClock();
+  renderStepRow(); ensureClock(); syncViewOnly();
   if (!silent) highlight(true);
 }
 $('#modeCtl').addEventListener('click', e => { const b = e.target.closest('button[data-mode]'); if (b) setMode(b.dataset.mode); });
@@ -7751,6 +7922,7 @@ function seekToSeg(i) {
   }
   const occ = []; piece.anchors.forEach((a, k) => { if (segOf(a) === i) occ.push(k); });
   if (noAudio() && mode === 'practice' && (!occ.length || audio.paused)) return setManual(i, occ.length ? piece.anchors[occ[0]].t + 5 : null);
+  if (!occ.length && viewOn()) return setManual(i);
   if (!occ.length) return toast(tx('This line has no timing yet. Use Sync to add it.'));
   let k = occ[0];
   if (curIdx >= 0 && segOf(piece.anchors[curIdx]) === i) k = occ.find(x => x > curIdx) ?? occ[0];
@@ -8223,7 +8395,7 @@ function editToolsSheet(isNew) {
   // under "Edit details" so nothing gets removed by accident. Edit: everything open.
   const light = mode === 'practice' && !isNew, eOpen = !light || openTr.has('#edit');
   const top = light ? (() => { const pp = playbackParts(true);
-    return [notesView(true), myPartField(() => editToolsSheet(), false), ...pp.trackC, pp.verseCtl, pp.followC, pp.navC, pp.offBtn,
+    return [notesView(true), myPartField(() => editToolsSheet(), false), ...pp.trackC, pp.verseCtl, pp.followC, pp.navC,
       h('section', { class: 'info-sect' }, h('button', { class: 'sect-tog', type: 'button', 'aria-expanded': eOpen ? 'true' : 'false', onclick: () => toggle('#edit') }, sheetCaret(eOpen), h('h3', null, tx('Edit details')),
         h('span', { class: 'muted small' }, tx('Title, tracks, files, share')))),
     ]; })() : [];
@@ -9021,7 +9193,7 @@ async function updateExample(keys) {
 
 /* ---------- Navigation and wiring ---------- */
 function goLibrary() { goLibraryNow(); navBackTo(0); }
-function goLibraryNow() { let saving = null; if (dead.has(piece)) piece = null; const was = piece, upd0 = piece?.updated; commitLyricEdits(); stopAudio(); if (isEmptyPiece(piece)) idb.del('pieces', piece.id); else if (piece) { delete piece.fresh; saving = savePiece(true); } piece = null; closeSheetNow(); $('#pieceView').hidden = true; $('#libView').hidden = false; Promise.resolve(saving).catch(() => {}).then(() => { window.PP.renderLibrary(); if (was && was.updated !== upd0) window.PPX?.recheck?.([was.src?.key, was.pub?.key].filter(Boolean)); }); }   // after the save, so playlist rows see the change (sync button)
+function goLibraryNow() { let saving = null; if (dead.has(piece)) piece = null; const was = piece, upd0 = piece?.updated; commitLyricEdits(); stopAudio(); viewAwake(false); if (isEmptyPiece(piece)) idb.del('pieces', piece.id); else if (piece) { delete piece.fresh; saving = savePiece(true); } piece = null; closeSheetNow(); $('#pieceView').hidden = true; $('#libView').hidden = false; Promise.resolve(saving).catch(() => {}).then(() => { window.PP.renderLibrary(); if (was && was.updated !== upd0) window.PPX?.recheck?.([was.src?.key, was.pub?.key].filter(Boolean)); }); }   // after the save, so playlist rows see the change (sync button)
 $('#backBtn').onclick = goLibrary;
 $('#newBtn').onclick = newPieceSheet;
 $('#importBtn').onclick = () => pickFile('.zip,.ppro,.json,application/zip,application/json', importFile);
@@ -9078,7 +9250,7 @@ function stepPoint(dir) {
 function setManPt(k, t) {
   if (!audio.paused) audio.pause();
   manPt = k; lastUserScroll = 0; compUserScroll = 0; selPoint = k; updatePointCtx();
-  if (t != null && activeTrack === SILENT) { try { audio.currentTime = (t + 5) / 1000; } catch {} updateTimes(); }
+  if (t != null && (activeTrack === SILENT || viewSrc)) { try { audio.currentTime = (t + 5) / 1000; } catch {} updateTimes(); }
   highlight(true);
 }
 // Edit points: Previous / Next select point by point, timed or not (Dan). A timed one also moves the audio to its
@@ -9336,12 +9508,17 @@ let resizeT, lastW = 0; window.addEventListener('resize', () => { clearTimeout(r
 ['touchmove', 'wheel'].forEach(ev => compMain.addEventListener(ev, () => { compUserScroll = Date.now(); dropView(compMain); }, { passive: true }));
 document.addEventListener('keydown', e => {
   if (!piece || !$('#sheet').hidden || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (viewOn()) {   // also what page-turner pedals send
+    const go = { ArrowLeft: () => viewStep(-1), ArrowRight: () => viewStep(1), ' ': () => viewStep(1), ArrowUp: () => viewSystem(-1), PageUp: () => viewSystem(-1), ArrowDown: () => viewSystem(1), PageDown: () => viewSystem(1) }[e.key];
+    if (go && !(e.key === ' ' && e.target.closest?.('button'))) { e.preventDefault(); go(); }
+    return;
+  }
   if (e.key === ' ') { e.preventDefault(); togglePlay(); }
   else if (recording() && (e.key === 'Enter' || e.key === 'ArrowDown' || e.key.toLowerCase() === 'n') && (piece.score?.kind === 'lyrics' || points().length)) { e.preventDefault(); isPages() ? nextPoint() : nextSeg(); }
   else if (mode === 'sync' && (e.key === 'Backspace' || e.key === 'ArrowUp')) { e.preventDefault(); undo(); }
   else if (e.key === 'ArrowLeft') skip(-5); else if (e.key === 'ArrowRight') skip(5);
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && piece) savePiece(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && piece) savePiece(true); else if (viewOn()) viewAwake(true); });
 setPlayIcons();
 
 // First visit: ask for the singer's voice part once (optional). It picks the track or video on every piece.
