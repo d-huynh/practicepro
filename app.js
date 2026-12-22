@@ -4589,7 +4589,7 @@ function syncTextBtns() {
   for (const [id, down] of [['#rawBtn', rawOn && !pv], ['#txPrevBtn', pv]]) { $(id).hidden = !on; $(id).setAttribute('aria-pressed', on && down ? 'true' : 'false'); }
   if (!on) return;
   main.className = pv ? 'mode-practice' : 'mode-sync';
-  $('#hint').textContent = pv ? tx('Preview: this is how the text looks in practice. Tap the eye again to go on editing.') : HINTS.lyrics.sync;
+  $('#hint').textContent = pv ? tx('Preview: this is how the text looks in practice. Tap the eye again to go on editing.') : textHint();
 }
 function renderRaw() {
   scoreEl.contentEditable = 'false'; scoreEl.classList.add('rawmode');
@@ -7112,6 +7112,7 @@ function renameOldPartTags() {
 // stops the player, so the voice can be picked and the thumb is on Next before the music starts.
 const canRec = () => mode === 'sync' && !!piece?.score && !videoOnly();
 const recording = () => recOn && mode === 'sync';
+const textHint = () => recording() ? tx('Press play, then Next as each underlined line starts.') : HINTS.lyrics.sync;
 function setRec(on) {
   if (on === recOn || (on && !canRec())) return;
   recOn = on; if (!on) rerec = null;
@@ -7157,7 +7158,7 @@ function setMode(m, silent) {
   $('#undoBtn').style.minHeight = stepper ? '' : '40px';
   syncPdfBar();
   if (m !== 'sync' && m !== 'points') ptEdit = false;
-  if (kind === 'lyrics' && recording()) $('#hint').textContent = tx('Press play, then Next as each underlined line starts.');
+  if (kind === 'lyrics' && m === 'sync') $('#hint').textContent = textHint();
   if (kind === 'pages' && m === 'sync') $('#hint').textContent = points().length && !recOn ? tx('Tap ● to record times. To add, move or remove points, tap Edit points.') : points().length ? tx('Press Next as the music reaches each point. To add, move or remove points, tap Edit points.') : tx('Tap Edit points to add numbered points, then press play and Next at each one.');
   if (ptOn()) { if (selPoint == null || selPoint >= points().length) selPoint = points().length - 1; updatePointsHint(); }
   if (piece.score?.kind === 'lyrics' && (leftPrev || (scoreEl.isContentEditable || !!rawTa?.isConnected) !== lyricEditable())) renderLyrics();
