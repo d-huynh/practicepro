@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PracticePro Review</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Practice your part: audio, score and lyrics in sync.">
+<meta name="theme-color" content="#f3f5fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1120" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PP Review">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="themes.css">
+<script>
+// Start check. Kept inside this page and free of any other file, so it still works when the app's own code can't run.
+// app.js calls PPBoot.ok() once it runs, or PPBoot.fail() when the library can't be drawn. If neither comes, the saved app
+// files are thrown away and loaded again once; if that doesn't help, a Reload button shows. Songs and settings
+// (IndexedDB, localStorage) are never touched.
+window.PPBoot = (function () {
+  var started = false, busy = false, broke = false;
+  function tr(s) { try { return PPI.strings[s][document.documentElement.lang] || s; } catch (e) { return s; } }
+  function triedJustNow() {
+    try {
+      var t = +sessionStorage.getItem('pn.recovered') || 0;
+      if (Date.now() - t < 600000) return true;
+      sessionStorage.setItem('pn.recovered', Date.now()); return false;
+    } catch (e) { return true; }
+  }
+  // Only once the server answers: without a connection the saved files are all there is.
+  async function reloadFresh() {
+    if (busy) return; busy = true;
+    try {
+      if ('caches' in window) {
+        var r = await fetch('version.js?fresh=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+        if (!r.ok) throw new Error('no answer');
+        for (var k of await caches.keys()) if (k.indexOf('pn-') === 0) await caches.delete(k);
+        var reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+        if (reg) await reg.unregister();
+        // The browser keeps its own copies for a few minutes too: replace those.
+        var files = [location.pathname];
+        document.querySelectorAll('script[src], link[rel=stylesheet]').forEach(function (n) { var u = n.src || n.href; if (u.indexOf(location.origin) === 0) files.push(u); });
+        await Promise.race([Promise.all(files.map(function (u) { return fetch(u, { cache: 'reload' }); })), new Promise(function (res) { setTimeout(res, 20000); })]);
+      }
+    } catch (e) { console.warn(e); }
+    location.reload();
+  }
+  function panel() {
+    if (document.getElementById('bootFail')) return;
+    var d = document.createElement('div'), p = document.createElement('p'), b = document.createElement('button');
+    d.id = 'bootFail'; d.className = 'note'; d.setAttribute('role', 'alert');
+    p.textContent = tr('PracticePro couldn’t start. Your songs are still on this device.'); p.style.margin = '0 0 10px';
+    b.type = 'button'; b.className = 'btn primary'; b.textContent = tr('Reload');
+    b.onclick = function () { b.disabled = true; reloadFresh(); };
+    d.append(p, b); (document.querySelector('.lib-inner') || document.body).prepend(d);
+  }
+  function fail() { if (navigator.onLine && !triedJustNow()) reloadFresh(); else panel(); }
+  addEventListener('error', function (e) { if (!e.target || e.target === window || e.target.tagName === 'SCRIPT') broke = true; }, true);
+  document.addEventListener('DOMContentLoaded', function () {
+    setTimeout(function () { if (!started && broke) fail(); }, 3000);
+    setTimeout(function () { if (!started && !broke) fail(); }, 10000);
+  });
+  // Files still loading on a very slow connection: offer the button, but keep waiting.
+  setTimeout(function () { if (!started && document.readyState === 'loading') panel(); }, 30000);
+  return {
+    ok: function () { started = true; var d = document.getElementById('bootFail'); if (d) d.remove(); if (window.PPUpdate) PPUpdate.auto(); },
+    fail: fail, started: function () { return started; }
+  };
+})();
+</script>
+<script src="theme.js"></script>
+<script src="i18n.js"></script>
+</head>
+<body>
+
+<div id="app">
+  <section id="libView" class="view">
+    <header class="bar gut">
+      <div class="brand"><button class="brandbtn" id="brandBtn" title="Check for updates"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 3v11.3A3.5 3.5 0 1 0 11 17.5V8h6V3z"/></svg>PracticePro<span class="brandsub"><span class="byline">by DangerDan</span><span class="byline" id="verShort" translate="no"></span></span></button></div>
+      <button class="btn" id="settingsBtn">Settings</button>
+    </header>
+    <main id="libMain" class="gut">
+      <div class="lib-inner">
+        <div class="lib-actions">
+          <button class="btn primary" id="newBtn">New piece</button>
+          <button class="btn" id="importBtn">Open shared file</button>
+        </div>
+        <ul id="pieceList"></ul>
+        <p class="note libfoot" id="storeNote"><span>Everything you open here stays on this device.</span><span>Use Share on a piece to back it up or send it to your choir.</span><span>Sharing copyrighted music is prohibited in most countries, and is a known cause of hoarse voices.</span><span>Please support the musicians who bring you the joy of singing.</span></p>
+        <p class="muted small libfoot" id="storageInfo"></p>
+        <p class="muted small libfoot cloudfoot"><a class="btn keybtn" id="keyBtn" hidden></a></p>
+        <p class="muted small libfoot" id="verInfo" style="opacity:.7"></p>
+      </div>
+    </main>
+  </section>
+
+  <section id="pieceView" class="view" hidden>
+    <header class="bar gut">
+      <button class="btn icon" id="backBtn" aria-label="Back to library"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="ttl" id="ttlBtn" type="button"><div class="ttlrow"><span id="pTitle"></span><svg class="ttlic" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 11v5.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.4" fill="currentColor"/></svg></div><div id="pPart" class="muted small"></div></button>
+      <div class="segctl views" id="viewCtl" role="group" aria-label="Show" hidden></div>
+      <button class="btn icon timesbtn" id="timesBtn" type="button" aria-pressed="false" aria-label="Timings" title="Timings" hidden><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 9v4.5l3 2M9.5 2.5h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+      <button class="btn editbtn" id="editBtn" type="button" aria-pressed="false"></button>
+    </header>
+    <div id="editBar" class="editbar gut" hidden>
+      <div class="segctl" id="modeCtl" role="tablist" aria-label="Edit tool">
+        <button role="tab" data-mode="sync" aria-selected="false" id="syncTab">Sync</button>
+        <button role="tab" data-mode="points" aria-selected="false" id="pointsTab">Points</button>
+        <button role="tab" data-mode="breaks" aria-selected="false" id="breaksTab">Breaks</button>
+      </div>
+    </div>
+    <div id="banner" class="gut" hidden></div>
+    <div class="scorewrap" id="scoreWrap">
+      <!-- Icons of the score toolbar, used with <use href="#i-…"> -->
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-page" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol><symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.7-1.5"/></symbol><symbol id="i-point" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></symbol><symbol id="i-bar" viewBox="0 0 24 24"><circle cx="5.5" cy="9" r="1.9" fill="currentColor" stroke="none"/><circle cx="5.5" cy="15" r="1.9" fill="currentColor" stroke="none"/><path d="M12 3.5v17"/><path d="M18.5 3.5v17" stroke-width="4.2" stroke-linecap="butt"/></symbol><symbol id="i-system" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2.5 3.2H4c2.7 0 4.9-.9 6.3-3-.2 3.2-2 5-4.7 5.3v13c2.7.3 4.5 2.1 4.7 5.3-1.4-2.1-3.6-3-6.3-3H2.5z"/><path d="M8.5 7.6H23M8.5 10.4H23M8.5 14.6H23M8.5 17.4H23M9 7v11" stroke-width="1.2" stroke-linecap="butt"/></symbol><symbol id="i-wand" viewBox="0 0 24 24"><path d="M4 20 14 10M17 3v4M15 5h4M20 10v3M18.5 11.5h3M10 4v2M9 5h2"/></symbol><symbol id="i-handles" viewBox="0 0 24 24"><path d="M12 3v18M8.5 6.5 12 3l3.5 3.5M8.5 17.5 12 21l3.5-3.5"/></symbol><symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol><symbol id="i-starts" viewBox="0 0 24 24"><path d="M4 4v16M9 12h11M14.5 6.5v11"/></symbol><symbol id="i-skip" viewBox="0 0 24 24"><path d="M5 5v14M19 5v14M9 9l6 6M15 9l-6 6"/></symbol></svg>
+      <div class="pane"><div class="pdfbar" id="pdfBar" role="toolbar" aria-label="Score tools" hidden>
+        <div class="tgrp" id="tabRow" hidden>
+          <button class="btn tab" id="ctxPageBtn" data-tab="page" type="button" title="Lock the page, find its systems" aria-pressed="false"><svg class="ti" aria-hidden="true"><use href="#i-page"/></svg><span class="tl"></span></button>
+          <button class="btn tab" id="ctxPointBtn" data-tab="point" type="button" title="Add, move or remove points" aria-pressed="false"><svg class="ti" aria-hidden="true"><use href="#i-point"/></svg><span class="tl"></span></button>
+          <button class="btn tab" id="ctxBarBtn" data-tab="bar" type="button" title="Bar numbers" aria-pressed="false"><svg class="ti" aria-hidden="true"><use href="#i-bar"/></svg><span class="tl"></span></button>
+          <button class="btn tab" id="ctxSysBtn" data-tab="systems" type="button" title="Staves and lines of text on the pages" aria-pressed="false"><svg class="ti" aria-hidden="true"><use href="#i-system"/></svg><span class="tl">Systems</span></button>
+          <span class="tsp"></span>
+          <button class="btn icon fullbtn" id="ptFullBtn" type="button" aria-label="Full screen" title="Full screen" aria-pressed="false"><svg class="fs-in" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="fs-out" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button class="btn icon tmore" id="ptMoreBtn" type="button" aria-label="More score tools" title="More score tools" aria-haspopup="menu" aria-expanded="false">⋮</button>
+        </div>
+        <div class="tgrp" id="marginRow" hidden>
+          <button class="btn primary" id="mgDoneBtn" type="button">Done</button>
+          <button class="btn" id="mgAllBtn" type="button">Page 1’s margins on all pages</button>
+        </div>
+      </div><div class="pdfctx" id="ptCtxRow" role="toolbar" aria-label="Page, point and bar tools" hidden>
+        <div class="ctxscroll" id="ctxScroll">
+          <button class="btn" id="ctxLockBtn" data-for="page" type="button"><svg class="ti" aria-hidden="true"><use href="#i-lock"/></svg><span class="tl"></span></button>
+          <button class="btn" id="ctxPagesBtn" data-for="page" type="button" aria-haspopup="menu" aria-expanded="false"><svg class="ti" aria-hidden="true"><use href="#i-page"/></svg><span class="tl"></span></button>
+          <button class="btn" id="stDetectBtn" data-for="page systems" type="button"><svg class="ti" aria-hidden="true"><use href="#i-wand"/></svg><span class="tl">Detect</span></button>
+          <button class="btn" id="stHandlesBtn" aria-label="Handles" data-for="page systems" type="button" title="Show the handles of every staff, not just the picked one" aria-pressed="false"><svg class="ti" aria-hidden="true"><use href="#i-handles"/></svg><span class="tl">Handles</span></button>
+          <button class="btn" id="stShowBtn" data-for="systems" type="button" title="Which labels to show on the page" aria-haspopup="menu" aria-expanded="false"><svg class="ti" aria-hidden="true"><use href="#i-eye"/></svg><span class="tl">Show ▾</span></button>
+          <button class="btn danger" id="ptDelBtn" data-for="point" type="button"><svg class="ti" aria-hidden="true"><use href="#i-trash"/></svg><span class="tl">Remove</span></button>
+          <button class="btn" id="ptSysBtn" data-for="point" type="button" title="Add a point at the start of every system" aria-haspopup="menu" aria-expanded="false"><svg class="ti" aria-hidden="true"><use href="#i-starts"/></svg><span class="tl">Starts ▾</span></button>
+          <button class="btn" id="ptPrevBtn" data-for="point" type="button" title="Show where the selected point sits on each staff" aria-haspopup="menu" aria-expanded="false"><svg class="ti" aria-hidden="true"><use href="#i-eye"/></svg><span class="tl">Preview</span></button>
+          <button class="btn" id="barDetectBtn" data-for="bar" type="button" aria-label="Detect bar numbers" title="Detect bar numbers"><svg class="ti" aria-hidden="true"><use href="#i-wand"/></svg><span class="tl">Detect</span></button>
+          <button class="btn" id="barOffBtn" data-for="bar" type="button" title="Leave a pickup or a split bar out of the bar count" aria-pressed="false"><svg class="ti" aria-hidden="true"><use href="#i-skip"/></svg><span class="tl">Skip bars</span></button>
+        </div>
+        <button class="btn icon" id="ptUndoBtn" type="button" aria-label="Undo" title="Undo">↶</button>
+        <button class="btn icon" id="ptRedoBtn" type="button" aria-label="Redo" title="Redo" disabled>↷</button>
+      </div><main id="scoreMain" class="mode-practice"><div id="score" class="gut"></div></main>
+      <button class="rawbtn rawfab prevfab" id="txPrevBtn" type="button" aria-pressed="false" aria-label="Preview as in practice" title="Preview as in practice" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button>
+      <button class="rawbtn rawfab" id="rawBtn" type="button" aria-pressed="false" aria-label="Text with timings" title="Text with timings" hidden><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6 3 12l5 6M16 6l5 6-5 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="zoompill" id="zoomPill" hidden><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomLbl" aria-label="Fit to width">100%</button><button id="zoomIn" aria-label="Zoom in">+</button></div></div>
+      <div class="divider" id="divider" hidden role="separator" aria-label="Drag to resize the views" tabindex="0"><span></span></div>
+      <div class="cpane" id="cpane" hidden><aside id="compMain" class="mode-practice" hidden aria-label="Second view"><div id="comp" class="gut"></div></aside><div class="zoompill" id="compZoomPill" hidden><button id="cZoomOut" aria-label="Zoom out">−</button><button id="cZoomLbl" aria-label="Fit to width">100%</button><button id="cZoomIn" aria-label="Zoom in">+</button></div>
+        <button class="edother" id="editOther" type="button" hidden></button><div class="splitctl"><button class="splitbtn" id="swapBtn" type="button" aria-label="Swap the two views"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M7 4v15M3.5 15.5 7 19l3.5-3.5M17 20V5M13.5 8.5 17 5l3.5 3.5"/></svg></button><button class="splitbtn" id="splitBtn" type="button" aria-label="Put the views side by side"></button></div></div>
+      <div class="noviews" id="noViews">All views are hidden. Tap a view button at the top to show one.</div>
+      <aside id="tpanel" class="tpanel" hidden aria-label="Timings"><div class="tp-head"><b>Timings</b><span class="muted small" id="tpCount"></span><button class="btn" id="tpAdd" type="button">+ Add</button><button class="btn icon" id="tpClose" aria-label="Close timings">✕</button></div><ol id="tpList"></ol><div class="tp-foot" id="tpFoot"></div></aside>
+    </div>
+    <footer class="dock gut" id="dock">
+      <div class="navtabs" id="navTabs" role="group" aria-label="Sections" hidden></div>
+      <div class="row steprow" id="stepRow" hidden>
+        <button class="btn icon" id="secPrev" type="button" aria-label="Previous section" title="Previous section"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M19 5.5v13L9 12z" fill="currentColor"/></svg></button>
+        <button class="btn icon" id="linePrev" type="button" aria-label="Previous line" title="Previous line"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button id="lineNext" type="button"><b>Next line</b><small id="lineNextLbl"></small></button>
+        <button class="btn icon" id="secNext" type="button" aria-label="Next section" title="Next section"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M5 5.5v13L15 12z" fill="currentColor"/></svg></button>
+      </div>
+      <!-- View only: practice without the audio (#skinBtn moves to the end of this row) -->
+      <div class="viewrow" id="viewRow" role="group" aria-label="View only" hidden>
+        <button class="btn icon vaudio" id="vAudio" type="button" aria-label="Practice with audio" title="Practice with audio"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17v-4a8 8 0 0 1 16 0v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="3" y="14" width="4.5" height="7" rx="1.8" fill="currentColor"/><rect x="16.5" y="14" width="4.5" height="7" rx="1.8" fill="currentColor"/></svg></button>
+        <div class="vsteps">
+          <button class="vbtn" id="vPrev" type="button" aria-label="Previous" title="Previous"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M19 5.5v13L9 12z" fill="currentColor"/></svg></button>
+          <button class="vbtn" id="vUp" type="button" aria-label="Up one system" title="Up one system"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15.5l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button class="vbtn" id="vDown" type="button" aria-label="Down one system" title="Down one system"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8.5l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button class="vbtn" id="vNext" type="button" aria-label="Next" title="Next"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M5 5.5v13L15 12z" fill="currentColor"/></svg></button>
+        </div>
+      </div>
+      <div class="prog">
+        <div id="progCompact">
+          <div class="seekrow">
+            <div class="navmarks" id="navMarks" aria-hidden="true" hidden></div>
+            <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position">
+            <span class="times" id="timesBox"><span id="tCur">0:00</span><span class="tsep"> / </span><span id="tDur">0:00</span></span>
+            <button class="btn icon skinbtn" id="skinBtn" type="button" aria-label="Viewing options" title="Viewing options"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M16.3 2.9L17.2 0.9L19.6 1.9L18.8 3.9L19.9 5.0L21.9 4.2L22.9 6.6L20.9 7.5L20.9 9.1L22.9 10.0L21.9 12.4L19.9 11.6L18.8 12.7L19.6 14.7L17.2 15.7L16.3 13.7L14.7 13.7L13.8 15.7L11.4 14.7L12.2 12.7L11.1 11.6L9.1 12.4L8.1 10.0L10.1 9.1L10.1 7.5L8.1 6.6L9.1 4.2L11.1 5.0L12.2 3.9L11.4 1.9L13.8 0.9L14.7 2.9z" fill="currentColor"/><circle cx="15.5" cy="8.3" r="2.4" fill="var(--surface)"/><path d="M1.5 16.2S4.7 11.4 10.5 11.4 19.5 16.2 19.5 16.2 16.3 21 10.5 21 1.5 16.2 1.5 16.2z" fill="var(--surface)" stroke="var(--surface)" stroke-width="4.6"/><path d="M1.5 16.2S4.7 11.4 10.5 11.4 19.5 16.2 19.5 16.2 16.3 21 10.5 21 1.5 16.2 1.5 16.2z" fill="var(--surface)" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="10.5" cy="16.2" r="2.5" fill="currentColor"/></svg></button>
+          </div>
+          <div class="ctlrow">
+            <button class="jump" id="prevBtn" aria-label="Previous point"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M19 5.5v13L9 12z" fill="currentColor"/></svg></button>
+            <button class="jump seek5" id="rwBtn" aria-label="Back 5 seconds"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 9.5A7.5 7.5 0 1 1 4.6 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 4.5l2.6 5.4 5.2-2.6z" fill="currentColor"/><text x="12.6" y="16.4" text-anchor="middle" font-size="8.5" font-weight="700" fill="currentColor">5</text></svg></button>
+            <button class="play" id="playBtn" aria-label="Play"></button>
+            <button class="jump recbtn" id="recBtn" type="button" aria-pressed="false" aria-label="Record times" title="Record times" hidden><span class="recdot" aria-hidden="true"></span></button>
+            <button class="jump seek5" id="ffBtn" aria-label="Forward 5 seconds"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.5 9.5A7.5 7.5 0 1 0 19.4 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M21 4.5l-2.6 5.4-5.2-2.6z" fill="currentColor"/><text x="11.4" y="16.4" text-anchor="middle" font-size="8.5" font-weight="700" fill="currentColor">5</text></svg></button>
+            <button class="jump" id="fwdBtn" aria-label="Next point"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M5 5.5v13L15 12z" fill="currentColor"/></svg></button>
+            <span class="ctlgap"></span>
+            <button class="btn icon trackbtn" id="trackBtn" type="button" aria-label="Track" hidden></button>
+            <button class="btn icon voicebtn" id="voiceBtn" type="button" aria-label="Playback">♪</button>
+            <select id="speedSel" aria-label="Speed"></select>
+            <button class="btn icon" id="undoIco" type="button" aria-label="Undo" title="Undo" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+            <button class="btn icon" id="loopBtn" aria-label="Loop"></button>
+          </div>
+        </div>
+        <div id="progLarge" hidden>
+          <div class="seekrow seekrowL" id="seekRowL"></div>
+          <div class="ctlrow ctlrowL" id="ctlRowL">
+            <div class="trackgrpL" id="trackGrpL"></div>
+            <div class="transportL" id="transportL"></div>
+            <div class="loopgrpL" id="loopGrpL"></div>
+          </div>
+        </div>
+      </div>
+      <div id="ytBar" hidden>
+        <div class="yt-row"><span class="yt-badge"><svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true"><rect width="22" height="16" rx="4" fill="currentColor"/><path d="M9 4.5v7l6-3.5z" fill="#fff"/></svg><span id="ytName">YouTube</span></span><span id="ytMsg" class="muted">Tap a line to choose where to start.</span></div>
+        <a class="btn primary" id="ytLink" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/">Open in YouTube</a>
+      </div>
+      <div class="row trackrow" id="trackRow" hidden></div>
+      <div class="row" id="syncRow" hidden>
+        <button class="btn" id="undoBtn">Undo</button>
+        <button class="btn forbtn" id="forBtn" type="button"></button>
+        <button id="nextBtn"><b>Next</b><small id="nextLbl"></small></button>
+        <button class="btn" id="rerecStop" hidden>Stop</button>
+      </div>
+      <div class="hint" id="hint" role="button" tabindex="0" aria-expanded="false"></div>
+    </footer>
+  </section>
+</div>
+<div id="sheet" class="sheet" hidden><div class="sheet-panel gut" id="sheetPanel" role="dialog" aria-modal="true"></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="fileIn" hidden>
+<audio id="audio" preload="auto"></audio>
+<script>PPI.dom(document.body);</script>
+<script src="version.js"></script>
+<script src="config.js"></script>
+<script src="vendor/fflate.js"></script>
+<script src="format.js"></script>
+<script src="app.js"></script>
+<script src="cloud.js"></script>
+<script src="review.js"></script>
+<script>
+if ('serviceWorker' in navigator && location.protocol === 'https:') (() => {
+  // A new version is downloaded in the background (sw.js). It is switched to by itself only while the library is showing
+  // and nothing was tapped since the app was opened; otherwise it opens the next time.
+  let reg = null, touched = !!location.hash, hiddenAt = 0, switching = false;
+  for (const ev of ['pointerdown', 'keydown', 'wheel', 'drop']) addEventListener(ev, () => { touched = true; }, { capture: true, passive: true });
+  addEventListener('pp-file-opened', () => { touched = true; });
+  const inLibrary = () => !document.getElementById('libView').hidden && document.getElementById('sheet').hidden;
+  function apply(w) {
+    if (switching) return; switching = true;
+    const go = () => location.reload();
+    navigator.serviceWorker.addEventListener('controllerchange', go, { once: true });
+    setTimeout(go, 5000);
+    w.postMessage('pp-switch');
+  }
+  function auto() {
+    if (reg?.waiting && reg.active && !touched && !document.hidden && PPBoot.started() && inLibrary()) apply(reg.waiting);
+  }
+  window.PPUpdate = { apply, auto };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    // Phones keep the app in memory for days: coming back after a while counts as opening it again.
+    if (hiddenAt && Date.now() - hiddenAt > 600000) { if (inLibrary()) touched = false; reg?.update().catch(() => {}); auto(); }
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => {
+    reg = r;
+    const watch = w => w?.addEventListener('statechange', () => { if (w.state === 'installed') auto(); });
+    watch(r.installing); r.addEventListener('updatefound', () => watch(r.installing));
+    auto();
+    if (r.active) r.update().catch(() => {});   // look right away; the browser itself waits a few seconds
+  }).catch(() => {});
+})();
+</script>
+</body>
+</html>

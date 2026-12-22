@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "target": "es2023", "lib": ["es2024", "dom", "dom.iterable"],
+    "allowJs": true, "checkJs": false, "noEmit": true, "strict": true, "types": [], "moduleDetection": "legacy"
+  },
+  "files": ["globals.d.ts"]
+}
