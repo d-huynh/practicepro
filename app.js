@@ -804,6 +804,7 @@ function markOf(inner) {
   if (/^[↑↓↗↘⬆⬇⤴⤵]/.test(s)) return { k: 'dir', text: s, strong: true };
   if ((m = s.match(/^~\s*(.+)$/))) return { k: 'dir', text: m[1].trim(), strong: true };
   if (/^(?:p{1,3}|mp|mf|f{1,3}|sfz?|fp|sfp|rfz)$/.test(s)) return { k: 'dyn', text: s, strong: true };
+  if (s === '·') return { k: 'dir', text: s, strong: true };   // a line with nothing to say, there to take a point or a time
   if (s === ',' || /^(?:breath|atmen|вдих)$/iu.test(s)) return { k: 'dir', text: '’', strong: true, title: tx('Breath') };
   if (/^(?:cresc|decresc|dim|rit|ritard|rall|accel|riten|allarg|morendo|div|unis)\.$|^(?:a tempo|crescendo|decrescendo|diminuendo|ritardando|rallentando|accelerando|fermata|poco a poco|subito)$/i.test(s)) return { k: 'dir', text: s, strong: true };
   if (DIR_WORDS.has(s.toLowerCase())) return { k: 'dir', text: s, strong: false };
@@ -2673,11 +2674,22 @@ function playBtn(t) {
   const b = h('button', { type: 'button', class: 'gplay', 'aria-label': tx('Play from {time}', { time: fmt(t) }), onclick: e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); lastUserScroll = 0; playFrom(Math.max(0, t - 300)); } });
   b.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7.5-4.5z" fill="currentColor"/></svg>'; return b;
 }
+// Edit, linked to the PDF: the time a line without one of its own has through its score point. Shown only, not stored with the text.
+function pointTimes() {
+  const out = new Map(); if (!isLinked(piece)) return out;
+  const { lv, sv } = viewsOf(piece); if (!lv?.active) return out;
+  const mp = linkMaps(sv, lv.score, model), pts = sv.score.points, occ = new Map();
+  for (const a of [...viewAnchors(piece, sv)].filter(a => a.pid).sort(byT)) {
+    const p = pts.findIndex(q => q.id === a.pid), key = a.pid + '|' + (a.parts || ''), n = occ.get(key) || 0; occ.set(key, n + 1);
+    const k = mp.ptSegs[p]?.[n]; if (k != null && !isFin(model, k) && !out.has(k)) out.set(k, { t: a.t, point: p + 1 });
+  }
+  return out;
+}
 function refreshGutter() {
   // raw text view: timings set with Next, Undo or the panel show up in it while it holds no typed changes
   if (rawTa?.isConnected) { if (rawTa.value.replace(/\s+$/, '') === rawBase) { const st = rawTa.selectionStart; rawBase = rawTextNow(); if (rawTa.value !== rawBase) { rawTa.value = rawBase; rawTa.setSelectionRange(st, st); } } return; }
   if (!lyricEditable() || !model) return;
-  const bad = badTimes(), lim = onePassEnd();
+  const bad = badTimes(), lim = onePassEnd(), ptT = pointTimes();
   scoreEl.querySelectorAll('.gtimes').forEach(box => {
     const seg = +box.dataset.seg, cs = sameCopySeg(seg);
     if (cs) {   // "[Chorus] [=]": the copy's lines after its first follow the section it copies
@@ -2691,7 +2703,12 @@ function refreshGutter() {
     const list = multi ? [...all].sort((x, y) => x.t - y.t) : [lineTiming(seg)].filter(Boolean);
     box.textContent = ''; box.classList.toggle('multi', multi);
     const late = lateSeg(seg);
-    if (!list.length) {
+    const pt = list.length || au || late ? null : ptT.get(seg);
+    if (pt) {
+      const b = h('button', { type: 'button', class: 'gtime auto', 'data-seg': seg, title: tx('Time of point {n}', { n: pt.point }), 'aria-label': tx('{time}, the time of point {n}. Options', { time: fmt(pt.t), n: pt.point }) }, fmt(pt.t));
+      b.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); timePop(seg, null); };
+      box.append(h('span', { class: 'grow' }, playBtn(pt.t), b));
+    } else if (!list.length) {
       const b = h('button', { type: 'button', class: 'gtime' + (au ? ' auto' : ' none'), 'data-seg': seg, title: au ? (au.copy ? tx('Automatic: same as the line this repeat copies') : tx('Automatic: same as the matching line in the first verse')) : '',
         'aria-label': au ? tx('Automatic {time}, from the first verse. Hear it', { time: fmt(au.t) }) : late ? tx('No timing: this track has one verse') : tx('No timing yet. Options') }, au ? fmt(au.t) : '–');
       b.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits();
@@ -3205,48 +3222,6 @@ function ptPop(seg) {
   const stem = mySec?.li >= 0 ? secStem(model.labels[mySec.li]) : null;
   from.sort((a, b) => (secStem(model.labels[b.li]) === stem) - (secStem(model.labels[a.li]) === stem));
   const copyFrom = src => { const ch = new Map(); mySec.segs.forEach((d, i) => { if (i < src.segs.length) { const p = gptMap.segPt[src.segs[i]]; ch.set(d, p >= 0 ? p + 1 : 0); } }); applyPtLinks(ch, seg); toast(tx('Copied the points of {name}.', { name: src.name })); };
-  // Fill this whole section with points in order, starting after whatever the section before it used.
-  const fillSection = () => {
-    let p0 = -1; for (let i = mySec.segs[0] - 1; i >= 0; i--) { const p = gptMap.segPt[i]; if (p >= 0) { p0 = p; break; } }
-    const ch = new Map(); let p = p0 + 1;
-    for (const i of mySec.segs) { if (p >= pts.length) continue; ch.set(i, p + 1); p++; }
-    if (!ch.size) return toast(tx('No points left to give.'));
-    applyPtLinks(ch, seg); toast(txn('Filled {name} with {n} points.', ch.size, { name: mySec.name || tx('this section') }));
-  };
-  // A section with no words, tagged with a bar number, up to the next such section: not one line per bar number,
-  // but one line per score point that is actually free to give it (several bars can share one point, e.g. a
-  // whole system). The next section's own point only auto-follows the one before it when nothing claims it a
-  // specific number, so finding "how many points are free" means looking past it for the first point something
-  // later already explicitly claims (or the end of the points, if nothing does), not at its current auto point.
-  const secIdx = secs.indexOf(mySec), nextSec = secIdx >= 0 ? secs[secIdx + 1] : null;
-  const myBar = mySec && model.emptySec.has(mySec.li) ? sectionBarNum(mySec.li) : null;
-  const nextBar = nextSec && model.emptySec.has(nextSec.li) ? sectionBarNum(nextSec.li) : null;
-  const fillBars = () => {
-    commitLyricEdits();
-    const k0 = gptMap?.segPt[mySec.segs[0]] ?? -1;
-    if (k0 < 0) return toast(tx('Give “{a}” a point first (tap Auto), then try again.', { a: mySec.name || tx('this section') }));
-    let cap = pts.length - 1;
-    for (const [k, j] of gptMap.jumps) if (j >= 0 && j - 1 < cap && model.segs[k] && model.segs[k].line > nextSec.li) cap = j - 1;
-    if (cap <= k0) return toast(tx('No points free after “{a}”.', { a: mySec.name || tx('this section') }));
-    const between = cap - k0 - 1, already = mySec.segs.length - 1, add = Math.max(0, between - already);
-    const nextLi0 = nextSec.li;
-    if (add) {
-      pushUndo();
-      const lines = (piece.score.text || '').replace(/\r\n?/g, '\n').split('\n');
-      const bars = []; for (let i = already + 1; i <= between; i++) bars.push(myBar + Math.round(i * (nextBar - myBar) / (between + 1)));
-      lines.splice(nextLi0, 0, ...bars.map(b => '[m.' + b + ']'));
-      piece.score = { ...piece.score, text: lines.join('\n') }; vCache = null;
-      savePiece(); renderLyrics(); renderComp();
-    }
-    const sec2 = textSections().find(x => x.li === mySec.li), nextSec2 = textSections().find(x => x.li === nextLi0 + add);
-    if (!sec2 || !gptMap) return;
-    const ch = new Map(); let p = k0 + 1;
-    for (const i of sec2.segs.slice(1)) { ch.set(i, p + 1); p++; }
-    if (nextSec2) ch.set(nextSec2.segs[0], cap + 1);
-    if (!ch.size) return toast(tx('No points between “{a}” and “{b}”.', { a: mySec.name || tx('this section'), b: nextSec.name || tx('the next section') }));
-    applyPtLinks(ch, sec2.segs[0]);
-    toast(txn('Gave {n} points between here and “{name}” a line each.', between, { name: nextSec.name || tx('the next section') }));
-  };
   // Give the next few lines from here the next points in order, without opening each one.
   const nextN = h('input', { type: 'number', min: 1, max: Math.max(1, pts.length), value: '1', inputmode: 'numeric', 'aria-label': tx('How many lines') });
   const fillNext = () => {
@@ -3268,8 +3243,7 @@ function ptPop(seg) {
       start ? h('button', { type: 'button', class: 'btn', onclick: () => showCompPoint(k) }, tx('Show')) : null),
     h('div', { class: 'pp-row' }, h('span', { class: 'muted small' }, tx('Next in line:')), nextN, h('span', { class: 'muted small' }, tx('lines')),
       h('button', { type: 'button', class: 'btn', onclick: fillNext }, tx('Fill'))),
-    mySec ? h('div', { class: 'pp-row' }, h('button', { type: 'button', class: 'btn', onclick: fillSection }, tx('Fill {name} with points', { name: mySec.name || tx('this section') }))) : null,
-    myBar != null && nextBar > myBar ? h('div', { class: 'pp-row' }, h('button', { type: 'button', class: 'btn', onclick: fillBars }, tx('Fill bars up to “{name}”', { name: nextSec.name || tx('the next section') }))) : null,
+    ...(mySec ? fillRows(mySec, secs[secs.indexOf(mySec) + 1] || null, pts) : []),
     h('label', { class: 'pp-row muted small' }, mv, tx('Later lines move along')),
     from.length ? h('div', { class: 'pp-row' }, h('span', { class: 'muted small' }, tx('Reuse points:')),
       ...from.slice(0, 4).map(src => h('button', { type: 'button', class: 'btn', onclick: () => copyFrom(src) }, tx('Copy from {name}', { name: src.name || tx('the start') })))) : null,
@@ -3335,18 +3309,104 @@ function mergeLinked() {
 function textSections() {
   const out = []; let cur = null;
   model.segs.forEach((sg, k) => {
-    if (sg.line >= model.realCount) return;
+    if (sg.fin || sg.line >= model.realCount) return;
     let L = sg.line; while (L >= 0 && !model.labels[L]) L--;
     if (!cur || cur.li !== L) { cur = { li: L, name: L >= 0 ? labelDisp(model.labels[L]) : '', segs: [] }; out.push(cur); }
     cur.segs.push(k);
   });
   return out;
 }
-// A section with no words that opens with a bar number ("[Intro]" then "[m.17]" on the dash row): that number.
+// The bar number a section opens with: on its label ("[Verse 1] [#17]") or before its first words ("[#17]" on its own line).
 function sectionBarNum(li) {
-  const l0 = model.ebar.get(li); if (l0 == null) return null;
-  for (const x of model.lines[l0].matchAll(MARK_RE)) { const d = markOf(x[1]); if (d?.k === 'bar') { const n = parseInt(d.text, 10); if (!isNaN(n)) return n; } }
+  if (li < 0) return null;
+  for (let l = li; l < model.realCount && (l === li || !model.labels[l]); l++) {
+    const line = model.lines[l];
+    for (const x of line.matchAll(MARK_RE)) {
+      if (l !== li && line.slice(0, x.index).replace(MARK_RE, '').trim()) break;
+      const d = markOf(x[1]); if (d?.k === 'bar') { const n = parseInt(d.text, 10); if (!isNaN(n)) return n; }
+    }
+    if (l !== li && line.replace(MARK_RE, '').trim()) return null;
+  }
   return null;
+}
+// The bar of the score a point stands in, from the bars found in Edit › Staves, counted across the whole piece.
+// A point just left of a barline counts to the bar after it. Null when the bars of its system are not known.
+function barAtPoint(sc, q) {
+  const sy = systemAt(sc, q.page, q.pt[1]), b = sy?.bars; if (!(b?.length > 1)) return null;
+  let i = 0; while (i + 2 < b.length && q.pt[0] >= b[i + 1] - 0.15 * (b[i + 2] - b[i + 1])) i++;
+  return firstBars(sc).get(sy) + i;
+}
+/* ---------- Fill a section with points: one line per point of the PDF up to where the next section starts ---------- */
+// The point (index) at which the next section starts: the first one after k0 in or after its bar. Bars that don't match
+// this section's own number are not trusted. Else the point the next section is linked to; null = the user picks it.
+function sectionStartPoint(sec, next, k0, pts) {
+  if (!next) return pts.length;
+  const sc = viewsOf(piece).sv.score, my = sectionBarNum(sec.li), nb = sectionBarNum(next.li), b0 = barAtPoint(sc, pts[k0]);
+  if (nb != null && b0 != null && b0 < nb && (my == null || Math.abs(b0 - my) <= 1)) {
+    const p = pts.findIndex((q, i) => i > k0 && barAtPoint(sc, q) >= nb);
+    return p < 0 ? pts.length : p;
+  }
+  const j = gptMap.jumps.get(next.segs[0]);
+  return j > k0 ? j : null;
+}
+function fillRows(sec, next, pts) {
+  let k0 = gptMap.segPt[sec.segs[0]] ?? -1;
+  if (k0 < 0) { for (let i = sec.segs[0] - 1; i >= 0 && k0 < 0; i--) k0 = gptMap.segPt[i]; k0++; }
+  if (k0 >= pts.length) return [];
+  let end = sectionStartPoint(sec, next, k0, pts);
+  const name = next ? next.name || tx('the next section') : tx('the end');
+  const b = h('button', { type: 'button', class: 'btn primary', onclick: () => fillToPoint(sec, next, k0, end) });
+  const show = () => { b.disabled = end == null; b.textContent = end == null ? tx('Fill points up to {name}', { name }) : txn('Fill {n} points up to {name}', end - k0, { name }); };
+  show();
+  if (!next) return [h('div', { class: 'pp-row' }, b)];
+  const sel = h('select', { 'aria-label': tx('{name} starts at:', { name }), onchange: () => { end = +sel.value; show(); if (end < pts.length) showCompPoint(end); } },
+    end == null ? h('option', { value: '', disabled: true }, tx('Pick a point')) : null,
+    pts.slice(k0 + 1).map((q, i) => h('option', { value: String(k0 + 1 + i) }, tx('Point {n} · p.{page}', { n: k0 + 2 + i, page: q.page + 1 }))),
+    h('option', { value: String(pts.length) }, tx('After the last point')));
+  sel.value = end == null ? '' : String(end);
+  return [h('div', { class: 'pp-row' }, b), h('div', { class: 'pp-row' }, h('span', { class: 'muted small' }, tx('{name} starts at:', { name })), sel)];
+}
+// Gives points k0 … end-1 to the section, one line each. Missing lines are added as bar numbers ("[m.5]"), or "[·]" when
+// no bar numbers are known; lines left over get no point. The next section then starts at point end.
+function fillToPoint(sec, next, k0, end) {
+  closeTimePop(); commitLyricEdits();
+  const { lv, sv } = viewsOf(piece); if (!lv?.active || !sv || end == null) return;
+  const sc = sv.score, pts = sc.points, want = end - k0, old = model, before = { text: piece.score.text, breaks: piece.score.breaks, links: piece.score.links };
+  const lines = (piece.score.text || '').replace(/\r\n?/g, '\n').split('\n');
+  let at = next ? next.li : lines.length; while (at > sec.li + 1 && !lines[at - 1].trim()) at--;
+  // Bar numbers of the new lines: where each point stands in the score, else spread evenly up to the next section.
+  const my = sectionBarNum(sec.li), nb = next ? sectionBarNum(next.li) : null, seen = pts.slice(k0, end).map(q => barAtPoint(sc, q));
+  const fits = seen.every((x, i) => x != null && (i === 0 || (x >= seen[i - 1] && (my == null || x >= my) && (nb == null || x < nb)))) && (my == null || Math.abs(seen[0] - my) <= 1);
+  const numOf = i => fits ? seen[i] : my != null && nb > my ? Math.min(nb - 1, my + Math.round(i * (nb - my) / want)) : null;
+  const row = i => { const n = numOf(i); return n == null ? '[·]' : '[m.' + n + ']'; };
+  const have = sec.segs.length, rows = []; for (let i = have; i < want; i++) rows.push(row(i));
+  const build = () => lyricModel({ text: [...lines.slice(0, at), ...rows, ...lines.slice(at)].join('\n'), breaks: (piece.score.breaks || []).map(([l, c]) => [l >= at ? l + rows.length : l, c]) });
+  const inSec = md => md.segs.filter(sg => sg.line >= sec.li && sg.line < at + rows.length && sg.line < md.realCount && sg.line !== END_LINE);
+  let md = build();
+  // The first bar number of a section without words shows on the section's own row, not as a line: put the section's bar there.
+  if (rows.length && inSec(md).length < want) { rows.unshift(row(0)); md = build(); }
+  const n = rows.length, lm = lines.map((_, i) => i >= at ? i + n : i);
+  const mv = a => a.line == null || a.line === END_LINE ? a : a.line >= old.realCount ? moveVirt(a, old, md, lm) : a.line >= at ? { ...a, line: a.line + n } : a;
+  const links = new Map((before.links || [...gptMap.jumps].map(([k, p]) => ({ point: p + 1, line: old.segs[k].line, ch: old.segs[k].ch }))).map(mv).filter(Boolean).map(l => [l.line + ':' + l.ch, l]));
+  const key = sg => sg.line + ':' + sg.ch, target = new Map(), mine = inSec(md);
+  mine.forEach((sg, i) => target.set(sg, i < want ? k0 + i : -1));
+  if (next) {
+    const nx = md.segs.filter(sg => sg.line >= next.li + n && sg.line < md.realCount), stop = nx.findIndex(sg => sg.line > next.li + n && md.labels.slice(next.li + n + 1, sg.line + 1).some(Boolean));
+    // Later lines of the next section count on from its start; old links to points before it go.
+    (stop < 0 ? nx : nx.slice(0, stop)).forEach((sg, i) => { const l = links.get(key(sg)); if (i === 0) { if (end < pts.length) target.set(sg, end); else links.delete(key(sg)); } else if (l && l.point > 0 && l.point - 1 < end) links.delete(key(sg)); });
+  }
+  // Lines stay on Auto wherever that already gives the right point, so the text keeps no "@N" it doesn't need.
+  for (const sg of target.keys()) links.delete(key(sg));
+  for (const [sg, p] of target) if (linkMaps(sv, { links: [...links.values()] }, md).segPt[sg.index] !== p) links.set(key(sg), { point: p + 1, line: sg.line, ch: sg.ch });
+  const text = [...lines.slice(0, at), ...rows, ...lines.slice(at)].join('\n');
+  undoStack.push(JSON.stringify({ m: piece.anchors, a: piece.alt?.anchors || [], s: before, now: text }));
+  takeActive = false;
+  piece.anchors = piece.anchors.map(mv).filter(Boolean);
+  for (const st of storedSets()) if (st.lyrics) st.lyrics = st.lyrics.map(mv).filter(Boolean);
+  piece.score = { ...piece.score, text, breaks: (piece.score.breaks || []).map(([l, c]) => [l >= at ? l + n : l, c]), links: [...links.values()] };
+  vCache = null; altMd = null; opCache = {}; model = lyricModel(piece.score);
+  mergeLinked(); vCache = null; savePiece(); renderLyrics(); renderComp(); curIdx = -2; tick(); navSoon();
+  toast(txn('Filled {name} with {n} points.', Math.min(want, mine.length), { name: sec.name || tx('this section') }));
 }
 function lineTagSheet(li, g, lp, own) {
   let cur = lp; const inh = own ? null : lp;
@@ -4035,6 +4095,12 @@ const sysTop = sy => Math.min(...sy.staves.map(s => s.y));
 const sysBot = sy => Math.max(...sy.staves.map(s => s.y + s.h));
 const pageSystems = (sc, n) => sc?.systems?.[n] || [];
 // The system a spot on a page belongs to: the one it is in, else the nearest within 12% of the page height.
+// Number of the first bar of each system, counted across the whole piece in reading order.
+function firstBars(sc) {
+  const out = new Map(); let bar = 1;
+  for (const n of Object.keys(sc.systems || {}).map(Number).sort((a, b) => a - b)) for (const sy of sc.systems[n]) { out.set(sy, bar); if (sy.bars?.length > 1) bar += sy.bars.length - 1; }
+  return out;
+}
 function systemAt(sc, n, y) {
   let best = null, bd = 0.12;
   for (const sy of pageSystems(sc, n)) { const t = sysTop(sy), b = sysBot(sy), d = y < t ? t - y : y > b ? y - b : 0; if (d <= bd) { best = sy; bd = d; } }
@@ -4452,7 +4518,7 @@ function renderStaves() {
   const allH = stHandles();
   // Bars are numbered across the whole piece, reading order (page, then system top to bottom): the chip on a
   // system shows the number of its first bar, so a page keeps its numbers as earlier pages are detected or redrawn.
-  const firstBar = new Map(); { let bar = 1; for (const n of Object.keys(sc.systems || {}).map(Number).sort((a, b) => a - b)) for (const sy of sc.systems[n]) { firstBar.set(sy, bar); if (sy.bars?.length > 1) bar += sy.bars.length - 1; } }
+  const firstBar = firstBars(sc);
   for (const [key, list] of Object.entries(sc.systems || {})) {
     const n = +key, pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!pg) continue;
     const c = cropOf(sc, n);
@@ -6397,10 +6463,13 @@ function undo() {
   if (!undoStack.length) return toast(tx('Nothing to undo.'));
   const u = JSON.parse(undoStack.pop());
   if (Array.isArray(u)) piece.anchors = u; else { piece.anchors = u.m; if (piece.alt) piece.alt.anchors = u.a || []; vCache = null; compIdx = -2; }
+  // Filling a section with points also added lines: they go too, unless the text was changed since.
+  const back = u.s && isLyrics() && piece.score.text === u.now; if (back) { piece.score = { ...piece.score, ...u.s }; vCache = null; altMd = null; opCache = {}; model = lyricModel(piece.score); }
   if (undoStack.length <= takeDepth) takeActive = false;
   if (rerec) { if (undoStack.length < rerec.depth) rerec = null; else if (rerec.hist.length > undoStack.length - rerec.depth) { const p = rerec.hist.pop(); rerec.seg = p.seg; rerec.last = p.last; } updateRerecUi(); }
   // Paused, the views stay where they are (Dan, to-do 76): undo doesn't scroll to the current line or point.
   if (audio.paused) lastUserScroll = compUserScroll = Date.now();
+  if (back) { savePiece(); renderLyrics(); renderComp(); curIdx = -2; tick(); return; }
   deriveLinked(); savePiece(); curIdx = -2; renderDots(); tick(); highlight(true); refreshGutter();
 }
 // The first lyric line (not a [Verse 1] label or a [T+B] label line), or an empty first section like [Intro], starts
