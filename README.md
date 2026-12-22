@@ -71,7 +71,7 @@ All translations live in one file, `i18n.js`. Each entry is `'English text': { d
 
 ## Review version (`next/`)
 
-The code migration grows at https://d-huynh.github.io/practicepro/next/ while the current app keeps running. `npm run build:next` builds it: the current app with the TypeScript files of `src/next/app/` in place of the same-named ones in `src/app/`. The build checks all types, and stops when a TypeScript file and its `.js` file are no longer the same program, so a bug fix has to go into both. After any change to the current app, build and commit `next/` too.
+The code migration grows in a review version, while the current app keeps running. `npm run build:next` builds it into `next/`, which is not committed: the current app with the TypeScript files of `src/next/app/` in place of the same-named ones in `src/app/`. The build checks all types, and stops when a TypeScript file and its `.js` file are no longer the same program, so a bug fix has to go into both.
 
 It has its own storage names (see `tools/build-next.mjs`), because both versions share the browser's storage for the site, and it can't upload. **Copy my songs** copies the current app's songs into it; nothing goes back.
 
