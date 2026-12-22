@@ -18,6 +18,7 @@ What you type stays as you typed it. Names are read in English, German and Ukrai
 | `[Direction: softly]` | `[~ softly]`, `[rit.]`, `[a tempo]`, `[↑]` | A direction, in italics | Vortrag | Вказівка |
 | `[Note: Goes up a tone]` | `[! Goes up a tone]` | A note to the singers | Notiz | Примітка |
 | `[Same: Chorus 1]` | `[= Chorus 1]`, or `[=]` for the first one | This repeat keeps the times of that section | Wie | Як |
+| `[Time: above]` | `[+]` | At the start of a line: it goes together with the line above, with one time for both (see below) | Zeit (`oben`) | Час (`вище`) |
 | `[Last: 8s]` | `[last 8s]` | A section without words gets a button that plays its last 8 seconds. `[Last: off]` hides it. | Letzte | Останні |
 | `[Short: Gl]` | `[Gloria = Gl]` | Short name of the section on the section tabs, up to 8 characters | Kurz | Коротко |
 | `[Tracks: Bass, Tenor]` | `[Gloria \| Bass, Tenor]` | The section is only for those tracks | Spuren | Доріжки |
@@ -28,7 +29,7 @@ What you type stays as you typed it. Names are read in English, German and Ukrai
 
 A short form leaves out the name, in one of two ways:
 
-- **A symbol replaces the name.** `#` with a number is Bar, `#` with a letter is Mark, `!` is Note, `~` is Direction, `=` is Same.
+- **A symbol replaces the name.** `#` with a number is Bar, `#` with a letter is Mark, `!` is Note, `~` is Direction, `=` is Same, `+` is Time: above.
 - **The value stands alone** when it can only mean one thing: voices, dynamics and known directions. On its own line, any other value is a section name.
 
 The full form settles any doubt. `[A]` is alto, so a section called A is `[Section: A]`.
@@ -44,6 +45,25 @@ Directions that need no name or symbol: `[cresc.]` `[decresc.]` `[dim.]` `[rit.]
 Leave a space after a voice tag: `[A] men` is alto. `[A]men`, with the bracket touching the word, is kept free for chords.
 
 Times (`0:12`), score points (`@5`, `@-`) and the soft break (`|`) are written without brackets. At the start of a line they can stand before, between or after the tags.
+
+## Lines that go together
+
+`[+]` at the start of a line means "together with the line above". The lines share one time and light up together:
+
+```
+0:12 [S+A] Gloria in excelsis
+[+] [T+B] Gloria, gloria
+0:18 Et in terra pax
+```
+
+- Every further line that starts with `[+]` joins the same group. Next counts the group as one step.
+- The time belongs to the first line. The others show it in grey; tapping it opens the first line's menu. A time typed on a `[+]` line goes to the first line if that has none, else it becomes an unlinked time.
+- Everyone who sings one of the lines follows that time. With a voice chosen, the lines of that voice light up fully and the others faintly.
+- The group uses the score point of its first line. A point typed on a `[+]` line has no effect.
+- An empty line or a new section ends the group. A `[+]` with no line above it does nothing.
+- With soft breaks (`|`), the first parts go together, then the second parts, and so on.
+
+A soft break is the opposite: it splits one line into parts with a time each.
 
 ## Lines without words
 

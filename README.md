@@ -54,6 +54,7 @@ Marks for singers and the app go into a song's text as tags in square brackets. 
 | `[Direction: softly]` | `[~ softly]`, `[rit.]` |
 | `[Note: Goes up]`, `[Note.de: …]` | `[! Goes up]`, `[!de …]` |
 | `[Same: Chorus 1]` | `[= Chorus 1]`, `[=]` |
+| `[Time: above]` (same time as the line above) | `[+]` |
 | `[Last: 8s]`, `[Short: Gl]`, `[Tracks: Bass]` | `[last 8s]`, `[Gloria = Gl]`, `[Gloria \| Bass]` |
 
 All tags, their names in German and Ukrainian, and the rules: [docs/tags.md](docs/tags.md).

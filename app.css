@@ -851,7 +851,7 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 /* Edit: marks stay as typed text, tinted so they stand out from the words */
 .mk-e { color: var(--muted); font-style: italic; }
 .mk-e-bar { font-style: normal; font-weight: 600; }
-.mk-e-key, .mk-e-voice { font-style: normal; font-weight: 600; }
+.mk-e-key, .mk-e-voice, .mk-e-with { font-style: normal; font-weight: 600; }
 .mk-e-note { color: var(--ink); background: color-mix(in srgb, var(--hl) 22%, transparent); border-radius: 3px; font-style: normal; }
 .lyrics.editing .mline { font-size: .85em; padding-left: 7.6rem; }
 @media (max-width: 420px) { .lyrics.editing .mline { padding-left: 7.4rem; } }

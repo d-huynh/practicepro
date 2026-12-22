@@ -456,7 +456,7 @@ const partsOf = str => voiceInfo(str)?.p ?? null;
 const PART_PREFIX = /^(\s*)([A-Za-z][A-Za-z +&\/,]{0,38}?)\s*:\s+(?=\S)/;
 const partsLabel = p => !p || p === 'SATB' ? 'All' : p.split('').join('+');
 // Parts of a timing: its own tag, else its lyric line's.
-const anchorParts = (a, md) => a.parts || (a.line != null && md?.lineParts ? md.lineParts[a.line] || '' : '');
+const anchorParts = (a, md) => a.parts || (a.line != null && md?.timeParts ? md.timeParts[a.line] || '' : '');
 const overlaps = (x, p) => [...p].some(c => x.includes(c));
 const forPart = (a, p, md) => { if (!a) return false; if (!p) return true; const x = anchorParts(a, md); if (x && !overlaps(x, p)) return false; return !!a.parts || !ownTimeFor(a, p); };
 // A line can hold a shared time and separate times for some parts. A part with its own time there ignores the shared one.
@@ -591,7 +591,7 @@ function tagSheet(r) {
   openSheet(tx('Who follows this timing?'), partsToggles(cur, v => { cur = v; }, null, true),
     h('p', { class: 'muted small', style: 'margin:0' }, tx('All: everyone. Pick one or more parts when only they sing here, for example T+B when the tenors and basses come in later.')),
     h('button', { class: 'btn primary', onclick: () => {
-      for (const x of [r.la, r.pa]) if (x) { const inh = x.line != null && lmd ? lmd.lineParts[x.line] || '' : ''; if (cur && cur !== inh) x.parts = cur; else if (!cur && inh) x.parts = 'SATB'; else delete x.parts; }
+      for (const x of [r.la, r.pa]) if (x) { const inh = x.line != null && lmd ? lmd.timeParts[x.line] || '' : ''; if (cur && cur !== inh) x.parts = cur; else if (!cur && inh) x.parts = 'SATB'; else delete x.parts; }
       closeSheet(); savePiece(); renderDots(); renderTPanel(); curIdx = -2; tick(); highlight(true);
     } }, tx('Done')));
 }
@@ -649,6 +649,16 @@ function lyricModel(sc) {
       const src = secs.slice(0, i).find(x => x.stem === me.stem && x.body.length === me.body.length && x.body.length); if (!src) return;
       me.body.forEach((li, j) => { const sl = src.body[j]; if (ownTag(li) || underLbl[li] || !lineParts[sl]) return; lineParts[li] = lineParts[sl]; voiceLbl[li] = voiceLbl[sl]; inhPart[li] = true; });
     }); }
+  // Groups: "[+] words" goes with the line above it: one time, one step, lit together. withOf: such a line → the first line
+  // of its group. The lines that a "|" joins to a line belong to the same row. Nothing above it in its section or verse
+  // (blank lines end those): an ordinary line.
+  const withOf = [];
+  { let row = null; lines.forEach((line, li) => {
+    if (labels[li] || !/\S/.test(line)) { row = null; return; }
+    if (!textLine(li)) return;
+    if (joinPrev[li]) { if (withOf[li - 1] != null) withOf[li] = withOf[li - 1]; return; }
+    if (row != null && leadWith(line)) withOf[li] = row; else row = li;
+  }); }
   // A label with no lines under it ("[Chorus]" again) repeats the earlier section of that name, shown in place.
   const expand = ls.get('expandRepeats', true) && labels.some(Boolean);
   const sects = []; let cs = null;
@@ -696,8 +706,8 @@ function lyricModel(sc) {
     for (const l of me.body) if (marks[l]) { order.push(l); placed.add(l); }
     let body = src.body.filter(l => !marks[l]); while (body.length && !/\S/.test(lines[body[body.length - 1]])) body.pop();
     repSec.set(li, { src: src.li, lines: [] });
-    let psl = -1;
-    for (const sl of body) { const vl = lines.length; if (joinPrev[sl] && psl === sl - 1) joinPrev[vl] = true; psl = sl; if (!cpOf.has(sl)) cpOf.set(sl, []); repOf.set(vl, { src: sl, rep: cpOf.get(sl).length, sec: li }); cpOf.get(sl).push(vl); repSec.get(li).lines.push(vl); cp.lines.push(vl); lines.push(lines[sl]); if (br.has(sl)) br.set(vl, br.get(sl)); if (partLbl[sl] != null) partLbl[vl] = partLbl[sl]; { const sv_ = secVoice[li] != null && !ownTag(sl); lineParts[vl] = sv_ ? secVoice[li] : lineParts[sl]; voiceLbl[vl] = voiceLbl[sv_ ? li : sl]; } if (prefixEnd[sl]) prefixEnd[vl] = prefixEnd[sl]; if (tagAt[sl]) tagAt[vl] = tagAt[sl]; virt.add(vl); srcOf.set(vl, sl); order.push(vl); }
+    let psl = -1; const cpAt = new Map();
+    for (const sl of body) { const vl = lines.length; cpAt.set(sl, vl); if (withOf[sl] != null) withOf[vl] = cpAt.get(withOf[sl]); if (joinPrev[sl] && psl === sl - 1) joinPrev[vl] = true; psl = sl; if (!cpOf.has(sl)) cpOf.set(sl, []); repOf.set(vl, { src: sl, rep: cpOf.get(sl).length, sec: li }); cpOf.get(sl).push(vl); repSec.get(li).lines.push(vl); cp.lines.push(vl); lines.push(lines[sl]); if (br.has(sl)) br.set(vl, br.get(sl)); if (partLbl[sl] != null) partLbl[vl] = partLbl[sl]; { const sv_ = secVoice[li] != null && !ownTag(sl); lineParts[vl] = sv_ ? secVoice[li] : lineParts[sl]; voiceLbl[vl] = voiceLbl[sv_ ? li : sl]; } if (prefixEnd[sl]) prefixEnd[vl] = prefixEnd[sl]; if (tagAt[sl]) tagAt[vl] = tagAt[sl]; virt.add(vl); srcOf.set(vl, sl); order.push(vl); }
   });
   order.forEach(li => {
     lineSegs[li] = [];
@@ -705,13 +715,25 @@ function lyricModel(sc) {
     if (emptySec.has(li) && !virt.has(li)) { const seg = { index: segs.length, line: li, ch: 0, end: 0, brk: false, empty: true, text: labels[li] }; segs.push(seg); byKey.set(li + ':0', seg.index); lineSegs[li].push(seg); return; }
     if (ebarOf.has(li)) { const k = byKey.get(ebarOf.get(li) + ':0'); if (k != null) byKey.set(li + ':0', k); return; }   // on the dash row
     // A line of marks only ("[m.17]", "[mf]", "[#B]") can take a time too: one seg, no point in order. Notes alone don't.
-    if (marks[li] && !virt.has(li) && [...line.matchAll(MARK_RE)].some(x => { const d = markOf(x[1]); return d && d.k !== 'note' && !SETTINGS.has(d.k); })) { const seg = { index: segs.length, line: li, ch: 0, end: 0, brk: false, empty: true, mark: true, text: line.trim() }; segs.push(seg); byKey.set(li + ':0', seg.index); lineSegs[li].push(seg); return; }
+    if (marks[li] && !virt.has(li) && [...line.matchAll(MARK_RE)].some(x => { const d = markOf(x[1]); return d && d.k !== 'note' && !unseen(d.k); })) { const seg = { index: segs.length, line: li, ch: 0, end: 0, brk: false, empty: true, mark: true, text: line.trim() }; segs.push(seg); byKey.set(li + ':0', seg.index); lineSegs[li].push(seg); return; }
     if (labels[li] || partLbl[li] != null || marks[li]) return;
     const first = prefixEnd[li] || line.search(/\S/); if (first < 0) return;
     const lend = joinEnd(line) ?? line.length;
     const starts = [first, ...[...(br.get(li) || [])].filter(c => c > first && c < lend).sort((a, b) => a - b)];
     starts.forEach((s, k) => { const seg = { index: segs.length, line: li, ch: s, end: k + 1 < starts.length ? starts[k + 1] : lend, brk: k > 0 || !!joinPrev[li] }; const tg = k ? null : tagAt[li]; seg.text = stripMarks((tg ? line.slice(s, tg.i) + line.slice(tg.end, seg.end) : line.slice(seg.ch, seg.end)).trim()); segs.push(seg); byKey.set(li + ':' + s, seg.index); lineSegs[li].push(seg); });
   });
+  // Each part of a "[+]" line goes with the same part of the group's first line (with: that seg's index); mates: the other
+  // way round. timeParts: who follows a line's time, for a group the voices of all its lines together.
+  const mates = new Map(), timeParts = lineParts.slice();
+  { const rows = new Map(); let row = null;
+    for (const li of order) { if (!lineSegs[li].length || labels[li] || marks[li]) continue; if (!joinPrev[li] || !row) rows.set(li, row = { head: withOf[li], lines: [], segs: [] }); row.lines.push(li); row.segs.push(...lineSegs[li]); }
+    for (const r of rows.values()) {
+      const hd = r.head != null && rows.get(r.head); if (!hd) continue;
+      const n = hd.segs.length, m = r.segs.length;
+      r.segs.forEach((sg, k) => { sg.with = hd.segs[Math.min(k, n - 1)].index; });
+      hd.segs.forEach((sg, k) => { const own = r.segs.filter(x => x.with === sg.index); mates.set(sg.index, [...(mates.get(sg.index) || []), ...(own.length ? own : [r.segs[m - 1]]).map(x => x.index)]); });
+      for (const li of hd.lines) for (const l of r.lines) { const a = timeParts[li] || '', b = lineParts[l] || '', u = a && b ? normParts(a + b) : ''; timeParts[li] = u === 'SATB' ? '' : u; }
+    } }
   // The end of the piece: one more line after the last, so the end of the last line can be timed (Dan 2026-12-20).
   // Edit shows it as an "End" row; practice never shows it, and while its time is current no line is lit.
   const fin = segs.length;
@@ -720,7 +742,46 @@ function lyricModel(sc) {
   const alts = new Map();
   for (const [vl, sl] of srcOf) (lineSegs[vl] || []).forEach(sg => { const k = byKey.get(sl + ':' + sg.ch); if (k == null) return; const g = alts.get(k) || [k]; g.push(sg.index); alts.set(k, g); alts.set(sg.index, g); });
   for (const g of new Set(alts.values())) g.sort((a, b) => a - b);
-  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, srcOf, copies, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks, emptySec, ebar, ebarOf, marks, lblMarks, secVoice, secSet, tagAt, voiceLbl, noteOff, repOf, repSec, sameSec, joinPrev, unused, fin };
+  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, srcOf, copies, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks, emptySec, ebar, ebarOf, marks, lblMarks, secVoice, secSet, tagAt, voiceLbl, noteOff, repOf, repSec, sameSec, joinPrev, unused, fin, withOf, mates, timeParts };
+}
+// The seg that holds the time of seg k: its own, or for a "[+]" line the one of the line it goes with.
+const timeSeg = (md, k) => md?.segs[k]?.with ?? k;
+// The segs that light up with those in ks: whole groups. cur: lines the singer sings; oth: the group's other lines.
+function groupLit(md, ks) {
+  const p = pracLook() ? curPart() : '', cur = new Set(), oth = new Set();
+  for (const k0 of ks) {
+    const k = timeSeg(md, k0), g = [k, ...(md.mates.get(k) || [])];
+    const mine = g.filter(x => { const lp = md.lineParts[md.segs[x].line]; return !p || !lp || overlaps(lp, p); });
+    const own = mine.length ? mine : [k];
+    g.forEach(x => (own.includes(x) ? cur : oth).add(x));
+  }
+  return { cur: [...cur], oth: [...oth].filter(x => !cur.has(x)) };
+}
+// Times on a "[+]" line (typed there, or from before the line got its tag) go to the first line of its group. Where that
+// one has a time already, the line's own is taken out; lost collects those that differ.
+function groupTimes(list, md, lost) {
+  if (!md.mates.size) return list;
+  const mv = [], out = [];
+  for (const a of list) (a.line >= 0 && md.segs[segOf(a, md)]?.with != null ? mv : out).push(a);
+  if (!mv.length) return list;
+  for (const a of mv.sort(byT)) {
+    if (a.via) continue;
+    const hd = md.segs[md.segs[segOf(a, md)].with], same = out.filter(x => (x.parts || '') === (a.parts || '') && segOf(x, md) === hd.index);
+    if (!same.length) { const { id, ...b } = a; out.push({ ...b, line: hd.line, ch: hd.ch }); } else if (lost && !same.some(x => x.t === a.t)) lost.push(a.t);
+  }
+  return out.sort(byT);
+}
+// The same for the open song, all tracks. A time that is taken out stays as an unlinked time.
+function tidyGroups(md) {
+  const { lv, sv } = viewsOf(piece); if (!lv || !md.mates.size) return false;
+  const lost = [], was = viewAnchors(piece, lv), now = groupTimes(was, md, lost);
+  for (const st of storedSets()) if (st.lyrics) st.lyrics = groupTimes(st.lyrics, md);
+  if (now === was) return false;
+  setViewAnchors(piece, lv, now);
+  const has = new Set([...now, ...(sv ? viewAnchors(piece, sv) : [])].map(a => a.t));
+  for (const t of lost) if (!has.has(t)) addLoose(t);
+  if (typeof curIdx !== 'undefined') curIdx = -2;
+  return true;
 }
 // Sections for some tracks only: does this track belong to the list? Names match the track's label, or one of its
 // voice parts ("B", "Bass" and "Basses" all match a bass or Bass 1 track; "Tutti" the full mix). No track: show it.
@@ -808,6 +869,13 @@ function leadVoice(line) {
   }
   return null;
 }
+// Does a line of words start with "[+]", alone or among other tags ("[+] [T+B] words", "[T+B] [+] words")?
+function leadWith(line) {
+  if (!line.includes('[')) return false;
+  const re = /\s*\[([^\[\]\n]+)\]/y; let m;
+  while ((m = re.exec(line))) { const d = markOf(m[1]); if (d?.k === 'with') return true; if (!d && !voiceOf(m[1].trim())) return false; }
+  return false;
+}
 /* ---------- Section names and bracket marks in the text ---------- */
 // "[Verse 2]", "[Strophe 2]", "[Куплет 2]": a known section (PPI.sections in i18n.js), shown in the reader's language,
 // with its own short form on the section tabs. "[Gloria = Gl]" names any section with its own short form.
@@ -875,6 +943,7 @@ function dirName(s) {
 // Who sings: "T+B", "S1", "Bässe" or "Voice: T+B" -> {p, label}, else null.
 function voiceOf(s) { const n = dirName(s); return n ? n.id === 'voice' ? voiceInfo(n.v) : null : voiceInfo(s); }
 const SETTINGS = new Set(['same', 'last', 'short', 'tracks']);   // about the section, nothing to show in the text
+const unseen = k => SETTINGS.has(k) || k === 'with';   // tags practice doesn't show
 const trackNames = s => s.split(',').map(x => x.trim()).filter(Boolean);
 // A key without a colon ("[Key G]", "[Tonart Es-Dur]") has to be a real one: "[Keyboard solo]" is a section.
 const KEY_RE = /^(?:[A-H](?:is|es|s|bb|b|♭|##|#|♯)?|(?:до|ре|мі|фа|соль|ля|сі)(?:[\s-]*(?:дієз|бемоль))?)(?:[\s-]*(?:flat|sharp))?(?:[\s-]*(?:m|min|minor|maj|major|moll|dur|мажор|мінор|dorian|phrygian|lydian|mixolydian|aeolian|dorisch|phrygisch|lydisch|mixolydisch))?$/i;
@@ -886,6 +955,8 @@ const barMark = n => ({ k: 'bar', text: n, strong: true });
 const rehMark = n => ({ k: 'reh', text: n, strong: false, title: tx('Rehearsal mark {name}', { name: n }) });
 // "[Key: G]", "[Key: D minor]", "[Tonart: Es-Dur]", "[Тональність: A]": the key, or a key change where it comes later.
 const keyMark = x => { const v = keyName(x); return { k: 'key', text: tx('Key: {key}', { key: v }), key: v, strong: true, title: tx('Key: {key}', { key: v }) }; };
+// "[+]", "[Time: above]": this line shares the time of the line above it (see groups in lyricModel).
+const withMark = () => ({ k: 'with', text: '', strong: true, title: tx('Same time as the line above') });
 const sameMark = x => ({ k: 'same', text: '', from: x.trim(), strong: true, title: tx('Same times as {name}', { name: x.trim() || tx('the first one') }) });
 const lastMark = x => { const m = x.trim().match(/^(?:(\d{1,3}(?:[.,]\d)?)\s*(?:s|sec|sek|с)?|off|aus|ні|0)$/iu); if (!m) return null; const n = m[1] ? parseFloat(m[1].replace(',', '.')) : 0; return { k: 'last', sec: n, text: '', strong: true, title: n ? tx('Play the last {n} s', { n }) : '' }; };
 // The full form "[name: value]". null = the value doesn't fit the name (the bracket is then read as if it had no name).
@@ -898,6 +969,7 @@ function namedMark({ id, lang, v }) {
   if (id === 'dynamic') return { k: DYN_RE.test(v) ? 'dyn' : 'dir', text: v, strong: true };
   if (id === 'direction') return { k: 'dir', text: v, strong: true };
   if (id === 'same') return sameMark(v);
+  if (id === 'time') return /^(?:above|oben|вище)$/iu.test(v) ? withMark() : null;
   if (id === 'last') return lastMark(v);
   if (id === 'short') return { k: 'short', text: '', val: v.replace(/=/g, '').trim().slice(0, 8), strong: true };
   if (id === 'tracks') { const list = trackNames(v); return list.length ? { k: 'tracks', text: '', list, strong: true } : null; }
@@ -934,6 +1006,7 @@ function markOf(inner) {
   if ((m = s.match(/^!\s*([\s\S]+)$/))) return { k: 'note', text: m[1].trim(), lang: '', strong: true };
   const nm = dirName(s);
   if (nm) { const d = namedMark(nm); if (d) return d; }
+  if (s === '+') return withMark();
   if (/^t[12]$/i.test(s)) return null;   // Tenor 1, not bar 1 ("[T.1]")
   if ((m = s.match(/^(?:m|mm|bar|measure|t|takt|т|такт)\.?\s*(\d{1,4}[a-z]?)$/iu)) || (m = s.match(/^#\s*(\d{1,4}[a-z]?)$/))) return barMark(m[1]);
   // "[#B]" after a label or in a line: a rehearsal letter. On its own line it is a section ("[#A]").
@@ -963,7 +1036,7 @@ function markChip(d, raw) {
   if (d.k === 'note') return h('span', { class: 'mk mk-note', title: tx('Note') }, d.text);
   if (d.k === 'bar') return h('span', { class: 'mk mk-bar', title: tx('Bar {n}', { n: d.text }), 'aria-label': tx('Bar {n}', { n: d.text }) }, d.text);
   if (d.k === 'reh') return h('span', { class: 'reh', title: d.title }, d.text);
-  if (SETTINGS.has(d.k)) return h('span', { class: 'mk-same', hidden: true });
+  if (unseen(d.k)) return h('span', { class: 'mk-same', hidden: true });
   return h('span', { class: 'mk mk-' + d.k, title: d.title || raw }, d.text);
 }
 // Fill a line's span with its text: words (tappable in practice), marks as small chips, or in Edit the raw
@@ -984,7 +1057,7 @@ function fillText(sp, body, ed, li, ch0, words, tag, skip) {
     else if (!isTag && (d.k !== 'note' || (showNotes() && !skip?.has(m[0])))) sp.append(markChip(d, m[0]));
     last = m.index + m[0].length;
     // A bar number goes to the left margin (marginBars): drop the space it leaves, so the words keep their place.
-    if (!ed && (d.k === 'bar' || isTag || skip?.has(m[0])) && (m.index === 0 || /\s$/.test(body.slice(0, m.index)))) { const sp_ = body.slice(last).match(/^\s*/)[0]; last += sp_.length; MARK_RE.lastIndex = last; }
+    if (!ed && (d.k === 'bar' || d.k === 'with' || isTag || skip?.has(m[0])) && (m.index === 0 || /\s$/.test(body.slice(0, m.index)))) { const sp_ = body.slice(last).match(/^\s*/)[0]; last += sp_.length; MARK_RE.lastIndex = last; }
   }
   if (last < body.length) put(body.slice(last), ch0 + last);
 }
@@ -1015,7 +1088,7 @@ function markRow(line, ed, vl, sg, els, timed, skip) {
     if (sg && !vl && hasBarMark(line)) { d.classList.add('dashed'); sp.append(roDash('mdash', null, tx('No words on this line. Type after the dash to add some.'))); d.append(CARET); keepDash(d); }
     if (vl) d.contentEditable = 'false'; return d;
   }
-  const toks = [...line.matchAll(MARK_RE)].map(m => [markOf(m[1]), m[0]]).filter(x => x[0] && !SETTINGS.has(x[0].k) && (x[0].k !== 'note' || (showNotes() && !skip?.has(x[1]))));
+  const toks = [...line.matchAll(MARK_RE)].map(m => [markOf(m[1]), m[0]]).filter(x => x[0] && !unseen(x[0].k) && (x[0].k !== 'note' || (showNotes() && !skip?.has(x[1]))));
   if (!toks.length) return null;
   const onlyNotes = toks.every(x => x[0].k === 'note');
   const d = h('div', { class: 'mline' + (onlyNotes ? ' nline' : '') + (vl ? ' virt' : '') });
@@ -1374,6 +1447,7 @@ function linkMaps(sv, lsc, md) {
   const segPt = [], ptSeg = new Array(n).fill(-1), ptSegs = Array.from({ length: n }, () => []);
   let p = 0;
   md.segs.forEach((sg, k) => {
+    if (sg.with != null) { segPt[k] = segPt[sg.with]; return; }   // "[+]": the point of the line it goes with
     const j = jumps.get(k);
     if (j === -1 || (sg.fin && j == null)) { segPt[k] = -1; return; }   // the end of the piece is not a line of music
     // A repeated section's copied line uses the point of the line it copies, unless "@N" sets its own.
@@ -1406,6 +1480,7 @@ function addLoose(t, pid) { const l = piece.loose || (piece.loose = []); if (!l.
 function forgetTimes() { if (piece) hideProp(piece, '_tb', null); }   // the lists were swapped or restored: nothing in them counts as just changed
 function syncTimes(o = {}) {
   const { lv, sv } = viewsOf(piece); compIdx = -2; vCache = null;
+  if (lv) tidyGroups(lyricModel(lv.score));
   if (!isLinked(piece)) { for (const v of [lv, sv]) if (v) { const l = viewAnchors(piece, v); if (l.some(a => a.via)) setViewAnchors(piece, v, ownOnly(l)); } return; }
   const md = lyricModel(lv.score), pts = sv.score.points, mp = linkMaps(sv, lv.score, md);
   const was = piece._tb || null, wasT = was || new Map(), pair = piece._pair || new Set();
@@ -1426,7 +1501,7 @@ function syncTimes(o = {}) {
     const s = byId.get(a.id); if (!s) continue;
     if (joined.has(s) || weakSeg(md, mp, segAt.get(a)) || mp.segPt[segAt.get(a)] !== ptIx.get(s.pid)) { pair.delete(a.id); if (s.t !== a.t) { if (wasT.get(a.id) !== a.t) fresh.add(a); else fresh.delete(a); } else { fresh.delete(a); fresh.delete(s); } a.id = 'n' + ++tidN; continue; }
     if (a.t !== s.t) { const lc = wasT.get(a.id) !== a.t, sc = wasT.get(a.id) !== s.t; if (sc && !(lc && o.from !== 'sheet')) a.t = s.t; else s.t = a.t; }
-    if (o.from === 'sheet') { if (sk(s) && sk(s) !== (md.lineParts[a.line] || '')) a.parts = sk(s); else delete a.parts; } else if (lk(a)) s.parts = lk(a); else delete s.parts;
+    if (o.from === 'sheet') { if (sk(s) && sk(s) !== (md.timeParts[a.line] || '')) a.parts = sk(s); else delete a.parts; } else if (lk(a)) s.parts = lk(a); else delete s.parts;
     joined.add(a); joined.add(s); fresh.delete(a); fresh.delete(s);
   }
   if (o.relink) for (const a of L) if (o.relink.has(segAt.get(a)) && !joined.has(a)) fresh.add(a);
@@ -1465,7 +1540,7 @@ function syncTimes(o = {}) {
     list.forEach((s, n) => {
       if (!s || joined.has(s)) return;
       const k = mp.ptSegs[p][n]; if (k == null) return;
-      const sg = md.segs[k], tag = parts && parts !== (md.lineParts[sg.line] || '') ? { parts } : {}, a = ownAt(k, parts);
+      const sg = md.segs[k], tag = parts && parts !== (md.timeParts[sg.line] || '') ? { parts } : {}, a = ownAt(k, parts);
       if (a && !drop.has(a)) {
         if (joined.has(a) || !fresh.has(s) || weakSeg(md, mp, k)) return;
         if (!pair.has(a.id)) lost.push([a.t, s.pid]);
@@ -1807,7 +1882,7 @@ function powerSheet(existing, lyricsOnly) {
       if (nPts && existing.linked !== false) {
         const mp = linkMaps(exSv, { links: r.links }, md), pts = exSv.score.points, sAn = (exSv.active ? existing.anchors : existing.alt?.anchors) || [];
         const tOf = new Map(); for (const a of sAn) if (a.pid && !tOf.has(a.pid)) tOf.set(a.pid, a.t);
-        viaPt = md.segs.map((sg, k) => { const i = mp.segPt[k]; return i >= 0 ? { n: i + 1, t: mp.isStart(k) ? tOf.get(pts[i].id) : null, jump: mp.jumps.has(k), start: mp.isStart(k) } : null; });
+        viaPt = md.segs.map((sg, k) => { const i = mp.segPt[k]; return i >= 0 && sg.with == null ? { n: i + 1, t: mp.isStart(k) ? tOf.get(pts[i].id) : null, jump: mp.jumps.has(k), start: mp.isStart(k) } : null; });
       }
       const box = h('div', { class: 'pw-lines' }); let nTimed = 0;
       md.order.forEach(li => {
@@ -1824,6 +1899,7 @@ function powerSheet(existing, lyricsOnly) {
           let chip = null;
           if (v?.start) { chip = h('span', { class: 'pt' + (v.jump ? '' : ' auto'), text: `@${v.n}` + (v.t != null ? ' · ' + fmtTs(v.t) : '') }); if (v.t != null) nTimed++; }
           else if (t != null) { chip = h('span', { class: 'pt', text: fmtTs(t) }); nTimed++; }
+          else if (sg.with != null) chip = null;
           else if (v) chip = h('span', { class: 'pt auto', text: tx('on @{n}', { n: v.n }) });
           else if (viaPt) chip = h('span', { class: 'pt auto', text: '@-' });
           return h('span', { class: 'ps' }, chip, sg.text);
@@ -2561,14 +2637,14 @@ function renderStepRow() {
   // No timings yet: the position bar and play button have nothing to do.
   $('#dock .prog').classList.toggle('noclock', on && !piece.anchors.length);
   if (!on) return;
-  const cur = curSeg(), nx = model.segs.find(x => x.index > cur && x.index < model.fin && !(x.mark && !segEls[x.index]));
+  const cur = curSeg(), nx = model.segs.find(x => x.index > cur && x.index < model.fin && x.with == null && !(x.mark && !segEls[x.index]));
   $('#lineNextLbl').textContent = cur < 0 ? (nx?.text || '') : nx ? nx.text : tx('End of the text');
   $('#lineNext b').textContent = cur < 0 ? tx('Start') : tx('Next line');
 }
 function curSeg() { return manSeg >= 0 ? manSeg : lastCs; }
 function setManual(i, t) {
   if (!model) return;
-  i = Math.max(0, Math.min(i, model.fin - 1));
+  i = timeSeg(model, Math.max(0, Math.min(i, model.fin - 1)));
   if (!audio.paused) audio.pause();
   manSeg = i; lastUserScroll = 0;
   if (t != null && activeTrack === SILENT) { try { audio.currentTime = t / 1000; } catch {} updateTimes(); }
@@ -2576,7 +2652,7 @@ function setManual(i, t) {
   const k = navSecs.findIndex(x => x.segs.includes(i)); navCur = k; document.querySelectorAll('.navtab, .navmap-b').forEach(b => b.classList.toggle('on', +b.dataset.k === k));
 }
 function segTime(i) { const k = piece.anchors.findIndex(a => segOf(a) === i); return k >= 0 ? piece.anchors[k].t + 5 : null; }
-function stepLine(d) { const c = curSeg(); let i = c < 0 ? 0 : c + d; const mk = j => model.segs[j]?.mark && !segEls[j]; while (mk(i)) i += d < 0 ? -1 : 1; if (i < 0 || i >= model.fin) return toast(d > 0 ? tx('That was the last line.') : tx('This is the first line.')); setManual(i, segTime(i)); }
+function stepLine(d) { const c = curSeg(); let i = c < 0 ? 0 : c + d; const mk = j => (model.segs[j]?.mark && !segEls[j]) || model.segs[j]?.with != null; while (mk(i)) i += d < 0 ? -1 : 1; if (i < 0 || i >= model.fin) return toast(d > 0 ? tx('That was the last line.') : tx('This is the first line.')); setManual(i, segTime(i)); }
 function stepSection(d) {
   const c = Math.max(0, curSeg());
   if (!navSecs.length) return d > 0 ? setManual(model.fin - 1, segTime(model.fin - 1)) : setManual(0, segTime(0));
@@ -2825,13 +2901,16 @@ function othBand(q, sc) {
   const p = anchorParts(q, null) || '';
   return (p && staffBand(q, p, sc)) || { lines: null };
 }
-let othPt = -1, compOth = -1;
+let othPt = -1, compOth = -1, grpOth = [];   // grpOth: lines of other voices in the group being sung ("[+]")
+const softRow = el => (el?.closest('.line') || el)?.querySelectorAll('.seg').forEach(e => e.classList.add('othcur'));   // a whole line, as lightRow does
 function markOther() {
   scoreEl.querySelectorAll('.seg.othcur').forEach(e => e.classList.remove('othcur'));
-  if (othIdx < 0 || !model) return;
+  if (!model) return;
+  grpOth.forEach(k => softRow(segEls[k]));
+  if (othIdx < 0) return;
   const vc = verses();
   const cs = routeSegs(piece.anchors, model, vc && vc.v > 0 && vc.md === model ? vc.map.fwd : null)[othIdx];
-  if (cs >= 0) { segEls[cs]?.classList.add('othcur'); if (lastCs < 0 && segEls[cs]) follow(segEls[cs]); }   // nothing of the singer's own is current: follow the other part
+  if (cs >= 0) { for (const k of [cs, ...(model.mates.get(cs) || [])]) segEls[k]?.classList.add('othcur'); if (lastCs < 0 && segEls[cs]) follow(segEls[cs]); }   // nothing of the singer's own is current: follow the other part
 }
 function findIdx(t) {
   const a = piece.anchors; let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
@@ -2880,7 +2959,7 @@ function timingPos() {
   return m;
 }
 // Timings that belong to the part being edited (explicit part timings, or line timings on lines of that part).
-function editsTiming(a) { return a.parts ? a.parts === editFor : !editFor || (model?.lineParts[a.line] || '') === editFor; }
+function editsTiming(a) { return a.parts ? a.parts === editFor : !editFor || (model?.timeParts[a.line] || '') === editFor; }
 let edSegC = null;
 function edSeg(a) {
   const an = piece.anchors; let sig = an.length; for (const x of an) sig += x.t * 1e-6 + (x.line || 0) + x.ch * 1e-3;
@@ -2919,7 +2998,7 @@ function sameCopySeg(seg) {
 }
 function copyTimes() {
   const v = piece?.score && viewsOf(piece).lv; if (!v) return false;
-  const md = lyricModel(v.score); if (!md.repSec?.size) return false;
+  const md = lyricModel(v.score); tidyGroups(md); if (!md.repSec?.size) return false;
   let an = viewAnchors(piece, v), changed = false;
   const key = a => a.parts || '', lim = v.active && model ? onePassEnd() : Infinity;
   for (const [li, rs] of md.repSec) {
@@ -2981,7 +3060,14 @@ function refreshGutter() {
   if (!lyricEditable() || !model) return;
   const bad = badTimes(), lim = onePassEnd();
   scoreEl.querySelectorAll('.gtimes').forEach(box => {
-    const seg = +box.dataset.seg, cs = sameCopySeg(seg);
+    const seg = +box.dataset.seg, hd = model.segs[seg]?.with;
+    if (hd != null) {   // "[+]": the time of the line it goes with; a tap opens that one's menu
+      const src = scoreEl.querySelector(`.gtimes[data-seg="${hd}"] .gtime`); box.textContent = '';
+      const b = h('button', { type: 'button', class: 'gtime auto', title: tx('Same time as the line above'), 'aria-label': tx('Same time as the line above') }, src?.firstChild?.textContent || '–');
+      b.onclick = e => { e.preventDefault(); e.stopPropagation(); scoreEl.querySelector(`.gtimes[data-seg="${hd}"] .gtime`)?.click(); };
+      box.append(h('span', { class: 'grow' }, h('span', { class: 'gplay none', 'aria-hidden': 'true' }), b)); return;
+    }
+    const cs = sameCopySeg(seg);
     if (cs) {   // "[Chorus] [=]": the copy's lines after its first follow the section it copies
       const a = lineTiming(seg); box.textContent = '';
       const b = h('button', { type: 'button', class: 'gtime auto', 'data-seg': seg, title: tx('Same times as “{name}”, from this section’s first line', { name: cs.name }) }, a ? fmt(a.t) : '–');
@@ -3084,8 +3170,8 @@ function copyTimings(src, tgt, start) {
   const off = start - src.src[0].t;
   const add = [];
   for (const { j, k, t } of src.src) {
-    const li = tgt.lines[j], sg = li != null && model.lineSegs[li]?.[k]; if (!sg) continue;
-    const lp = model.lineParts[li] || '';
+    const li = tgt.lines[j], sg = li != null && model.lineSegs[li]?.[k]; if (!sg || sg.with != null) continue;
+    const lp = model.timeParts[li] || '';
     add.push({ t: Math.max(0, Math.round(t + off)), line: sg.line, ch: sg.ch, parts: editFor && editFor !== lp ? editFor : undefined });
   }
   if (!add.length) { toast(tx('No lines to copy to.')); return false; }
@@ -3116,7 +3202,7 @@ function fillCopy(seg) {
     if (j === 0) return;
     const own = lineTimings(sg).filter(x => editsTiming(x)); if (own.length && !cp.same) return;
     const st = lineTimings(cp.srcSegs[j]).find(x => forPart(x, editFor, model)); if (!st) return;
-    const g = model.segs[sg], lp = model.lineParts[g.line] || '';
+    const g = model.segs[sg], lp = model.timeParts[g.line] || '';
     piece.anchors = piece.anchors.filter(x => !own.includes(x));
     add.push({ t: Math.max(0, Math.round(first.t + st.t - s0.t)), line: g.line, ch: g.ch, parts: editFor && editFor !== lp ? editFor : undefined });
   });
@@ -3484,6 +3570,7 @@ function ptCell(segs, vl) {
   const box = h('span', { class: 'gpts' });
   const sv = viewsOf(piece).sv, pts = sv.score.points || [], timed = new Set((piece.alt.anchors || []).map(a => a.pid).filter(Boolean));
   for (const s_ of segs) {
+    if (s_.with != null) continue;
     const k = gptMap.segPt[s_.index], j = gptMap.jumps.get(s_.index), start = k >= 0 && gptMap.isStart(s_.index);
     const nb = gptMap.noBar?.get(s_.index);
     const b = h('button', { type: 'button', class: 'gpt' + (nb != null ? ' nobar' : '') + (start ? '' : ' none') + (j != null ? ' set' : '') + (start && timed.has(pts[k].id) ? ' timed' : ''), 'data-seg': s_.index,
@@ -3541,7 +3628,7 @@ function ptPop(seg) {
     const n = Math.round(+nextN.value); if (!(n >= 1)) return;
     const ch = new Map(); let p = Math.max(0, auto), count = 0;
     for (let i = seg; i < model.segs.length && count < n; i++) {
-      if (model.segs[i].line >= model.realCount) continue;
+      if (model.segs[i].line >= model.realCount || model.segs[i].with != null) continue;
       if (p >= pts.length) break;
       ch.set(i, p + 1); p++; count++;
     }
@@ -3574,7 +3661,7 @@ function applyPtLinks(changes, focus, shift) {
   const links = new Map((lv.score.links || [...before.jumps].map(([k, p]) => ({ point: p + 1, line: model.segs[k].line, ch: model.segs[k].ch }))).map(l => [l.line + ':' + l.ch, l]));
   let last = -1;
   for (const [k, v] of changes) { const sg = model.segs[k]; if (!sg) continue; last = Math.max(last, k); if (v === 'auto') links.delete(key(sg)); else links.set(key(sg), { point: +v, line: sg.line, ch: sg.ch }); }
-  const real = k => model.segs[k] && model.segs[k].line < model.realCount;
+  const real = k => model.segs[k] && model.segs[k].line < model.realCount && model.segs[k].with == null;
   let nx = last + 1; while (nx < model.segs.length && (!real(nx) || changes.has(nx))) nx++;
   const pin = () => { if (nx >= model.segs.length || links.has(key(model.segs[nx]))) return; const mp = linkMaps(sv, { links: [...links.values()] }, model); if (mp.segPt[nx] !== before.segPt[nx]) links.set(key(model.segs[nx]), { point: before.segPt[nx] + 1, line: model.segs[nx].line, ch: model.segs[nx].ch }); };
   if (shift) {
@@ -3603,7 +3690,7 @@ function setPtLink(seg, v, shift) { applyPtLinks(new Map([[seg, v]]), seg, shift
 function textSections() {
   const out = []; let cur = null;
   model.segs.forEach((sg, k) => {
-    if (sg.fin || sg.line >= model.realCount) return;
+    if (sg.fin || sg.line >= model.realCount || sg.with != null) return;
     let L = sg.line; while (L >= 0 && !model.labels[L]) L--;
     if (!cur || cur.li !== L) { cur = { li: L, name: L >= 0 ? labelDisp(model.labels[L]) : '', segs: [] }; out.push(cur); }
     cur.segs.push(k);
@@ -3675,7 +3762,7 @@ function fillToPoint(sec, next, k0, end) {
   const row = i => { const n = numOf(i); return n == null ? '[·]' : '[m.' + n + ']'; };
   const have = sec.segs.length, rows = []; for (let i = have; i < want; i++) rows.push(row(i));
   const build = () => lyricModel({ text: [...lines.slice(0, at), ...rows, ...lines.slice(at)].join('\n'), breaks: (piece.score.breaks || []).map(([l, c]) => [l >= at ? l + rows.length : l, c]) });
-  const inSec = md => md.segs.filter(sg => sg.line >= sec.li && sg.line < at + rows.length && sg.line < md.realCount && sg.line !== END_LINE);
+  const inSec = md => md.segs.filter(sg => sg.line >= sec.li && sg.line < at + rows.length && sg.line < md.realCount && sg.line !== END_LINE && sg.with == null);
   let md = build();
   // The first bar number of a section without words shows on the section's own row, not as a line: put the section's bar there.
   if (rows.length && inSec(md).length < want) { rows.unshift(row(0)); md = build(); }
@@ -3685,7 +3772,7 @@ function fillToPoint(sec, next, k0, end) {
   const key = sg => sg.line + ':' + sg.ch, target = new Map(), mine = inSec(md);
   mine.forEach((sg, i) => target.set(sg, i < want ? k0 + i : -1));
   if (next) {
-    const nx = md.segs.filter(sg => sg.line >= next.li + n && sg.line < md.realCount), stop = nx.findIndex(sg => sg.line > next.li + n && md.labels.slice(next.li + n + 1, sg.line + 1).some(Boolean));
+    const nx = md.segs.filter(sg => sg.line >= next.li + n && sg.line < md.realCount && sg.with == null), stop = nx.findIndex(sg => sg.line > next.li + n && md.labels.slice(next.li + n + 1, sg.line + 1).some(Boolean));
     // Later lines of the next section count on from its start; old links to points before it go.
     (stop < 0 ? nx : nx.slice(0, stop)).forEach((sg, i) => { const l = links.get(key(sg)); if (i === 0) { if (end < pts.length) target.set(sg, end); else links.delete(key(sg)); } else if (l && l.point > 0 && l.point - 1 < end) links.delete(key(sg)); });
   }
@@ -3728,7 +3815,7 @@ function lineBarNums(md) {
     const line = md.lines[li];
     if (md.labels[li]) { const n = lead(md.lblMarks[li] || ''); lab = n == null ? null : { n, li }; if (lab && md.lineSegs[li]?.[0]) { out.push({ ...lab, seg: md.lineSegs[li][0].index }); lab = null; } continue; }
     if (md.marks[li]) { const n = lead(line), k = md.byKey.get(li + ':0'); if (n != null && k != null) { out.push({ n, li, seg: k }); lab = null; } continue; }
-    (md.lineSegs[li] || []).forEach((sg, i) => { const n = lead(line.slice(sg.ch, sg.end)); if (n != null) out.push({ n, li, seg: sg.index }); else if (i === 0 && lab) out.push({ ...lab, seg: sg.index }); lab = null; });
+    (md.lineSegs[li] || []).forEach((sg, i) => { if (sg.with != null) return; const n = lead(line.slice(sg.ch, sg.end)); if (n != null) out.push({ n, li, seg: sg.index }); else if (i === 0 && lab) out.push({ ...lab, seg: sg.index }); lab = null; });
   }
   return out;
 }
@@ -3772,7 +3859,7 @@ function linkTypedBars(oldSc, oldMd, lm) {
     const p = bars.of.indexOf(n); if (p < 0) { none.push(b.n); continue; }
     set(b.seg, p); done.push([b.n, p]); changed = true;
     // "Later lines move along" off: the next line keeps its point.
-    if (!ls.get('ptShift', true)) { const nx = md.segs.find(sg => sg.index > b.seg && !sg.fin && sg.line < md.realCount); if (nx && !links.has(key(nx.index)) && mp.segPt[nx.index] >= 0) set(nx.index, mp.segPt[nx.index]); }
+    if (!ls.get('ptShift', true)) { const nx = md.segs.find(sg => sg.index > b.seg && !sg.fin && sg.with == null && sg.line < md.realCount); if (nx && !links.has(key(nx.index)) && mp.segPt[nx.index] >= 0) set(nx.index, mp.segPt[nx.index]); }
   }
   // Other numbered lines that stood on a point in their own bar stay there.
   for (const b of nums) {
@@ -4066,9 +4153,10 @@ function bracketSugs(q, lineHasText, before) {
   const prev = [...before.matchAll(MARK_RE)].map(m => m[1].trim()), named = lineKind(before)?.type === 'label', voiced = prev.some(voiceOf);
   const sect = lineHasText || named || voiced ? [] : [`${nm('verse')} ${nVerse}`, nm('chorus'), nm('prechorus'), nm('bridge'), nm('intro'), nm('outro')];
   const parts = voiced ? [] : ['All', 'S+A', 'T+B', 'S', 'A', 'T', 'B'];
-  const low = q.toLowerCase(), sym = /^[#!~=]$/.test(q);
+  const low = q.toLowerCase(), sym = /^[#!~=+]$/.test(q);
   const val = (id, w) => ({ id, label: dirWord(id), write: w ?? dirWord(id) + ': ', hint: w ? '[' + w.trim() + ' …]' : '' });
   const tags = [{ ...val('bar', '#'), hint: '[#17]' }, { ...val('mark', '#'), hint: '[#A]' }, val('note', '! '), val('direction', '~ '), val('key'), val('pitch')];
+  if (!named) tags.push({ id: 'time', label: tx('With the line above'), write: '+]', hint: '[+]' });
   if (named) tags.push({ id: 'same', label: dirWord('same'), write: '=]', hint: '[=]' }, val('last'), val('short'), val('tracks'));
   const dyn = ['p', 'mp', 'mf', 'f', 'cresc.', 'dim.', 'rit.', 'a tempo'];
   const ok = x => !q || x.toLowerCase().startsWith(low);
@@ -4341,7 +4429,7 @@ function applyTimings(rows) {
     const i = left.findIndex(x => x.key === row); if (i >= 0) { left.splice(i, 1); continue; }
     const u = row.match(/^[-–—]\s+point\s+(\d+)(?=\s|$)/i); if (u && pts[u[1] - 1]) continue;   // a point without a time (its time, if it had one, goes)
     const m = row.match(RE); if (!m || (m[3] && !pts[m[3] - 1])) { bad.push(row); continue; }
-    const words = m[5].replace(/\s*\((?:no text|no time|not linked|point)[^)]*\)\s*$/i, '').trim(), k = words ? names.indexOf(words) : -1;
+    const words = m[5].replace(/\s*\((?:no text|no time|not linked|point)[^)]*\)\s*$/i, '').trim(), k = words ? timeSeg(lmd, names.indexOf(words)) : -1;
     if (words && k < 0) { bad.push(row); continue; }
     add.push({ t: Math.round(tsToMs(m[2])), parts: m[1] ? normParts(m[1]) : '', pt: m[3] ? +m[3] : 0, k, page: m[4] || '', target: (m[3] ? 'point ' + +m[3] : (m[4] || '').toLowerCase()) + '|' + (words || '') });
   }
@@ -4362,9 +4450,9 @@ function applyTimings(rows) {
   const mp = lv && pts.length ? linkMaps(sv, lv.score, lmd) : null;
   for (const n of jobs) {
     const old = gone.find(g => fmtTs(g.r.t) === fmtTs(n.t)), t = old ? old.r.t : n.t, q = pts[n.pt - 1], sg = n.k >= 0 ? lmd.segs[n.k] : null;   // a row that only changed its link keeps the exact time
-    if (sg) { const tag = lmd.lineParts[sg.line] || ''; const ps = n.parts && n.parts !== tag ? n.parts : '';
+    if (sg) { const tag = lmd.timeParts[sg.line] || ''; const ps = n.parts && n.parts !== tag ? n.parts : '';
       if (!lA.some(a => a.line === sg.line && a.ch === sg.ch && a.t === t && (a.parts || '') === ps)) lA.push({ t, line: sg.line, ch: sg.ch, ...(ps ? { parts: ps } : {}) }); }
-    if (q) sA.push({ t, page: q.page, pt: q.pt.slice(), pid: q.id, ...(n.parts || (sg && lmd.lineParts[sg.line]) ? { parts: n.parts || lmd.lineParts[sg.line] } : {}) });
+    if (q) sA.push({ t, page: q.page, pt: q.pt.slice(), pid: q.id, ...(n.parts || (sg && lmd.timeParts[sg.line]) ? { parts: n.parts || lmd.timeParts[sg.line] } : {}) });
     if (sg && q && !sg.fin && (mp.segPt[n.k] !== n.pt - 1 || weakSeg(lmd, mp, n.k))) { links.set(sg.line + ':' + sg.ch, { point: n.pt, line: sg.line, ch: sg.ch }); linked = true; }
     if (!sg && !q) piece.loose.push({ t });
   }
@@ -4440,7 +4528,7 @@ function applyRawText(val, base, endA) {
   });
   const typed = (list, isA) => list.filter(x => !same.has(x.line)).map(x0 => {
     const x = toWords(x0), k = segOf(x, newMd), sg = k >= 0 ? newMd.segs[k] : null, o = { ...x, line: sg ? sg.line : x.line, ch: sg ? sg.ch : x.ch };
-    if (isA && o.parts && o.parts === (newMd.lineParts[o.line] || '')) delete o.parts;
+    if (isA && o.parts && o.parts === (newMd.timeParts[o.line] || '')) delete o.parts;
     return o;
   });
   // "=" rows: the codes of each copied line, in order under its repeat's label
@@ -4450,7 +4538,7 @@ function applyRawText(val, base, endA) {
     (rows || []).forEach((rr, n) => {
       const vl = vls[n], segs = vl == null ? [] : newMd.lineSegs[vl] || []; if (!segs.length) return;
       const at = ch => segs[Math.min(rr.breaks.filter(b => b[1] <= ch).length, segs.length - 1)];
-      for (const a of rr.anchors) { const sg = at(a.ch), o = { t: a.t, line: vl, ch: sg.ch }; if (a.parts && a.parts !== (newMd.lineParts[vl] || '')) o.parts = a.parts; vA.push(o); }
+      for (const a of rr.anchors) { const sg = at(a.ch), o = { t: a.t, line: vl, ch: sg.ch }; if (a.parts && a.parts !== (newMd.timeParts[vl] || '')) o.parts = a.parts; vA.push(o); }
       for (const l of rr.links) { const sg = at(l.ch); vL.push({ point: l.point, line: vl, ch: sg.ch }); }
     });
   });
@@ -6456,7 +6544,7 @@ async function detectBars(all) {
 // null = every point (timing for All, or no text with part tags to go by).
 function pointsForPart() {
   if (!editFor || !isLinked(piece)) return null;
-  const { lv, sv } = viewsOf(piece), md = lyricModel(lv.score), tag = k => { const x = md.lineParts[md.segs[k].line] || ''; return x === 'SATB' ? '' : x; };
+  const { lv, sv } = viewsOf(piece), md = lyricModel(lv.score), tag = k => { const x = md.timeParts[md.segs[k].line] || ''; return x === 'SATB' ? '' : x; };
   if (!md.segs.some((sg, k) => tag(k))) return null;
   return linkMaps(sv, lv.score, md).ptSegs.map(l => l.some(k => tag(k) === editFor));
 }
@@ -6648,10 +6736,11 @@ function compTick(t, force) {
     const vc = verses(), fwd = vc && vc.md === compModel && vc.v > 0 ? vc.map.fwd : null;
     const route = cur ? routeSegs(a, compModel, fwd) : null;
     let cs = route ? route[i] : -1; if (isFin(compModel, cs) && !compEl.querySelector('.endrow')) cs = -1; compCs = cs;
-    compEl.querySelectorAll('.seg.cur').forEach(e => e.classList.remove('cur'));
+    compEl.querySelectorAll('.seg.cur, .seg.othcur').forEach(e => e.classList.remove('cur', 'othcur'));
     if (cs >= 0) {
       const also = pracLook() ? litWith(a, i, compModel, route) : [];
-      [cs, ...also].forEach(k => lightRow(compSegEls[k], true)); follow(compSegEls[Math.min(cs, ...also)], false, null, compMain);
+      const lit = groupLit(compModel, [cs, ...also]);
+      lit.cur.forEach(k => lightRow(compSegEls[k], true)); lit.oth.forEach(k => softRow(compSegEls[k])); follow(compSegEls[Math.min(cs, ...also)], false, null, compMain);
     }
     return;
   }
@@ -6737,11 +6826,11 @@ compEl.addEventListener('click', e => {
   const d = e.target.closest('.dot') || (mode === 'practice' && cpg && isSheet(piece.alt.score) ? nearDot(cpg, e, piece.alt.score) : null);
   if (d) { const x = a[+d.dataset.a]; if (x) { lastUserScroll = 0; compUserScroll = 0; seekPlay(x.t + 5); } return; }
   const sg = e.target.closest('.seg'); if (!sg || !compModel) return;
-  let i = +sg.dataset.i; const vc = verses();
+  let i = timeSeg(compModel, +sg.dataset.i); const vc = verses();
   if (vc && vc.md === compModel && vc.vi.count > 1) {
     const b = vc.vi.blockOfLine.get(compModel.segs[i]?.line), want = b?.base ? b.verse : b?.timed ? 0 : (piece.verse || 0);
     if (want !== (piece.verse || 0)) setVerse(want);
-    const m2 = verses(); if (m2.v > 0) i = m2.map.inv.get(i) ?? i;
+    const m2 = verses(); if (m2.v > 0) i = timeSeg(compModel, m2.map.inv.get(i) ?? i);
   }
   const k = a.findIndex(x => segOf(x, compModel) === i);
   if (k < 0) return toast(isLinked(piece) ? tx('This line has no timing yet.') : tx('These lyrics have no timings yet. Add them in Edit with Times.'), 4000);
@@ -6805,9 +6894,9 @@ function highlight(force) {
     const also = pl && hc >= 0 && !manualOn() && mode !== 'breaks' ? litWith(a, curIdx, model, route) : [], alsoKey = also.join();
     if (force || hc !== lastCs || ns !== lastNs || alsoKey !== lastAlso) {
       scoreEl.querySelectorAll('.seg.cur, .seg.next, .seg.rrnext').forEach(e => e.classList.remove('cur', 'next', 'rrnext'));
-      if (hc >= 0 && mode !== 'breaks') lightRow(segEls[hc], pl);
-      also.forEach(k => lightRow(segEls[k], true));
-      if (ns >= 0 && ns !== hc && (!pl || rr)) segEls[ns]?.classList.add(rr ? 'rrnext' : 'next');
+      const lit = groupLit(model, hc >= 0 && mode !== 'breaks' ? [hc, ...also] : []); grpOth = lit.oth;
+      lit.cur.forEach(k => lightRow(segEls[k], pl));
+      if (ns >= 0 && ns !== hc && (!pl || rr)) for (const k of [ns, ...(model.mates.get(ns) || [])]) segEls[k]?.classList.add(rr ? 'rrnext' : 'next');
       const target = rr ? (ns >= 0 ? segEls[ns] : null) : (cs >= 0 && mode !== 'breaks') ? segEls[Math.min(cs, ...also)] : (mode === 'sync' && ns >= 0 ? segEls[ns] : null);
       if (target && (rr ? ns !== lastNs || force : cs !== lastCs || force) && mode !== 'breaks') follow(target);
       lastCs = hc; lastNs = ns; lastAlso = alsoKey; markOther();
@@ -7011,7 +7100,7 @@ function renderTPanel() {
       !r.la && !r.pa ? h('span', { class: 'muted', text: loosePt(r.lo, pts) ? tx('Not linked, was point {n}', { n: loosePt(r.lo, pts) }) : tx('Not linked yet') }) : null,
       r.la && !r.pa ? lineConflicts(r.la).filter(c => !c.lo).map(c => h('span', { class: 'tconf', text: tx('Point {n} is at {time}.', { n: c.n, time: fmt(c.t, true) }) })) : null);
     const links = h('div', { class: 'lnk', hidden: !r.lo });
-    if (lv) { const sel = h('select', { 'aria-label': tx('Lyric line'), onchange: e => tpEdit(r, 'line', e.target.value) }, h('option', { value: '' }, tx('♪ no line')), lmd.segs.map((sg, k) => h('option', { value: k }, sg.text.slice(0, 34)))); sel.value = r.la ? String(segOf(r.la, lmd)) : ''; links.append(sel); }
+    if (lv) { const sel = h('select', { 'aria-label': tx('Lyric line'), onchange: e => tpEdit(r, 'line', e.target.value) }, h('option', { value: '' }, tx('♪ no line')), lmd.segs.map((sg, k) => sg.with != null ? null : h('option', { value: k }, sg.text.slice(0, 34)))); sel.value = r.la ? String(segOf(r.la, lmd)) : ''; links.append(sel); }
     if (sv && pts.length) { const sel = h('select', { 'aria-label': tx('Score point'), onchange: e => tpEdit(r, 'point', e.target.value) }, h('option', { value: '' }, tx('● no point')), pts.map((q, k) => h('option', { value: k }, tx('Point {n} · p.{page}', { n: k + 1, page: q.page + 1 })))); sel.value = r.pa?.pid ? String(pts.findIndex(q => q.id === r.pa.pid)) : ''; links.append(sel); }
     const ap = anchorParts(r.la || r.pa || {}, lmd);
     if (r.la || r.pa) lab.prepend(h('button', { type: 'button', class: 'pchip', 'data-p': ap || 'all', 'aria-label': tx('For {partsLabel}. Change', { partsLabel: partsLabel(ap) }), onclick: e => { e.stopPropagation(); tagSheet(r); } }, partsLabel(ap)));
@@ -7087,7 +7176,7 @@ function tpReset(kind) {
   pushUndo(); takeActive = false;
   let n = 0;
   if (kind === 'points') { const out = times.slice(0, pts.length).map((t, i) => ({ t, page: pts[i].page, pt: pts[i].pt.slice(), pid: pts[i].id })); n = out.length; setViewAnchors(piece, sv, out); }
-  else { const segs = lmd.segs.filter(x => !x.fin), out = times.slice(0, segs.length).map((t, i) => ({ t, line: segs[i].line, ch: segs[i].ch })); n = out.length; setViewAnchors(piece, lv, out); }
+  else { const segs = lmd.segs.filter(x => !x.fin && x.with == null), out = times.slice(0, segs.length).map((t, i) => ({ t, line: segs[i].line, ch: segs[i].ch })); n = out.length; setViewAnchors(piece, lv, out); }
   const used = new Set([...(sv ? viewAnchors(piece, sv) : []), ...(lv ? viewAnchors(piece, lv) : [])].map(a => Math.round(a.t)));
   piece.loose = times.filter(t => !used.has(Math.round(t))).map(t => ({ t }));
   forgetTimes(); deriveLinked(); refreshGutter();
@@ -7226,11 +7315,11 @@ function onePassCalc() {
   return end + 1;
 }
 // Timing for some parts (e.g. T+B or S+A+T): Next goes only to lines tagged with exactly those parts. All: every line.
-const linePartsOf = line => { const x = model?.lineParts[line] || ''; return x === 'SATB' ? '' : x; };
+const linePartsOf = line => { const x = model?.timeParts[line] || ''; return x === 'SATB' ? '' : x; };
 function nextSegFor(cs) { const cpy = cs >= 0 && copyOfSeg(cs); if (cpy?.same && cpy.segs[0] === cs) cs = cpy.segs[cpy.segs.length - 1]; let n = cs + 1; const p = editFor;
   // Lines of marks only ("[m.17]") are skipped unless they already have a time (set one from the gutter).
   const markOff = i => model.segs[i].mark && !piece.anchors.some(a => a.line === model.segs[i].line);
-  while (n < model.segs.length && !model.segs[n].fin && ((p && linePartsOf(model.segs[n].line) !== p) || markOff(n))) n++; if (n >= onePassEnd() && !isFin(model, n)) return cs >= 0 && cs < model.fin ? model.fin : model.segs.length; return n; }
+  while (n < model.segs.length && !model.segs[n].fin && ((p && linePartsOf(model.segs[n].line) !== p) || model.segs[n].with != null || markOff(n))) n++; if (n >= onePassEnd() && !isFin(model, n)) return cs >= 0 && cs < model.fin ? model.fin : model.segs.length; return n; }
 function nextSeg() {
   commitLyricEdits();
   if (!model) return;
@@ -7250,7 +7339,7 @@ function nextSeg() {
     const i = findIdx(t), cs = i >= 0 ? segOf(piece.anchors[i]) : -1, n = nextSegFor(cs);
     if (n >= model.segs.length && editFor && !model.segs.some(sg => !sg.fin && linePartsOf(sg.line) === editFor)) { toast(tx('No line is tagged {partsLabel}. Tag lines [{partsLabel2}], or pick other parts in “Timings for”.', { partsLabel: partsLabel(editFor), partsLabel2: partsLabel(editFor) }), 4200); return null; }
     if (n >= model.segs.length) { toast(onePassEnd() < model.segs.length ? tx('That was the last line of the verse. The other verses reuse these timings.') : tx('That was the last line.')); return null; }
-    const lp = model.lineParts[model.segs[n].line] || '';
+    const lp = model.timeParts[model.segs[n].line] || '';
     return { t, line: model.segs[n].line, ch: model.segs[n].ch, parts: editFor && editFor !== lp ? editFor : undefined };
   });
 }
@@ -7281,7 +7370,7 @@ function rerecNext() {
   const seg = rerec.seg, sg = model.segs[seg];
   if (!sg || lateSeg(seg)) return stopRerec(tx('That was the last line. Re-recording ended.'));
   const t = Math.max(0, Math.round(nowMs() - offsetMs * (speed / 100)));
-  const lp = model.lineParts[sg.line] || '';
+  const lp = model.timeParts[sg.line] || '';
   const old = lineTimings(seg).find(x => editsTiming(x));
   pushUndo();
   rerec.hist.push({ seg, last: rerec.last });
@@ -7314,12 +7403,12 @@ function toggleBreak(line, ch) {
   savePiece(); renderLyrics(); curIdx = -2; tick();
 }
 function seekToSeg(i) {
-  const vc = verses(); let vChanged = false;
+  i = timeSeg(model, i); const vc = verses(); let vChanged = false;
   if (vc && vc.vi.count > 1) {
     const b = vc.vi.blockOfLine.get(model.segs[i]?.line);
     const want = b?.base ? b.verse : b?.timed ? 0 : (piece.verse || 0);
     if (want !== (piece.verse || 0)) { piece.verse = want; vCache = null; savePiece(); renderTracks(); navSoon(); vChanged = true; }
-    const m2 = verses(); if (m2.v > 0) i = m2.map.inv.get(i) ?? i;
+    const m2 = verses(); if (m2.v > 0) i = timeSeg(model, m2.map.inv.get(i) ?? i);
   }
   const occ = []; piece.anchors.forEach((a, k) => { if (segOf(a) === i) occ.push(k); });
   if (noAudio() && mode === 'practice' && (!occ.length || audio.paused)) return setManual(i, occ.length ? piece.anchors[occ[0]].t + 5 : null);
