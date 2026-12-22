@@ -1328,13 +1328,20 @@ function navLayout() {
   const tabs = $('#navTabs'), dock = $('#dock');
   tabs.classList.remove('aligned'); tabs.style.paddingLeft = ''; dock.classList.remove('navlines');
   const inner0 = tabs.querySelector('.navstrip'); if (inner0) tabs.append(...inner0.children), inner0.remove();
-  const bs = [...tabs.children]; bs.forEach(b => { b.style.left = ''; b.style.width = ''; });
+  const bs = [...tabs.children]; bs.forEach(b => { b.style.left = ''; b.style.width = ''; b.style.flexGrow = ''; });
   navLines();
   const d = (audio.duration || 0) * 1000, seek = $('#seek');
   if (tabs.hidden || !navOn('align') || !d || !seek.offsetWidth || !bs.length) return;
   const W = seek.offsetWidth - 16, off = seek.getBoundingClientRect().left - tabs.getBoundingClientRect().left + 8;
   const n = bs.length, min = bs.map(b => Math.max(44, b.offsetWidth)), at = navSecs.map(x => x.t != null && x.t < d ? x.t / d * W : null);
   const timed = at.flatMap((v, i) => v == null ? [] : [i]); if (!timed.length) return;
+  // Large thumb: its position bar is short (speed and time sit beside it), so when the bigger buttons don't all fit
+  // above it they stay a plain row over the full width instead of starting halfway and drifting off their marks.
+  // Room left over goes to the sections by how long they last.
+  if (dock.classList.contains('skin-large') && min.reduce((a, b) => a + b, 0) > W) {
+    timed.forEach((i, q) => { bs[i].style.flexGrow = Math.max(0, (at[timed[q + 1]] ?? W) - at[i]).toFixed(1); });
+    return;
+  }
   const room = (i, j) => { let r = 0; for (let k = i; k < j; k++) r += min[k]; return r; };   // full-size buttons i … j-1
   const first = timed[0], last = timed[timed.length - 1], x = new Array(n), w = [...min];
   timed.forEach((i, q) => { x[i] = q ? Math.max(at[i], x[timed[q - 1]] + room(timed[q - 1], i)) : at[i]; });
@@ -2771,7 +2778,7 @@ function renderTracks() {
 // Both skins share the same buttons/select (same ids, same handlers); switching moves the real
 // nodes between the compact row (#progCompact) and the large one (#progLarge), so no state or
 // listener is duplicated. Large: speed left of the position bar, time stays right of it; track
-// picker left of the transport row, transport centred, loop at the right end; no section tabs.
+// picker left of the transport row, transport centred, loop at the right end; bigger section buttons.
 function setBarSkin(skin) { ls.set('barSkin', skin); applyBarSkin(); }
 function applyBarSkin() {
   const large = ls.get('barSkin', 'large') === 'large';
@@ -2789,7 +2796,7 @@ function applyBarSkin() {
     cr.prepend($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#recBtn'), $('#ffBtn'), $('#fwdBtn'), cr.querySelector('.ctlgap'));
     cr.append($('#trackBtn'), $('#voiceBtn'), $('#speedSel'), $('#undoIco'), $('#loopBtn'));
   }
-  navMarks();
+  navMarks(); navSoon();   // the section buttons have another size and another bar to line up with
 }
 function skinPreview(large) {
   const g = (x, y, w, h2, r, op) => `<rect x="${x}" y="${y}" width="${w}" height="${h2}" rx="${r}" fill="currentColor"${op ? ` opacity="${op}"` : ''}/>`;
@@ -2809,7 +2816,7 @@ function skinCtl() {
     seg.append(b);
   }
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Playback control')), seg,
-    h('span', { class: 'muted small' }, tx('Large thumb: bigger buttons, speed by the position bar, no section buttons.')));
+    h('span', { class: 'muted small' }, tx('Large thumb: bigger buttons, speed by the position bar.')));
 }
 async function loadTrack(id) {
   navSoon();
