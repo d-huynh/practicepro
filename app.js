@@ -486,7 +486,7 @@ function partsToggles(cur, onChange, label, presets) {
   };
   paint(); return quick ? h('div', { class: 'partpick' }, box, quick) : box;
 }
-function setEditFor(p) { editFor = p; applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); curIdx = -2; tick(); highlight(true); refreshGutter(); closeTimePop(); }
+function setEditFor(p) { editFor = p; applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); curIdx = -2; tick(); highlight(true); refreshGutter(); closeTimePop(); renderForBtn(); }
 /* ---------- Edit: which track is being timed ---------- */
 // "Bass: own timing, 24 times" / "shared with Alto, Tenor" / "no timing yet".
 function timingState(t, short) {
@@ -552,11 +552,25 @@ function makeOwn(t) {
   parkLive(); const copy = cloneJ(setsOf(o));
   releaseOwner(t); delete t.timingOf; t.times = copy; useTiming(t.id); timingReset();
 }
-function renderForRow() {
-  const r = $('#forRow'); if (!r) return;
-  r.hidden = mode !== 'sync' || videoOnly();
-  const c = $('#forCtl'); c.replaceWith(Object.assign(partsToggles(editFor, setEditFor, tx('Timings for'), true), { id: 'forCtl' }));
+// The "Timings for" voice-part picker: a button next to Next (the big action button) that opens a popup of toggles.
+function renderForBtn() {
+  const b = $('#forBtn'); if (!b) return;
+  const lbl = editFor ? partsLabel(editFor) : tx('All');
+  b.textContent = tx('For: {parts}', { parts: lbl });
+  const l = tx('Timings for: {parts}. Tap to change.', { parts: lbl });
+  b.title = l; b.setAttribute('aria-label', l);
 }
+function forPartsSheet() {
+  openSheet(tx('Timings for'), partsToggles(editFor, v => { setEditFor(v); }, null, true),
+    h('p', { class: 'muted small', style: 'margin:0' }, tx('All: record times for everyone. Pick one or more parts to record a separate time just for them, for example T+B when the tenors and basses come in later.')),
+    h('button', { class: 'btn primary', onclick: closeSheet }, tx('Done')));
+}
+$('#forBtn').onclick = forPartsSheet;
+// Tap the hint (ellipsised by default, at the bottom of the dock) to show it in full.
+$('#hint').onclick = () => {
+  const el = $('#hint'), on = !el.classList.contains('expanded');
+  el.classList.toggle('expanded', on); el.setAttribute('aria-expanded', on ? 'true' : 'false');
+};
 // Change which parts one timing is for (from the timings list).
 function tagSheet(r) {
   const lmd = isLyrics() ? model : r.la ? lyricModel(viewsOf(piece).lv.score) : null;
@@ -3886,6 +3900,22 @@ function updatePointsHint() {
   $('#ptDelBtn').textContent = selPoint != null && n ? tx('Remove point {n}', { n: selPoint + 1 }) : tx('Remove point');
   $('#ptDelBtn').disabled = selPoint == null || !n;
   $('#ptUndoBtn').disabled = $('#stUndoBtn').disabled = !pointsUndo.length; $('#ptRedoBtn').disabled = $('#stRedoBtn').disabled = !pointsRedo.length;
+  updatePointCtx();
+}
+// The selected point's bar number, from its system's detected bars (sy.bars), 1-based; null when not detected.
+function pointBar(sc, q) {
+  const sy = systemAt(sc, q.page, q.pt[1]), bars = sy?.bars; if (!bars || bars.length < 2) return null;
+  const x = q.pt[0];
+  for (let i = 0; i < bars.length - 1; i++) if (x <= bars[i + 1]) return i + 1;
+  return bars.length - 1;
+}
+// A context toolbar below the main one, for the selected point: page, point number, bar.
+function updatePointCtx() {
+  const r = $('#ptCtxRow'); if (!r) return;
+  const pts = points(), show = ptOn() && selPoint != null && selPoint < pts.length;
+  r.hidden = !show; if (!show) return;
+  const q = pts[selPoint], bar = pointBar(piece.score, q);
+  $('#ptCtxInfo').textContent = tx('Page {page} · Point {n} · Bar {bar}', { page: q.page + 1, n: selPoint + 1, bar: bar != null ? bar : '?' });
 }
 function editPoints(fn) {
   const lv = viewsOf(piece).lv;
@@ -4301,18 +4331,30 @@ function defaultSystem(y) {
 // Full screen while editing points or staves: the PDF pane gets the whole window (header, text pane, player bar hidden).
 // Only the app's own panels; the view keeps its spot. Leaving point/staff editing ends it.
 let pdfFull = false;
-function syncPdfFull(on) {
-  const pv = $('#pieceView'); if (pv.classList.contains('pdffull') === on) return;
-  // The page grows or shrinks with the pane, so keep the same part of the page at the pane's top left.
+// Toggles `cls` on #pieceView, keeping the same part of the page at the pane's top left as it grows or shrinks.
+function applyFullClass(cls, on) {
+  const pv = $('#pieceView'); if (pv.classList.contains(cls) === on) return false;
   const at = () => { const r = main.getBoundingClientRect(); for (const pg of main.querySelectorAll('.page[data-p]')) { const e = pg.getBoundingClientRect(); if (e.bottom > r.top) return { pg, r, e }; } };
   const a = at(), fy = a && (a.r.top - a.e.top) / a.e.height, fx = a && (a.r.left - a.e.left) / a.e.width;
-  pv.classList.toggle('pdffull', on);
+  pv.classList.toggle(cls, on);
   if (a) { const r = main.getBoundingClientRect(), e = a.pg.getBoundingClientRect(); main.scrollTop += e.top + fy * e.height - r.top; main.scrollLeft += e.left + fx * e.width - r.left; }
   if (pdfDoc) drawPdfPages(++renderToken);   // the page is wider or narrower now: sharp canvases at the new size
+  return true;
+}
+function syncPdfFull(on) {
+  if (!applyFullClass('pdffull', on)) return;
   for (const b of ['#ptFullBtn', '#stFullBtn']) {
     const el = $(b), l = tx(on ? 'Leave full screen' : 'Full screen');
     el.setAttribute('aria-pressed', on ? 'true' : 'false'); el.setAttribute('aria-label', l); el.title = l;
   }
+}
+// Same full screen, started from the Points row: the dock (playback and timing controls) stays, since sync
+// timing needs it even while the score pane fills the window.
+let ptrFull = false;
+function syncPtrFull(on) {
+  if (!applyFullClass('pdffull-pr', on)) return;
+  const el = $('#ptrFullBtn'), l = tx(on ? 'Leave full screen' : 'Full screen');
+  el.setAttribute('aria-pressed', on ? 'true' : 'false'); el.setAttribute('aria-label', l); el.title = l;
 }
 function syncPdfBar() {
   const st = staffOn();
@@ -4322,6 +4364,8 @@ function syncPdfBar() {
   $('#ptEditRow').hidden = !pe;
   $('#ptDoneBtn').hidden = mode === 'points';
   $('#pointsRow').hidden = st || !(mode === 'points' || (mode === 'sync' && isPages() && !pe));
+  if ($('#pointsRow').hidden) ptrFull = false;
+  syncPtrFull(ptrFull);
   $('#ptEditBtn').hidden = mode === 'points';
   $('#ptEditBtn').setAttribute('aria-pressed', pe ? 'true' : 'false');
   main.classList.toggle('ptedit', pe);
@@ -4335,6 +4379,7 @@ function syncPdfBar() {
   $('#stPrevBtn').setAttribute('aria-pressed', stPrev() ? 'true' : 'false');
   $('#stHandlesBtn').setAttribute('aria-pressed', stHandles() ? 'true' : 'false');
   if (st) syncDetectBtn();
+  updatePointCtx();
 }
 // Staves toolbar: Detect reads the page in view and says which one; pressed again on that page it tries looser settings.
 function syncDetectBtn() {
@@ -5001,6 +5046,7 @@ function syncPtPrev() {
 }
 syncPtPrev();
 $('#ptFullBtn').onclick = $('#stFullBtn').onclick = () => { pdfFull = !pdfFull; syncPdfBar(); };
+$('#ptrFullBtn').onclick = () => { ptrFull = !ptrFull; syncPdfBar(); };
 $('#stDoneBtn').onclick = () => { staffEdit = false; setMode(mode, true); };
 $('#stUndoBtn').onclick = () => $('#ptUndoBtn').click();
 $('#stDetectBtn').onclick = () => {
@@ -6132,9 +6178,9 @@ function setMode(m, silent) {
   const eb = $('#editBtn'); eb.setAttribute('aria-pressed', ed ? 'true' : 'false'); eb.textContent = ed ? tx('Done') : tx('Edit'); eb.setAttribute('aria-label', ed ? tx('Done editing') : tx('Edit timings, points and text'));
   main.className = 'mode-' + m;
   const kind = piece.score?.kind === 'lyrics' ? 'lyrics' : 'pages';
-  $('#hint').textContent = piece.score ? HINTS[kind][m] : '';
+  $('#hint').textContent = piece.score ? HINTS[kind][m] : ''; $('#hint').classList.remove('expanded'); $('#hint').setAttribute('aria-expanded', 'false');
   $('#syncRow').hidden = m !== 'sync' || videoOnly(); updateRerecUi();
-  renderForRow(); renderTrackRow();
+  renderForBtn(); renderTrackRow();
   $('#loopBtn').hidden = m === 'sync';
   if (videoOnly()) $('#hint').textContent = piece.anchors.length ? '' : tx('Add timestamps like “0:45” at the start of lyric lines (⋯ › Edit lyrics) to link lines to the video.');
   const stepper = kind === 'lyrics' || points().length > 0;

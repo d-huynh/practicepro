@@ -77,6 +77,7 @@
           <button class="btn" id="ptEditBtn" type="button" title="Add, move or remove points" aria-pressed="false">Edit points</button>
           <button class="btn" id="ptStaffBtn" type="button" title="Staves of the pages" aria-pressed="false">Staves</button>
           <span class="tsp"></span>
+          <button class="btn icon fullbtn" id="ptrFullBtn" type="button" aria-label="Full screen" title="Full screen" aria-pressed="false"><svg class="fs-in" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="fs-out" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <button class="btn icon tmore" id="ptMoreBtn" type="button" aria-label="More score tools" title="More score tools" aria-haspopup="menu" aria-expanded="false">⋮</button>
         </div>
         <div class="tgrp" id="staffRow" hidden>
@@ -94,7 +95,7 @@
           <button class="btn primary" id="mgDoneBtn" type="button">Done</button>
           <button class="btn" id="mgAllBtn" type="button">Page 1’s margins on all pages</button>
         </div>
-      </div><main id="scoreMain" class="mode-practice"><div id="score" class="gut"></div></main>
+      </div><div class="pdfctx" id="ptCtxRow" hidden><span class="small muted" id="ptCtxInfo"></span></div><main id="scoreMain" class="mode-practice"><div id="score" class="gut"></div></main>
       <button class="rawbtn rawfab" id="rawBtn" type="button" aria-pressed="false" aria-label="Text with timings" title="Text with timings" hidden><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6 3 12l5 6M16 6l5 6-5 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="zoompill" id="zoomPill" hidden><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomLbl" aria-label="Fit to width">100%</button><button id="zoomIn" aria-label="Zoom in">+</button></div></div>
       <div class="divider" id="divider" hidden role="separator" aria-label="Drag to resize the views" tabindex="0"><span></span></div>
@@ -104,7 +105,6 @@
       <aside id="tpanel" class="tpanel" hidden aria-label="Timings"><div class="tp-head"><b>Timings</b><span class="muted small" id="tpCount"></span><button class="btn" id="tpAdd" type="button">+ Add</button><button class="btn icon" id="tpClose" aria-label="Close timings">✕</button></div><ol id="tpList"></ol><div class="tp-foot" id="tpFoot"></div></aside>
     </div>
     <footer class="dock gut" id="dock">
-      <div class="hint" id="hint"></div>
       <div class="navtabs" id="navTabs" role="group" aria-label="Sections" hidden></div>
       <div class="row steprow" id="stepRow" hidden>
         <button class="btn icon" id="secPrev" type="button" aria-label="Previous section" title="Previous section"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M19 5.5v13L9 12z" fill="currentColor"/></svg></button>
@@ -147,12 +147,13 @@
         <a class="btn primary" id="ytLink" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/">Open in YouTube</a>
       </div>
       <div class="row trackrow" id="trackRow" hidden></div>
-      <div class="row forrow" id="forRow" hidden><span class="small muted">Timings for</span><div id="forCtl"></div></div>
       <div class="row" id="syncRow" hidden>
         <button class="btn" id="undoBtn">Undo</button>
+        <button class="btn forbtn" id="forBtn" type="button"></button>
         <button id="nextBtn"><b>Next</b><small id="nextLbl"></small></button>
         <button class="btn" id="rerecStop" hidden>Stop</button>
       </div>
+      <div class="hint" id="hint" role="button" tabindex="0" aria-expanded="false"></div>
     </footer>
   </section>
 </div>

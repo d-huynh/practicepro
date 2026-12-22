@@ -281,6 +281,9 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .pdfbar .btn { min-height: 30px; padding: 2px 9px; white-space: nowrap; font-size: .82rem; border-radius: 9px; }
 .pdfbar .tsp { flex: 1; min-width: 4px; }
 .pdfbar .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+/* The selected point's context info (page, point #, bar), below the main score toolbar. */
+.pdfctx { flex: none; display: flex; padding: 3px max(6px, env(safe-area-inset-left, 0px)); border-bottom: 1px solid var(--line); background: var(--surface); }
+.pdfctx[hidden] { display: none; }
 /* Edit › Staves: a tap on a band or a dashed box picks it (handles + a small tool bar); drags on it still scroll. */
 .staff, .lyline { pointer-events: auto; cursor: pointer; }
 .staff.sel { border-width: 3px; box-shadow: 0 0 0 2px var(--surface), 0 2px 10px rgba(0,0,0,.25); }
@@ -353,8 +356,9 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 
 /* Dock */
 .dock { background: var(--surface); border-top: 1px solid var(--line); padding-block: 4px; display: flex; flex-direction: column; gap: 4px; }
-.hint { font-size: .8rem; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hint { font-size: .8rem; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .hint:empty { display: none; }
+.hint.expanded { white-space: normal; overflow: visible; text-overflow: clip; }
 /* Player: the position bar has its own full-width line; every button sits in one row below it. */
 .prog { display: flex; flex-direction: column; gap: 0; font-variant-numeric: tabular-nums; font-size: .8rem; }
 .prog[hidden] { display: none; }
@@ -486,6 +490,7 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .sizerow span { flex: 1; font-weight: 700; }#loopBtn { font-variant-numeric: tabular-nums; }
 #loopBtn.on { background: var(--hl); color: var(--hl-ink); border-color: transparent; font-weight: 700; }
 #undoBtn { min-width: 64px; min-height: 52px; }
+.forbtn { min-width: 64px; min-height: 52px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #nextBtn, #lineNext { flex: 1; min-width: 0; min-height: 52px; border-radius: 16px; border: 0; background: var(--hl); color: var(--hl-ink); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 10px; }
 #nextBtn b, #lineNext b { font-size: 1.15rem; line-height: 1.1; }
 #nextBtn small, #lineNext small { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .8rem; opacity: .8; }
@@ -662,7 +667,6 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .lyrics .line.other, .lyrics .plabel.other { opacity: .38; }
 .lyrics .plabel { margin: .6em 0 .1em; }
 .dot.other { opacity: .25; }
-.forrow { flex-wrap: wrap; gap: 8px; }
 .segctl.parts button { min-width: 40px; }
 /* Lyrics editing gutter: part tag + time, so the words line up */
 .lyrics.editing .line { position: relative; padding-left: 5.6rem; min-height: 1.4em; }
@@ -753,7 +757,6 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 .lyrics.editing .sect, .lyrics.editing .plabel { padding-left: 5.6rem; }
 @media (max-width: 420px) { .lyrics.editing .sect, .lyrics.editing .plabel { padding-left: 5.5rem; } }
 .lyrics.editing:not(.hasparts) .sect, .lyrics.editing:not(.hasparts) .plabel { padding-left: 3.4rem; }
-.forrow .partpick { gap: 6px; }
 /* Practice: the line another part sings now, while this part waits */
 .lyrics .line.other:has(.seg.othcur) { opacity: .75; transition: opacity .3s; }
 .seg.othcur { background: color-mix(in srgb, var(--hl) 40%, transparent); box-shadow: -.12em 0 0 color-mix(in srgb, var(--hl) 40%, transparent), .12em 0 0 color-mix(in srgb, var(--hl) 40%, transparent); border-radius: 3px; }
@@ -963,3 +966,9 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 #pieceView.pdffull #rawBtn { display: none !important; }
 #pieceView.pdffull .scorewrap > .pane { flex: 1 1 0 !important; }
 #pieceView.pdffull .scorewrap.editsplit > .pane::after { display: none; }
+/* Same, from the Points row: playback and timing controls (the dock) stay, since sync timing needs them. */
+#pieceView.pdffull-pr > header.bar, #pieceView.pdffull-pr #editBar, #pieceView.pdffull-pr #banner,
+#pieceView.pdffull-pr .scorewrap > .divider, #pieceView.pdffull-pr .scorewrap > .cpane, #pieceView.pdffull-pr #tpanel,
+#pieceView.pdffull-pr #rawBtn { display: none !important; }
+#pieceView.pdffull-pr .scorewrap > .pane { flex: 1 1 0 !important; }
+#pieceView.pdffull-pr .scorewrap.editsplit > .pane::after { display: none; }
