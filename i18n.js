@@ -997,7 +997,7 @@ const S = {
   'Playback control style': { de: 'Stil der Wiedergabeleiste', uk: 'Вигляд панелі відтворення' },
   'Compact': { de: 'Kompakt', uk: 'Компактна' },
   'Large thumb': { de: 'Groß, für den Daumen', uk: 'Велика, для великого пальця' },
-  'Large thumb: bigger buttons, speed by the position bar, no section buttons.': { de: 'Groß: größere Tasten, Tempo neben der Positionsleiste, keine Abschnittstasten.', uk: 'Велика: більші кнопки, швидкість біля смуги позиції, без кнопок розділів.' },
+  'Large thumb: bigger buttons, speed by the position bar.': { de: 'Groß: größere Tasten, Tempo neben der Positionsleiste.', uk: 'Велика: більші кнопки, швидкість біля смуги позиції.' },
   'Tapping a line or point': { de: 'Tippen auf Zeile oder Punkt', uk: 'Дотик до рядка чи точки' },
   'Tap to play': { de: 'Tippen spielt ab', uk: 'Дотик — відтворення' },
   'Tap moves only': { de: 'Tippen springt nur', uk: 'Дотик лише переходить' },
