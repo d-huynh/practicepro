@@ -8,7 +8,7 @@ What you type stays as you typed it. Names are read in English, German and Ukrai
 
 | Full form | Short form | What it does | German | Ukrainian |
 | --- | --- | --- | --- | --- |
-| `[Section: Gloria]` | `[Gloria]`, `[Verse 2]` on its own line | Starts a section. With no words below, it repeats the earlier section of that name. Two or more lines with bar numbers (`[#89]`) make it a section of its own, unless it has `[=]`. | Abschnitt | Розділ |
+| `[Section: Gloria]` | `[Gloria]`, `[Verse 2]` on its own line | Starts a section. With no words below, it repeats the earlier section of that name. A line with a bar number (`[#89]`) makes it a section of its own, unless it has `[=]`. | Abschnitt | Розділ |
 | `[Voice: T+B]` | `[T+B]`, `[TB]`, `[A]`, `[Tenor]`, `[All]` | Who sings | Stimme | Партія |
 | `[Bar: 17]` | `[#17]` | Bar number, shown in the left margin | Takt | Такт |
 | `[Mark: B]` | `[#B]` | Rehearsal letter. On its own line it starts a section. | Marke | Мітка |

@@ -655,10 +655,10 @@ function lyricModel(sc) {
   lines.forEach((line, li) => { if (labels[li]) { cs = { name: labels[li], li, body: [] }; sects.push(cs); } else if (cs) cs.body.push(li); });
   const hasText = sc_ => sc_.body.some(l => /\S/.test(lines[l]) && !marks[l]);
   const sameOf = li => secSet[li]?.same || null;
-  // Two or more lines with a bar number are the section's own lines (words still to come), so it repeats nothing, unless
-  // it says "[=]" (Dan 2026-12-22). One bar number alone only says where the repeat starts.
+  // A line with only a bar number is a line of the section's own (shown as a dash), so the section repeats nothing, unless
+  // it says "[=]" (Dan 2026-12-22).
   const isBarRow = l => !!marks[l] && [...lines[l].matchAll(MARK_RE)].some(x => markOf(x[1])?.k === 'bar');
-  const ownRows = me => !sameOf(me.li) && me.body.filter(isBarRow).length > 1;
+  const ownRows = me => !sameOf(me.li) && me.body.some(isBarRow);
   const srcFor = me => ownRows(me) ? null : repeatOf(me);
   const repeatOf = me => { const prev = sects.filter(x => x.li < me.li && hasText(x)), nm = secInfo(me.name);
     const sm = sameOf(me.li);
