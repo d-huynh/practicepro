@@ -468,9 +468,10 @@ function ownTimeFor(a, p) {
   const own = ownMap.get(a.line + ':' + a.ch); return !!own && overlaps(own, p);
 }
 let editFor = '';   // Edit mode: which part new timings are for ('' = all)
+const playingParts = () => videoOnly() ? nameParts(curVideo()?.name) : trackParts(piece.tracks.find(x => x.id === activeTrack));
 function practicePart() {
   if (!piece) return '';
-  const codes = videoOnly() ? nameParts(curVideo()?.name) : trackParts(piece.tracks.find(x => x.id === activeTrack));
+  const codes = playingParts();
   const bases = [...new Set(codes.map(c => c[0]).filter(c => 'SATB'.includes(c)))];
   const my = ls.get('myPart', '');
   if (bases.length === 1) return bases[0];
@@ -478,10 +479,15 @@ function practicePart() {
   return my && 'SATB'.includes(my) ? my : '';
 }
 const curPart = () => pracLook() ? practicePart() : editFor;
+// The full mix is playing (Tutti, or a track marked S, A, T and B). Dan 2026-12-22: the words then light up for every
+// part, also when the singer has a voice set; the marker on the score stays with the singer's own staff and points.
+function fullMix() { const c = piece ? playingParts() : []; return c.includes('F') || [...'SATB'].every(v => c.some(x => x[0] === v)); }
+const textPart = () => pracLook() && fullMix() ? '' : curPart();
+const partIn = md => md ? textPart() : curPart();   // md = the text's model, null = the score
 // Dim lyric lines meant for other parts.
 function applyPartDim(root = scoreEl) {
-  const p = curPart();
-  root.querySelectorAll('[data-parts]').forEach(el => el.classList.toggle('other', !!p && !!el.dataset.parts && !overlaps(el.dataset.parts, p)));
+  const tp = textPart(), sp = curPart();
+  root.querySelectorAll('[data-parts]').forEach(el => { const p = el.matches('.dot') ? sp : tp; el.classList.toggle('other', !!p && !!el.dataset.parts && !overlaps(el.dataset.parts, p)); });
 }
 // All / S / A / T / B toggles; any combination, none = All.
 // With presets: quick picks S+A and T+B.
@@ -748,7 +754,7 @@ function lyricModel(sc) {
 const timeSeg = (md, k) => md?.segs[k]?.with ?? k;
 // The segs that light up with those in ks: whole groups. cur: lines the singer sings; oth: the group's other lines.
 function groupLit(md, ks) {
-  const p = pracLook() ? curPart() : '', cur = new Set(), oth = new Set();
+  const p = pracLook() ? textPart() : '', cur = new Set(), oth = new Set();
   for (const k0 of ks) {
     const k = timeSeg(md, k0), g = [k, ...(md.mates.get(k) || [])];
     const mine = g.filter(x => { const lp = md.lineParts[md.segs[x].line]; return !p || !lp || overlaps(lp, p); });
@@ -1253,7 +1259,7 @@ function navBuild() {
   if (navSecs.length < 2) { navSecs = []; return; }
   // Start time of each section in what is playing now (this verse, this voice part).
   const vc = verses(), fwd = vc && vc.md === md && vc.v > 0 ? vc.map.fwd : null;
-  const an = src.an, r = routeSegs(an, md, fwd), p = curPart(), secOf = new Map();
+  const an = src.an, r = routeSegs(an, md, fwd), p = textPart(), secOf = new Map();
   navSecs.forEach((x, k) => x.segs.forEach(i => secOf.set(i, k)));
   an.forEach((a, k) => { const sk = secOf.get(r[k]); if (sk == null || !forPart(a, p, md)) return; const x = navSecs[sk]; if (x.t == null || a.t < x.t) x.t = a.t; });
   // "[Chorus = Ch]" once: every later [Chorus] gets the same short name.
@@ -2830,7 +2836,7 @@ async function loadTrack(id) {
     if (ref && ref.id !== id && ownerOf(t) === null && ownerOf(ref) === null && ref.durationMs && Math.abs(ref.durationMs - d) > 1000 && piece.anchors.length) toast((d > ref.durationMs ? tx('This track is {time} longer than the one the timings were made with, so they may drift.', { time: fmt(Math.abs(ref.durationMs - d)) }) : tx('This track is {time} shorter than the one the timings were made with, so they may drift.', { time: fmt(Math.abs(ref.durationMs - d)) })), 5000);
   }
   if (wasPlaying) audio.play().catch(() => {});
-  renderTracks(); updateTimes(); applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); curIdx = -2; compIdx = -2; tick();
+  renderTracks(); updateTimes(); applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); lastAlso = null; curIdx = -2; compIdx = -2; tick();
   if (swapped) { refreshGutter(); highlight(true); navSoon(); if (tpOpen) renderTPanel(); if (mode !== 'practice') toast(timingState(t)); }
   renderTrackRow();
   if (pracLook() && (model?.secTracks?.some(Boolean) || (splitOn() && compModel?.secTracks?.some(Boolean)))) { if (piece.score?.kind === 'lyrics') renderLyrics(); if (compModel) renderComp(); navSoon(); }
@@ -2877,9 +2883,9 @@ function nowMs() { return (audio.currentTime || 0) * 1000; }
 // so the singer can follow along while waiting for their turn.
 let othIdx = -1;
 function othIdxAt(t) {
-  if (!pracLook() || !isLyrics() || !model || !curPart()) return -1;
+  if (!pracLook() || !isLyrics() || !model || !textPart()) return -1;
   const a = piece.anchors; let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
-  return r > curIdx && !forPart(a[r], curPart(), model) ? r : -1;
+  return r > curIdx && !forPart(a[r], textPart(), model) ? r : -1;
 }
 // Practice with a voice part, score points (Dan 2026-12-20): while other parts sing and the singer waits, the
 // score marker follows the other parts' points (a fainter marker on their staff) instead of standing still.
@@ -2914,7 +2920,7 @@ function markOther() {
 }
 function findIdx(t) {
   const a = piece.anchors; let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
-  const p = curPart(), md = isLyrics() ? model : null, bad = mode === 'sync' && md ? badTimes() : null;
+  const md = isLyrics() ? model : null, p = partIn(md), bad = mode === 'sync' && md ? badTimes() : null;
   while (r >= 0 && (!forPart(a[r], p, md) || bad?.has(a[r]))) r--;
   return r;
 }
@@ -3368,7 +3374,7 @@ function clearTimes(seg, scope, blk) {
   toast((editFor ? txn('Cleared {n} timings for {parts}. Undo brings them back.', n, { parts: partsLabel(editFor) }) : txn('Cleared {n} timings. Undo brings them back.', n)), 4200);
 }
 // Next timing after index i that the current part follows.
-function nextFor(a, i, md) { const p = curPart(); let k = i + 1; while (k < a.length && !forPart(a[k], p, md)) k++; return k; }
+function nextFor(a, i, md) { const p = partIn(md); let k = i + 1; while (k < a.length && !forPart(a[k], p, md)) k++; return k; }
 // After a section without words ([Intro]): where the words start. The singer's next timing, or an earlier line
 // that another part sings (S+A start the verse, T+B join later): the section ends there for everyone.
 function wordsAt(a, i, md) {
@@ -5093,16 +5099,18 @@ const lyPartsAt = (sy, k, l, x, c) => { const ss = lySecs(sy, k, l, c); return (
 const lyAll = sy => [...(sy.ly || []).map((l, j) => ({ l, k: '', j })), ...sy.staves.flatMap((s, k) => (s.ly || []).map((l, j) => ({ l, k, j })))].sort((a, b) => a.l.y - b.l.y);
 const lyPN = p => p === 'SATB' ? tx('All') : p ? partsLabel(p) : '?';
 // Every line of words the singer sings at the current point (Dan 2026-12-22): one per place in the system (above, between
-// or under the staves), so a line for S+A and one for S alone both light up; within a place, the verse's line.
+// or under the staves) and voices, so a line for S+A and one for S alone both light up; of several verses, the current one.
+// With the full mix, every part's lines.
 function lyricBands(cur, sc, t) {
   if (!cur?.pt || cur.page == null || !sc || sc.kind === 'lyrics' || mode !== 'practice') return [];
   const sy = systemAt(sc, cur.page, cur.pt[1]); if (!sy) return [];
-  const x = cur.pt[0], c = cropOf(sc, cur.page), part = practicePart(), div = practiceDiv(part), full = sysParts(sy) || 'SATB';
+  const x = cur.pt[0], c = cropOf(sc, cur.page), mix = fullMix(), part = mix ? '' : practicePart(), div = practiceDiv(part), full = sysParts(sy) || 'SATB';
   // Lines whose box reaches the point (a little slack: points sit just before the note).
   const all = lyAll(sy), here = all.filter(o => { const [a, b] = lyReach(o.l, c); return x >= a - 0.02 && x <= b + 0.01; });
   const pt = o => lyPartsAt(sy, o.k, o.l, Math.max(x, lySpan(o.l, c)[0]), c);
   let mine;
-  if (part) {
+  if (mix) mine = here;   // every part's words
+  else if (part) {
     mine = here.filter(o => overlaps(pt(o), part));
     // Old layouts: words detected under one staff only were everyone's.
     if (!mine.length && all.every(o => o.l.ps == null && !o.l.sp) && new Set(all.map(o => o.k)).size === 1) mine = here;
@@ -5115,7 +5123,7 @@ function lyricBands(cur, sc, t) {
   }
   // The verse: a line numbered for it, else the unnumbered lines by order (one line = every verse).
   const v = verseNow(t) + 1, places = new Map();
-  for (const o of mine) { const g = lyGap(sy, o.l); places.set(g, [...(places.get(g) || []), o]); }
+  for (const o of mine) { const g = lyGap(sy, o.l) + pt(o); places.set(g, [...(places.get(g) || []), o]); }
   const hits = [...places.values()].map(ls_ => {
     const rest = ls_.filter(o => !o.l.v?.length);
     return ls_.find(o => o.l.v?.includes(v)) || (rest.length === 1 && ls_.length === 1 ? rest[0] : rest[v - 1 - ls_.filter(o => o.l.v?.length && Math.min(...o.l.v) < v).length]);
@@ -6761,7 +6769,7 @@ function compTick(t, force) {
   if (!splitOn() || compMain.hidden) return;
   const a = compAnchors(); let lo = 0, hi = a.length - 1, i = -1;
   while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { i = m; lo = m + 1; } else hi = m - 1; }
-  { const p = curPart(); while (i >= 0 && !forPart(a[i], p, compModel)) i--; }
+  { const p = partIn(compModel); while (i >= 0 && !forPart(a[i], p, compModel)) i--; }
   if (introOver(a, i, t, compModel)) i = -1;
   const oi = compModel ? -1 : othPtAt(a, i, t);
   if (i === compIdx && oi === compOth && !force) return;
@@ -6774,7 +6782,7 @@ function compTick(t, force) {
     if (cs >= 0) {
       const also = pracLook() ? litWith(a, i, compModel, route) : [];
       const lit = groupLit(compModel, [cs, ...also]);
-      lit.cur.forEach(k => lightRow(compSegEls[k], true)); lit.oth.forEach(k => softRow(compSegEls[k])); follow(compSegEls[Math.min(cs, ...also)], false, null, compMain);
+      lit.cur.forEach(k => lightRow(compSegEls[k], true)); lit.oth.forEach(k => softRow(compSegEls[k])); follow(litTop(compSegEls, cs, also, compMain), false, null, compMain);
     }
     return;
   }
@@ -6897,17 +6905,31 @@ function lightRow(el, whole) {
 // "at the same time" = the same start, or within a second of each other when the lines are for different voices (they
 // are timed in separate passes). r = routeSegs(a, md); returns segment indexes besides a[i]'s own.
 const TOGETHER = 1000;
+// Every part at once (the full mix, or no voice picked): parts also come in one after the other ("[S+A] …", then
+// "[T+B] …" three seconds later). A line then stays lit until one of its own voices starts another line, or until
+// any voice has started two more lines (its singers are simply resting by then).
 function litWith(a, i, md, r) {
   const out = [], lead = md.segs[r[i]]; if (!lead || lead.fin) return out;
-  const p = curPart(), off = offTrackLines(md), tag = x => { const v = anchorParts(x, md); return v === 'SATB' ? '' : v; };
+  const p = textPart(), off = offTrackLines(md), tag = x => { const v = anchorParts(x, md); return v === 'SATB' ? '' : v; };
   const last = new Map([[tag(a[i]), a[i].t]]);   // per voice tag, only its latest line counts
-  for (let j = i - 1; j >= 0 && a[j].t >= a[i].t - TOGETHER; j--) {
-    const x = a[j], sg = md.segs[r[j]]; if (!sg || sg.fin || off.has(sg.line) || !forPart(x, p, md)) continue;
-    const g = tag(x); if (!last.has(g)) last.set(g, x.t);
-    if (x.t !== last.get(g) || ((sg.empty || lead.empty) && x.t !== a[i].t)) continue;
+  const later = new Map([[lead.line, { t: a[i].t, v: tag(a[i]) || 'SATB' }]]);   // the lines started since (one with several times counts once)
+  for (let j = i - 1; j >= 0; j--) {
+    const x = a[j], near = x.t >= a[i].t - TOGETHER; if (!near && (p || lead.empty)) break;
+    const sg = md.segs[r[j]]; if (!sg || sg.fin || off.has(sg.line) || !forPart(x, p, md)) continue;
+    const g = tag(x), v = g || 'SATB', since = [...later].filter(([li, y]) => li !== sg.line && y.t > x.t + TOGETHER).map(y => y[1]);
+    if ([...'SATB'].some(c => since.filter(y => y.v.includes(c)).length > 1)) break;
+    later.set(sg.line, { t: x.t, v: normParts(v + (later.get(sg.line)?.v || '')) });
+    if (!last.has(g)) last.set(g, x.t);
+    if (x.t !== last.get(g) || since.some(y => overlaps(y.v, v)) || ((sg.empty || lead.empty) && x.t !== a[i].t)) continue;
     if (sg.line !== lead.line && !out.includes(sg.index)) out.push(sg.index);
   }
   return out;
+}
+// The lit line the view follows: the topmost, unless that is so far above the newest one that both don't fit.
+function litTop(els, cs, also, box) {
+  const y = k => els[k]?.getBoundingClientRect().top ?? Infinity, y0 = y(cs);
+  const near = also.filter(k => { const d = y0 - y(k); return d > 0 && d < box.clientHeight * 0.4; });
+  return els[near.length ? Math.min(cs, ...near) : cs];
 }
 function highlight(force) {
   if (!piece || !piece.score) return;
@@ -6931,7 +6953,7 @@ function highlight(force) {
       const lit = groupLit(model, hc >= 0 && mode !== 'breaks' ? [hc, ...also] : []); grpOth = lit.oth;
       lit.cur.forEach(k => lightRow(segEls[k], pl));
       if (ns >= 0 && ns !== hc && (!pl || rr)) for (const k of [ns, ...(model.mates.get(ns) || [])]) segEls[k]?.classList.add(rr ? 'rrnext' : 'next');
-      const target = rr ? (ns >= 0 ? segEls[ns] : null) : (cs >= 0 && mode !== 'breaks') ? segEls[Math.min(cs, ...also)] : (mode === 'sync' && ns >= 0 ? segEls[ns] : null);
+      const target = rr ? (ns >= 0 ? segEls[ns] : null) : (cs >= 0 && mode !== 'breaks') ? litTop(segEls, cs, also, main) : (mode === 'sync' && ns >= 0 ? segEls[ns] : null);
       if (target && (rr ? ns !== lastNs || force : cs !== lastCs || force) && mode !== 'breaks') follow(target);
       lastCs = hc; lastNs = ns; lastAlso = alsoKey; markOther();
     }
@@ -8718,7 +8740,7 @@ $('#loopBtn').onclick = loopClick;
 function jumpPoint(dir) {
   const a = piece?.anchors || []; if (!a.length) return skip(dir * 5);
   const t = nowMs(), i = findIdx(t + 30);
-  const p = curPart(), md = isLyrics() ? model : null;
+  const md = isLyrics() ? model : null, p = partIn(md);
   let k = dir > 0 ? nextFor(a, i, md) : (i >= 0 && t - a[i].t > 1500 ? i : i - 1);
   if (dir < 0) while (k >= 0 && !forPart(a[k], p, md)) k--;
   if (dir < 0 && k < 0) return seekTo(0);
