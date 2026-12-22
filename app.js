@@ -3424,6 +3424,7 @@ function tick() {
   if (!isLyrics() && piece.score) { const op = othPtAt(piece.anchors, curIdx, t); if (op !== othPt) { othPt = op; highlight(); } }
   tpFollow();
   compTick(t);
+  scrollAhead(t);
   navTick(t);
   cdTick(t);
 }
@@ -3613,8 +3614,7 @@ function showCompPoint(k) {
   compEl.querySelectorAll('.pnum.pick').forEach(e => e.classList.remove('pick'));
   el.classList.add('pick'); compUserScroll = Date.now();
   const br = compMain.getBoundingClientRect(), er = el.getBoundingClientRect();
-  compMain.scrollTo({ top: Math.max(0, compMain.scrollTop + er.top - br.top - br.height * 0.35), left: Math.max(0, compMain.scrollLeft + er.left - br.left - br.width / 2),
-    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  glide(compMain, compMain.scrollTop + er.top - br.top - br.height * 0.35, compMain.scrollLeft + er.left - br.left - br.width / 2);
 }
 function renderCompPoints() {
   compEl.querySelectorAll('.pnum').forEach(d => d.remove());
@@ -7146,12 +7146,20 @@ function follow(el, horiz, pt, box = main, endX = null, band = null) {
   // (a redraw on resize or focus change used to scroll it back to the current point, often the top of page 1).
   if (box === main && audio.paused && (staffOn() || mode === 'margins' || ptOn())) return;
   if (Date.now() - (box === main ? lastUserScroll : compUserScroll) < 2500 || !el.isConnected || box.hidden) return;
-  const mr = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+  const v = restOf(box), to = followSpot(box, el, horiz, pt, v, endX, band), pk = pt ? spotKey(el.dataset.p, pt) : null;
+  const same = pk != null && v.pk === pk, moved = Math.abs(to.top - v.top) > 4 || Math.abs(to.left - v.left) > 4;
+  if (same && !moved) return;   // redrawn at the same point: a scroll on its way there, or ahead of it, goes on
+  const ahead = v.ahead; v.pk = pk; v.ahead = false; rests.set(box, v);
+  if (!moved && !ahead) return;
+  glide(box, to.top, to.left, ahead ? 0.6 : 1);
+}
+// Where follow-along puts a view for a point (or a text line), starting from where it rests now.
+function followSpot(box, el, horiz, pt, rest, endX, band) {
+  const mr = box.getBoundingClientRect(), b = el.getBoundingClientRect(), dy = box.scrollTop - rest.top, dx = box.scrollLeft - rest.left;
+  const r = { left: b.left + dx, right: b.right + dx, top: b.top + dy, bottom: b.bottom + dy, width: b.width, height: b.height };
   // The page's margins: follow-along keeps inside them (the page itself is shown whole).
-  const cd = (pt && el.closest('.pclip')?.dataset) || {}, cf = (k, d) => cd[k] == null ? d : +cd[k];
-  const cr = { left: r.left + cf('cl', 0) * r.width, right: r.left + cf('cr', 1) * r.width, top: r.top + cf('ct', 0) * r.height, bottom: r.top + cf('cb', 1) * r.height };
-  const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let top = box.scrollTop, left = box.scrollLeft;
+  const cr = pt ? pageArea(el, r) : r;
+  let { top, left } = rest;
   if (pt) {
     // A point on a score page: scroll up/down, and sideways too when the page is zoomed wider than the view.
     const fm = ls.get('follow', 'needed'), stop = ls.get('pageStop', true);
@@ -7160,8 +7168,8 @@ function follow(el, horiz, pt, box = main, endX = null, band = null) {
     const yT = band ? r.top + band.top * r.height - mr.top : y, yB = band ? r.top + band.bottom * r.height - mr.top : y;
     const yM = (yT + yB) / 2;
     if (fm !== 'needed' || yT < mr.height * 0.12 || yB > mr.height * 0.82) {
-      top = box.scrollTop + yM - mr.height * (fm === 'center' ? 0.5 : 0.3);
-      if (stop) { const pTop = box.scrollTop + cr.top - mr.top, pBot = box.scrollTop + cr.bottom - mr.top; top = Math.max(Math.min(top, pBot - mr.height + 6), pTop - 6); }
+      top = rest.top + yM - mr.height * (fm === 'center' ? 0.5 : 0.3);
+      if (stop) { const pTop = rest.top + cr.top - mr.top, pBot = rest.top + cr.bottom - mr.top; top = Math.max(Math.min(top, pBot - mr.height + 6), pTop - 6); }
     }
     if (box.scrollWidth > box.clientWidth + 4) {
       const x = r.left + pt[0] * r.width - mr.left;
@@ -7169,18 +7177,123 @@ function follow(el, horiz, pt, box = main, endX = null, band = null) {
       // The phrase runs from the point to endX (next point on this system, or the end of the system).
       const ex = endX == null ? null : Math.min(r.left + endX * r.width, cr.right) - mr.left, pad = mr.width * 0.06;
       if (fm !== 'needed' || x < mr.width * 0.12 || x > mr.width * 0.8 || (ex != null && ex > mr.width - pad / 2 && ex - x < mr.width - 2 * pad)) {
-        left = box.scrollLeft + x - mr.width * (fm === 'center' ? 0.5 : 0.3);
+        left = rest.left + x - mr.width * (fm === 'center' ? 0.5 : 0.3);
         // Show the rest of the phrase when it fits, but never push the point itself out of view.
-        if (ex != null) left = Math.min(Math.max(left, box.scrollLeft + ex - mr.width + pad), box.scrollLeft + x - pad);
-        if (stop) { const pL = box.scrollLeft + cr.left - mr.left, pR = box.scrollLeft + cr.right - mr.left; left = Math.max(Math.min(left, pR - mr.width + 6), pL - 6); }
+        if (ex != null) left = Math.min(Math.max(left, rest.left + ex - mr.width + pad), rest.left + x - pad);
+        if (stop) { const pL = rest.left + cr.left - mr.left, pR = rest.left + cr.right - mr.left; left = Math.max(Math.min(left, pR - mr.width + 6), pL - 6); }
       }
     }
-  } else top = box.scrollTop + (r.top - mr.top) - mr.height * 0.3;
+  } else top = rest.top + (r.top - mr.top) - mr.height * 0.3;
   top = Math.max(0, Math.min(top, box.scrollHeight - box.clientHeight));
   left = Math.max(0, Math.min(left, box.scrollWidth - box.clientWidth));
-  if (Math.abs(top - box.scrollTop) > 4 || Math.abs(left - box.scrollLeft) > 4) box.scrollTo({ top, left, behavior: smooth ? 'smooth' : 'auto' });
+  return { top, left };
 }
-['touchmove', 'wheel'].forEach(ev => main.addEventListener(ev, () => { lastUserScroll = Date.now(); }, { passive: true }));
+// The part of a page inside its margins, for a page at rectangle r.
+function pageArea(el, r) {
+  const cd = el.closest('.pclip')?.dataset || {}, cf = (k, d) => cd[k] == null ? d : +cd[k];
+  return { left: r.left + cf('cl', 0) * r.width, right: r.left + cf('cr', 1) * r.width, top: r.top + cf('ct', 0) * r.height, bottom: r.top + cf('cb', 1) * r.height };
+}
+
+/* ---------- Eased scrolling ---------- */
+// Our own ease-in, ease-out, so scrolling feels the same in every browser and its speed can be set (Dan 2026-12-22).
+// rests: per scrolling box, where it rests (top, left: the goal of the last scroll), where we last put it (y, x), the
+// scroll on its way (anim), the point it was brought to (pk), and whether it has moved ahead of its rest (ahead).
+// Once anything else moves the box (a finger, the zoom, a redraw) the entry no longer matches and is dropped.
+const rests = new Map(), SCROLL_MS = { slow: 700, normal: 380, fast: 200 };
+const stillMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const spotKey = (page, pt) => page + ':' + pt.join();
+const ownView = (box, v) => Math.abs(box.scrollTop - v.y) <= 2 && Math.abs(box.scrollLeft - v.x) <= 2;
+function dropView(box) { const v = rests.get(box); if (v?.anim) cancelAnimationFrame(v.anim); rests.delete(box); }
+function restOf(box) {
+  const v = rests.get(box); if (v && ownView(box, v)) return v;
+  dropView(box);
+  return { top: box.scrollTop, left: box.scrollLeft, y: box.scrollTop, x: box.scrollLeft, anim: 0, pk: null, ahead: false };
+}
+function putView(box, v, y, x) { box.scrollTop = v.y = y; box.scrollLeft = v.x = x; }
+function glide(box, top, left, k = 1) {
+  const v = restOf(box); if (v.anim) cancelAnimationFrame(v.anim); v.anim = 0;
+  v.top = Math.max(0, Math.min(top, box.scrollHeight - box.clientHeight)); v.left = Math.max(0, Math.min(left, box.scrollWidth - box.clientWidth));
+  rests.set(box, v);
+  const y0 = box.scrollTop, x0 = box.scrollLeft, dy = v.top - y0, dx = v.left - x0;
+  if (stillMotion() || document.hidden) return putView(box, v, v.top, v.left);
+  // A long way takes a little longer than a short one, but not in proportion.
+  const far = Math.max(Math.abs(dy) / (box.clientHeight || 1), Math.abs(dx) / (box.clientWidth || 1));
+  const ms = (SCROLL_MS[ls.get('scrollSpeed', 'normal')] || SCROLL_MS.normal) * k * Math.min(1.3, 0.7 + 0.4 * far);
+  let t0 = 0;
+  const step = now => {
+    v.anim = 0; if (rests.get(box) !== v) return;
+    if (!ownView(box, v)) return dropView(box);
+    if (!t0) t0 = now;
+    const p = Math.min(1, (now - t0) / ms), e = p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2;
+    putView(box, v, y0 + dy * e, x0 + dx * e);
+    if (p < 1) v.anim = requestAnimationFrame(step);
+  };
+  v.anim = requestAnimationFrame(step);
+}
+
+/* ---------- Sideways scrolling between two points (experimental, Dan 2026-12-22) ---------- */
+// Practice, while playing, a score zoomed wider than its view. Both are off by default (Follow the music):
+// - scrollAlong: when the music up to the next point (or the end of the system) doesn't fit in the view, the view
+//   moves along with it, so a system with a single point can be read to its end.
+// - scrollDrift: when the next point on the same system will need a scroll, the view starts to drift there slowly in
+//   the last 30% of the time before it; at the point itself it goes the rest of the way quickly (see follow).
+const DRIFT_FROM = 0.7, DRIFT_PART = 0.35;
+// The point shown after a[i]: the singer's next one, or one another part sings while the singer waits.
+function nextShown(a, cur, oth) {
+  let k = nextFor(a, cur, null); while (k < a.length && a[k].page == null) k = nextFor(a, k, null);
+  if (mode === 'practice' && curPart()) for (let j = Math.max(cur, oth) + 1; j < k; j++) if (a[j].page != null && othPtAt(a, cur, a[j].t) === j) return j;
+  return k;
+}
+// Where the music is on the page (x, 0–1) once part p of the time between two points has passed. Bars found on the
+// system count as equally long; without them the music is taken to run evenly.
+function musicX(bars, x0, x1, p) {
+  const bs = (bars || []).filter(b => b > x0 + 0.004 && b < x1 - 0.004), xs = [x0, ...bs, x1];
+  if (!bs.length) return x0 + (x1 - x0) * p;
+  const len = xs.slice(1).map((x, i) => {
+    const n = bars.findIndex(b => b >= x - 0.004), whole = n > 0 ? bars[n] - bars[n - 1] : 0, f = whole > 0 ? Math.min(1, (x - xs[i]) / whole) : 1;
+    return n === 1 && f > 0.5 ? 1 : f;   // the first bar also holds the clef and key: a point after them is its start
+  });
+  let left = p * len.reduce((s, l) => s + l, 0);
+  for (let i = 0; i < len.length; i++) { if (left <= len[i] || i === len.length - 1) return xs[i] + (xs[i + 1] - xs[i]) * Math.min(1, left / len[i]); left -= len[i]; }
+  return x1;
+}
+let aheadAt = 0;
+function scrollAhead(t) {
+  const now = performance.now(), dt = Math.min(100, now - aheadAt); aheadAt = now;
+  if (mode !== 'practice' || audio.paused || document.hidden || ls.get('follow', 'needed') === 'off') return;
+  const along = ls.get('scrollAlong', false), drift = ls.get('scrollDrift', false); if (!along && !drift) return;
+  if (isPages()) aheadIn(main, scoreEl, piece.anchors, piece.score, curIdx, othPt, t, dt, along, drift);
+  if (splitOn() && compPages()) aheadIn(compMain, compEl, compAnchors(), piece.alt.score, compIdx, compOth, t, dt, along, drift);
+}
+function aheadIn(box, root, a, sc, cur, oth, t, dt, along, drift) {
+  const i = oth >= 0 ? oth : cur, c = a[i], v = rests.get(box);
+  if (!c?.pt || !v || v.anim || v.pk !== spotKey(c.page, c.pt) || box.scrollWidth <= box.clientWidth + 4) return;
+  if (!ownView(box, v)) return dropView(box);   // scrolled by hand: it stays there until the next point
+  const pg = root.querySelector(`.page[data-p="${c.page}"]`); if (!pg) return;
+  const n = a[nextShown(a, cur, oth)], t1 = n ? n.t : (audio.duration || 0) * 1000, p = (t - c.t) / (t1 - c.t);
+  if (!(t1 - c.t > 800) || !(p >= 0 && p <= 1)) return;
+  const mr = box.getBoundingClientRect(), b = pg.getBoundingClientRect(), w = box.clientWidth, sy = systemAt(sc, c.page, c.pt[1]);
+  const at = x => box.scrollLeft + b.left - mr.left + x * b.width;   // page x to scroll distance
+  const area = pageArea(pg, b), onSys = !!n?.pt && n.page === c.page && Math.abs(n.pt[1] - c.pt[1]) < 0.04 && n.pt[0] > c.pt[0];
+  const sysEnd = Math.min(sy?.bars?.length > 1 ? sy.bars.at(-1) : 1, (area.right - b.left) / b.width);
+  const x1 = onSys ? n.pt[0] : Math.max(c.pt[0], sysEnd), x = at(musicX(sy?.bars, c.pt[0], x1, p));
+  const most = box.scrollWidth - w, L = v.left, end = Math.min(most, at(x1) - w * 0.95);
+  let want = L;
+  if (along && end > L + 4) {
+    // Hold until the music reaches 40% of the view, then keep pace with it until its end shows.
+    const from = Math.max(at(c.pt[0]), L + w * 0.4), to = Math.min(at(x1), Math.max(end + w * 0.6, from + (end - L) * 0.7));
+    const q = to > from ? Math.max(0, Math.min(1, (x - from) / (to - from))) : 1, k = 0.15;
+    want = L + (end - L) * (q < k ? q * q / (2 * k) : q > 1 - k ? 1 - k - (1 - q) ** 2 / (2 * k) : q - k / 2) / (1 - k);   // soft start and stop
+  } else if (drift && onSys && p > DRIFT_FROM) {
+    const j = a.indexOf(n), go = followSpot(box, pg, true, n.pt, v, phraseEnd(a, j), null).left - L, d = (p - DRIFT_FROM) / (1 - DRIFT_FROM);
+    // Never so far that the music being sung leaves the view on the left.
+    if (go > 4) want = L + Math.max(0, Math.min(go * DRIFT_PART * d * d, x - L - w * 0.12));
+  }
+  if (Math.abs(want - v.x) < 0.2) return;
+  v.ahead = true;
+  putView(box, v, v.y, v.x + (want - v.x) * (1 - Math.exp(-dt / 120)));   // smooths a jump in time (a loop, a seek)
+}
+['touchmove', 'wheel'].forEach(ev => main.addEventListener(ev, () => { lastUserScroll = Date.now(); dropView(main); }, { passive: true }));
 
 /* ---------- Modes ---------- */
 const HINTS = {
@@ -7331,7 +7444,7 @@ function tpBring(box, el, fy) {
   const y = er.top + (fy == null ? 0 : fy * er.height) - br.top;
   const panel = $('#tpanel'), pr = !panel.hidden && innerWidth < 720 ? panel.getBoundingClientRect() : null;
   const visH = pr ? Math.max(80, Math.min(br.bottom, pr.top) - br.top) : br.height;
-  box.scrollTo({ top: Math.max(0, box.scrollTop + y - visH * 0.35), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  glide(box, box.scrollTop + y - visH * 0.35, box.scrollLeft);
 }
 function tpShow(r, i) {
   tpSel = i; lastUserScroll = compUserScroll = Date.now();
@@ -8616,10 +8729,22 @@ function followCtl(compact) {
     seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === cur ? 'true' : 'false', onclick: e => { ls.set('follow', k); [...seg.children].forEach(b => b.setAttribute('aria-selected', b === e.currentTarget ? 'true' : 'false')); } }, l));
   const stop = h('input', { type: 'checkbox', id: 'pageStop' }); stop.checked = ls.get('pageStop', true);
   stop.onchange = () => ls.set('pageStop', stop.checked);
-  if (compact) return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Follow the music')), seg);
+  if (compact) return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Follow the music')), seg, scrollCtl());
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Score scrolling')), seg,
     h('span', { class: 'muted small' }, tx('Off: the page stays where you put it. Only when needed: the page moves when the current point is about to leave the screen. Center each point: every point is brought to the middle.')),
-    h('label', { for: 'pageStop', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, stop, tx('Don’t scroll past the end of the page')));
+    h('label', { for: 'pageStop', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, stop, tx('Don’t scroll past the end of the page')), scrollCtl());
+}
+// How fast the views scroll, and the two sideways-scrolling experiments for scores (they show with a score open, and in Settings).
+function scrollCtl() {
+  const cur = ls.get('scrollSpeed', 'normal'), seg = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': tx('Scroll speed') });
+  for (const [k, l] of [['slow', tx('Slow')], ['normal', tx('Normal')], ['fast', tx('Fast')]])
+    seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === cur ? 'true' : 'false', onclick: e => { ls.set('scrollSpeed', k); [...seg.children].forEach(b => b.setAttribute('aria-selected', b === e.currentTarget ? 'true' : 'false')); } }, l));
+  const opt = (k, title, sub) => { const c = h('input', { type: 'checkbox', id: 'opt-' + k }); c.checked = ls.get(k, false); c.onchange = () => ls.set(k, c.checked);
+    return h('label', { class: 'opt', for: 'opt-' + k }, h('div', null, h('b', null, title), h('span', { class: 'muted' }, sub)), c); };
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Scroll speed')), seg,
+    ...(!piece || isPages() || compPages() ? [h('span', { class: 'lbl2' }, tx('Zoomed-in score (trying out)')),
+      opt('scrollAlong', tx('Scroll along the system'), tx('When the music up to the next point is wider than the screen, the page moves along with it')),
+      opt('scrollDrift', tx('Drift to the next point'), tx('Moves slowly sideways shortly before the next point, then quickly the rest of the way'))] : []));
 }
 async function removeTrack(id) {
   const rt = piece.tracks.find(t => t.id === id); if (rt) releaseOwner(rt);
@@ -9190,7 +9315,7 @@ scoreWrapEl.addEventListener('pointermove', e => {
 applySize();
 let resizeT, lastW = 0; window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => {
   if (piece && vsOrient && orient() !== vsOrient) { clearTimeout(vsT); restoreVState(); } if (pdfDoc) drawPdfPages(++renderToken); if (compPdf) drawCompPdf(++compToken); }, 400); });
-['touchmove', 'wheel'].forEach(ev => compMain.addEventListener(ev, () => { compUserScroll = Date.now(); }, { passive: true }));
+['touchmove', 'wheel'].forEach(ev => compMain.addEventListener(ev, () => { compUserScroll = Date.now(); dropView(compMain); }, { passive: true }));
 document.addEventListener('keydown', e => {
   if (!piece || !$('#sheet').hidden || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return;
   if (e.key === ' ') { e.preventDefault(); togglePlay(); }
