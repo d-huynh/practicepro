@@ -4746,10 +4746,11 @@ function updatePointCtx() {
   if (!on) return;
   const pts = points(), q = selPoint != null ? pts[selPoint] : null, bar = q && pointBar(piece.score, q);
   const page = pageInView()?.n ?? q?.page ?? 0, locked = pageLocked(page);
-  // Only the open tab is spelled out ("Point 2"); the others show their icon and number.
-  for (const [k, key, n, icon] of [['page', 'Page {n}', page + 1, locked ? 'lock' : 'page'], ['point', 'Point {n}', q ? selPoint + 1 : '–'], ['bar', 'Bar {n}', bar ?? '–']]) {
-    const name = tx(key, { n });
-    setTool($(`#tabRow [data-tab="${k}"]`), tab === k ? name : String(n), icon, k === 'page' && locked ? name + ' 🔒' : name);
+  // Only the open tab is spelled out ("Point 2"); the others show their icon and number. With no point or bar
+  // picked they read Points and Bars (Dan).
+  for (const [k, key, n, icon] of [['page', 'Page {n}', page + 1, locked ? 'lock' : 'page'], ['point', 'Point {n}', q ? selPoint + 1 : null], ['bar', 'Bar {n}', bar ?? null]]) {
+    const none = n == null, name = none ? (k === 'bar' ? tx('Bars') : tx('Points')) : tx(key, { n });
+    setTool($(`#tabRow [data-tab="${k}"]`), tab === k || none ? name : String(n), icon, k === 'page' && locked ? name + ' 🔒' : name);
   }
   for (const b of $('#tabRow').querySelectorAll('.tab')) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
   for (const b of $('#ctxScroll').children) b.hidden = !tab || !b.dataset.for.split(' ').includes(tab);

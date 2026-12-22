@@ -1531,6 +1531,7 @@ const S = {
   'See the page without labels and handles': { de: 'Die Seite ohne Beschriftungen und Griffe ansehen', uk: 'Переглянути сторінку без підписів і маркерів' },
   'Systems': { de: 'Systeme', uk: 'Системи' },
   'Leave a pickup or a split bar out of the bar count': { de: 'Einen Auftakt oder geteilten Takt nicht mitzählen', uk: 'Не рахувати затакт або розділений такт' },
+  'Bars': { de: 'Takte', uk: 'Такти' },
   'Bar numbers': { de: 'Taktnummern', uk: 'Номери тактів' },
   'Lock the page, find its systems': { de: 'Seite sperren, Systeme finden', uk: 'Заблокувати сторінку, знайти системи' },
   'Staves and lines of text on the pages': { de: 'Notenzeilen und Textzeilen auf den Seiten', uk: 'Нотоносці й рядки тексту на сторінках' },
