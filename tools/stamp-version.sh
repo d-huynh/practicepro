@@ -3,6 +3,7 @@
 # worker cache, plus a hash of every app file. The service worker only accepts files that match, so a file changed
 # after stamping keeps phones on the previous version until the next stamp.
 cd "$(dirname "$0")/.." || exit 1
+./tools/join-app.sh || exit 1
 now=$(date -u +%s)
 v=$(date -u -d "@$now" +%Y.%m.%d-%H%M 2>/dev/null || date -u -r "$now" +%Y.%m.%d-%H%M)
 built=$(date -u -d "@$now" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$now" +%Y-%m-%dT%H:%M:%SZ)

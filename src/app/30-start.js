@@ -1,0 +1,422 @@
+/* ---------- Navigation and wiring ---------- */
+function goLibrary() { goLibraryNow(); navBackTo(0); }
+function goLibraryNow() { let saving = null; if (dead.has(piece)) piece = null; const was = piece, upd0 = piece?.updated; commitLyricEdits(); stopAudio(); viewAwake(false); if (isEmptyPiece(piece)) idb.del('pieces', piece.id); else if (piece) { delete piece.fresh; saving = savePiece(true); } piece = null; closeSheetNow(); $('#pieceView').hidden = true; $('#libView').hidden = false; Promise.resolve(saving).catch(() => {}).then(() => { window.PP.renderLibrary(); if (was && was.updated !== upd0) window.PPX?.recheck?.([was.src?.key, was.pub?.key].filter(Boolean)); }); }   // after the save, so playlist rows see the change (sync button)
+$('#backBtn').onclick = goLibrary;
+$('#newBtn').onclick = newPieceSheet;
+$('#importBtn').onclick = () => pickFile('.zip,.ppro,.json,application/zip,application/json', importFile);
+$('#ttlBtn').onclick = () => { openTr.delete('#edit'); editToolsSheet(); };   // Edit details starts folded each time
+$('#voiceBtn').onclick = () => sourceSheet(true);
+$('#skinBtn').onclick = () => sourceSheet(true);
+$('#trackBtn').onclick = () => sourceSheet('track');
+$('#rwBtn').onclick = () => skip(-5);
+$('#ffBtn').onclick = () => skip(5);
+$('#settingsBtn').onclick = settingsSheet;
+$('#playBtn').onclick = togglePlay;
+$('#loopBtn').onclick = loopClick;
+// Previous / next timed point (or lyric line). Previous goes to the start of the current one first.
+function jumpPoint(dir) {
+  const a = piece?.anchors || []; if (!a.length) return skip(dir * 5);
+  const t = nowMs(), i = findIdx(t + 30);
+  const md = isLyrics() ? model : null, p = partIn(md);
+  let k = dir > 0 ? nextFor(a, i, md) : (i >= 0 && t - a[i].t > 1500 ? i : i - 1);
+  if (dir < 0) while (k >= 0 && !forPart(a[k], p, md)) k--;
+  if (dir < 0 && k < 0) return seekTo(0);
+  if (k >= a.length) return toast(tx('That was the last timing.'));
+  lastUserScroll = 0; compUserScroll = 0; seekTo(a[k].t + 5);
+  // Landing on a score point: select it too, like tapping its number does.
+  if (isPages() && a[k].pid) { const pi = points().findIndex(q => q.id === a[k].pid); if (pi >= 0) { selPoint = pi; updatePointCtx(); } }
+}
+// PDF points in practice (to-do 68): Previous / Next go point by point. A point with a timing for the singer seeks
+// there (playing or not, as before); a point with no timing yet (no audio, or not timed) gets the marker by hand:
+// the player pauses, the PDF scrolls to it. Timed pieces keep stepping by time (repeats play in order) until the
+// timings run out, then go on through the untimed points after the last timed one.
+const manPtOn = () => manPt >= 0 && mode === 'practice' && isPages() && audio.paused;
+function ptTiming(q) { const a = piece.anchors, p = curPart(); return a.find(x => x.pid === q.id && forPart(x, p, null)); }
+function stepPoint(dir) {
+  const pts = points(), a = piece.anchors, p = curPart();
+  if (!manPtOn()) manPt = -1;
+  const timed = a.some(x => x.pid && forPart(x, p, null));
+  if (manPt < 0 && timed) {
+    // By time while there are timings ahead (or behind).
+    const t = nowMs(), i = findIdx(t + 30);
+    if (dir < 0 || nextFor(a, i, null) < a.length) return jumpPoint(dir);
+    // Past the last timing: the untimed points after the last timed one.
+    const last = [...a].reverse().find(x => x.pid && forPart(x, p, null));
+    const k = pts.findIndex(q => q.id === last.pid);
+    if (k + 1 >= pts.length) return toast(tx('That was the last point.'));
+    return setManPt(k + 1);
+  }
+  let k = (manPt >= 0 ? manPt : -1) + dir;
+  if (manPt < 0 && dir < 0) k = -1;
+  if (k < 0) return toast(tx('This is the first point.'));
+  if (k >= pts.length) return toast(tx('That was the last point.'));
+  const x = ptTiming(pts[k]);
+  if (x && !noAudio()) { manPt = -1; lastUserScroll = 0; compUserScroll = 0; selPoint = k; updatePointCtx(); seekTo(x.t + 5); return highlight(true); }
+  setManPt(k, x?.t);
+}
+function setManPt(k, t) {
+  if (!audio.paused) audio.pause();
+  manPt = k; lastUserScroll = 0; compUserScroll = 0; selPoint = k; updatePointCtx();
+  if (t != null && (activeTrack === SILENT || viewSrc)) { try { audio.currentTime = (t + 5) / 1000; } catch {} updateTimes(); }
+  highlight(true);
+}
+// Edit points: Previous / Next select point by point, timed or not (Dan). A timed one also moves the audio to its
+// time, as before; an untimed one leaves the audio alone and only scrolls into view.
+function stepSel(dir) {
+  const pts = points(), k = selPoint == null ? (dir > 0 ? 0 : pts.length - 1) : selPoint + dir;
+  if (k < 0) return toast(tx('This is the first point.'));
+  if (k >= pts.length) return toast(tx('That was the last point.'));
+  const q = pts[k], x = noAudio() ? null : ptTiming(q);
+  selPoint = k; renderDots(); updatePointsHint();
+  if (x) { lastUserScroll = 0; compUserScroll = 0; seekTo(x.t + 5); }
+  const pg = scoreEl.querySelector(`.page[data-p="${q.page}"]`); if (pg) follow(pg, true, q.pt);
+}
+const stepsSel = () => ptOn() && points().length > 0;
+const stepPrev = () => stepsSel() ? stepSel(-1) : isPages() && mode === 'practice' && points().length ? stepPoint(-1) : jumpPoint(-1);
+const stepNext = () => stepsSel() ? stepSel(1) : isPages() && mode === 'practice' && points().length ? stepPoint(1) : jumpPoint(1);
+$('#prevBtn').onclick = () => navOn('skip') && navSecs.length && !stepsSel() ? navSkip(-1) : stepPrev();
+// Side by side or one above the other: follows the screen until the person picks one (remembered).
+const splitRow = () => getComputedStyle($('#scoreWrap')).flexDirection === 'row';
+function applySplitDir() {
+  const d = ls.get('splitDir', ''), w = $('#scoreWrap');
+  w.classList.toggle('dir-row', d === 'row'); w.classList.toggle('dir-col', d === 'col');
+  const row = splitRow(), b = $('#splitBtn');
+  w.classList.toggle('is-row', row); w.classList.toggle('is-col', !row); w.classList.toggle('swap', !!ls.get('splitSwap', false));
+  applySplitPos(ls.get('splitPos', 0.5));
+  $('#swapBtn').setAttribute('aria-label', row ? tx('Swap left and right') : tx('Swap top and bottom'));
+  $('#swapBtn').style.transform = row ? 'rotate(90deg)' : '';
+  b.setAttribute('aria-label', row ? tx('Put the views one above the other') : tx('Put the views side by side'));
+  b.innerHTML = row
+    ? '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h18" stroke="currentColor" stroke-width="2"/></svg>'
+    : '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3v18" stroke="currentColor" stroke-width="2"/></svg>';
+}
+// Draggable divider between the two views. pp.splitPos = share of the space for the view you edit.
+function applySplitPos(p) { const on = splitOn(); $('.pane').style.flex = on ? `${p} 1 0` : ''; $('#cpane').style.flex = on ? `${1 - p} 1 0` : ''; }
+(() => {
+  const d = $('#divider'); let drag = null;
+  const at = e => {
+    const r = $('#scoreWrap').getBoundingClientRect(), row = splitRow();
+    let v = row ? (e.clientX - r.left) / r.width : (e.clientY - r.top) / r.height;
+    v = Math.max(0.15, Math.min(0.85, v));
+    return ls.get('splitSwap', false) ? 1 - v : v;
+  };
+  d.addEventListener('pointerdown', e => { drag = true; d.setPointerCapture(e.pointerId); d.classList.add('drag'); e.preventDefault(); });
+  d.addEventListener('pointermove', e => { if (drag && !pinch) applySplitPos(at(e)); });   // a pinch that lands on the divider zooms, it doesn't resize
+  const end = e => {
+    if (!drag) return; drag = null; d.classList.remove('drag');
+    const p = at(e); applySplitPos(p); ls.set('splitPos', p);
+    if (pdfDoc) drawPdfPages(++renderToken); if (compPdf) drawCompPdf(++compToken); highlight(true); compTick(nowMs(), true);
+  };
+  d.addEventListener('pointerup', end); d.addEventListener('pointercancel', end);
+  d.addEventListener('dblclick', () => { ls.set('splitPos', 0.5); applySplitPos(0.5); });
+  d.addEventListener('keydown', e => {
+    const k = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key]; if (!k) return; e.preventDefault();
+    const sw = ls.get('splitSwap', false) ? -1 : 1, p = Math.max(0.15, Math.min(0.85, ls.get('splitPos', 0.5) + k * sw * 0.05));
+    ls.set('splitPos', p); applySplitPos(p);
+  });
+})();
+$('#swapBtn').onclick = () => { ls.set('splitSwap', !ls.get('splitSwap', false)); applySplitDir(); };
+$('#splitBtn').onclick = () => {
+  ls.set('splitDir', splitRow() ? 'col' : 'row'); applySplitDir();
+  clearTimeout(resizeT); resizeT = setTimeout(() => { if (pdfDoc) drawPdfPages(++renderToken); if (compPdf) drawCompPdf(++compToken); highlight(true); compTick(nowMs(), true); }, 150);
+};
+window.addEventListener('resize', () => { if (piece && splitOn()) applySplitDir(); if (piece) navSoon(); });
+$('#fwdBtn').onclick = () => navOn('skip') && navSecs.length && !stepsSel() ? navSkip(1) : stepNext();
+try { navigator.mediaSession.setActionHandler('previoustrack', stepPrev); navigator.mediaSession.setActionHandler('nexttrack', stepNext); } catch {}
+$('#undoBtn').onclick = $('#undoIco').onclick = undo;
+$('#recBtn').onclick = () => setRec(!recOn);
+$('#rerecStop').onclick = () => stopRerec(tx('Re-recording ended.'));
+$('#nextBtn').onclick = () => isPages() ? nextPoint() : nextSeg();
+// Undo and Redo of point and staff edits: each step stores the state before it; stepping saves the current state
+// (same parts) on the other stack. A new edit clears Redo.
+function ptSnap(o) {
+  const r = { pts: points(), sel: selPoint };
+  if ('sys' in o) r.sys = piece.score.systems || null;
+  if ('an' in o) { const lv = viewsOf(piece).lv; r.links = lv?.score.links; r.an = piece.anchors; r.aa = piece.alt?.anchors; r.loose = piece.loose; }
+  return JSON.stringify(r);
+}
+function ptStep(from, to) { const s = from.pop(); if (!s) return; if (audio.paused) lastUserScroll = compUserScroll = Date.now();   // paused: neither view moves (to-do 76)
+  const o = JSON.parse(s); to.push(ptSnap(o)); if (to.length > 100) to.shift(); piece.score.points = o.pts; selPoint = o.sel; if ('sys' in o) { if (o.sys) piece.score.systems = o.sys; else delete piece.score.systems; renderStaves(); }
+  if ('an' in o) { const lv = viewsOf(piece).lv; if (lv) { if (o.links) lv.score.links = o.links; else delete lv.score.links; } piece.anchors = o.an; if (o.aa && piece.alt) piece.alt.anchors = o.aa; piece.loose = o.loose || []; forgetTimes(); vCache = null; compIdx = -2; } const byId = new Map(o.pts.map(q => [q.id, q])); for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q = a.pid && byId.get(a.pid); if (q) { a.page = q.page; a.pt = q.pt.slice(); } } deriveLinked(); curIdx = -2; savePiece(); tick(); renderDots(); updatePointsHint(); setMode(mode, true); }
+$('#ptUndoBtn').onclick = () => ptStep(pointsUndo, pointsRedo);
+$('#ptRedoBtn').onclick = () => ptStep(pointsRedo, pointsUndo);
+$('#ptDelBtn').onclick = () => { if (selPoint == null || !points().length) return; editPoints(list => { list.splice(selPoint, 1); selPoint = list.length ? Math.max(0, Math.min(selPoint - 1, list.length - 1)) : null; }); };
+// Dan (Dec 21): Edit points › "+ System starts" adds a point where the music starts on each detected system (after the
+// clef and key, read from the page; else a little right of the left margin), at the middle of its top staff's lines.
+// Systems that already have a point near their start, and locked pages, are skipped. New points go in reading
+// order (page, system, x) before the first point that comes after them, so links to later points are renumbered.
+// One Undo step takes them all away. The view does not move.
+$('#ptSysBtn').onclick = e => {
+  const v = pageInView(); if (!v) return;
+  if (!Object.values(piece?.score?.systems || {}).some(l => l.length)) return toast(tx('No systems found yet. Detect them first: Page › Detect.'), 5000);
+  // Always a menu, so one stray tap adds nothing (Dan). Every choice only fills in systems without a point at their start.
+  const items = pageRanges(v, addSystemPoints, null, tx('All missing systems'));
+  toolMenu(e.currentTarget, pageNums().length > 1 ? items : items.slice(-1));
+};
+async function addSystemPoints(every) {
+  const sc = piece.score, btn = $('#ptSysBtn'), only = every.length === 1 ? every[0] : null;
+  const withSys = every.filter(n => pageSystems(sc, n).length);
+  if (!withSys.length) return toast(only == null ? tx('No systems found yet. Detect them first: Page › Detect.') : tx('No systems on page {n} yet. Detect them first: Page › Detect.', { n: only + 1 }), 5000);
+  const pages = withSys.filter(n => !pageLocked(n)), locked = withSys.length - pages.length;
+  if (!pages.length) return toast(only == null ? tx('Every page is locked.') : tx('Page {n} is locked. Tap Page › Unlock first.', { n: only + 1 }));
+  btn.disabled = true;
+  try {
+    const add = [];
+    for (const n of pages) {
+      const c = cropOf(sc, n), list = pageSystems(sc, n);
+      let det = null; try { det = await systemsOf(n); } catch { /* no page image: estimate x */ }
+      for (const sy of list) {
+        const t = sysTop(sy), b = sysBot(sy);
+        // The detected system at the same height gives where the music starts.
+        const d = det?.systems.find(x => Math.min(b, x[x.length - 1].b / det.H) - Math.max(t, x[0].t / det.H) > 0);
+        let x = d?.[0].cx != null ? d[0].cx / det.W : c.l + (c.r - c.l) * 0.08;
+        x = Math.round(Math.min(c.r - 0.01, Math.max(c.l, x)) * 1000) / 1000;
+        if (points().some(q => q.page === n && systemAt(sc, n, q.pt[1]) === sy && q.pt[0] < x + 0.08)) continue;
+        const l = staffLines(sy.staves[0], x), y = Math.round((l[0] + l[1]) / 2 * 1000) / 1000;
+        add.push({ id: 'q' + Math.random().toString(36).slice(2, 9), page: n, pt: [x, y] });
+      }
+    }
+    const skipped = locked ? ' ' + txn('{n} locked pages left as they were.', locked) : '';
+    if (!add.length) return toast(tx('Every system already has a point at its start.') + skipped, 4000);
+    // Reading order: page, then system (top to bottom), then x.
+    const key = q => { const i = pageSystems(sc, q.page).indexOf(systemAt(sc, q.page, q.pt[1])); return [q.page, i < 0 ? q.pt[1] * 1000 : i, q.pt[0]]; };
+    const before = (a, b) => { const A = key(a), B = key(b); for (let i = 0; i < 3; i++) if (A[i] !== B[i]) return A[i] < B[i]; return false; };
+    if (audio.paused) lastUserScroll = compUserScroll = Date.now();   // the views stay where they are
+    const selId = points()[selPoint]?.id;
+    editPoints(list => {
+      for (const q of add) { const at = list.findIndex(o => before(q, o)); list.splice(at < 0 ? list.length : at, 0, q); }
+      const i = list.findIndex(o => o.id === selId); selPoint = i >= 0 ? i : selPoint;
+    });
+    toast(txn('Added {n} points at the start of systems.', add.length) + skipped, 4000);
+  } finally { btn.disabled = false; }
+}
+const seekEl = $('#seek');
+// Touching the bar or the section buttons shows every button-to-mark line (when lines are on).
+{ const dock = $('#dock'); let t = 0; const on = () => { clearTimeout(t); dock.classList.add('navtouch'); }, off = () => { clearTimeout(t); t = setTimeout(() => dock.classList.remove('navtouch'), 900); };
+  for (const el of [seekEl, $('#navTabs')]) { el.addEventListener('pointerdown', on); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, off); }
+  let st = 0; $('#navTabs').addEventListener('scroll', () => { cancelAnimationFrame(st); st = requestAnimationFrame(() => { navLines(); navMore(); }); }, { passive: true }); }
+seekEl.addEventListener('input', () => { seeking = true; seekEl.style.setProperty('--p', seekEl.value / 1000); const d = (audio.duration || 0) * 1000; $('#tCur').textContent = fmt(seekEl.value / 1000 * d); });
+seekEl.addEventListener('change', () => { const d = (audio.duration || 0) * 1000; seeking = false; seekTo(navSnap(seekEl.value / 1000 * d)); lastUserScroll = 0; });
+const sp = $('#speedSel'); SPEEDS.forEach(v => sp.append(h('option', { value: v }, (v / 100) + '×'))); sp.value = speed;
+sp.onchange = () => { speed = +sp.value; applySpeed(); };
+function applySize() { document.documentElement.style.setProperty('--lyric-size', lyricRem.toFixed(3) + 'rem'); }
+const isLyrics = () => piece?.score?.kind === 'lyrics';
+let sizeSaveT;
+function setLyricRem(r) { lyricRem = Math.max(0.9, Math.min(3.4, r)); applySize(); if (isLyrics()) wakeZoom(); else if (piece?.alt?.score) wakeCompZoom(); clearTimeout(sizeSaveT); sizeSaveT = setTimeout(() => ls.set('lyricRem', lyricRem), 300); }
+const sizeUp = () => isLyrics() ? setLyricRem(lyricRem * 1.15) : setZoom(zoom * 1.25);
+const sizeDown = () => isLyrics() ? setLyricRem(lyricRem / 1.15) : setZoom(zoom / 1.25);
+let zoomT;
+function setZoom(z, fx, fy) {
+  z = Math.max(0.4, Math.min(4, Math.round(z * 100) / 100)); if (z === zoom) return;
+  const mr = main.getBoundingClientRect();
+  const mx = fx != null ? fx - mr.left : mr.width / 2, my = fy != null ? fy - mr.top : mr.height * 0.3;
+  const cx = main.scrollLeft + mx, cy = main.scrollTop + my, r = z / zoom;
+  zoom = z; scoreEl.style.setProperty('--zoom', zoom);
+  main.scrollLeft = cx * r - mx; main.scrollTop = cy * r - my;
+  lastUserScroll = Date.now(); updateZoomLbl(); wakeZoom();
+  if (piece) { piece.zoom = zoom; saveVState(); }
+  clearTimeout(zoomT); zoomT = setTimeout(() => { if (pdfDoc) drawPdfPages(++renderToken); }, 350);
+}
+function updateZoomLbl() {
+  const pill = $('#zoomPill'); pill.hidden = !piece?.score;
+  $('#zoomLbl').textContent = isLyrics() ? tx('Aa') : Math.round(zoom * 100) + '%';
+  $('#zoomLbl').setAttribute('aria-label', isLyrics() ? tx('Text size') : tx('Fit to width'));
+  $('#zoomOut').setAttribute('aria-label', isLyrics() ? tx('Smaller text') : tx('Zoom out'));
+  $('#zoomIn').setAttribute('aria-label', isLyrics() ? tx('Bigger text') : tx('Zoom in'));
+}
+$('#zoomIn').onclick = sizeUp; $('#zoomOut').onclick = sizeDown;
+// The zoom control stays out of the way. In practice mode it shows only while you zoom (pinch, ctrl+wheel, its own
+// buttons), so follow-mode scrolling or a tap on the music never brings it back. In edit mode a touch or click
+// over the score shows it too (not scrolling or hovering). It fades after 2.5 s without use.
+let zoomIdleT;
+function wakeZoom() { const z = $('#zoomPill'); z.classList.remove('idle'); clearTimeout(zoomIdleT); zoomIdleT = setTimeout(() => z.classList.add('idle'), 2500); }
+const wakeOnTouch = fn => e => { if (mode !== 'practice' && !(e.type === 'pointerdown' && e.pointerType === 'touch')) fn(); };
+['pointerdown', 'touchstart'].forEach(ev => { main.addEventListener(ev, wakeOnTouch(wakeZoom), { passive: true }); $('#zoomPill').addEventListener(ev, wakeZoom, { passive: true }); });
+$('#zoomPill').addEventListener('click', wakeZoom); $('#zoomPill').classList.add('idle');
+$('#zoomLbl').onclick = () => { if (isLyrics()) return; setZoom(1); if (isPages() && mode !== 'margins') alignFit(scoreEl, main, fitOf(piece.score).l); };
+// The second pane (score beside the lyrics) zooms on its own: pinch, ctrl+wheel or its own − % + control.
+let compZoom = 1, compZoomT;
+const compPages = () => !compMain.hidden && compEl.classList.contains('pages');
+function setCompZoom(z, fx, fy) {
+  z = Math.max(0.4, Math.min(4, Math.round(z * 100) / 100)); if (z === compZoom) return;
+  const mr = compMain.getBoundingClientRect();
+  const mx = fx != null ? fx - mr.left : mr.width / 2, my = fy != null ? fy - mr.top : mr.height * 0.3;
+  const cx = compMain.scrollLeft + mx, cy = compMain.scrollTop + my, r = z / compZoom;
+  compZoom = z; compEl.style.setProperty('--zoom', compZoom);
+  compMain.scrollLeft = cx * r - mx; compMain.scrollTop = cy * r - my;
+  compUserScroll = Date.now(); updateCompZoomLbl(); wakeCompZoom();
+  if (piece) { piece.compZoom = compZoom; savePiece(); }
+  clearTimeout(compZoomT); compZoomT = setTimeout(() => { if (compPdf) drawCompPdf(++compToken); }, 350);
+}
+function updateCompZoomLbl() {
+  const pill = $('#compZoomPill'); if (!pill) return;
+  pill.hidden = !compPages(); $('#cZoomLbl').textContent = Math.round(compZoom * 100) + '%';
+}
+let cZoomIdleT;
+function wakeCompZoom() { const z = $('#compZoomPill'); if (!z) return; updateCompZoomLbl(); z.classList.remove('idle'); clearTimeout(cZoomIdleT); cZoomIdleT = setTimeout(() => z.classList.add('idle'), 2500); }
+['pointerdown', 'touchstart'].forEach(ev => { compMain.addEventListener(ev, wakeOnTouch(wakeCompZoom), { passive: true }); $('#compZoomPill').addEventListener(ev, wakeCompZoom, { passive: true }); });
+$('#compZoomPill').addEventListener('click', wakeCompZoom); $('#compZoomPill').classList.add('idle');
+$('#cZoomIn').onclick = () => setCompZoom(compZoom * 1.25);
+$('#cZoomOut').onclick = () => setCompZoom(compZoom / 1.25);
+$('#cZoomLbl').onclick = () => { setCompZoom(1); if (compPages()) alignFit(compEl, compMain, fitOf(piece.alt.score).l); };
+compMain.addEventListener('wheel', e => {
+  if (!e.ctrlKey || !piece?.alt?.score) return;
+  e.preventDefault(); const f = Math.exp(-e.deltaY * 0.01);
+  if (compPages()) setCompZoom(compZoom * f, e.clientX, e.clientY); else setLyricRem(lyricRem * f);
+}, { passive: false });
+let pinch = null, pinchEnd = 0;
+const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+// Pinch is caught on the whole score area, not per pane: with two panes the second finger often lands in the
+// other pane or on the divider, and the browser would then zoom the whole page. The pane under the first finger zooms.
+const scoreWrapEl = $('#scoreWrap');
+scoreWrapEl.addEventListener('touchstart', e => {
+  if (e.touches.length !== 2 || !piece?.score) return;
+  const t0 = e.touches[0].target, comp = !compMain.hidden && compMain.contains(t0 instanceof Element ? t0 : t0.parentElement);
+  const pages = comp ? compPages() : !isLyrics();
+  pinch = { d: dist(e.touches[0], e.touches[1]), comp, pages, z: pages ? (comp ? compZoom : zoom) : lyricRem };
+}, { passive: true });
+scoreWrapEl.addEventListener('touchmove', e => {
+  if (!pinch || e.touches.length !== 2) return;
+  e.preventDefault();
+  const [a, b] = e.touches, f = dist(a, b) / pinch.d, fx = (a.clientX + b.clientX) / 2, fy = (a.clientY + b.clientY) / 2;
+  if (!pinch.pages) setLyricRem(pinch.z * f); else if (pinch.comp) setCompZoom(pinch.z * f, fx, fy); else setZoom(pinch.z * f, fx, fy);
+}, { passive: false });
+scoreWrapEl.addEventListener('touchend', e => { if (pinch && e.touches.length < 2) { pinch = null; pinchEnd = Date.now(); } });
+scoreWrapEl.addEventListener('touchcancel', () => { pinch = null; });
+main.addEventListener('wheel', e => {
+  if (!e.ctrlKey || !piece?.score) return;
+  e.preventDefault(); const f = Math.exp(-e.deltaY * 0.01);
+  if (isLyrics()) setLyricRem(lyricRem * f); else setZoom(zoom * f, e.clientX, e.clientY);
+}, { passive: false });
+// Desktop-style Chrome (Samsung DeX, laptops) turns a pinch into ctrl+wheel: over the divider or the pane edges it must
+// not zoom the whole page either.
+scoreWrapEl.addEventListener('wheel', e => { if (e.ctrlKey && piece?.score && !main.contains(e.target) && !compMain.contains(e.target)) e.preventDefault(); }, { passive: false });
+// Same pinch from pointer events, for browsers that send no touch events (desktop mode). Only used when no touch events came.
+let touchSeen = 0, ptrs = new Map(), ppinch = null;
+['touchstart', 'touchmove'].forEach(ev => scoreWrapEl.addEventListener(ev, () => { touchSeen = Date.now(); }, { passive: true, capture: true }));
+scoreWrapEl.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch') return; ptrs.set(e.pointerId, e);
+  if (ptrs.size === 2 && piece?.score) {
+    const [a, b] = [...ptrs.values()], t0 = a.target, comp = !compMain.hidden && compMain.contains(t0);
+    const pages = comp ? compPages() : !isLyrics();
+    ppinch = { d: dist(a, b), comp, pages, z: pages ? (comp ? compZoom : zoom) : lyricRem };
+  }
+});
+scoreWrapEl.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, e);
+  if (!ppinch || ptrs.size !== 2 || Date.now() - touchSeen < 800) return;
+  const [a, b] = [...ptrs.values()], f = dist(a, b) / ppinch.d, fx = (a.clientX + b.clientX) / 2, fy = (a.clientY + b.clientY) / 2;
+  if (!ppinch.pages) setLyricRem(ppinch.z * f); else if (ppinch.comp) setCompZoom(ppinch.z * f, fx, fy); else setZoom(ppinch.z * f, fx, fy);
+});
+['pointerup', 'pointercancel'].forEach(ev => scoreWrapEl.addEventListener(ev, e => { ptrs.delete(e.pointerId); if (ptrs.size < 2 && ppinch) { ppinch = null; pinchEnd = Date.now(); } }));
+applySize();
+let resizeT, lastW = 0; window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => {
+  if (piece && vsOrient && orient() !== vsOrient) { clearTimeout(vsT); restoreVState(); } if (pdfDoc) drawPdfPages(++renderToken); if (compPdf) drawCompPdf(++compToken); }, 400); });
+['touchmove', 'wheel'].forEach(ev => compMain.addEventListener(ev, () => { compUserScroll = Date.now(); dropView(compMain); }, { passive: true }));
+document.addEventListener('keydown', e => {
+  if (!piece || !$('#sheet').hidden || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (viewOn()) {   // also what page-turner pedals send
+    const go = { ArrowLeft: () => viewStep(-1), ArrowRight: () => viewStep(1), ' ': () => viewStep(1), ArrowUp: () => viewSystem(-1), PageUp: () => viewSystem(-1), ArrowDown: () => viewSystem(1), PageDown: () => viewSystem(1) }[e.key];
+    if (go && !(e.key === ' ' && e.target.closest?.('button'))) { e.preventDefault(); go(); }
+    return;
+  }
+  if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+  else if (recording() && (e.key === 'Enter' || e.key === 'ArrowDown' || e.key.toLowerCase() === 'n') && (piece.score?.kind === 'lyrics' || points().length)) { e.preventDefault(); isPages() ? nextPoint() : nextSeg(); }
+  else if (mode === 'sync' && (e.key === 'Backspace' || e.key === 'ArrowUp')) { e.preventDefault(); undo(); }
+  else if (e.key === 'ArrowLeft') skip(-5); else if (e.key === 'ArrowRight') skip(5);
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && piece) savePiece(true); else if (viewOn()) viewAwake(true); });
+setPlayIcons();
+
+// First visit: ask for the singer's voice part once (optional). It picks the track or video on every piece.
+// Version at the bottom of the library (for checking that a reload picked up the latest app).
+const shortVersion = v => 'v' + v.split('-').pop();
+function showVersion() {
+  const el = $('#verInfo'); if (!el) return;
+  const v = window.PP_VERSION || 'dev';
+  // Short form beside the app title: the HHMM part of the stamp (UTC), e.g. v1949.
+  const short = $('#verShort'); if (short) short.textContent = shortVersion(v);
+  // Build time in the viewer's own time zone (the version id itself is UTC).
+  const m = v.match(/^(\d{4})\.(\d\d)\.(\d\d)-(\d\d)(\d\d)$/);
+  const at = window.PP_BUILT ? new Date(window.PP_BUILT) : m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5])) : null;
+  let when = '';
+  if (at && !isNaN(at)) try { when = ' · ' + tx('updated {date}', { date: PPI.date(at) }); } catch { when = ' · ' + tx('updated {date}', { date: at.toISOString() }); }
+  el.textContent = tx('PracticePro {v}{when}', { v, when });
+  navigator.serviceWorker?.getRegistration?.().then(r => { if (r?.waiting) el.textContent += ' · ' + tx('update ready, close and reopen the app'); }).catch(() => {});
+}
+// Tap on the app title: ask the site for its current version.js (app files only, no songs) and reload into a newer one.
+let checking = false;
+async function checkUpdate() {
+  if (checking) return;
+  checking = true;
+  toast(tx('Checking for updates…'), 10000);
+  try {
+    // ?fresh goes past the service worker, so an offline copy is never mistaken for the newest version.
+    const r = await fetch('version.js?fresh=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    const latest = r.ok && (await r.text()).match(/PP_VERSION\s*=\s*'([\d.]+-\d+)'/)?.[1];
+    if (!latest) throw new Error('no version');
+    // Stamps sort as text; an older answer is only a stale server copy.
+    if (latest <= (window.PP_VERSION || '')) toast(tx('Up to date ({v})', { v: shortVersion(window.PP_VERSION || latest) }));
+    else await applyUpdate();
+  } catch { toast(tx('Could not check for updates. Are you online?')); }
+  finally { checking = false; }
+}
+// Waits until the new service worker has stored the complete new version, then switches to it (PPUpdate in index.html).
+async function applyUpdate() {
+  toast(tx('Updating…'), 60000);
+  const reg = await navigator.serviceWorker?.getRegistration?.();
+  if (!reg || !window.PPUpdate) return location.reload();
+  let ready = null;
+  try {
+    await reg.update();
+    const w = reg.installing || reg.waiting;
+    if (w) await Promise.race([new Promise(res => setTimeout(res, 60000)), new Promise(res => { const done = () => { if (w.state !== 'installing') res(); }; w.addEventListener('statechange', done); done(); })]);
+    ready = reg.waiting;
+  } catch (e) { console.warn(e); }
+  if (ready) PPUpdate.apply(ready);
+  else toast(tx('The new version is not ready yet. Try again in a few minutes.'), 5000);
+}
+$('#brandBtn').addEventListener('click', checkUpdate);
+// Library footer: when this browser has stored R2 keys, a button shows whether they are unlocked in this tab
+// (sessionStorage pp.r2s, set by the Online storage page) and opens that page, which asks for the password if locked.
+// Nothing is decrypted here.
+function showKeyState() {
+  const b = $('#keyBtn'); if (!b) return;
+  const st = ls.get('r2', null);
+  if (!st?.enc?.ct) { b.hidden = true; return; }
+  let open = false; try { open = !!sessionStorage.getItem('pp.r2s'); } catch {}
+  const name = st.name || st.bucket || 'R2';
+  const icon = open ? 'M8 11V7a4 4 0 0 1 7.9-.9' : 'M8 11V7a4 4 0 0 1 8 0v4';
+  b.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="${icon}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+  b.append(h('span', { text: name }));
+  b.classList.toggle('open', open);
+  const lbl = open ? tx('R2 keys “{name}” are unlocked in this tab. Open Online storage.', { name }) : tx('R2 keys “{name}” are locked. Open Online storage to unlock them.', { name });
+  b.title = lbl; b.setAttribute('aria-label', lbl);
+  b.hidden = false;
+}
+function voicePrompt() {
+  if (ls.get('myPart', '') || ls.get('partAsked', false)) return;
+  const box = h('div', { class: 'note voiceask', role: 'region', 'aria-label': tx('Your voice part') });
+  const done = (msg) => { ls.set('partAsked', true); box.textContent = ''; box.append(h('span', null, msg)); setTimeout(() => box.remove(), 3500); };
+  const seg = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': tx('My voice part') });
+  for (const [k, l] of [['S', tx('Soprano')], ['A', tx('Alto')], ['T', tx('Tenor')], ['B', tx('Bass')]])
+    seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': 'false', onclick: () => { ls.set('myPart', k); done(tx('Pieces will open with the {part} part when there is one. You can change it any time in Settings.', { part: l })); } }, l));
+  box.append(h('div', { class: 'voiceask-head' }, h('b', null, tx('Which part do you sing?')), h('button', { class: 'linkbtn', type: 'button', onclick: () => done(tx('No problem. You can pick your part later in Settings.')) }, tx('Skip'))),
+    seg, h('span', { class: 'muted small' }, tx('Pieces then open with your part. You can change it later in Settings (top right).')));
+  $('.lib-inner').prepend(box);
+}
+
+(async () => {
+  voicePrompt(); showVersion(); showKeyState(); applyBarSkin();
+  try {
+    const keys = await idb.keys('pieces');
+    window.PPBoot?.ok();   // index.html: the app runs, no recovery needed
+    if (!keys.length && !ls.get('exampleMade', false)) ls.set('exampleV', 0);
+    await updateExample(keys);
+  } catch (e) { console.warn(e); }
+  renderLibrary().catch(e => { console.warn(e); window.PPBoot?.fail(); });
+  sweepOrphans().catch(e => console.warn(e));
+  window.PPX?.start?.();
+})();
+// Internals shared with cloud.js (playlists and publishing).
+window.PP = { updLine, advancedUI, inspectSheet, mapJSON, staffBand, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, byVoice, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async id => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, libIcon, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };

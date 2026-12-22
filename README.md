@@ -1,9 +1,9 @@
 # PracticePro
 
-Practice your part: audio, score and lyrics in sync. A static PWA (no build step) served by GitHub Pages.
+Practice your part: audio, score and lyrics in sync. A static PWA served by GitHub Pages.
 Music and scores never go in this repository: shared playlists live in a Cloudflare R2 bucket under random names.
 
-- App: `index.html`, `app.css`, `app.js` (player, editor, library), `format.js` (piece format), `cloud.js` (playlists for singers), `sw.js` (offline), `config.js` (R2 public URL)
+- App: `index.html`, `app.css`, `app.js` (player, editor, library; joined from `src/app/`), `format.js` (piece format), `cloud.js` (playlists for singers), `sw.js` (offline), `config.js` (R2 public URL)
 - Online storage (admin): `admin.html` + `admin.js`, a separate page that singers never load
 - Libraries are vendored in `vendor/` (fflate 0.8.2, PDF.js 3.11.174) so the app works offline.
 
@@ -64,6 +64,14 @@ All tags, their names in German and Ukrainian, and the rules: [docs/tags.md](doc
 The app and the Publishing page are in English, German and Ukrainian. Settings › Language picks one; Automatic follows the browser and falls back to English.
 
 All translations live in one file, `i18n.js`. Each entry is `'English text': { de: '…', uk: '…' }`; edit the `de` / `uk` values, keep `{placeholders}` and the voice-part letters and text-format words (`[Verse 1]`, `## Tracks` …) as they are. The comment at the top of `i18n.js` explains plurals, how to add a language, and how to mark a new string in the code (`tx('…')`, `txn('…', n)` for counts). A string with no entry stays English.
+
+## Source files
+
+`app.js` is joined from the files in `src/app/`, in name order. **Edit those, never `app.js`.** They are pieces of one script and share one scope. `tools/join-app.sh` joins them; `tools/stamp-version.sh` runs it too. If `app.js` was changed by hand or by a merge, the script stops and says so.
+
+## Tests
+
+`npm install` once, then `npm test`. The tests run the app in a real browser (Playwright). Files in `tests/expected/` hold what the timing, point and text logic returned before the code migration; a difference there means songs are read or changed differently.
 
 ## Releasing
 
