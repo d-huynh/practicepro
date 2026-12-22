@@ -3715,7 +3715,7 @@ function sectionBarNum(li) {
 function barAtPoint(sc, q) {
   const sy = systemAt(sc, q.page, q.pt[1]), b = sy?.bars; if (!(b?.length > 1)) return null;
   let i = 0; while (i + 2 < b.length && q.pt[0] >= b[i + 1] - 0.15 * (b[i + 2] - b[i + 1])) i++;
-  return firstBars(sc).get(sy) + i;
+  return barNums(sc).get(sy)[i];
 }
 /* ---------- Fill a section with points: one line per point of the PDF up to where the next section starts ---------- */
 // The point (index) at which the next section starts: the first one after k0 in or after its bar. Bars that don't match
@@ -3797,11 +3797,11 @@ function fillToPoint(sec, next, k0, end) {
 // The bar each point stands in (null = not known) and the last bar known. Counting stops at the first system whose bars
 // were not detected (or a page with points but no systems): every number after it would be wrong.
 function scoreBars(sc) {
-  const pts = sc.points || [], first = firstBars(sc), good = new Set(); let max = 0, all = true;
+  const pts = sc.points || [], nums = barNums(sc), good = new Set(); let max = 0, all = true;
   const pages = [...new Set([...Object.keys(sc.systems || {}).map(Number), ...pts.map(q => q.page)])].sort((a, b) => a - b);
   for (const n of pages) {
     const sys = pageSystems(sc, n); if (!sys.length && pts.some(q => q.page === n)) all = false;
-    for (const sy of sys) { if (!(sy.bars?.length > 1)) all = false; if (!all) break; good.add(sy); max = first.get(sy) + sy.bars.length - 2; }
+    for (const sy of sys) { if (!(sy.bars?.length > 1)) all = false; if (!all) break; good.add(sy); max = nums.get(sy).at(-1); }
     if (!all) break;
   }
   return { of: pts.map(q => good.has(systemAt(sc, q.page, q.pt[1])) ? barAtPoint(sc, q) : null), max, all };
@@ -4690,17 +4690,17 @@ function updatePointsHint() {
 // its own, has none detected, since the running count would then be wrong.
 function pointBar(sc, q) {
   const pages = Object.keys(sc?.systems || {}).map(Number).sort((a, b) => a - b);
-  let total = 0, ok = true, cur = null;
+  let ok = true, cur = null;
   outer: for (const n of pages) {
     for (const sy of pageSystems(sc, n).slice().sort((a, b) => sysTop(a) - sysTop(b))) {
       if (n === q.page && sy === systemAt(sc, n, q.pt[1])) { cur = sy; break outer; }
-      if (!sy.bars) ok = false; else total += sy.bars.length - 1;
+      if (!sy.bars) ok = false;
     }
   }
   if (!ok || !cur?.bars || cur.bars.length < 2) return null;
-  const x = q.pt[0], bars = cur.bars;
-  for (let i = 0; i < bars.length - 1; i++) if (x <= bars[i + 1]) return total + i + 1;
-  return total + bars.length - 1;
+  const x = q.pt[0], bars = cur.bars, nums = barNums(sc).get(cur);
+  for (let i = 0; i < bars.length - 1; i++) if (x <= bars[i + 1]) return nums[i];
+  return nums.at(-1);
 }
 // A context toolbar below the main one, for the selected point: page, point number, bar.
 // Shown in Edit points, and in Sync (timing) too, where tapping a point picks it for display.
@@ -4802,7 +4802,7 @@ $('#mgAllBtn').onclick = () => { const sc = piece.score; if (!sc.pageCrop) retur
 // staves top to bottom. y = top of a staff's band and h = its height, fractions of the page height.
 // A system's bars, when Detect found them: sy.bars = [start, end of bar 1, end of bar 2, …], page x fractions left to
 // right at the middle of the system's height (on a tilted scan the lines lean, see barMarks); bar i runs from
-// bars[i] to bars[i + 1].
+// bars[i] to bars[i + 1]. sy.nc = [i, …]: bars that don't count (a pickup, or the rest of a bar split over two lines).
 // p = voice letters ('S', 'TB', 'SATB'; '' = piano / no voice). A point (or follow mode) uses the system it sits on.
 // Staff kinds: c = 'tr' treble, 'ba' bass, 'pf' piano (a grand staff: one band over both its staves).
 // Older pieces kept a copy of the layout on each point (q.staves, y relative to the point); migrateStaves() moves
@@ -4817,13 +4817,21 @@ const r3 = v => Math.round(v * 1000) / 1000;
 const sysTop = sy => Math.min(...sy.staves.map(s => s.y));
 const sysBot = sy => Math.max(...sy.staves.map(s => s.y + s.h));
 const pageSystems = (sc, n) => sc?.systems?.[n] || [];
-// The system a spot on a page belongs to: the one it is in, else the nearest within 12% of the page height.
-// Number of the first bar of each system, counted across the whole piece in reading order.
-function firstBars(sc) {
-  const out = new Map(); let bar = 1;
-  for (const n of Object.keys(sc.systems || {}).map(Number).sort((a, b) => a - b)) for (const sy of sc.systems[n]) { out.set(sy, bar); if (sy.bars?.length > 1) bar += sy.bars.length - 1; }
+// The number of every bar of each system, counted across the whole piece in reading order. A bar that doesn't count
+// (sy.nc) has the number of the bar before it: a pickup at the start is 0, the second half of a split bar 8 is 8 too.
+function barNums(sc) {
+  const out = new Map(); let bar = 0;
+  for (const n of Object.keys(sc.systems || {}).map(Number).sort((a, b) => a - b)) for (const sy of sc.systems[n]) out.set(sy, (sy.bars || []).slice(1).map((_, i) => sy.nc?.includes(i) ? bar : ++bar));
   return out;
 }
+// Bars found again: the ones that didn't count still don't, matched by where they are in the system.
+function keepUncounted(sy, bars, nc) {
+  delete sy.nc; if (!nc?.length || !(sy.bars?.length > 1) || !bars) return;
+  const mid = (b, i) => (b[i] + b[i + 1]) / 2, within = (x, b, i) => x > b[i] && x < b[i + 1];
+  const now = sy.bars.slice(1).map((_, i) => i).filter(i => nc.some(o => within(mid(bars, o), sy.bars, i) && within(mid(sy.bars, i), bars, o)));
+  if (now.length) sy.nc = now;
+}
+// The system a spot on a page belongs to: the one it is in, else the nearest within 12% of the page height.
 function systemAt(sc, n, y) {
   let best = null, bd = 0.12;
   for (const sy of pageSystems(sc, n)) { const t = sysTop(sy), b = sysBot(sy), d = y < t ? t - y : y > b ? y - b : 0; if (d <= bd) { best = sy; bd = d; } }
@@ -5218,26 +5226,30 @@ function toggleLock(n) {
 }
 // The staff or line of text tapped in Edit › Staves: { n, si, k } (k '' = the system's own line) plus j for a line.
 let stSel = null, stDraw = false;
+// The system whose bars show their numbers, to pick the ones that don't count: { n, si }.
+let barSel = null;
 const stSelEl = () => !stSel ? null : stSel.j == null ? piece.score.systems?.[stSel.n]?.[stSel.si]?.staves?.[stSel.k] : lyLine(stSel.n, stSel.si, stSel.k, stSel.j)[1];
 const isSelStaff = (n, si, k) => stSel && stSel.j == null && stSel.n === n && stSel.si === si && stSel.k === k;
 function renderStaves() {
   if (mode === 'practice') staffEdit = ptEdit = false;
   // Let go of a box with a suggestion for where its words are: use it (it redraws).
   if (lySug && (!staffOn() || stSelEl() !== lySug.l)) { const sg = lySug; lySug = null; if (applySug(sg)) return; }
-  scoreEl.querySelectorAll('.staff, .sybar, .sybars, .lyline, .stjoin, .stctx, .lydraft, .stlock').forEach(e => e.remove());
+  scoreEl.querySelectorAll('.staff, .sybar, .sybars, .sybaroff, .lyline, .stjoin, .stctx, .lydraft, .stlock').forEach(e => e.remove());
   if (!staffOn()) { stSel = null; stDraw = false; }
   if (stSel && !stSelEl()) stSel = null;
+  if (!staffOn() || stSel || stDraw || !(piece.score.systems?.[barSel?.n]?.[barSel?.si]?.bars?.length > 1)) barSel = null;
   syncPdfBar();
   { const e = stSel && staffOn() ? stSelEl() : null; if (e) lastPick = { n: stSel.n, y: e.y + e.h / 2, t: Date.now() }; }
   $('#ptStaffBtn').setAttribute('aria-pressed', staffOn() ? 'true' : 'false');
   if (!staffOn()) return;
   const sc = piece.score, any = Object.values(sc.systems || {}).some(l => l.length);
   $('#hint').textContent = stDraw ? tx('Drag over the words that were missed to draw a box around them.')
+    : barSel ? tx('Tap the number of a bar that should not count, such as a pickup bar. Tap it again to count it. Tap the page when done.')
     : any ? tx('Tap a staff or a dashed line of text for its tools; tap it again for all its settings. Drag a label to move it. A missed line of words: ⋮ › Draw a text box.')
     : tx('No staves yet. Tap Detect, or use ⋮ to detect every page or add a treble and bass staff.');
   // Lines of text nobody sings yet (no voices on their staves or picked): flagged red with '?'.
   const noP = Object.entries(sc.systems || {}).reduce((m, [key, list]) => m + list.reduce((m2, sy) => m2 + lyAll(sy).filter(o => lySecs(sy, o.k, o.l, cropOf(sc, +key)).some(x => !x.ps)).length, 0), 0);
-  if (noP && !stDraw) $('#hint').textContent = txn('{n} lines of text have no voices yet (red ?): tap one, then its chip.', noP) + ' ' + $('#hint').textContent;
+  if (noP && !stDraw && !barSel) $('#hint').textContent = txn('{n} lines of text have no voices yet (red ?): tap one, then its chip.', noP) + ' ' + $('#hint').textContent;
   // Each page: a lock that keeps it out of detection.
   for (const pg of scoreEl.querySelectorAll('.page')) {
     const n = +pg.dataset.p, on = pageLocked(n);
@@ -5248,9 +5260,8 @@ function renderStaves() {
       onclick: e => { e.stopPropagation(); toggleLock(n); } }, h('span', { class: 'stlk-ic', 'aria-hidden': 'true' }, on ? '🔒' : '🔓'), ' ' + tx('Page {n}', { n: n + 1 })));
   }
   const allH = stHandles();
-  // Bars are numbered across the whole piece, reading order (page, then system top to bottom): the chip on a
-  // system shows the number of its first bar, so a page keeps its numbers as earlier pages are detected or redrawn.
-  const firstBar = firstBars(sc);
+  // Bars are numbered across the whole piece, reading order (page, then system top to bottom).
+  const nums = barNums(sc);
   for (const [key, list] of Object.entries(sc.systems || {})) {
     const n = +key, pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!pg) continue;
     const c = cropOf(sc, n);
@@ -5264,7 +5275,7 @@ function renderStaves() {
           grips ? h('button', { type: 'button', class: 'stgrip top', ...a, 'aria-label': tx('Top of staff {n}', { n: k + 1 }) }) : null,
           grips ? h('button', { type: 'button', class: 'stgrip', ...a, 'aria-label': tx('Height of staff {n}', { n: k + 1 }) }) : null));
       });
-      pg.append(...barMarks(sy, pg, firstBar.get(sy)));
+      pg.append(...barMarks(sy, pg, nums.get(sy), n, si));
       // Lines of words: the system's own (read by all its staves) and each staff's.
       const lyEl = (l, k, j, who) => {
         const a = { 'data-n': n, 'data-s': si, 'data-k': k, 'data-j': j }, lbl = tx('Text {n}', { n: j + 1 }) + ' · ' + (who || tx('All staves'));
@@ -5303,16 +5314,36 @@ function renderStaves() {
 }
 // The barlines Detect found in a system, as faint lines from its first staff to its last, and a chip with the
 // number of its first bar (Dan, 2026-12-21: easier to find a bar from than a count), counted in reading order
-// across the whole piece (see firstBar in renderStaves).
-function barMarks(sy, pg, first) {
+// across the whole piece (barNums). Bars that don't count are shaded and show "–". A tap on a chip numbers every bar of
+// the system; there a tap on a bar's chip takes it out of the count or puts it back.
+function barMarks(sy, pg, nums, n, si) {
   if (!(sy.bars?.length > 1) || !sy.staves.length) return [];
   const A = sy.staves[0], B = sy.staves[sy.staves.length - 1], k = Array.isArray(A.sk) ? A.sk[1] : 0;
   // A tilted scan: the lines lean as much as the staves rise.
   const lean = k && pg.offsetWidth ? `;transform:skewX(${(-Math.atan(k * pg.offsetHeight / pg.offsetWidth) * 180 / Math.PI).toFixed(2)}deg)` : '';
-  const start = sy.bars[0];
-  return [...sy.bars.slice(1).map(x => { const t = staffLines(A, x)[0], b = staffLines(B, x)[1]; return h('div', { class: 'sybar', 'aria-hidden': 'true', style: `left:${x * 100}%;top:${t * 100}%;height:${(b - t) * 100}%${lean}` }); }),
-    // At the system's own left end (Dan, 2026-12-21: easier to read where a system starts than where it ends).
-    h('span', { class: 'sybars', style: `left:${start * 100}%;bottom:${(1 - staffLines(A, start)[0]) * 100}%` }, tx('Bar {n}', { n: first }))];
+  const open = barSel?.n === n && barSel.si === si, off = i => !!sy.nc?.includes(i), first = nums.findIndex((_, i) => !off(i));
+  const span = x => { const t = staffLines(A, x)[0], b = staffLines(B, x)[1]; return `top:${t * 100}%;height:${(b - t) * 100}%${lean}`; };
+  // At the bar's own left end (Dan, 2026-12-21: easier to read where a system starts than where it ends).
+  const chip = i => h('button', { type: 'button', class: 'sybars' + (off(i) ? ' off' : '') + (open ? ' open' : ''), 'data-b': i, style: `left:${sy.bars[i] * 100}%;bottom:${(1 - staffLines(A, sy.bars[i])[0]) * 100}%`,
+    ...(open && { 'aria-pressed': String(!off(i)) }),
+    'aria-label': off(i) ? tx('Bar not counted') : open ? tx('Bar {n}: counted. Tap to leave it out of the count.', { n: nums[i] }) : tx('Bar {n}. Tap to choose which bars count.', { n: nums[i] }),
+    title: off(i) ? tx('Bar not counted') : null,
+    onclick: e => { e.stopPropagation(); if (open) toggleBar(n, si, i); else pickBars(n, si); } }, off(i) ? '–' : open ? String(nums[i]) : tx('Bar {n}', { n: nums[i] }));
+  return [...sy.bars.slice(1).map(x => h('div', { class: 'sybar', 'aria-hidden': 'true', style: `left:${x * 100}%;` + span(x) })),
+    ...(sy.nc || []).map(i => h('div', { class: 'sybaroff', 'aria-hidden': 'true', style: `left:${sy.bars[i] * 100}%;width:${(sy.bars[i + 1] - sy.bars[i]) * 100}%;` + span((sy.bars[i] + sy.bars[i + 1]) / 2) })),
+    ...nums.map((_, i) => i).filter(i => open || off(i) || i === first).map(chip)];
+}
+function pickBars(n, si) { stSel = null; stDraw = false; barSel = { n, si }; renderStaves(); }
+function toggleBar(n, si, i) {
+  editStaff(n, si, (st, sy) => { const nc = sy.nc?.includes(i) ? sy.nc.filter(x => x !== i) : [...(sy.nc || []), i].sort((a, b) => a - b); if (nc.length) sy.nc = nc; else delete sy.nc; });
+}
+// ⋮ › Bars that don't count: numbers the bars of the system in the middle of the view (else the page's first with bars).
+function uncountedBars() {
+  const v = pageInView(); if (!v) return;
+  const list = pageSystems(piece.score, v.n), has = sy => sy?.bars?.length > 1, at = systemAt(piece.score, v.n, v.y), sy = has(at) ? at : list.find(has);
+  if (!sy) return toast(tx('No bars found on this page yet. Use “Detect bar numbers” first.'), 4000);
+  ls.set('stPreview', false);
+  pickBars(v.n, list.indexOf(sy));
 }
 // Small tool bar next to the picked staff or line of text.
 function renderStCtx() {
@@ -5776,12 +5807,12 @@ const stDrop = e => {
 // First tap picks a staff or line (handles + its tool bar); a tap on the picked one opens all its settings.
 function pickSt(sel) {
   if (stSel && ['n', 'si', 'k', 'j'].every(x => stSel[x] === sel[x])) return (sel.tx != null && (stSel.tx = sel.tx)), sel.j == null ? staffSheet(sel.n, sel.si, sel.k) : lyricLineSheet(sel.n, sel.si, sel.k, sel.j);
-  stSel = sel; renderStaves();
+  stSel = sel; barSel = null; renderStaves();
 }
 scoreEl.addEventListener('pointerup', stDrop, true); scoreEl.addEventListener('pointercancel', stDrop, true);
 scoreEl.addEventListener('click', e => {
   if (!staffOn()) return;
-  if (e.target.closest('.stctx, .stlock')) return;
+  if (e.target.closest('.stctx, .stlock, .sybars')) return;
   if (e.target.closest('.stlbl, .stgrip, .stjoin, .lylbl, .lygrip, .lysplit')) { e.stopPropagation(); return; }
   const chip = e.target.closest('.lyps[data-sec]');
   if (chip) { e.stopPropagation(); const [n, si, k, j] = lyIdx(chip); partsBar(n, si, k, j, +chip.dataset.sec); return; }
@@ -5791,7 +5822,7 @@ scoreEl.addEventListener('click', e => {
   // Where on the box it was tapped (page x): its tool bar opens there and Split splits there (Dan 2026-12-21).
   if (ly) { const [n, si, k, j] = lyIdx(ly), r = ly.closest('.page').getBoundingClientRect(); pickSt({ n, si, k, j, tx: r3((e.clientX - r.left) / r.width) }); }
   else if (sf) { const [n, si, k] = stIdx(sf); pickSt({ n, si, k }); }
-  else if (stSel) { stSel = null; renderStaves(); }
+  else if (stSel || barSel) { stSel = barSel = null; renderStaves(); }
 }, true);
 /* Draw a text box (for a line of words detection missed): armed from ⋮, or with a mouse just drag on the page.
    The box goes to the staff it sits in (lyrics under a staff are inside its band), else the staff above it. */
@@ -5875,7 +5906,8 @@ $('#stMoreBtn').onclick = e => {
     [tx('Detect all pages'), () => detectStaves(true)],
     [tx('Add staves'), addStaves],
     [tx('Detect bar numbers'), () => detectBars(false)],
-    ...(scoreEl.querySelectorAll('.page').length > 1 ? [[tx('Detect bar numbers (all pages)'), () => detectBars(true)]] : [])
+    ...(scoreEl.querySelectorAll('.page').length > 1 ? [[tx('Detect bar numbers (all pages)'), () => detectBars(true)]] : []),
+    [tx('Bars that don’t count (pickup)'), uncountedBars]
   ];
   const sel = stSel && stSel.j == null && piece.score.systems?.[stSel.n]?.[stSel.si];
   if (sel) {
@@ -5969,7 +6001,7 @@ async function redetectIn(n, si, old) {
   } catch (e) { toast(tx('Could not read the page: {error}', { error: e.message || e }), 5000); return; }
   if (!got) { toast(tx('No staves found here. Adjust this system by hand.'), 4000); return; }
   if (piece.score.systems?.[n]?.[si] !== old) return;
-  for (const sy of got) keepVoices(sy, old);
+  for (const sy of got) { keepVoices(sy, old); keepUncounted(sy, old.bars, old.nc); }
   stSel = null;
   // The new systems replace the picked one and any other old system they now cover (a system that was split in two,
   // or a stray staff from an earlier detection), so no old staves are left lying under the new ones.
@@ -6505,6 +6537,8 @@ async function detectStaves(all, page) {
         for (const sy of list) {
           const t = sysTop(sy), b = sysBot(sy);
           keepVoices(sy, old.find(x => x.staves.length === sy.staves.length && Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0));
+          const same = old.find(x => x.nc && Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0.5 * Math.min(b - t, sysBot(x) - sysTop(x)));
+          if (same) keepUncounted(sy, same.bars, same.nc);
         }
         sys[n] = list; ns += list.length; nb += list.reduce((s, sy) => s + Math.max(0, (sy.bars?.length || 0) - 1), 0);
       }
@@ -6533,7 +6567,7 @@ async function detectBars(all) {
         const t = sysTop(sy) * r.H, b = sysBot(sy) * r.H;
         const m = r.systems.find(sys => Math.min(b, sys[sys.length - 1].b) - Math.max(t, sys[0].t) > 0.5 * Math.min(b - t, sys[sys.length - 1].b - sys[0].t));
         const bars = m?.[0].edges?.length > 1 ? m[0].edges.map(x => r3(x / r.W)) : undefined;
-        if (bars) { sy.bars = bars; ns++; nb += bars.length - 1; } else delete sy.bars;
+        if (bars) { const was = sy.bars; sy.bars = bars; keepUncounted(sy, was, sy.nc); ns++; nb += bars.length - 1; } else { delete sy.bars; delete sy.nc; }
       } });
     }
     toast((ns ? txn('Found the bars of {n} systems.', ns) + ' ' + txn('{n} bars', nb) + '.' : tx('No bars found.')) + (locked ? ' ' + txn('{n} locked pages left as they were.', locked) : ''), 4000);
