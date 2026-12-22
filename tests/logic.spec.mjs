@@ -1,7 +1,6 @@
 // The timing, point and text logic, called directly. Expected results were written by the app of 2026-12-22, before the
 // migration; a difference means the app now reads or changes songs differently.
-import { test, expect } from '@playwright/test';
-import { start, inApp, openSong, openExample, song, TEXT } from './helpers.mjs';
+import { test, expect, start, inApp, openSong, openExample, song, TEXT } from './helpers.mjs';
 
 const same = (value, name) => expect(JSON.stringify(value, null, 1) + '\n').toMatchSnapshot(name + '.json');
 // Maps and Sets as plain lists, so they can be compared.

@@ -30,6 +30,7 @@ for (const dir of [app, join(app, 'next')]) {
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.zip': 'application/zip', '.webmanifest': 'application/manifest+json' };
 createServer((req, res) => {
+  if (/\boffline=1\b/.test(req.headers.cookie || '')) { req.socket.destroy(); return; }   // helpers.mjs: offline()
   let p = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
   if (p.endsWith('/')) p += 'index.html';
   const file = join(site, p);

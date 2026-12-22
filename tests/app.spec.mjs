@@ -1,6 +1,5 @@
 // The app as a singer uses it.
-import { test, expect } from '@playwright/test';
-import { start, inApp, openSong, openExample, stored, song, EXAMPLE } from './helpers.mjs';
+import { test, expect, offline, start, inApp, openSong, openExample, stored, song, EXAMPLE } from './helpers.mjs';
 
 test('first start shows the example song', async ({ page }) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
@@ -71,7 +70,8 @@ test('starts and opens a song without a connection', async ({ page, context }) =
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await page.reload();   // now under the service worker's control
   await page.waitForFunction(() => navigator.serviceWorker.controller && window.PPBoot?.started());
-  await context.setOffline(true);
+  await offline(context);
+  expect(await page.evaluate(() => fetch('version.js?fresh=1').then(() => 'online', () => 'offline'))).toBe('offline');
   await page.reload();
   await expect(page.locator('#pieceList')).toContainText('Jingle Bells');
   await openExample(page);

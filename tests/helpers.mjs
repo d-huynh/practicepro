@@ -1,4 +1,20 @@
-import { expect } from '@playwright/test';
+import { test as base, expect, webkit } from '@playwright/test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+// The Safari engine can't store files (Blobs) in IndexedDB in a private window, and Playwright's normal test context is one.
+// So the iPhone tests use a real profile folder, like the app on a phone.
+export const test = base.extend({
+  context: async ({ context, browserName, contextOptions, headless, baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale }, use) => {
+    if (browserName !== 'webkit') return use(context);
+    const dir = mkdtempSync(join(tmpdir(), 'pp-webkit-'));
+    const own = await webkit.launchPersistentContext(dir, { ...contextOptions, headless, baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale });
+    await use(own);
+    await own.close(); rmSync(dir, { recursive: true, force: true });
+  },
+});
+export { expect };
 
 export const EXAMPLE = 'example-jingle-bells';
 
@@ -48,3 +64,7 @@ export const song = (over = {}) => ({
   anchors: [{ t: 0, line: 0, ch: 0 }, { t: 4000, line: 4, ch: 0 }, { t: 8000, line: 5, ch: 0 }, { t: 8500, line: 5, ch: 0, parts: 'T' }, { t: 12000, line: 6, ch: 0 }, { t: 16000, line: 10, ch: 0 }, { t: 20000, line: 11, ch: 0 }],
   ...over,
 });
+
+// No connection: the test server drops every request of this browser (tests/server.mjs). Playwright's own offline switch
+// makes the Safari engine fail the page load itself, before the service worker can answer.
+export const offline = context => context.addCookies([{ name: 'offline', value: '1', domain: 'localhost', path: '/' }]);

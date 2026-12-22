@@ -1,7 +1,6 @@
 // The review version (next/) shares the browser's storage with the current app, and must leave that alone.
-import { test, expect } from '@playwright/test';
 import { existsSync } from 'node:fs';
-import { song } from './helpers.mjs';
+import { test, expect, song } from './helpers.mjs';
 
 const LIVE = 'http://localhost:4173/practicepro/', NEXT = LIVE + 'next/';
 test.beforeEach(({}, info) => { test.skip(info.project.name !== 'live' || !existsSync('next/index.html')); });   // needs both, runs once

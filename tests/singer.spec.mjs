@@ -1,0 +1,149 @@
+// The two ways singers use the app (Dan, 2026-12-23): learning at home with the audio, and viewing the music in rehearsal.
+import { test, expect, start, inApp, openSong, openExample, stored, song, EXAMPLE } from './helpers.mjs';
+
+const now = page => inApp(page, 'nowMs()');
+
+test.describe('at home, with the audio', () => {
+  test('a singer’s own part opens', async ({ page }) => {
+    await start(page);
+    await page.evaluate(() => PP.ls.set('myPart', 'B')); await openExample(page);
+    expect(await inApp(page, `trackLabel(piece.tracks.find(t => t.id === activeTrack))`)).toBe('Bass');
+  });
+  test('only the lines of the singer’s voice light up', async ({ page }) => {
+    await start(page);
+    await page.evaluate(() => PP.ls.set('myPart', 'T')); await openSong(page, song());
+    expect(await inApp(page, `practicePart()`)).toBe('T');
+    // At 8.5 s the tenors have their own time on the line of the women.
+    expect(await inApp(page, `piece.anchors.filter(a => forPart(a, 'T', model)).map(a => a.t)`)).toEqual([0, 4000, 8500, 12000, 16000, 20000]);
+  });
+  test('5 seconds back and forward, and jumping by timing', async ({ page }) => {
+    await start(page); await openExample(page);
+    await inApp(page, 'seekTo(10000)'); await expect.poll(() => now(page)).toBeCloseTo(10000, -2);
+    await page.locator('#ffBtn').click(); await expect.poll(() => now(page)).toBeCloseTo(15000, -2);
+    await page.locator('#rwBtn').click(); await page.locator('#rwBtn').click(); await expect.poll(() => now(page)).toBeCloseTo(5000, -2);
+    await page.locator('#fwdBtn').click(); await expect.poll(() => now(page)).toBeGreaterThan(5100);
+  });
+  test('slower playback', async ({ page }) => {
+    await start(page); await openExample(page);
+    await page.locator('#speedSel').selectOption('70');
+    expect(await inApp(page, 'audio.playbackRate')).toBeCloseTo(0.7);
+  });
+  test('a loop goes back to its start', async ({ page }) => {
+    await start(page); await openExample(page);
+    await inApp(page, '(loopA = 2000, loopB = 3000, updateLoopBtn(), seekTo(2500))');
+    await page.locator('#playBtn').click();
+    await page.waitForTimeout(2500);
+    const t = await now(page); expect(t).toBeGreaterThan(1900); expect(t).toBeLessThan(3200);
+  });
+  test('“Tap moves only” does not start the audio', async ({ page }) => {
+    await start(page); await openExample(page);
+    await page.evaluate(() => PP.ls.set('tapMove', true)); await inApp(page, 'seekPlay(9000)');
+    await expect.poll(() => now(page)).toBeCloseTo(9000, -2);
+    expect(await inApp(page, 'audio.paused')).toBe(true);
+    await page.evaluate(() => PP.ls.set('tapMove', false)); await inApp(page, 'seekPlay(12000)');
+    await expect.poll(() => inApp(page, 'audio.paused')).toBe(false);
+  });
+});
+
+test.describe('in rehearsal, without sound', () => {
+  test('view only steps through the music and loads no audio', async ({ page }) => {
+    await start(page); await openExample(page);
+    await inApp(page, 'setViewOnly(true)');
+    await expect(page.locator('#viewRow')).toBeVisible(); await expect(page.locator('#playBtn')).toBeHidden();
+    expect(await inApp(page, 'viewSrc')).toBe(true);
+    const seen = [await now(page)];
+    for (let i = 0; i < 4; i++) { await inApp(page, 'viewStep(1)'); seen.push(await now(page)); }
+    expect(seen).toEqual([...new Set(seen)].sort((a, b) => a - b));
+    await inApp(page, 'viewStep(-1)'); expect(await now(page)).toBeLessThan(seen[4]);
+    await inApp(page, 'setViewOnly(false)'); await expect(page.locator('#playBtn')).toBeVisible();
+  });
+  test('view only works when the audio is not on the device', async ({ page }) => {
+    await start(page);
+    await page.evaluate(async id => { const p = await PP.idb.get('pieces', id); for (const t of p.tracks) await PP.idb.del('media', t.id); PP.ls.set('viewOnly', true); }, EXAMPLE);
+    await openExample(page);
+    await expect(page.locator('.page canvas').first()).toBeVisible();
+    const a = await now(page); await inApp(page, 'viewStep(1)'); expect(await now(page)).toBeGreaterThan(a);
+  });
+});
+
+test.describe('preparing a song', () => {
+  test('recording times with Next, and Undo', async ({ page }) => {
+    await start(page);
+    const ex = await stored(page, EXAMPLE);
+    await openSong(page, song({ tracks: [ex.tracks[0]], anchors: [] }));
+    await page.locator('#editBtn').click(); await inApp(page, `setRec(true)`);
+    const own = () => inApp(page, `piece.anchors.filter(a => !a.via).length`), n0 = await own();
+    await inApp(page, 'seekTo(3000)'); await page.locator('#nextBtn').click(); await inApp(page, 'seekTo(6000)'); await page.locator('#nextBtn').click();
+    const n = await own(); expect(n).toBeGreaterThan(n0);
+    await inApp(page, 'undo()'); expect(await own()).toBe(n - 1);
+  });
+  test('removing a point and undoing it', async ({ page }) => {
+    await start(page); await openExample(page);
+    await page.locator('#editBtn').click();
+    const n = await inApp(page, 'points().length');
+    await inApp(page, `(setPtEdit(true), selPoint = 2)`);
+    await page.locator('#ctxPointBtn').isVisible();
+    await inApp(page, `$('#ptDelBtn').onclick()`); expect(await inApp(page, 'points().length')).toBe(n - 1);
+    await inApp(page, `$('#ptUndoBtn').onclick()`); expect(await inApp(page, 'points().length')).toBe(n);
+  });
+  test('staves and bars are found on the example score', async ({ page }) => {
+    await start(page); await openExample(page);
+    await page.locator('#editBtn').click();
+    await inApp(page, `detectStaves([0])`);
+    const sys = await inApp(page, `pageSystems(piece.score, 0).map(s => [s.staves.length, (s.bars?.length || 1) - 1])`);
+    expect(JSON.stringify(sys) + '\n').toMatchSnapshot('example-systems.json');
+  });
+});
+
+// The online storage, played by the test: one playlist with the example song.
+const CODE = 'test-choir-abc234';
+async function online(page, lock) {
+  const made = await page.evaluate(async ([id, code, pw]) => {
+    const p = await PP.idb.get('pieces', id), j = PP.mapJSON(p); j.id = 'online-song'; j.title = 'Online song'; j.files = {}; j.sizes = {}; j.rev = 'r1';
+    for (const m of [...p.tracks, p.score, p.alt?.score].filter(x => x?.id)) { j.files[m.id] = 'm/' + m.id + '.bin'; j.sizes[m.id] = 1000; }
+    let pl = { format: 'practicepro-playlist', version: 1, title: 'Test choir', songs: [{ id: j.id, key: 's/online-song.json', title: j.title, v: 'v1', updated: Date.parse(j.updated) }] };
+    if (pw) { const C = PPF.crypt, salt = C.newSalt(), key = await C.passKey(pw, salt, 1000); pl = await C.lockPlaylist({ key, salt, iter: 1000 }, pl); }
+    const files = {}; for (const mid of Object.keys(j.files)) { const b = (await PP.idb.get('media', mid)).blob; files[mid] = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(b); }); }
+    return { pl, j, files };
+  }, [EXAMPLE, CODE, lock]);
+  const asked = [];
+  await page.context().route(/r2\.dev/, r => {
+    const path = new URL(r.request().url()).pathname.slice(1), headers = { 'access-control-allow-origin': '*' }; asked.push(r.request().method() + ' ' + path);
+    if (path === `pl/${CODE}.json`) return r.fulfill({ json: made.pl, headers });
+    if (path === 's/online-song.json') return r.fulfill({ json: made.j, headers });
+    const id = path.match(/^m\/(.+)\.bin$/)?.[1];
+    return id && made.files[id] ? r.fulfill({ body: Buffer.from(made.files[id], 'base64'), headers }) : r.fulfill({ status: 404, headers });
+  });
+  return { ...made, asked };
+}
+
+test.describe('playlists', () => {
+  test('open by link, download a song with its score', async ({ page }) => {
+    await start(page); const o = await online(page);
+    await page.goto('about:blank'); await page.goto('./#pl=' + CODE);
+    await expect(page.locator('#pieceList, .lib-inner').first()).toContainText('Test choir');
+    await expect(page.locator('.lib-inner').first()).toContainText('Online song');
+    expect(o.asked.filter(x => x.includes('m/'))).toEqual([]);   // songs never come without a tap
+    await page.getByText('Online song').first().click();
+    await expect.poll(async () => (await stored(page, 'online-song'))?.title).toBe('Online song');
+    expect((await stored(page, 'online-song')).anchors.length).toBeGreaterThan(5);
+    expect(o.asked.every(x => x.startsWith('GET '))).toBe(true);
+  });
+  test('a password-protected one asks for its password', async ({ page }) => {
+    await start(page); await online(page, 'secret');
+    await page.goto('about:blank'); await page.goto('./#pl=' + CODE);
+    const pw = page.locator('input[type=password]').first(); await expect(pw).toBeVisible();
+    await pw.fill('wrong'); await pw.press('Enter'); await expect(page.locator('body')).toContainText('Wrong password');
+    await pw.fill('secret'); await pw.press('Enter');
+    await expect(page.locator('.lib-inner').first()).toContainText('Online song');
+  });
+});
+
+for (const [lang, word] of [['en', 'New piece'], ['de', 'Neues Stück'], ['uk', '']]) test(`opens in ${lang}`, async ({ page }) => {
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  await start(page); await page.evaluate(l => PP.ls.set('lang', l), lang); await page.reload();
+  await page.waitForFunction(() => window.PPBoot?.started());
+  expect(await page.evaluate(() => document.documentElement.lang)).toBe(lang);
+  if (word) await expect(page.locator('#newBtn')).toHaveText(word); else await expect(page.locator('#newBtn')).not.toHaveText('New piece');
+  expect(errors).toEqual([]);
+});
