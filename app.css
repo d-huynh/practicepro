@@ -468,8 +468,6 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 /* Phones, large skin: with the record button in the row, the empty loop spot goes to the track name. */
 @media (max-width: 420px) { .ctlrow .recbtn { width: 36px; } #progLarge .recbtn { width: 42px; } .recdot { width: 30px; height: 30px; } #progLarge .recdot { width: 38px; height: 38px; }
   .ctlrowL:has(#recBtn:not([hidden])) .loopgrpL { flex: 0 0 auto; } .ctlrowL:has(#recBtn:not([hidden])) .jump:not(.recbtn) { width: 36px; } .ctlrowL:has(#recBtn:not([hidden])) .transportL { gap: 2px; } }
-/* No section tabs in the large skin (Dan): more room for the bigger buttons. */
-.dock.skin-large .navtabs { display: none !important; }
 /* Playback control picker (Settings sheet): a small drawing of each skin instead of a text label. */
 .skinpick button { flex: 1; display: flex; align-items: center; justify-content: center; padding: 8px 10px; }
 .skinpick svg { color: var(--muted); }
@@ -663,7 +661,8 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .pw-lines .psect { font-family: var(--f-ui); font-size: .72rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
 .pw-lines .gapl { height: .5em; }
 .linkbtn { border: 0; background: none; color: var(--accent); font-weight: 700; padding: 4px 0; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
-#toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 14px; border-radius: 10px; font-size: .92rem; max-width: min(92vw, 460px); z-index: 30; opacity: 0; pointer-events: none; transition: opacity .2s; text-align: center; }
+/* --dock-h: height of the player bar, 0 while it is hidden (app.js), so messages sit above the playback controls. */
+#toast { position: fixed; left: 50%; width: max-content; bottom: max(24px + env(safe-area-inset-bottom, 0px), var(--dock-h, 0px) + 10px); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 14px; border-radius: 10px; font-size: .92rem; max-width: min(92vw, 460px); z-index: 30; opacity: 0; pointer-events: none; transition: opacity .2s; text-align: center; }
 #toast.show { opacity: 1; }
 .sheet:not([hidden]) ~ #toast { bottom: auto; top: calc(16px + env(safe-area-inset-top, 0px)); }
 @media (min-width: 720px) { .lyrics { padding-left: 24px; padding-right: 24px; } }
@@ -774,6 +773,16 @@ svg.navlines path { fill: none; stroke: var(--muted); stroke-width: 1.2; opacity
 svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 .dock.navtouch svg.navlines path { opacity: .55; }
 .dock.navtouch svg.navlines path.on { opacity: 1; }
+/* Large-thumb skin: the same row as blocks a thumb can hit. Lined up with the position bar when every section fits
+   above it; otherwise navLayout() leaves a plain row across the full width that scrolls. */
+.dock.skin-large .navtabs { gap: 4px; }
+.dock.skin-large .navstrip { height: 44px; }
+.dock.skin-large .navtabs .navtab { min-height: 44px; min-width: 52px; padding: 0 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 7%, transparent); color: var(--ink); font-size: .95rem; }
+.dock.skin-large .navtabs.aligned .navtab { min-width: 0; padding: 0 6px 0 10px; }
+.dock.skin-large .navtabs.aligned .navtab::before { display: none; }
+.dock.skin-large .navtabs .navtab.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); border-radius: 10px; }
+.dock.skin-large .navtabs.aligned.more::before { line-height: 42px; }
+@media (max-height: 520px) { .dock.skin-large .navstrip { height: 36px; } .dock.skin-large .navtabs .navtab { min-height: 36px; } }
 /* Vertical section map: a quiet list that fades into the text view (no buttons).
    Full section names in a small font, a thin line between sections, a soft gradient on its left edge. */
 .navmap { --mapw: clamp(84px, 24%, 150px); position: absolute; right: 0; top: 0; bottom: 0; width: var(--mapw); box-sizing: border-box; padding: 8px max(6px, env(safe-area-inset-right, 0px)) 8px 22px; display: flex; flex-direction: column; overflow-y: auto; z-index: 4; scrollbar-width: none;

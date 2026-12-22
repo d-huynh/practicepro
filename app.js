@@ -48,6 +48,8 @@ function toastPlace(t) {
   if (up) { t.style.top = (top + 8) + 'px'; t.style.bottom = 'auto'; } else { t.style.bottom = (innerHeight - bot + 8) + 'px'; t.style.top = 'auto'; }
 }
 function toast(msg, ms = 3200) { const t = $('#toast'); t.textContent = msg; toastPlace(t); t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms); }
+// Messages stay above the player bar whatever its height: skin, timing row, hint, orientation, or hidden (UI-3).
+new ResizeObserver(() => document.documentElement.style.setProperty('--dock-h', $('#dock').offsetHeight + 'px')).observe($('#dock'));
 
 /* ---------- Storage: IndexedDB, with an in-memory fallback ---------- */
 const idb = (() => {
@@ -1328,13 +1330,20 @@ function navLayout() {
   const tabs = $('#navTabs'), dock = $('#dock');
   tabs.classList.remove('aligned'); tabs.style.paddingLeft = ''; dock.classList.remove('navlines');
   const inner0 = tabs.querySelector('.navstrip'); if (inner0) tabs.append(...inner0.children), inner0.remove();
-  const bs = [...tabs.children]; bs.forEach(b => { b.style.left = ''; b.style.width = ''; });
+  const bs = [...tabs.children]; bs.forEach(b => { b.style.left = ''; b.style.width = ''; b.style.flexGrow = ''; });
   navLines();
   const d = (audio.duration || 0) * 1000, seek = $('#seek');
   if (tabs.hidden || !navOn('align') || !d || !seek.offsetWidth || !bs.length) return;
   const W = seek.offsetWidth - 16, off = seek.getBoundingClientRect().left - tabs.getBoundingClientRect().left + 8;
   const n = bs.length, min = bs.map(b => Math.max(44, b.offsetWidth)), at = navSecs.map(x => x.t != null && x.t < d ? x.t / d * W : null);
   const timed = at.flatMap((v, i) => v == null ? [] : [i]); if (!timed.length) return;
+  // Large thumb: its position bar is short (speed and time sit beside it), so when the bigger buttons don't all fit
+  // above it they stay a plain row over the full width instead of starting halfway and drifting off their marks.
+  // Room left over goes to the sections by how long they last.
+  if (dock.classList.contains('skin-large') && min.reduce((a, b) => a + b, 0) > W) {
+    timed.forEach((i, q) => { bs[i].style.flexGrow = Math.max(0, (at[timed[q + 1]] ?? W) - at[i]).toFixed(1); });
+    return;
+  }
   const room = (i, j) => { let r = 0; for (let k = i; k < j; k++) r += min[k]; return r; };   // full-size buttons i … j-1
   const first = timed[0], last = timed[timed.length - 1], x = new Array(n), w = [...min];
   timed.forEach((i, q) => { x[i] = q ? Math.max(at[i], x[timed[q - 1]] + room(timed[q - 1], i)) : at[i]; });
@@ -2782,7 +2791,7 @@ function renderTracks() {
 // Both skins share the same buttons/select (same ids, same handlers); switching moves the real
 // nodes between the compact row (#progCompact) and the large one (#progLarge), so no state or
 // listener is duplicated. Large: speed left of the position bar, time stays right of it; track
-// picker left of the transport row, transport centred, loop at the right end; no section tabs.
+// picker left of the transport row, transport centred, loop at the right end; bigger section buttons.
 function setBarSkin(skin) { ls.set('barSkin', skin); applyBarSkin(); }
 function applyBarSkin() {
   const large = ls.get('barSkin', 'large') === 'large';
@@ -2800,7 +2809,7 @@ function applyBarSkin() {
     cr.prepend($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#recBtn'), $('#ffBtn'), $('#fwdBtn'), cr.querySelector('.ctlgap'));
     cr.append($('#trackBtn'), $('#voiceBtn'), $('#speedSel'), $('#undoIco'), $('#loopBtn'));
   }
-  navMarks();
+  navMarks(); navSoon();   // the section buttons have another size and another bar to line up with
 }
 function skinPreview(large) {
   const g = (x, y, w, h2, r, op) => `<rect x="${x}" y="${y}" width="${w}" height="${h2}" rx="${r}" fill="currentColor"${op ? ` opacity="${op}"` : ''}/>`;
@@ -2820,7 +2829,7 @@ function skinCtl() {
     seg.append(b);
   }
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Playback control')), seg,
-    h('span', { class: 'muted small' }, tx('Large thumb: bigger buttons, speed by the position bar, no section buttons.')));
+    h('span', { class: 'muted small' }, tx('Large thumb: bigger buttons, speed by the position bar.')));
 }
 async function loadTrack(id) {
   navSoon();
@@ -4695,9 +4704,9 @@ let ptEdit = false;
 const ptOn = () => isPages() && !staffOn() && (mode === 'points' || (mode === 'sync' && ptEdit));
 function updatePointsHint() {
   const n = points().length;
-  if (ptOn()) $('#hint').textContent = selPoint != null && selPoint < n - 1
-    ? tx('Tap the page to insert a point after {n}.', { n: selPoint + 1 })
-    : tx('Tap the page to add point {n}. Tap a number to select it, drag it to move it.', { n: n + 1 });
+  if (ptOn()) $('#hint').textContent = n
+    ? tx('Tap the page to add a point. It is numbered after the closest point to its left. Tap a number to select it, drag it to move it.')
+    : tx('Tap the page to add points');
   updatePointCtx();
 }
 // The selected point's bar number, counted across the whole score (every page, top to bottom, in order), not
@@ -4750,6 +4759,25 @@ function openCtx(which) {
   ctxOpen = which; updatePointCtx();
   const box = $('#ctxScroll'), b = which && box.querySelector(`[data-ctx="${which}"]`);
   box.scrollLeft = b ? box.scrollLeft + b.getBoundingClientRect().left - box.getBoundingClientRect().left : 0;
+}
+// Where a new point goes in the numbering (Dan, Dec 22): right after the closest point to its left in the same
+// system, whatever point is selected. First in its system: after the last point of the row above, or of the page
+// before; with nothing before it, it becomes point 1. Where points of a repeat share a spot, the selected one
+// counts, else the last. Without a detected system, points within 5% of the page height count as one row.
+function pointSlot(list, page, pt) {
+  const sc = piece.score, all = list.map((q, i) => ({ i, page: q.page, x: q.pt[0], y: q.pt[1] }));
+  const sameRow = (n, y1, y2) => { const a = systemAt(sc, n, y1), b = systemAt(sc, n, y2); return a || b ? a === b : Math.abs(y1 - y2) <= 0.05; };
+  const after = row => {
+    const x = Math.max(...row.map(q => q.x)), near = row.filter(q => x - q.x <= 0.01);
+    return (near.find(q => q.i === selPoint) || near.at(-1)).i + 1;
+  };
+  const here = all.filter(q => q.page === page), row = here.filter(q => sameRow(page, q.y, pt[1])), left = row.filter(q => q.x <= pt[0]);
+  if (left.length) return after(left);
+  let above = here.filter(q => !row.includes(q) && q.y < pt[1]);
+  if (!above.length) { const before = all.filter(q => q.page < page), n = Math.max(...before.map(q => q.page)); above = before.filter(q => q.page === n); }
+  if (!above.length) return 0;
+  const low = above.reduce((a, b) => b.y > a.y ? b : a);
+  return after(above.filter(q => sameRow(low.page, q.y, low.y)));
 }
 function editPoints(fn) {
   const lv = viewsOf(piece).lv;
@@ -7613,7 +7641,10 @@ scoreEl.addEventListener('click', e => {
     if (!pg) return;
     const r = pg.getBoundingClientRect();
     const pt = [Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 1000) / 1000, Math.round(Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) * 1000) / 1000];
-    editPoints(list => { const at = selPoint == null ? list.length : selPoint + 1; list.splice(at, 0, { id: 'q' + Math.random().toString(36).slice(2, 9), page: +pg.dataset.p, pt }); selPoint = at; });
+    const page = +pg.dataset.p, at = pointSlot(points(), page, pt), n = at + 1;
+    editPoints(list => { list.splice(at, 0, { id: 'q' + Math.random().toString(36).slice(2, 9), page, pt }); selPoint = at; });
+    const last = points().length;   // the points from n on moved up by one
+    toast(tx('Added point {n}.', { n }) + (last === n ? '' : ' ' + (last === n + 1 ? tx('Point {a} is now {b}.', { a: n, b: last }) : tx('Points {a}–{b} are now {c}–{d}.', { a: n, b: last - 1, c: n + 1, d: last }))));
     return;
   }
   if (mode === 'sync' && points().length) {
