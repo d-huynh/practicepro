@@ -486,7 +486,10 @@ function partsToggles(cur, onChange, label, presets) {
   };
   paint(); return quick ? h('div', { class: 'partpick' }, box, quick) : box;
 }
-function setEditFor(p) { editFor = p; applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); curIdx = -2; tick(); highlight(true); refreshGutter(); closeTimePop(); renderForBtn(); }
+function setEditFor(p) {
+  // A running re-record was heading for a line of the old choice: Next picks the next line of the new one.
+  if (rerec && p !== editFor) { editFor = p; if (rerec.auto) rerec = null; else Object.assign(rerec, { seg: nextSegFor(rerec.seg - 1), hist: [], depth: undoStack.length }); }
+  editFor = p; applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); curIdx = -2; tick(); highlight(true); refreshGutter(); closeTimePop(); renderForBtn(); }
 /* ---------- Edit: which track is being timed ---------- */
 // "Bass: own timing, 24 times" / "shared with Alto, Tenor" / "no timing yet".
 function timingState(t, short) {
@@ -6107,14 +6110,24 @@ async function detectBars(all) {
   } catch (e) { toast(tx('Could not read the page: {error}', { error: e.message || e }), 5000); }
   finally { if (btn) btn.disabled = false; }
 }
+// Timing for some parts: like in the text, only the points of lines tagged with exactly those parts are timed.
+// null = every point (timing for All, or no text with part tags to go by).
+function pointsForPart() {
+  if (!editFor || !isLinked(piece)) return null;
+  const { lv, sv } = viewsOf(piece), md = lyricModel(lv.score), tag = k => { const x = md.lineParts[md.segs[k].line] || ''; return x === 'SATB' ? '' : x; };
+  if (!md.segs.some((sg, k) => tag(k))) return null;
+  return linkMaps(sv, lv.score, md).ptSegs.map(l => l.some(k => tag(k) === editFor));
+}
 function nextPointIndex(t) {
-  const pts = points(), i = findIdx(t);
-  for (let k = i; k >= 0; k--) { const pid = piece.anchors[k].pid; if (pid) { const ix = pts.findIndex(p => p.id === pid); if (ix >= 0) return ix + 1; } }
-  return 0;
+  const pts = points(), i = findIdx(t), ok = pointsForPart(); let n = 0;
+  for (let k = i; k >= 0; k--) { const pid = piece.anchors[k].pid; if (pid) { const ix = pts.findIndex(p => p.id === pid); if (ix >= 0) { n = ix + 1; break; } } }
+  if (ok) while (n < pts.length && !ok[n]) n++;
+  return n;
 }
 function nextPoint() {
   stamp(t => {
     const pts = points(), n = nextPointIndex(t);
+    if (n >= pts.length && pointsForPart()?.every(x => !x)) { toast(tx('No line is tagged {partsLabel}. Tag lines [{partsLabel2}], or pick other parts in “Timings for”.', { partsLabel: partsLabel(editFor), partsLabel2: partsLabel(editFor) }), 4200); return null; }
     if (n >= pts.length) { toast(tx('That was the last point.')); return null; }
     return { t, page: pts[n].page, pt: pts[n].pt.slice(), pid: pts[n].id, parts: editFor || undefined };
   });
