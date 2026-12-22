@@ -1,0 +1,170 @@
+{
+ "voices": [
+  [
+   "TB",
+   {
+    "p": "TB",
+    "label": ""
+   }
+  ],
+  [
+   "T+B",
+   {
+    "p": "TB",
+    "label": ""
+   }
+  ],
+  [
+   "Men",
+   {
+    "p": "TB",
+    "label": ""
+   }
+  ],
+  [
+   "Sopranos & Altos",
+   {
+    "p": "SA",
+    "label": ""
+   }
+  ],
+  [
+   "Bässe",
+   {
+    "p": "B",
+    "label": ""
+   }
+  ],
+  [
+   "S1",
+   {
+    "p": "S",
+    "label": "S1"
+   }
+  ],
+  [
+   "Tenor 2",
+   {
+    "p": "T",
+    "label": "T2"
+   }
+  ],
+  [
+   "All",
+   {
+    "p": "",
+    "label": ""
+   }
+  ],
+  [
+   "Amen",
+   null
+  ],
+  [
+   "",
+   null
+  ],
+  [
+   "Тенори",
+   {
+    "p": "T",
+    "label": ""
+   }
+  ]
+ ],
+ "tracks": [
+  [
+   "Ave Verum - Bass.mp3",
+   [
+    "B"
+   ],
+   {
+    "part": "B",
+    "title": "Ave Verum"
+   }
+  ],
+  [
+   "Tenor pronunciation.mp3",
+   [
+    "P"
+   ],
+   {
+    "part": "P",
+    "title": "Tenor"
+   }
+  ],
+  [
+   "T2.mp3",
+   [
+    "T2"
+   ],
+   {
+    "part": "T",
+    "title": "T2"
+   }
+  ],
+  [
+   "Bass II.mp3",
+   [
+    "B2"
+   ],
+   {
+    "part": "B",
+    "title": "II"
+   }
+  ],
+  [
+   "O Come All",
+   [
+    "F"
+   ],
+   {
+    "part": "F",
+    "title": "O Come All"
+   }
+  ],
+  [
+   "S1 + Tutti",
+   [
+    "S1",
+    "F"
+   ],
+   {
+    "part": "S",
+    "title": "+ Tutti"
+   }
+  ],
+  [
+   "full mix.mp3",
+   [
+    "F"
+   ],
+   {
+    "part": "F",
+    "title": "full mix"
+   }
+  ],
+  [
+   "song.mp3",
+   [],
+   {
+    "part": null,
+    "title": "song"
+   }
+  ]
+ ],
+ "order": [
+  "F",
+  "S1",
+  "A",
+  "B",
+  "x",
+  "P"
+ ],
+ "score": [
+  1,
+  2,
+  0,
+  0
+ ]
+}

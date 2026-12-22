@@ -1,0 +1,398 @@
+{
+ "format": "practicepro-map",
+ "version": 1,
+ "id": "example-jingle-bells",
+ "title": "Jingle Bells",
+ "part": "J Pierpont",
+ "tracks": [
+  {
+   "id": "43c868f68e1c0a4295822cefc4bee2f2550d2a5001a843cad7ad0d5a08f481af",
+   "name": "Jingle Bells-Bass.mp3",
+   "type": "audio/mpeg",
+   "durationMs": 40777,
+   "label": "Bass",
+   "oneVerse": true
+  },
+  {
+   "id": "b7236c2dd362b6d883505c82ec20800826be276cd1f5aac1a6a3f6ebaa507d90",
+   "name": "Jingle Bells.mp3",
+   "type": "audio/mpeg",
+   "durationMs": 40777,
+   "label": "Tutti",
+   "oneVerse": true
+  }
+ ],
+ "mapTrack": "43c868f68e1c0a4295822cefc4bee2f2550d2a5001a843cad7ad0d5a08f481af",
+ "score": {
+  "kind": "pdf",
+  "id": "4d2034ea1e067a11d145d01732505f1ae9c4287fbffec733a70668a9b8b98a51",
+  "name": "Jingle Bells SATB.pdf",
+  "type": "application/pdf",
+  "points": [
+   {
+    "id": "q0tm3quu",
+    "page": 0,
+    "pt": [
+     0.307,
+     0.268
+    ]
+   },
+   {
+    "id": "q1xrpopv",
+    "page": 0,
+    "pt": [
+     0.557,
+     0.264
+    ]
+   },
+   {
+    "id": "q5qk9nm9",
+    "page": 0,
+    "pt": [
+     0.125,
+     0.412
+    ]
+   },
+   {
+    "id": "qkfe846l",
+    "page": 0,
+    "pt": [
+     0.377,
+     0.408
+    ]
+   },
+   {
+    "id": "q4dz7wue",
+    "page": 0,
+    "pt": [
+     0.625,
+     0.411
+    ]
+   },
+   {
+    "id": "qghndlto",
+    "page": 0,
+    "pt": [
+     0.198,
+     0.57
+    ]
+   },
+   {
+    "id": "qbk541fe",
+    "page": 0,
+    "pt": [
+     0.468,
+     0.574
+    ]
+   },
+   {
+    "id": "q6ii791m",
+    "page": 0,
+    "pt": [
+     0.129,
+     0.724
+    ]
+   },
+   {
+    "id": "qyvv2z1s",
+    "page": 0,
+    "pt": [
+     0.391,
+     0.731
+    ]
+   },
+   {
+    "id": "q9t56jxg",
+    "page": 0,
+    "pt": [
+     0.628,
+     0.721
+    ]
+   },
+   {
+    "id": "qe4ezfhg",
+    "page": 0,
+    "pt": [
+     0.136,
+     0.867
+    ]
+   },
+   {
+    "id": "q1kme1lm",
+    "page": 0,
+    "pt": [
+     0.378,
+     0.876
+    ]
+   },
+   {
+    "id": "qohj97rf",
+    "page": 0,
+    "pt": [
+     0.37,
+     0.731
+    ]
+   },
+   {
+    "id": "q06z1qt6",
+    "page": 0,
+    "pt": [
+     0.625,
+     0.74
+    ]
+   },
+   {
+    "id": "q3yjgst5",
+    "page": 0,
+    "pt": [
+     0.116,
+     0.866
+    ]
+   },
+   {
+    "id": "qvfpyj5z",
+    "page": 0,
+    "pt": [
+     0.645,
+     0.869
+    ]
+   }
+  ]
+ },
+ "alt": {
+  "score": {
+   "kind": "lyrics",
+   "text": "[Verse 1]\nDashing through the snow\nIn a one-horse open sleigh\nO'er the fields we go\nLaughing all the way\nBells on bobtails ring\nMaking spirits bright\nWhat fun it is to ride and sing\nA sleighing song tonight\n\n[Chorus]\nJingle bells, jingle bells\nJingle all the way\nOh, what fun it is to ride\nIn a one-horse open sleigh (hey?)\nJingle bells, jingle bells\nJingle all the way\nOh, what fun it is to ride\nIn a one-horse open sleigh\n\n[Verse 2]\nA day or two ago\nI thought I'd take a ride\nAnd soon, Ms Fanny Bright\nWas seated by my side\nThe horse was lean and lank\nMisfortune seemed his lot\nHe got into a drifted bank\nAnd then we got upsot\n\n[Chorus]\n\n[Verse 4]\nNow the ground is white\nGo it while you're young\nTake the girls tonight\nAnd sing this sleighing song\nJust get a bobtailed bay\nTwo forty as his speed\nHitch him to an open sleigh\nAnd crack, you'll take the lead\n\n[Chorus]",
+   "breaks": [],
+   "links": []
+  },
+  "anchors": [
+   {
+    "t": 0,
+    "line": 1,
+    "ch": 0
+   },
+   {
+    "t": 2763,
+    "line": 2,
+    "ch": 0
+   },
+   {
+    "t": 5202,
+    "line": 3,
+    "ch": 0
+   },
+   {
+    "t": 7111,
+    "line": 4,
+    "ch": 0
+   },
+   {
+    "t": 9669,
+    "line": 5,
+    "ch": 0
+   },
+   {
+    "t": 11911,
+    "line": 6,
+    "ch": 0
+   },
+   {
+    "t": 14183,
+    "line": 7,
+    "ch": 0
+   },
+   {
+    "t": 16669,
+    "line": 8,
+    "ch": 0
+   },
+   {
+    "t": 19028,
+    "line": 11,
+    "ch": 0
+   },
+   {
+    "t": 21570,
+    "line": 12,
+    "ch": 0
+   },
+   {
+    "t": 23582,
+    "line": 13,
+    "ch": 0
+   },
+   {
+    "t": 25817,
+    "line": 14,
+    "ch": 0
+   },
+   {
+    "t": 28388,
+    "line": 15,
+    "ch": 0
+   },
+   {
+    "t": 30603,
+    "line": 16,
+    "ch": 0
+   },
+   {
+    "t": 32752,
+    "line": 17,
+    "ch": 0
+   },
+   {
+    "t": 34652,
+    "line": 18,
+    "ch": 0
+   }
+  ]
+ },
+ "anchors": [
+  {
+   "t": 0,
+   "page": 0,
+   "pt": [
+    0.307,
+    0.268
+   ],
+   "pid": "q0tm3quu"
+  },
+  {
+   "t": 2763,
+   "page": 0,
+   "pt": [
+    0.557,
+    0.264
+   ],
+   "pid": "q1xrpopv"
+  },
+  {
+   "t": 5202,
+   "page": 0,
+   "pt": [
+    0.125,
+    0.412
+   ],
+   "pid": "q5qk9nm9"
+  },
+  {
+   "t": 7111,
+   "page": 0,
+   "pt": [
+    0.377,
+    0.408
+   ],
+   "pid": "qkfe846l"
+  },
+  {
+   "t": 9669,
+   "page": 0,
+   "pt": [
+    0.625,
+    0.411
+   ],
+   "pid": "q4dz7wue"
+  },
+  {
+   "t": 11911,
+   "page": 0,
+   "pt": [
+    0.198,
+    0.57
+   ],
+   "pid": "qghndlto"
+  },
+  {
+   "t": 14183,
+   "page": 0,
+   "pt": [
+    0.468,
+    0.574
+   ],
+   "pid": "qbk541fe"
+  },
+  {
+   "t": 16669,
+   "page": 0,
+   "pt": [
+    0.129,
+    0.724
+   ],
+   "pid": "q6ii791m"
+  },
+  {
+   "t": 19028,
+   "page": 0,
+   "pt": [
+    0.391,
+    0.731
+   ],
+   "pid": "qyvv2z1s"
+  },
+  {
+   "t": 21570,
+   "page": 0,
+   "pt": [
+    0.628,
+    0.721
+   ],
+   "pid": "q9t56jxg"
+  },
+  {
+   "t": 23582,
+   "page": 0,
+   "pt": [
+    0.136,
+    0.867
+   ],
+   "pid": "qe4ezfhg"
+  },
+  {
+   "t": 25817,
+   "page": 0,
+   "pt": [
+    0.378,
+    0.876
+   ],
+   "pid": "q1kme1lm"
+  },
+  {
+   "t": 28388,
+   "page": 0,
+   "pt": [
+    0.37,
+    0.731
+   ],
+   "pid": "qohj97rf"
+  },
+  {
+   "t": 30603,
+   "page": 0,
+   "pt": [
+    0.625,
+    0.74
+   ],
+   "pid": "q06z1qt6"
+  },
+  {
+   "t": 32752,
+   "page": 0,
+   "pt": [
+    0.116,
+    0.866
+   ],
+   "pid": "q3yjgst5"
+  },
+  {
+   "t": 34652,
+   "page": 0,
+   "pt": [
+    0.645,
+    0.869
+   ],
+   "pid": "qvfpyj5z"
+  }
+ ]
+}

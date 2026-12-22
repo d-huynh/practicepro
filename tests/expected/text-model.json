@@ -1,0 +1,335 @@
+{
+ "segs": [
+  {
+   "index": 0,
+   "line": 0,
+   "ch": 0,
+   "end": 0,
+   "brk": false,
+   "empty": true,
+   "text": "Intro"
+  },
+  {
+   "index": 1,
+   "line": 4,
+   "ch": 5,
+   "end": 10,
+   "brk": false,
+   "text": "When"
+  },
+  {
+   "index": 2,
+   "line": 4,
+   "ch": 10,
+   "end": 27,
+   "brk": true,
+   "text": "the morning comes"
+  },
+  {
+   "index": 3,
+   "line": 5,
+   "ch": 5,
+   "end": 30,
+   "brk": false,
+   "text": "Sing with me | sing again"
+  },
+  {
+   "index": 4,
+   "line": 6,
+   "ch": 0,
+   "end": 21,
+   "brk": false,
+   "text": "All together now"
+  },
+  {
+   "index": 5,
+   "line": 7,
+   "ch": 0,
+   "end": 20,
+   "brk": false,
+   "text": "Everyone at once",
+   "with": 4
+  },
+  {
+   "index": 6,
+   "line": 10,
+   "ch": 0,
+   "end": 22,
+   "brk": false,
+   "text": "Hallelujah, hallelujah"
+  },
+  {
+   "index": 7,
+   "line": 11,
+   "ch": 0,
+   "end": 19,
+   "brk": false,
+   "text": "Sing it louder"
+  },
+  {
+   "index": 8,
+   "line": 14,
+   "ch": 0,
+   "end": 22,
+   "brk": false,
+   "text": "When the evening falls"
+  },
+  {
+   "index": 9,
+   "line": 15,
+   "ch": 0,
+   "end": 27,
+   "brk": false,
+   "text": "Stay with me and stay again"
+  },
+  {
+   "index": 10,
+   "line": 16,
+   "ch": 0,
+   "end": 17,
+   "brk": false,
+   "text": "All together home"
+  },
+  {
+   "index": 11,
+   "line": 17,
+   "ch": 0,
+   "end": 16,
+   "brk": false,
+   "text": "Everyone at rest"
+  },
+  {
+   "index": 12,
+   "line": 20,
+   "ch": 0,
+   "end": 22,
+   "brk": false,
+   "text": "Hallelujah, hallelujah"
+  },
+  {
+   "index": 13,
+   "line": 21,
+   "ch": 0,
+   "end": 19,
+   "brk": false,
+   "text": "Sing it louder"
+  },
+  {
+   "index": 14,
+   "line": -1,
+   "ch": 0,
+   "end": 0,
+   "brk": false,
+   "empty": true,
+   "fin": true,
+   "text": "End of the piece"
+  }
+ ],
+ "order": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21
+ ],
+ "labels": [
+  "Intro",
+  null,
+  null,
+  "Verse 1",
+  null,
+  null,
+  null,
+  null,
+  null,
+  "Chorus",
+  null,
+  null,
+  null,
+  "Verse 2",
+  null,
+  null,
+  null,
+  null,
+  null,
+  "Chorus"
+ ],
+ "lineParts": [
+  null,
+  null,
+  null,
+  null,
+  "TB",
+  "SA",
+  "",
+  "",
+  null,
+  null,
+  "",
+  "",
+  null,
+  null,
+  "TB",
+  "SA",
+  "",
+  "",
+  null,
+  null,
+  "",
+  ""
+ ],
+ "timeParts": [
+  null,
+  null,
+  null,
+  null,
+  "TB",
+  "SA",
+  "",
+  "",
+  null,
+  null,
+  "",
+  "",
+  null,
+  null,
+  "TB",
+  "SA",
+  "",
+  "",
+  null,
+  null,
+  "",
+  ""
+ ],
+ "copies": [
+  {
+   "li": 19,
+   "src": 9,
+   "same": false,
+   "lines": [
+    20,
+    21
+   ]
+  }
+ ],
+ "mates": [
+  [
+   4,
+   [
+    5
+   ]
+  ]
+ ],
+ "withOf": [
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  6
+ ],
+ "repOf": [
+  [
+   20,
+   {
+    "src": 10,
+    "rep": 0,
+    "sec": 19
+   }
+  ],
+  [
+   21,
+   {
+    "src": 11,
+    "rep": 0,
+    "sec": 19
+   }
+  ]
+ ],
+ "byKey": [
+  [
+   "0:0",
+   0
+  ],
+  [
+   "1:0",
+   0
+  ],
+  [
+   "4:5",
+   1
+  ],
+  [
+   "4:10",
+   2
+  ],
+  [
+   "5:5",
+   3
+  ],
+  [
+   "6:0",
+   4
+  ],
+  [
+   "7:0",
+   5
+  ],
+  [
+   "10:0",
+   6
+  ],
+  [
+   "11:0",
+   7
+  ],
+  [
+   "14:0",
+   8
+  ],
+  [
+   "15:0",
+   9
+  ],
+  [
+   "16:0",
+   10
+  ],
+  [
+   "17:0",
+   11
+  ],
+  [
+   "20:0",
+   12
+  ],
+  [
+   "21:0",
+   13
+  ],
+  [
+   "-1:0",
+   14
+  ]
+ ]
+}

@@ -1,0 +1,80 @@
+{
+ "text": "[Intro]\n[#1]\n\n[Verse 1]\n[TB] When the morning comes\n[SA] Sing with me sing again\n[#5] All together now\n[+] Everyone at once\n\n[Chorus]\nHallelujah, hallelujah\n[mf] Sing it louder\n\n[Verse 2]\nWhen the evening falls\nStay with me and stay again\nAll together home\nEveryone at rest\n\n[Chorus]",
+ "breaks": [
+  [
+   5,
+   18
+  ]
+ ],
+ "anchors": [
+  {
+   "t": 16000,
+   "line": 10,
+   "ch": 0
+  },
+  {
+   "t": 16400,
+   "line": 10,
+   "ch": 0,
+   "parts": "TB"
+  },
+  {
+   "t": 20500,
+   "line": 11,
+   "ch": 0
+  }
+ ],
+ "links": [
+  {
+   "point": 5,
+   "line": 11,
+   "ch": 0
+  }
+ ],
+ "parts": [
+  [
+   4,
+   0
+  ],
+  [
+   5,
+   0
+  ],
+  [
+   5,
+   1
+  ],
+  [
+   6,
+   0
+  ],
+  [
+   7,
+   0
+  ],
+  [
+   10,
+   0
+  ],
+  [
+   11,
+   0
+  ],
+  [
+   14,
+   0
+  ],
+  [
+   15,
+   0
+  ],
+  [
+   16,
+   0
+  ],
+  [
+   17,
+   0
+  ]
+ ]
+}
