@@ -1,11 +1,18 @@
 name: Tests
 on:
   push:
-    branches: [main, 'claude/**']
+    branches: [main]
 permissions:
   contents: read
 jobs:
   test:
+    name: ${{ matrix.on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { on: Desktop and Android, browser: chromium, projects: --project=live --project=next --project=android }
+          - { on: iPhone, browser: webkit, projects: --project=iphone --project=iphone-next }
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -16,7 +23,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build:next
-      - run: npx playwright install --with-deps chromium webkit
-      - run: npx playwright test
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npx playwright test ${{ matrix.projects }}
         env:
           IPHONE: '1'

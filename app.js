@@ -3035,7 +3035,8 @@ async function loadTrack(id) {
   if (!blob && audio.error) toast(navigator.onLine === false ? tx('You’re offline and this part isn’t saved on this device. Turn on “Available offline” for it next time.') : tx('Could not load this part from the server.'), 5000);
   applySpeed();
   const t = piece.tracks.find(x => x.id === id);
-  if (!view && t && isFinite(audio.fileDuration) && Math.round(audio.fileDuration * 1000) !== t.durationMs) { t.durationMs = Math.round(audio.fileDuration * 1000); savePiece(); }
+  // Safari can report a length of 0 for a moment while a file loads: that must not replace the saved length.
+  if (!view && t && audio.fileDuration > 0 && isFinite(audio.fileDuration) && Math.round(audio.fileDuration * 1000) !== t.durationMs) { t.durationMs = Math.round(audio.fileDuration * 1000); savePiece(); }
   if (!view) await prepExtras(t);
   applySegs();
   if (posMs) try { audio.currentTime = posMs / 1000; } catch {}

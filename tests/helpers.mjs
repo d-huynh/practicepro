@@ -6,10 +6,10 @@ import { join } from 'node:path';
 // The Safari engine can't store files (Blobs) in IndexedDB in a private window, and Playwright's normal test context is one.
 // So the iPhone tests use a real profile folder, like the app on a phone.
 export const test = base.extend({
-  context: async ({ context, browserName, contextOptions, headless, baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale }, use) => {
+  context: async ({ context, browserName, contextOptions, headless, baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, serviceWorkers }, use) => {
     if (browserName !== 'webkit') return use(context);
     const dir = mkdtempSync(join(tmpdir(), 'pp-webkit-'));
-    const own = await webkit.launchPersistentContext(dir, { ...contextOptions, headless, baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale });
+    const own = await webkit.launchPersistentContext(dir, { ...contextOptions, headless, baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, serviceWorkers });
     await use(own);
     await own.close(); rmSync(dir, { recursive: true, force: true });
   },

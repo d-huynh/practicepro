@@ -32,8 +32,10 @@ test.describe('at home, with the audio', () => {
     await start(page); await openExample(page);
     await inApp(page, '(loopA = 2000, loopB = 3000, updateLoopBtn(), seekTo(2500))');
     await page.locator('#playBtn').click();
-    await page.waitForTimeout(2500);
-    const t = await now(page); expect(t).toBeGreaterThan(1900); expect(t).toBeLessThan(3200);
+    // Somewhere the time has to jump back from the loop's end to its start.
+    let last = 0, back = null;
+    await expect.poll(async () => { const t = await now(page); if (back == null && t < last - 400) back = t; last = t; return back; }, { intervals: [60], timeout: 12000 }).not.toBeNull();
+    expect(back).toBeGreaterThan(1800); expect(back).toBeLessThan(2700);
   });
   test('“Tap moves only” does not start the audio', async ({ page }) => {
     await start(page); await openExample(page);
@@ -118,6 +120,7 @@ async function online(page, lock) {
 }
 
 test.describe('playlists', () => {
+  test.use({ serviceWorkers: 'block' });   // in Safari's engine, requests of a page under a service worker can't be answered by the test
   test('open by link, download a song with its score', async ({ page }) => {
     await start(page); const o = await online(page);
     await page.goto('about:blank'); await page.goto('./#pl=' + CODE);
