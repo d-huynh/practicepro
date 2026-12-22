@@ -469,9 +469,10 @@ function ownTimeFor(a, p) {
 }
 let recOn = false, recFor = '';   // Edit: the record button is on (Next and its row show); recFor keeps the “For” choice while it is off
 let editFor = '';   // Edit mode: which part new timings are for ('' = all)
+const playingParts = () => videoOnly() ? nameParts(curVideo()?.name) : trackParts(piece.tracks.find(x => x.id === activeTrack));
 function practicePart() {
   if (!piece) return '';
-  const codes = videoOnly() ? nameParts(curVideo()?.name) : trackParts(piece.tracks.find(x => x.id === activeTrack));
+  const codes = playingParts();
   const bases = [...new Set(codes.map(c => c[0]).filter(c => 'SATB'.includes(c)))];
   const my = ls.get('myPart', '');
   if (bases.length === 1) return bases[0];
@@ -479,10 +480,15 @@ function practicePart() {
   return my && 'SATB'.includes(my) ? my : '';
 }
 const curPart = () => pracLook() ? practicePart() : editFor;
+// The full mix is playing (Tutti, or a track marked S, A, T and B). Dan 2026-12-22: the words then light up for every
+// part, also when the singer has a voice set; the marker on the score stays with the singer's own staff and points.
+function fullMix() { const c = piece ? playingParts() : []; return c.includes('F') || [...'SATB'].every(v => c.some(x => x[0] === v)); }
+const textPart = () => pracLook() && fullMix() ? '' : curPart();
+const partIn = md => md ? textPart() : curPart();   // md = the text's model, null = the score
 // Dim lyric lines meant for other parts.
 function applyPartDim(root = scoreEl) {
-  const p = curPart();
-  root.querySelectorAll('[data-parts]').forEach(el => el.classList.toggle('other', !!p && !!el.dataset.parts && !overlaps(el.dataset.parts, p)));
+  const tp = textPart(), sp = curPart();
+  root.querySelectorAll('[data-parts]').forEach(el => { const p = el.matches('.dot') ? sp : tp; el.classList.toggle('other', !!p && !!el.dataset.parts && !overlaps(el.dataset.parts, p)); });
 }
 // All / S / A / T / B toggles; any combination, none = All.
 // With presets: quick picks S+A and T+B.
@@ -749,7 +755,7 @@ function lyricModel(sc) {
 const timeSeg = (md, k) => md?.segs[k]?.with ?? k;
 // The segs that light up with those in ks: whole groups. cur: lines the singer sings; oth: the group's other lines.
 function groupLit(md, ks) {
-  const p = pracLook() ? curPart() : '', cur = new Set(), oth = new Set();
+  const p = pracLook() ? textPart() : '', cur = new Set(), oth = new Set();
   for (const k0 of ks) {
     const k = timeSeg(md, k0), g = [k, ...(md.mates.get(k) || [])];
     const mine = g.filter(x => { const lp = md.lineParts[md.segs[x].line]; return !p || !lp || overlaps(lp, p); });
@@ -1254,7 +1260,7 @@ function navBuild() {
   if (navSecs.length < 2) { navSecs = []; return; }
   // Start time of each section in what is playing now (this verse, this voice part).
   const vc = verses(), fwd = vc && vc.md === md && vc.v > 0 ? vc.map.fwd : null;
-  const an = src.an, r = routeSegs(an, md, fwd), p = curPart(), secOf = new Map();
+  const an = src.an, r = routeSegs(an, md, fwd), p = textPart(), secOf = new Map();
   navSecs.forEach((x, k) => x.segs.forEach(i => secOf.set(i, k)));
   an.forEach((a, k) => { const sk = secOf.get(r[k]); if (sk == null || !forPart(a, p, md)) return; const x = navSecs[sk]; if (x.t == null || a.t < x.t) x.t = a.t; });
   // "[Chorus = Ch]" once: every later [Chorus] gets the same short name.
@@ -2831,7 +2837,7 @@ async function loadTrack(id) {
     if (ref && ref.id !== id && ownerOf(t) === null && ownerOf(ref) === null && ref.durationMs && Math.abs(ref.durationMs - d) > 1000 && piece.anchors.length) toast((d > ref.durationMs ? tx('This track is {time} longer than the one the timings were made with, so they may drift.', { time: fmt(Math.abs(ref.durationMs - d)) }) : tx('This track is {time} shorter than the one the timings were made with, so they may drift.', { time: fmt(Math.abs(ref.durationMs - d)) })), 5000);
   }
   if (wasPlaying) audio.play().catch(() => {});
-  renderTracks(); updateTimes(); applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); curIdx = -2; compIdx = -2; tick();
+  renderTracks(); updateTimes(); applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); lastAlso = null; curIdx = -2; compIdx = -2; tick();
   if (swapped) { refreshGutter(); highlight(true); navSoon(); if (tpOpen) renderTPanel(); if (mode !== 'practice') toast(timingState(t)); }
   renderTrackRow();
   if (pracLook() && (model?.secTracks?.some(Boolean) || (splitOn() && compModel?.secTracks?.some(Boolean)))) { if (piece.score?.kind === 'lyrics') renderLyrics(); if (compModel) renderComp(); navSoon(); }
@@ -2878,9 +2884,9 @@ function nowMs() { return (audio.currentTime || 0) * 1000; }
 // so the singer can follow along while waiting for their turn.
 let othIdx = -1;
 function othIdxAt(t) {
-  if (!pracLook() || !isLyrics() || !model || !curPart()) return -1;
+  if (!pracLook() || !isLyrics() || !model || !textPart()) return -1;
   const a = piece.anchors; let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
-  return r > curIdx && !forPart(a[r], curPart(), model) ? r : -1;
+  return r > curIdx && !forPart(a[r], textPart(), model) ? r : -1;
 }
 // Practice with a voice part, score points (Dan 2026-12-20): while other parts sing and the singer waits, the
 // score marker follows the other parts' points (a fainter marker on their staff) instead of standing still.
@@ -2915,7 +2921,7 @@ function markOther() {
 }
 function findIdx(t) {
   const a = piece.anchors; let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
-  const p = curPart(), md = isLyrics() ? model : null, bad = mode === 'sync' && md ? badTimes() : null;
+  const md = isLyrics() ? model : null, p = partIn(md), bad = mode === 'sync' && md ? badTimes() : null;
   while (r >= 0 && (!forPart(a[r], p, md) || bad?.has(a[r]))) r--;
   return r;
 }
@@ -3369,7 +3375,7 @@ function clearTimes(seg, scope, blk) {
   toast((editFor ? txn('Cleared {n} timings for {parts}. Undo brings them back.', n, { parts: partsLabel(editFor) }) : txn('Cleared {n} timings. Undo brings them back.', n)), 4200);
 }
 // Next timing after index i that the current part follows.
-function nextFor(a, i, md) { const p = curPart(); let k = i + 1; while (k < a.length && !forPart(a[k], p, md)) k++; return k; }
+function nextFor(a, i, md) { const p = partIn(md); let k = i + 1; while (k < a.length && !forPart(a[k], p, md)) k++; return k; }
 // After a section without words ([Intro]): where the words start. The singer's next timing, or an earlier line
 // that another part sings (S+A start the verse, T+B join later): the section ends there for everyone.
 function wordsAt(a, i, md) {
@@ -3879,7 +3885,7 @@ function linkTypedBars(oldSc, oldMd, lm) {
   }
   if (done.length) { const p = done[done.length - 1][1]; requestAnimationFrame(() => setTimeout(() => showCompPoint(p), 300)); }
   if (none.length) toast(txn('No point in the PDF for bar {list}.', none.length, { list: none.join(', ') }), 5000);
-  else if (unknown) { if (barHintFor !== piece.id) { barHintFor = piece.id; toast(tx('To link bar numbers to points, first use “Detect bar numbers (all pages)” in the PDF’s Staves menu.'), 6000); } }
+  else if (unknown) { if (barHintFor !== piece.id) { barHintFor = piece.id; toast(tx('To link bar numbers to points, first use Bar › “Detect bar numbers” above the PDF.'), 6000); } }
   else if (kept.length) toast(tx('Bar {bar}: the line keeps point {n}, which was picked for it.', { bar: kept[0][0], n: kept[0][1] + 1 }), 4200);
   else if (done.length > 1) toast(changed ? txn('Linked {n} bar numbers to their points. Undo takes the links away.', done.length) : txn('{n} bar numbers match their points.', done.length), 4200);
   else if (done.length) toast(changed ? tx('Bar {bar} linked to point {n}. Undo takes the link away.', { bar: done[0][0], n: done[0][1] + 1 }) : tx('Bar {bar} is at point {n}.', { bar: done[0][0], n: done[0][1] + 1 }), 4200);
@@ -4681,9 +4687,6 @@ function updatePointsHint() {
   if (ptOn()) $('#hint').textContent = selPoint != null && selPoint < n - 1
     ? tx('Tap the page to insert a point after {n}.', { n: selPoint + 1 })
     : tx('Tap the page to add point {n}. Tap a number to select it, drag it to move it.', { n: n + 1 });
-  $('#ptDelBtn').textContent = selPoint != null && n ? tx('Remove point {n}', { n: selPoint + 1 }) : tx('Remove point');
-  $('#ptDelBtn').disabled = selPoint == null || !n;
-  $('#ptUndoBtn').disabled = $('#stUndoBtn').disabled = !pointsUndo.length; $('#ptRedoBtn').disabled = $('#stRedoBtn').disabled = !pointsRedo.length;
   updatePointCtx();
 }
 // The selected point's bar number, counted across the whole score (every page, top to bottom, in order), not
@@ -4703,15 +4706,39 @@ function pointBar(sc, q) {
   for (let i = 0; i < bars.length - 1; i++) if (x <= bars[i + 1]) return nums[i];
   return nums.at(-1);
 }
-// A context toolbar below the main one, for the selected point: page, point number, bar.
-// Shown in Edit points, and in Sync (timing) too, where tapping a point picks it for display.
+// The context toolbar below the main one (Dan, Dec 22): Page, Point and Bar show where you are, and a tap on one
+// unfolds its tools beside it; Undo and Redo stay at the right. Page is the page in view (what its tools work on);
+// Point is the selected point and Bar the bar it is in.
+let ctxOpen = null;   // 'page' | 'point' | 'bar'
+const ctxOn = () => isPages() && (mode === 'points' || mode === 'sync');
 function updatePointCtx() {
-  const r = $('#ptCtxRow'); if (!r) return;
-  const pts = points(), timing = isPages() && !staffOn() && (mode === 'points' || mode === 'sync');
-  const show = timing && selPoint != null && selPoint < pts.length;
-  r.hidden = !show; if (!show) return;
-  const q = pts[selPoint], bar = pointBar(piece.score, q);
-  $('#ptCtxInfo').textContent = tx('Page {page} · Point {n} · Bar {bar}', { page: q.page + 1, n: selPoint + 1, bar: bar != null ? bar : '?' });
+  const r = $('#ptCtxRow'), on = ctxOn();
+  r.hidden = !on; if (!on) return;
+  const pts = points(), q = selPoint != null ? pts[selPoint] : null, bar = q && pointBar(piece.score, q);
+  const page = pageInView()?.n ?? q?.page ?? 0, locked = pageLocked(page);
+  $('#ctxPageBtn').textContent = tx('Page {n}', { n: page + 1 }) + (locked ? ' 🔒' : '');
+  $('#ctxPointBtn').textContent = tx('Point {n}', { n: q ? selPoint + 1 : '–' });
+  $('#ctxBarBtn').textContent = tx('Bar {n}', { n: bar ?? '–' });
+  for (const b of r.querySelectorAll('.ctxbtn')) {
+    const open = b.dataset.ctx === ctxOpen;
+    b.setAttribute('aria-expanded', String(open)); $('#' + b.getAttribute('aria-controls')).hidden = !open;
+  }
+  $('#ctxLockBtn').textContent = locked ? tx('Unlock') : tx('Lock');
+  $('#ctxLockBtn').title = locked ? tx('Locked: Detect leaves this page alone') : tx('Lock this page so Detect leaves it alone');
+  $('#stHandlesBtn').setAttribute('aria-pressed', String(staffOn() && stHandles()));
+  $('#ptAddBtn').hidden = mode === 'points';
+  $('#ptAddBtn').setAttribute('aria-pressed', String(ptOn()));
+  $('#ptDelBtn').disabled = !q;
+  $('#ptDelBtn').setAttribute('aria-label', q ? tx('Remove point {n}', { n: selPoint + 1 }) : tx('Remove point'));
+  $('#barOffBtn').setAttribute('aria-pressed', String(!!barSel));
+  $('#ptUndoBtn').disabled = !pointsUndo.length; $('#ptRedoBtn').disabled = !pointsRedo.length;
+  syncDetectBtn();
+}
+// Unfolds one group (null = none) and brings its button to the left edge, so its tools show on a narrow screen.
+function openCtx(which) {
+  ctxOpen = which; updatePointCtx();
+  const box = $('#ctxScroll'), b = which && box.querySelector(`[data-ctx="${which}"]`);
+  box.scrollLeft = b ? box.scrollLeft + b.getBoundingClientRect().left - box.getBoundingClientRect().left : 0;
 }
 function editPoints(fn) {
   const lv = viewsOf(piece).lv;
@@ -5094,16 +5121,18 @@ const lyPartsAt = (sy, k, l, x, c) => { const ss = lySecs(sy, k, l, c); return (
 const lyAll = sy => [...(sy.ly || []).map((l, j) => ({ l, k: '', j })), ...sy.staves.flatMap((s, k) => (s.ly || []).map((l, j) => ({ l, k, j })))].sort((a, b) => a.l.y - b.l.y);
 const lyPN = p => p === 'SATB' ? tx('All') : p ? partsLabel(p) : '?';
 // Every line of words the singer sings at the current point (Dan 2026-12-22): one per place in the system (above, between
-// or under the staves), so a line for S+A and one for S alone both light up; within a place, the verse's line.
+// or under the staves) and voices, so a line for S+A and one for S alone both light up; of several verses, the current one.
+// With the full mix, every part's lines.
 function lyricBands(cur, sc, t) {
   if (!cur?.pt || cur.page == null || !sc || sc.kind === 'lyrics' || mode !== 'practice') return [];
   const sy = systemAt(sc, cur.page, cur.pt[1]); if (!sy) return [];
-  const x = cur.pt[0], c = cropOf(sc, cur.page), part = practicePart(), div = practiceDiv(part), full = sysParts(sy) || 'SATB';
+  const x = cur.pt[0], c = cropOf(sc, cur.page), mix = fullMix(), part = mix ? '' : practicePart(), div = practiceDiv(part), full = sysParts(sy) || 'SATB';
   // Lines whose box reaches the point (a little slack: points sit just before the note).
   const all = lyAll(sy), here = all.filter(o => { const [a, b] = lyReach(o.l, c); return x >= a - 0.02 && x <= b + 0.01; });
   const pt = o => lyPartsAt(sy, o.k, o.l, Math.max(x, lySpan(o.l, c)[0]), c);
   let mine;
-  if (part) {
+  if (mix) mine = here;   // every part's words
+  else if (part) {
     mine = here.filter(o => overlaps(pt(o), part));
     // Old layouts: words detected under one staff only were everyone's.
     if (!mine.length && all.every(o => o.l.ps == null && !o.l.sp) && new Set(all.map(o => o.k)).size === 1) mine = here;
@@ -5116,7 +5145,7 @@ function lyricBands(cur, sc, t) {
   }
   // The verse: a line numbered for it, else the unnumbered lines by order (one line = every verse).
   const v = verseNow(t) + 1, places = new Map();
-  for (const o of mine) { const g = lyGap(sy, o.l); places.set(g, [...(places.get(g) || []), o]); }
+  for (const o of mine) { const g = lyGap(sy, o.l) + pt(o); places.set(g, [...(places.get(g) || []), o]); }
   const hits = [...places.values()].map(ls_ => {
     const rest = ls_.filter(o => !o.l.v?.length);
     return ls_.find(o => o.l.v?.includes(v)) || (rest.length === 1 && ls_.length === 1 ? rest[0] : rest[v - 1 - ls_.filter(o => o.l.v?.length && Math.min(...o.l.v) < v).length]);
@@ -5131,7 +5160,9 @@ function lyricBands(cur, sc, t) {
 }
 let staffEdit = false;
 const staffOn = () => staffEdit && (mode === 'points' || mode === 'sync') && isPages();
-function setPtEdit(on) { ptEdit = on; if (on) staffEdit = false; setMode(mode, true); }
+function setPtEdit(on) { ptEdit = on; if (on) staffEdit = false; setMode(mode, true); if (on) openCtx('point'); }
+// Page and bar tools show their result on the staves, so they switch to Staves first.
+function enterStaves() { if (staffOn()) return; staffEdit = true; ptEdit = false; renderStaves(); }
 // The page most in view, and the spot (fraction of its height) in the middle of the view.
 function pageInView() {
   const box = main.getBoundingClientRect(), mid = (box.top + box.bottom) / 2;
@@ -5191,28 +5222,24 @@ function syncPdfBar() {
   $('#staffRow').hidden = !st;
   $('#marginRow').hidden = mode !== 'margins';
   $('#pdfBar').hidden = mode === 'practice' || ['#ptEditRow', '#pointsRow', '#staffRow', '#marginRow'].every(x => $(x).hidden);
-  $('#ptUndoBtn').disabled = $('#stUndoBtn').disabled = !pointsUndo.length; $('#ptRedoBtn').disabled = $('#stRedoBtn').disabled = !pointsRedo.length;
   main.classList.toggle('stedit', st);
   main.classList.toggle('stprev', st && stPrev());
   main.classList.toggle('stdraw', st && stDraw);
   $('#stPrevBtn').setAttribute('aria-pressed', stPrev() ? 'true' : 'false');
-  $('#stHandlesBtn').setAttribute('aria-pressed', stHandles() ? 'true' : 'false');
-  if (st) syncDetectBtn();
   updatePointCtx();
 }
-// Staves toolbar: Detect reads the page in view and says which one; pressed again on that page it tries looser settings.
+// Page › Detect systems reads the page in view; pressed again on that page it tries looser settings.
 function syncDetectBtn() {
   const b = $('#stDetectBtn');
-  // With a staff picked, the toolbar button re-detects that staff's system.
+  // With a staff picked, the button re-detects that staff's system.
   if (stSel && stSel.j == null && stSelEl()) { b.textContent = tx('Re-detect system'); b.title = tx('Detect the picked system again'); return; }
   const v = pageInView(); if (!v) return;
-  if (pageLocked(v.n)) { b.textContent = tx('Page {n} locked', { n: v.n + 1 }); b.title = tx('Unlock the page (its 🔒 button) to detect it again'); return; }
-  const again = detectTry.has(piece.id + ':' + v.n), many = scoreEl.querySelectorAll('.page').length > 1;
-  b.textContent = again ? (many ? tx('Try again, page {n}', { n: v.n + 1 }) : tx('Try again')) : (many ? tx('Detect page {n}', { n: v.n + 1 }) : tx('Detect'));
-  b.title = again ? tx('Detect the staves on this page again, with looser settings') : tx('Find the staves on this page');
+  const again = detectTry.has(piece.id + ':' + v.n);
+  b.textContent = again ? tx('Try again') : tx('Detect systems');
+  b.title = pageLocked(v.n) ? tx('Unlock the page to detect it again') : again ? tx('Detect the staves on this page again, with looser settings') : tx('Find the staves on this page');
 }
-let detLblRaf = 0;
-main.addEventListener('scroll', () => { if (!staffOn() || detLblRaf) return; detLblRaf = requestAnimationFrame(() => { detLblRaf = 0; syncDetectBtn(); }); }, { passive: true });
+let ctxRaf = 0;
+main.addEventListener('scroll', () => { if (ctxRaf || !ctxOn()) return; ctxRaf = requestAnimationFrame(() => { ctxRaf = 0; if (piece) updatePointCtx(); }); }, { passive: true });
 const stPrev = () => ls.get('stPreview', false);
 // "Handles" on (remembered on this device): every staff shows its handles, not only the picked one.
 const stHandles = () => ls.get('stHandles', false);
@@ -5247,7 +5274,7 @@ function renderStaves() {
   $('#hint').textContent = stDraw ? tx('Drag over the words that were missed to draw a box around them.')
     : barSel ? tx('Tap the number of a bar that should not count, such as a pickup bar. Tap it again to count it. Tap the page when done.')
     : any ? tx('Tap a staff or a dashed line of text for its tools; tap it again for all its settings. Drag a label to move it. A missed line of words: ⋮ › Draw a text box.')
-    : tx('No staves yet. Tap Detect, or use ⋮ to detect every page or add a treble and bass staff.');
+    : tx('No staves yet. Tap Page › Detect systems, or use ⋮ to detect every page or add a treble and bass staff.');
   // Lines of text nobody sings yet (no voices on their staves or picked): flagged red with '?'.
   const noP = Object.entries(sc.systems || {}).reduce((m, [key, list]) => m + list.reduce((m2, sy) => m2 + lyAll(sy).filter(o => lySecs(sy, o.k, o.l, cropOf(sc, +key)).some(x => !x.ps)).length, 0), 0);
   if (noP && !stDraw && !barSel) $('#hint').textContent = txn('{n} lines of text have no voices yet (red ?): tap one, then its chip.', noP) + ' ' + $('#hint').textContent;
@@ -5338,7 +5365,7 @@ function pickBars(n, si) { stSel = null; stDraw = false; barSel = { n, si }; ren
 function toggleBar(n, si, i) {
   editStaff(n, si, (st, sy) => { const nc = sy.nc?.includes(i) ? sy.nc.filter(x => x !== i) : [...(sy.nc || []), i].sort((a, b) => a - b); if (nc.length) sy.nc = nc; else delete sy.nc; });
 }
-// ⋮ › Bars that don't count: numbers the bars of the system in the middle of the view (else the page's first with bars).
+// Bar › Bars that don't count: numbers the bars of the system in the middle of the view (else the page's first with bars).
 function uncountedBars() {
   const v = pageInView(); if (!v) return;
   const list = pageSystems(piece.score, v.n), has = sy => sy?.bars?.length > 1, at = systemAt(piece.score, v.n, v.y), sy = has(at) ? at : list.find(has);
@@ -5876,7 +5903,22 @@ function addDrawnLine(n, y, hh, xs) {
   suggestWords();
   toast(to === '' ? tx('Line of text added for the whole system. Tap it again to set who sings it.') : tx('Line of text added to staff {n}. Tap it again to set who sings it and whose words they are.', { n: k + 1 }), 4000);
 }
-$('#ptStaffBtn').onclick = () => { staffEdit = !staffEdit; if (staffEdit) ptEdit = false; renderStaves(); if (!staffEdit) setMode(mode, true); };
+$('#ptStaffBtn').onclick = () => { enterStaves(); openCtx('page'); };
+$('#ctxScroll').addEventListener('click', e => {
+  const b = e.target.closest('.ctxbtn'); if (!b) return;
+  const which = b.dataset.ctx === ctxOpen ? null : b.dataset.ctx;
+  if (which === 'point' && staffOn()) { staffEdit = false; setMode(mode, true); }   // points are hidden while staves are edited
+  openCtx(which);
+});
+$('#ctxLockBtn').onclick = () => { const v = pageInView(); if (v) toggleLock(v.n); };
+$('#ptAddBtn').onclick = () => setPtEdit(!ptEdit);
+$('#barDetectBtn').onclick = e => {
+  const v = pageInView(); if (!v) return;
+  const run = all => { enterStaves(); detectBars(all); };
+  if (scoreEl.querySelectorAll('.page').length < 2) return run(false);
+  toolMenu(e.currentTarget, [[tx('This page ({n})', { n: v.n + 1 }), () => run(false)], [tx('All pages'), () => run(true)]]);
+};
+$('#barOffBtn').onclick = () => { if (barSel) { barSel = null; renderStaves(); } else { enterStaves(); uncountedBars(); } };
 $('#ptEditBtn').onclick = () => setPtEdit(!ptEdit);
 $('#ptDoneBtn').onclick = () => setPtEdit(false);
 // Point preview (dashed markers on each staff) on/off; remembered on this device. The system highlight stays.
@@ -5890,25 +5932,21 @@ syncPtPrev();
 $('#ptFullBtn').onclick = $('#stFullBtn').onclick = () => { pdfFull = !pdfFull; syncPdfBar(); };
 $('#ptrFullBtn').onclick = () => { ptrFull = !ptrFull; syncPdfBar(); };
 $('#stDoneBtn').onclick = () => { staffEdit = false; setMode(mode, true); };
-$('#stUndoBtn').onclick = () => $('#ptUndoBtn').click();
 $('#stDetectBtn').onclick = () => {
   if (stSel && stSel.j == null && stSelEl()) return redetectSystem(stSel.n, stSel.si);
   const v = pageInView(); if (!v) return;
-  if (pageLocked(v.n)) return toast(tx('Page {n} is locked. Tap its 🔒 button to unlock it.', { n: v.n + 1 }));
-  detectStaves(false, v.n);
+  if (pageLocked(v.n)) return toast(tx('Page {n} is locked. Tap Page › Unlock first.', { n: v.n + 1 }));
+  enterStaves(); detectStaves(false, v.n);
 };
 $('#stPrevBtn').onclick = () => { ls.set('stPreview', !stPrev()); renderStaves(); };
-$('#stHandlesBtn').onclick = () => { ls.set('stHandles', !stHandles()); renderStaves(); };
+$('#stHandlesBtn').onclick = () => { ls.set('stHandles', !(staffOn() && stHandles())); if (stHandles()) ls.set('stPreview', false); enterStaves(); renderStaves(); };
 // ⋮ menus of the score toolbar: the tools needed now and then.
 $('#ptMoreBtn').onclick = e => toolMenu(e.currentTarget, [[tx('Margins'), () => setMode('margins')]]);
 $('#stMoreBtn').onclick = e => {
   const items = [
     [tx('Draw a text box'), () => { stDraw = true; stSel = null; renderStaves(); }],
     [tx('Detect all pages'), () => detectStaves(true)],
-    [tx('Add staves'), addStaves],
-    [tx('Detect bar numbers'), () => detectBars(false)],
-    ...(scoreEl.querySelectorAll('.page').length > 1 ? [[tx('Detect bar numbers (all pages)'), () => detectBars(true)]] : []),
-    [tx('Bars that don’t count (pickup)'), uncountedBars]
+    [tx('Add staves'), addStaves]
   ];
   const sel = stSel && stSel.j == null && piece.score.systems?.[stSel.n]?.[stSel.si];
   if (sel) {
@@ -5984,7 +6022,7 @@ function keepVoices(sy, o) {
 }
 async function redetectSystem(n, si) {
   const old = piece.score.systems?.[n]?.[si]; if (!old) return;
-  if (pageLocked(n)) return toast(tx('Page {n} is locked. Tap its 🔒 button to unlock it.', { n: n + 1 }));
+  if (pageLocked(n)) return toast(tx('Page {n} is locked. Tap Page › Unlock first.', { n: n + 1 }));
   const btn = $('#stDetectBtn'); btn.disabled = true;
   try { await redetectIn(n, si, old); } finally { btn.disabled = false; }
 }
@@ -6522,7 +6560,7 @@ async function systemsOf(n, level = 0) {
 async function detectStaves(all, page) {
   const every = all ? [...scoreEl.querySelectorAll('.page')].map(pg => +pg.dataset.p) : [page];
   const pages = every.filter(n => !pageLocked(n)), locked = every.length - pages.length;
-  if (!pages.length) { if (locked) toast(all ? tx('Every page is locked.') : tx('Page {n} is locked. Tap its 🔒 button to unlock it.', { n: page + 1 })); return; }
+  if (!pages.length) { if (locked) toast(all ? tx('Every page is locked.') : tx('Page {n} is locked. Tap Page › Unlock first.', { n: page + 1 })); return; }
   const btn = all ? $('#stMoreBtn') : $('#stDetectBtn'); if (btn) btn.disabled = true;
   const tk = piece.id + ':' + page, level = all ? 0 : detectTry.has(tk) ? (detectTry.get(tk) + 1) % DETECT_LEVELS.length : 0;
   if (!all) detectTry.set(tk, level);
@@ -6557,7 +6595,7 @@ async function detectBars(all) {
   if (!all && page == null) return;
   const every = (all ? Object.keys(sc.systems || {}).map(Number) : [page]).filter(n => pageSystems(sc, n).length);
   const pages = every.filter(n => !pageLocked(n)), locked = every.length - pages.length;
-  if (!pages.length) return toast((locked ? (all ? tx('Every page is locked.') : tx('Page {n} is locked. Tap its 🔒 button to unlock it.', { n: page + 1 })) : tx('No systems found yet. Detect them first.')), 4000);
+  if (!pages.length) return toast((locked ? (all ? tx('Every page is locked.') : tx('Page {n} is locked. Tap Page › Unlock first.', { n: page + 1 })) : tx('No systems found yet. Detect them first.')), 4000);
   const btn = $('#stMoreBtn'); if (btn) btn.disabled = true;
   try {
     let ns = 0, nb = 0;
@@ -6762,7 +6800,7 @@ function compTick(t, force) {
   if (!splitOn() || compMain.hidden) return;
   const a = compAnchors(); let lo = 0, hi = a.length - 1, i = -1;
   while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { i = m; lo = m + 1; } else hi = m - 1; }
-  { const p = curPart(); while (i >= 0 && !forPart(a[i], p, compModel)) i--; }
+  { const p = partIn(compModel); while (i >= 0 && !forPart(a[i], p, compModel)) i--; }
   if (introOver(a, i, t, compModel)) i = -1;
   const oi = compModel ? -1 : othPtAt(a, i, t);
   if (i === compIdx && oi === compOth && !force) return;
@@ -6775,7 +6813,7 @@ function compTick(t, force) {
     if (cs >= 0) {
       const also = pracLook() ? litWith(a, i, compModel, route) : [];
       const lit = groupLit(compModel, [cs, ...also]);
-      lit.cur.forEach(k => lightRow(compSegEls[k], true)); lit.oth.forEach(k => softRow(compSegEls[k])); follow(compSegEls[Math.min(cs, ...also)], false, null, compMain);
+      lit.cur.forEach(k => lightRow(compSegEls[k], true)); lit.oth.forEach(k => softRow(compSegEls[k])); follow(litTop(compSegEls, cs, also, compMain), false, null, compMain);
     }
     return;
   }
@@ -6898,17 +6936,31 @@ function lightRow(el, whole) {
 // "at the same time" = the same start, or within a second of each other when the lines are for different voices (they
 // are timed in separate passes). r = routeSegs(a, md); returns segment indexes besides a[i]'s own.
 const TOGETHER = 1000;
+// Every part at once (the full mix, or no voice picked): parts also come in one after the other ("[S+A] …", then
+// "[T+B] …" three seconds later). A line then stays lit until one of its own voices starts another line, or until
+// any voice has started two more lines (its singers are simply resting by then).
 function litWith(a, i, md, r) {
   const out = [], lead = md.segs[r[i]]; if (!lead || lead.fin) return out;
-  const p = curPart(), off = offTrackLines(md), tag = x => { const v = anchorParts(x, md); return v === 'SATB' ? '' : v; };
+  const p = textPart(), off = offTrackLines(md), tag = x => { const v = anchorParts(x, md); return v === 'SATB' ? '' : v; };
   const last = new Map([[tag(a[i]), a[i].t]]);   // per voice tag, only its latest line counts
-  for (let j = i - 1; j >= 0 && a[j].t >= a[i].t - TOGETHER; j--) {
-    const x = a[j], sg = md.segs[r[j]]; if (!sg || sg.fin || off.has(sg.line) || !forPart(x, p, md)) continue;
-    const g = tag(x); if (!last.has(g)) last.set(g, x.t);
-    if (x.t !== last.get(g) || ((sg.empty || lead.empty) && x.t !== a[i].t)) continue;
+  const later = new Map([[lead.line, { t: a[i].t, v: tag(a[i]) || 'SATB' }]]);   // the lines started since (one with several times counts once)
+  for (let j = i - 1; j >= 0; j--) {
+    const x = a[j], near = x.t >= a[i].t - TOGETHER; if (!near && (p || lead.empty)) break;
+    const sg = md.segs[r[j]]; if (!sg || sg.fin || off.has(sg.line) || !forPart(x, p, md)) continue;
+    const g = tag(x), v = g || 'SATB', since = [...later].filter(([li, y]) => li !== sg.line && y.t > x.t + TOGETHER).map(y => y[1]);
+    if ([...'SATB'].some(c => since.filter(y => y.v.includes(c)).length > 1)) break;
+    later.set(sg.line, { t: x.t, v: normParts(v + (later.get(sg.line)?.v || '')) });
+    if (!last.has(g)) last.set(g, x.t);
+    if (x.t !== last.get(g) || since.some(y => overlaps(y.v, v)) || ((sg.empty || lead.empty) && x.t !== a[i].t)) continue;
     if (sg.line !== lead.line && !out.includes(sg.index)) out.push(sg.index);
   }
   return out;
+}
+// The lit line the view follows: the topmost, unless that is so far above the newest one that both don't fit.
+function litTop(els, cs, also, box) {
+  const y = k => els[k]?.getBoundingClientRect().top ?? Infinity, y0 = y(cs);
+  const near = also.filter(k => { const d = y0 - y(k); return d > 0 && d < box.clientHeight * 0.4; });
+  return els[near.length ? Math.min(cs, ...near) : cs];
 }
 function highlight(force) {
   if (!piece || !piece.score) return;
@@ -6932,7 +6984,7 @@ function highlight(force) {
       const lit = groupLit(model, hc >= 0 && mode !== 'breaks' ? [hc, ...also] : []); grpOth = lit.oth;
       lit.cur.forEach(k => lightRow(segEls[k], pl));
       if (ns >= 0 && ns !== hc && (!pl || rr)) for (const k of [ns, ...(model.mates.get(ns) || [])]) segEls[k]?.classList.add(rr ? 'rrnext' : 'next');
-      const target = rr ? (ns >= 0 ? segEls[ns] : null) : (cs >= 0 && mode !== 'breaks') ? segEls[Math.min(cs, ...also)] : (mode === 'sync' && ns >= 0 ? segEls[ns] : null);
+      const target = rr ? (ns >= 0 ? segEls[ns] : null) : (cs >= 0 && mode !== 'breaks') ? litTop(segEls, cs, also, main) : (mode === 'sync' && ns >= 0 ? segEls[ns] : null);
       if (target && (rr ? ns !== lastNs || force : cs !== lastCs || force) && mode !== 'breaks') follow(target);
       lastCs = hc; lastNs = ns; lastAlso = alsoKey; markOther();
     }
@@ -8746,7 +8798,7 @@ $('#loopBtn').onclick = loopClick;
 function jumpPoint(dir) {
   const a = piece?.anchors || []; if (!a.length) return skip(dir * 5);
   const t = nowMs(), i = findIdx(t + 30);
-  const p = curPart(), md = isLyrics() ? model : null;
+  const md = isLyrics() ? model : null, p = partIn(md);
   let k = dir > 0 ? nextFor(a, i, md) : (i >= 0 && t - a[i].t > 1500 ? i : i - 1);
   if (dir < 0) while (k >= 0 && !forPart(a[k], p, md)) k--;
   if (dir < 0 && k < 0) return seekTo(0);
@@ -8857,7 +8909,6 @@ function ptStep(from, to) { const s = from.pop(); if (!s) return; if (audio.paus
   if ('an' in o) { const lv = viewsOf(piece).lv; if (lv) { if (o.links) lv.score.links = o.links; else delete lv.score.links; } piece.anchors = o.an; if (o.aa && piece.alt) piece.alt.anchors = o.aa; piece.loose = o.loose || []; forgetTimes(); vCache = null; compIdx = -2; } const byId = new Map(o.pts.map(q => [q.id, q])); for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q = a.pid && byId.get(a.pid); if (q) { a.page = q.page; a.pt = q.pt.slice(); } } deriveLinked(); curIdx = -2; savePiece(); tick(); renderDots(); updatePointsHint(); setMode(mode, true); }
 $('#ptUndoBtn').onclick = () => ptStep(pointsUndo, pointsRedo);
 $('#ptRedoBtn').onclick = () => ptStep(pointsRedo, pointsUndo);
-$('#stRedoBtn').onclick = () => $('#ptRedoBtn').click();
 $('#ptDelBtn').onclick = () => { if (selPoint == null || !points().length) return; editPoints(list => { list.splice(selPoint, 1); selPoint = list.length ? Math.max(0, Math.min(selPoint - 1, list.length - 1)) : null; }); };
 // Dan (Dec 21): Edit points › "+ System starts" adds a point where the music starts on each detected system (after the
 // clef and key, read from the page; else a little right of the left margin), at the middle of its top staff's lines.
@@ -8868,7 +8919,7 @@ $('#ptSysBtn').onclick = e => {
   const v = pageInView(), sc = piece?.score;
   const items = [[tx('All pages'), () => addSystemPoints(null)]];
   if (v && scoreEl.querySelectorAll('.page').length > 1) items.unshift([tx('This page ({n})', { n: v.n + 1 }), () => addSystemPoints(v.n)]);
-  if (!Object.values(sc?.systems || {}).some(l => l.length)) return toast(tx('No systems found yet. Detect them first: Done, then Staves › Detect.'), 5000);
+  if (!Object.values(sc?.systems || {}).some(l => l.length)) return toast(tx('No systems found yet. Detect them first: Page › Detect systems.'), 5000);
   if (items.length === 1) return addSystemPoints(null);
   toolMenu(e.currentTarget, items);
 };
@@ -8876,9 +8927,9 @@ async function addSystemPoints(only) {
   const sc = piece.score, btn = $('#ptSysBtn');
   const every = [...scoreEl.querySelectorAll('.page')].map(pg => +pg.dataset.p).filter(n => only == null || n === only);
   const withSys = every.filter(n => pageSystems(sc, n).length);
-  if (!withSys.length) return toast(only == null ? tx('No systems found yet. Detect them first: Done, then Staves › Detect.') : tx('No systems on page {n} yet. Detect them first: Done, then Staves › Detect.', { n: only + 1 }), 5000);
+  if (!withSys.length) return toast(only == null ? tx('No systems found yet. Detect them first: Page › Detect systems.') : tx('No systems on page {n} yet. Detect them first: Page › Detect systems.', { n: only + 1 }), 5000);
   const pages = withSys.filter(n => !pageLocked(n)), locked = withSys.length - pages.length;
-  if (!pages.length) return toast(only == null ? tx('Every page is locked.') : tx('Page {n} is locked. Tap its 🔒 button to unlock it.', { n: only + 1 }));
+  if (!pages.length) return toast(only == null ? tx('Every page is locked.') : tx('Page {n} is locked. Tap Page › Unlock first.', { n: only + 1 }));
   btn.disabled = true;
   try {
     const add = [];
