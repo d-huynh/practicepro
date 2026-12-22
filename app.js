@@ -2684,14 +2684,14 @@ function renderTracks() {
   sub.textContent = many ? '♪ ' + (cur?.label || '') + ' ▾' : (piece.part || '');
   sub.hidden = !sub.textContent;
 }
-/* ---------- Player bar skin: compact (default) or large-thumb ---------- */
+/* ---------- Player bar skin: large-thumb (default) or compact ---------- */
 // Both skins share the same buttons/select (same ids, same handlers); switching moves the real
 // nodes between the compact row (#progCompact) and the large one (#progLarge), so no state or
 // listener is duplicated. Large: speed left of the position bar, time stays right of it; track
 // picker left of the transport row, transport centred, loop at the right end; no section tabs.
 function setBarSkin(skin) { ls.set('barSkin', skin); applyBarSkin(); }
 function applyBarSkin() {
-  const large = ls.get('barSkin', 'compact') === 'large';
+  const large = ls.get('barSkin', 'large') === 'large';
   $('#dock')?.classList.toggle('skin-large', large);
   const pc = $('#progCompact'), pl = $('#progLarge'); if (!pc || !pl) return;
   pc.hidden = large; pl.hidden = !large;
@@ -2712,16 +2712,16 @@ function skinPreview(large) {
   const g = (x, y, w, h2, r, op) => `<rect x="${x}" y="${y}" width="${w}" height="${h2}" rx="${r}" fill="currentColor"${op ? ` opacity="${op}"` : ''}/>`;
   const circ = (cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="currentColor"/>`;
   const body = large
-    ? g(4, 8, 10, 6, 2) + g(50, 8, 10, 6, 2, .5) + g(18, 9, 28, 4, 2, .3) + circ(32, 30, 7) + circ(16, 30, 5.5) + circ(48, 30, 5.5) + g(4, 30, 2, 2, 1, 0) + g(4, 44, 10, 6, 2, .5)
+    ? g(2, 8, 7, 5, 2) + g(13, 8.5, 36, 4, 2, .3) + g(53, 8, 9, 5, 2, .5) + g(1, 30, 7, 5, 2, .5) + circ(16, 32.5, 4.5) + circ(32, 32.5, 9) + circ(48, 32.5, 4.5) + g(56, 30, 7, 5, 2, .5)
     : g(4, 6, 56, 4, 2, .3) + g(4, 20, 6, 6, 2) + g(13, 20, 6, 6, 2) + circ(26, 23, 6) + g(33, 20, 6, 6, 2) + g(42, 20, 6, 6, 2) + g(50, 21, 10, 4, 2, .5);
   return `<svg width="64" height="52" viewBox="0 0 64 52" aria-hidden="true">${body}</svg>`;
 }
 function skinCtl() {
-  const cur = ls.get('barSkin', 'compact');
+  const cur = ls.get('barSkin', 'large');
   const seg = h('div', { class: 'segctl wrap skinpick', role: 'radiogroup', 'aria-label': tx('Playback control') });
-  for (const [k, l] of [['compact', tx('Compact')], ['large', tx('Large thumb')]]) {
+  for (const [k, l] of [['large', tx('Large thumb')], ['compact', tx('Compact')]]) {
     const b = h('button', { type: 'button', role: 'radio', 'aria-selected': k === cur ? 'true' : 'false', 'aria-label': l, title: l });
-    b.innerHTML = skinPreview(k === 'large'); b.append(h('small', null, l));
+    b.innerHTML = skinPreview(k === 'large');
     b.onclick = e => { setBarSkin(k); [...seg.children].forEach(x => x.setAttribute('aria-selected', x === e.currentTarget ? 'true' : 'false')); };
     seg.append(b);
   }
