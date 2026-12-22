@@ -3910,9 +3910,11 @@ function pointBar(sc, q) {
   return bars.length - 1;
 }
 // A context toolbar below the main one, for the selected point: page, point number, bar.
+// Shown in Edit points, and in Sync (timing) too, where tapping a point picks it for display.
 function updatePointCtx() {
   const r = $('#ptCtxRow'); if (!r) return;
-  const pts = points(), show = ptOn() && selPoint != null && selPoint < pts.length;
+  const pts = points(), timing = isPages() && !staffOn() && (mode === 'points' || mode === 'sync');
+  const show = timing && selPoint != null && selPoint < pts.length;
   r.hidden = !show; if (!show) return;
   const q = pts[selPoint], bar = pointBar(piece.score, q);
   $('#ptCtxInfo').textContent = tx('Page {page} · Point {n} · Bar {bar}', { page: q.page + 1, n: selPoint + 1, bar: bar != null ? bar : '?' });
@@ -6623,9 +6625,9 @@ scoreEl.addEventListener('click', e => {
     return;
   }
   if (mode === 'sync' && points().length) {
-    if (pn) { const q = points()[+pn.dataset.q]; lastUserScroll = 0;
+    if (pn) { const i = +pn.dataset.q, q = points()[i]; lastUserScroll = 0; selPoint = i; updatePointCtx();
       if (!audio.paused) stamp(t => ({ t, page: q.page, pt: q.pt.slice(), pid: q.id, parts: editFor || undefined }));
-      else { const a = piece.anchors.find(x => x.pid === q.id); if (a) { seekTo(a.t); highlight(true); } else toast(tx('Point {n} has no time yet. Play and tap it, or press Next, as the music reaches it.', { n: +pn.dataset.q + 1 })); } }
+      else { const a = piece.anchors.find(x => x.pid === q.id); if (a) { seekTo(a.t); highlight(true); } else toast(tx('Point {n} has no time yet. Play and tap it, or press Next, as the music reaches it.', { n: i + 1 })); } }
     else if (pg) toast(tx('To add or move points, tap Edit points.'));
     return;
   }
