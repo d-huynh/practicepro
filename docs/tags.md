@@ -1,0 +1,74 @@
+# Tags in the text editor
+
+A tag is a note to the app in square brackets, written in the text of a song: `[Key: G]`, `[T+B]`, `[#17]`. Every tag has one full form, **`[name: value]`**. Many also have a short form that means exactly the same.
+
+What you type stays as you typed it. Names are read in English, German and Ukrainian, whatever language the app is set to: `[Note: …]`, `[Notiz: …]` and `[Примітка: …]` are the same tag.
+
+## All tags
+
+| Full form | Short form | What it does | German | Ukrainian |
+| --- | --- | --- | --- | --- |
+| `[Section: Gloria]` | `[Gloria]`, `[Verse 2]` on its own line | Starts a section. With no words below, it repeats the earlier section of that name. | Abschnitt | Розділ |
+| `[Voice: T+B]` | `[T+B]`, `[TB]`, `[A]`, `[Tenor]`, `[All]` | Who sings | Stimme | Партія |
+| `[Bar: 17]` | `[#17]` | Bar number, shown in the left margin | Takt | Такт |
+| `[Mark: B]` | `[#B]` | Rehearsal letter. On its own line it starts a section. | Marke | Мітка |
+| `[Key: G]` | none | Key, or a key change | Tonart | Тональність |
+| `[Pitch: D]` | none | Starting note. On its own line it starts a section. | Ton | Тон |
+| `[Dynamic: mf]` | `[mf]` | Dynamics: `ppp` to `fff`, `mp`, `mf`, `sf`, `sfz`, `fp`, `sfp`, `rfz` | Dynamik | Динаміка |
+| `[Direction: softly]` | `[~ softly]`, `[rit.]`, `[a tempo]`, `[↑]` | A direction, in italics | Vortrag | Вказівка |
+| `[Note: Goes up a tone]` | `[! Goes up a tone]` | A note to the singers | Notiz | Примітка |
+| `[Same: Chorus 1]` | `[= Chorus 1]`, or `[=]` for the first one | This repeat keeps the times of that section | Wie | Як |
+| `[Last: 8s]` | `[last 8s]` | A section without words gets a button that plays its last 8 seconds. `[Last: off]` hides it. | Letzte | Останні |
+| `[Short: Gl]` | `[Gloria = Gl]` | Short name of the section on the section tabs, up to 8 characters | Kurz | Коротко |
+| `[Tracks: Bass, Tenor]` | `[Gloria \| Bass, Tenor]` | The section is only for those tracks | Spuren | Доріжки |
+
+`Same`, `Last`, `Short` and `Tracks` are settings of a section. They go after its name, or on lines of their own right below it, before the words.
+
+## How short forms work
+
+A short form leaves out the name, in one of two ways:
+
+- **A symbol replaces the name.** `#` with a number is Bar, `#` with a letter is Mark, `!` is Note, `~` is Direction, `=` is Same.
+- **The value stands alone** when it can only mean one thing: voices, dynamics and known directions. On its own line, any other value is a section name.
+
+The full form settles any doubt. `[A]` is alto, so a section called A is `[Section: A]`.
+
+Directions that need no name or symbol: `[cresc.]` `[decresc.]` `[dim.]` `[rit.]` `[ritard.]` `[rall.]` `[accel.]` `[riten.]` `[allarg.]` `[morendo.]` `[div.]` `[unis.]` with the full stop, `[a tempo]` `[crescendo]` `[decrescendo]` `[diminuendo]` `[ritardando]` `[rallentando]` `[accelerando]` `[fermata]` `[poco a poco]` `[subito]`, arrows such as `[↑]`, and `[,]` or `[breath]` for a breath. Words like `[hum]`, `[slower]` or `[legato]` are directions inside a line or after a section name; alone on a line they name a section, so write `[~ hum]` there.
+
+## Where a tag applies
+
+- **On its own line, or after a section name:** from there on. `[Verse 1] [T+B]` is a verse for tenors and basses, until an empty line, the next section or another voice tag.
+- **Before the words of a line:** that line. `[#17] [T+B] words` and `[T+B] [#17] words` are the same: the order does not matter.
+- **Between words:** that spot.
+
+Leave a space after a voice tag: `[A] men` is alto. `[A]men`, with the bracket touching the word, is kept free for chords.
+
+Times (`0:12`), score points (`@5`, `@-`) and the soft break (`|`) are written without brackets. At the start of a line they can stand before, between or after the tags.
+
+## Voices
+
+`S`, `A`, `T` and `B` in any combination: `[S+A]`, `[TB]`, `[Tenor, Bass]`, and `[All]` or `[Tutti]` for everyone. The names also work in German (`[Sopran]`, `[Alt]`, `[Tenöre]`, `[Bässe]`, `[Alle]`) and Ukrainian (`[Сопрано]`, `[Альти]`, `[Тенори]`, `[Баси]`, `[Усі]`).
+
+`[S1]`, `[Tenor 2]` and so on show the number on the line, and all singers of that voice follow it: `[S1]` lines count as soprano for both S1 and S2.
+
+## Notes in several languages
+
+Write the same note once per language, one after another:
+
+```
+[! Softer this time] [!de Diesmal leiser] [!uk Цього разу тихіше]
+```
+
+Each singer sees one of them: the note in the app's language, else the one without a language, else the first. Lines of their own right below each other work too.
+
+- Codes: `en`, `de`, `uk`. The full form is `[Note.de: Diesmal leiser]`.
+- In the short form the code touches the `!` and a space follows. `[! de …]`, with a space after the `!`, is an ordinary note that starts with "de".
+- The editor always shows all of them.
+
+## Older forms
+
+These are still read: `[m.17]`, `[bar 17]`, `[T.17]` (bar), `[Key G]`, `[Pitch D]`, and `TB: words` at the start of a line.
+
+## For developers
+
+The code calls tags *directives*. Their names are `DIRECTIVES` in `i18n.js`; `markOf`, `voiceOf`, `lineKind` and `leadVoice` in `app.js` read them. A bracket is read in this order: symbol, known name with a colon, value from a fixed list, section name on its own line, else plain text.

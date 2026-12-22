@@ -695,6 +695,7 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .gtag .gtime.bad { color: var(--danger); font-weight: 700; text-decoration: underline wavy; text-underline-offset: 3px; }
 .bpop { position: fixed; z-index: 16; padding: 8px 10px 10px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.18); font-family: var(--f-ui); max-height: 45vh; overflow: auto; }
 .bpop-h { font-size: .7rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 4px 2px; }
+.bpop-s { font-weight: 400; color: var(--muted); }
 .bpop-r { display: flex; flex-wrap: wrap; gap: 6px; }
 .bpop-b { border: 1px solid var(--line); background: var(--raise); color: var(--ink); border-radius: 999px; padding: 6px 12px; min-height: 36px; font: inherit; font-weight: 700; font-size: .9rem; cursor: pointer; }
 .bpop-b.part[data-p="TB"], .bpop-b.part[data-p="T"], .bpop-b.part[data-p="B"] { background: var(--men-bg, #dbe8ff); color: var(--men-ink, #1d4aa8); border-color: transparent; }
@@ -836,7 +837,7 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 .mk-bar { border: 1px solid var(--line); border-radius: 4px; padding: 0 .3em; font-weight: 600; font-variant-numeric: tabular-nums; }
 .mk-dyn { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 700; font-size: .8em; vertical-align: .1em; color: var(--ink); opacity: .8; }
 .mk-dir { font-style: italic; font-size: .7em; vertical-align: .15em; }
-.mk-key { font-weight: 600; color: var(--ink); border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent); border-radius: 4px; padding: 0 .35em; }
+.mk-key, .mk-pitch { font-weight: 600; color: var(--ink); border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent); border-radius: 4px; padding: 0 .35em; }
 .mk-note { font-style: normal; white-space: normal; background: color-mix(in srgb, var(--hl) 22%, transparent); color: var(--ink); border-radius: 4px; padding: 0 .35em; vertical-align: .15em; }
 .mk-note::before { content: 'ⓘ '; opacity: .7; }
 .lyrics .mline { margin: .35em 0 .2em; line-height: 1.3; }
@@ -847,7 +848,7 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 /* Edit: marks stay as typed text, tinted so they stand out from the words */
 .mk-e { color: var(--muted); font-style: italic; }
 .mk-e-bar { font-style: normal; font-weight: 600; }
-.mk-e-key { font-style: normal; font-weight: 600; }
+.mk-e-key, .mk-e-voice { font-style: normal; font-weight: 600; }
 .mk-e-note { color: var(--ink); background: color-mix(in srgb, var(--hl) 22%, transparent); border-radius: 3px; font-style: normal; }
 .lyrics.editing .mline { font-size: .85em; padding-left: 7.6rem; }
 @media (max-width: 420px) { .lyrics.editing .mline { padding-left: 7.4rem; } }

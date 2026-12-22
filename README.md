@@ -39,6 +39,25 @@ Music and scores never go in this repository: shared playlists live in a Cloudfl
 
 Security notes: the key can only touch this one bucket. It is encrypted at rest, but while unlocked it sits in the tab's sessionStorage for `d-huynh.github.io`, which every GitHub Pages site under that account shares. Use a strong password, lock when done, and only enter it on your own device. **R2 keys › Export to another browser** saves the settings with the keys still encrypted; **Import** in the other browser, then unlock with the same password. The file is only as safe as the password. The password can't be recovered; if you forget it, enter the keys again. Anyone who has a playlist code can download its pieces; to cut off a leaked code, use **Change code** and turn off "Old code keeps working".
 
+## Tags in the text
+
+Marks for singers and the app go into a song's text as tags in square brackets. Every tag is `[name: value]`, and most have a short form that means the same:
+
+| Full form | Short form |
+| --- | --- |
+| `[Section: Gloria]` | `[Gloria]` on its own line |
+| `[Voice: T+B]` | `[T+B]` |
+| `[Bar: 17]` | `[#17]` |
+| `[Mark: B]` | `[#B]` |
+| `[Key: G]`, `[Pitch: D]` | none |
+| `[Dynamic: mf]` | `[mf]` |
+| `[Direction: softly]` | `[~ softly]`, `[rit.]` |
+| `[Note: Goes up]`, `[Note.de: …]` | `[! Goes up]`, `[!de …]` |
+| `[Same: Chorus 1]` | `[= Chorus 1]`, `[=]` |
+| `[Last: 8s]`, `[Short: Gl]`, `[Tracks: Bass]` | `[last 8s]`, `[Gloria = Gl]`, `[Gloria \| Bass]` |
+
+All tags, their names in German and Ukrainian, and the rules: [docs/tags.md](docs/tags.md).
+
 ## Languages
 
 The app and the Publishing page are in English, German and Ukrainian. Settings › Language picks one; Automatic follows the browser and falls back to English.

@@ -432,17 +432,27 @@ let compModel = null, compSegEls = [], compPdf = null, compToken = 0, compIdx = 
    label above it; its timings inherit that unless they have their own tag. No tag = everyone. */
 const PART_TOK = { s: 'S', sop: 'S', soprano: 'S', sopranos: 'S', a: 'A', alt: 'A', alto: 'A', altos: 'A', t: 'T', ten: 'T', tenor: 'T', tenors: 'T', b: 'B', bass: 'B', basses: 'B',
   men: 'TB', man: 'TB', gents: 'TB', male: 'TB', women: 'SA', woman: 'SA', ladies: 'SA', female: 'SA', all: '', tutti: '', everyone: '' };
+// The same names in the other languages, in brackets only ("TB: words" without brackets keeps to the English names).
+const PART_TOK_MORE = { sopran: 'S', soprane: 'S', altistinnen: 'A', 'tenöre': 'T', 'bässe': 'B', 'männer': 'TB', frauen: 'SA', alle: '',
+  'сопрано': 'S', 'альт': 'A', 'альти': 'A', 'тенор': 'T', 'тенори': 'T', 'бас': 'B', 'баси': 'B', 'чоловіки': 'TB', 'жінки': 'SA', 'усі': '', 'всі': '' };
 const normParts = x => 'SATB'.split('').filter(c => x.includes(c)).join('');
-// "TB", "T+B", "Men", "Sopranos & Altos", "All" -> "TB" / "SA" / "" ; anything else -> null.
-function partsOf(str) {
+// "TB", "T+B", "Men", "Sopranos & Altos", "Bässe", "S1", "Tenor 2", "All" -> {p: "TB" / "SA" / "", label}; anything else -> null.
+// "S1" is read as soprano; label keeps the "1" for the chip.
+function voiceInfo(str, plain) {
   const raw = String(str || '').trim().toLowerCase(); if (!raw || raw.length > 40) return null;
-  if (/^[satb]{1,4}$/.test(raw)) return normParts(raw.toUpperCase());
-  const toks = raw.split(/\s*(?:\+|&|\/|,|\band\b|\s)\s*/).filter(Boolean); if (!toks.length) return null;
-  let out = ''; for (const t of toks) { if (!(t in PART_TOK)) return null; out += PART_TOK[t]; }
-  return normParts(out);
+  const m = raw.match(/^(?:[satb][12]?){1,4}$/) && raw.match(/[satb][12]?/g);
+  const toks = m || raw.replace(/(\p{L})\s+([12])(?!\d)/gu, '$1$2').split(/\s*[+&\/,]\s*|\s+/).filter(t => t && !/^(?:and|und|та|і|й)$/.test(t));
+  if (!toks.length) return null;
+  let out = '', div = false; const lab = [];
+  for (const t of toks) {
+    const d = t.match(/^(.+?)([12])$/), w = d ? d[1] : t, v = PART_TOK[w] ?? (plain ? undefined : PART_TOK_MORE[w]);
+    if (v == null || (d && (plain || v.length !== 1))) return null;
+    out += v; if (d) { div = true; lab.push(v + d[2]); } else lab.push(...v);
+  }
+  return { p: normParts(out), label: div ? lab.join('+') : '' };
 }
-// "[TB] text" at the very start of a line (a space after "]": "[A]men" stays free for a chord later). Older "TB: text" still works.
-const PART_BRACKET = /^(\s*)\[\s*([A-Za-z][A-Za-z +&\/,]{0,38}?)\s*\]\s+(?=\S)/;
+const partsOf = str => voiceInfo(str)?.p ?? null;
+// Older "TB: text" at the start of a line still works (English names).
 const PART_PREFIX = /^(\s*)([A-Za-z][A-Za-z +&\/,]{0,38}?)\s*:\s+(?=\S)/;
 const partsLabel = p => !p || p === 'SATB' ? 'All' : p.split('').join('+');
 // Parts of a timing: its own tag, else its lyric line's.
@@ -582,7 +592,7 @@ function tagSheet(r) {
       closeSheet(); savePiece(); renderDots(); renderTPanel(); curIdx = -2; tick(); highlight(true);
     } }, tx('Done')));
 }
-function partChip(p) { return h('span', { class: 'pchip', 'data-p': p || 'all', contenteditable: 'false' }, tx(partsLabel(p))); }
+function partChip(p, label) { return h('span', { class: 'pchip', 'data-p': p || 'all', contenteditable: 'false' }, label || tx(partsLabel(p))); }
 
 // A text line ending in "|" goes on in the next text line: a soft break written as two lines, so the second part
 // can have its own voice part tag, time and score point. Practice shows them as one line. Returns where the words end.
@@ -597,23 +607,35 @@ function lyricModel(sc) {
   const segs = [], byKey = new Map(), lineSegs = [], labels = [];
   const realCount = lines.length, order = [], virt = new Set(), srcOf = new Map();
   const partLbl = [], lineParts = [], prefixEnd = [], underLbl = [];
-  const secTracks = [], marks = [], lblMarks = [];
-  lines.forEach((line, li) => { if (isMarkLine(line)) { marks[li] = true; return; } const lo = labelOf(line); if (!lo) return; const lb = [null, lo.inner]; if (lo.trail) lblMarks[li] = lo.trail; const pp = partsOf(lb[1]); if (pp != null) { partLbl[li] = pp; return; }
+  const secTracks = [], marks = [], lblMarks = [], secVoice = [], secSet = [], tagAt = [], voiceLbl = [], setOnly = [];
+  lines.forEach((line, li) => { const lk = lineKind(line); if (!lk) return;
+    if (lk.type === 'marks') { marks[li] = true; setOnly[li] = lk.setOnly; return; }
+    if (lk.trail) lblMarks[li] = lk.trail;
+    if (lk.type === 'voice') { partLbl[li] = lk.voice.p; voiceLbl[li] = lk.voice.label; return; }
+    if (lk.voice) { secVoice[li] = lk.voice.p; voiceLbl[li] = lk.voice.label; }
     // "[Starting pitches | Bass, Tenor]": a section only for those tracks.
-    const raw = lb[1].trim(), bar = raw.indexOf('|');
+    const raw = lk.name, bar = raw.indexOf('|');
     if (bar < 0) { labels[li] = raw; return; }
     labels[li] = raw.slice(0, bar).trim() || tx('Section');
-    const tl = raw.slice(bar + 1).split(',').map(x => x.trim()).filter(Boolean); if (tl.length) secTracks[li] = tl; });
-  const joinPrev = [];
+    const tl = trackNames(raw.slice(bar + 1)); if (tl.length) secTracks[li] = tl; });
+  // Settings of a section, after its name or on lines of their own right below it: [=], [Last: 8s], [Short: Gl], [Tracks: Bass].
+  { let cur = null; const take = str => { for (const x of str.matchAll(MARK_RE)) { const d = markOf(x[1]); if (SETTINGS.has(d?.k)) secSet[cur][d.k] ??= d; } };
+    lines.forEach((line, li) => {
+      if (labels[li]) { cur = li; secSet[li] = {}; take(lblMarks[li] || ''); } else if (marks[li]) { if (cur != null) take(line); } else if (partLbl[li] == null && /\S/.test(line)) cur = null;
+    });
+    secSet.forEach((st, li) => { if (st.short && !labels[li].includes('=')) labels[li] += ' = ' + st.short.val; if (st.tracks) secTracks[li] = st.tracks.list; }); }
+  const noteOff = notesOff(lines);
+  const joinPrev = [], ownTag = li => !!(prefixEnd[li] || tagAt[li]);
   const textLine = li => !labels[li] && partLbl[li] == null && !marks[li] && /\S/.test(lines[li] || '');
   for (let li = 1; li < lines.length; li++) if (joinEnd(lines[li - 1]) != null && textLine(li) && textLine(li - 1)) joinPrev[li] = true;
-  { let blk = '', lblSet = false; lines.forEach((line, li) => {
-    if (labels[li] || !/\S/.test(line)) { blk = ''; lblSet = false; return; }
+  { let blk = '', lblSet = false, blkLbl = ''; lines.forEach((line, li) => {
+    if (labels[li] || !/\S/.test(line)) { blk = secVoice[li] || ''; lblSet = secVoice[li] != null; blkLbl = lblSet ? voiceLbl[li] : ''; return; }
     if (marks[li]) return;
-    if (partLbl[li] != null) { blk = partLbl[li]; lblSet = true; return; }
-    let m = line.match(PART_BRACKET), pp = m ? partsOf(m[2]) : null;
-    if (pp == null) { m = line.match(PART_PREFIX); pp = m ? partsOf(m[2]) : null; }
-    if (pp != null) { lineParts[li] = pp; prefixEnd[li] = m[0].length; } else if (joinPrev[li]) { lineParts[li] = lineParts[li - 1]; if (prefixEnd[li - 1] || underLbl[li - 1]) underLbl[li] = true; } else { lineParts[li] = blk; if (blk || lblSet) underLbl[li] = true; }
+    if (partLbl[li] != null) { blk = partLbl[li]; blkLbl = voiceLbl[li]; lblSet = true; return; }
+    // "[TB] words" goes to the gutter (prefixEnd); "[#17] [TB] words" keeps its place in the text (tagAt).
+    const lv = leadVoice(line); let pp = lv ? lv.p : null, end = lv?.first ? lv.end : 0;
+    if (!lv) { const m = line.match(PART_PREFIX), o = m && voiceInfo(m[2], true); if (o) { pp = o.p; end = m[0].length; } }
+    if (pp != null) { lineParts[li] = pp; voiceLbl[li] = lv?.label || ''; if (end) prefixEnd[li] = end; else tagAt[li] = lv; } else if (joinPrev[li]) { lineParts[li] = lineParts[li - 1]; voiceLbl[li] = voiceLbl[li - 1]; if (ownTag(li - 1) || underLbl[li - 1]) underLbl[li] = true; } else { lineParts[li] = blk; voiceLbl[li] = blkLbl; if (blk || lblSet) underLbl[li] = true; }
   }); }
   // A later section with the same name and the same number of lines (Verse 2, the second Chorus) takes the part tags
   // of the matching lines above, unless a line has its own tag or sits under a [T+B] … label.
@@ -622,14 +644,14 @@ function lyricModel(sc) {
     lines.forEach((line, li) => { if (labels[li]) { cur = { stem: secStem(labels[li]), body: [] }; secs.push(cur); } else if (cur && partLbl[li] == null && !marks[li] && /\S/.test(line)) cur.body.push(li); });
     secs.forEach((me, i) => {
       const src = secs.slice(0, i).find(x => x.stem === me.stem && x.body.length === me.body.length && x.body.length); if (!src) return;
-      me.body.forEach((li, j) => { const sl = src.body[j]; if (prefixEnd[li] || underLbl[li] || !lineParts[sl]) return; lineParts[li] = lineParts[sl]; inhPart[li] = true; });
+      me.body.forEach((li, j) => { const sl = src.body[j]; if (ownTag(li) || underLbl[li] || !lineParts[sl]) return; lineParts[li] = lineParts[sl]; voiceLbl[li] = voiceLbl[sl]; inhPart[li] = true; });
     }); }
   // A label with no lines under it ("[Chorus]" again) repeats the earlier section of that name, shown in place.
   const expand = ls.get('expandRepeats', true) && labels.some(Boolean);
   const sects = []; let cs = null;
   lines.forEach((line, li) => { if (labels[li]) { cs = { name: labels[li], li, body: [] }; sects.push(cs); } else if (cs) cs.body.push(li); });
   const hasText = sc_ => sc_.body.some(l => /\S/.test(lines[l]) && !marks[l]);
-  const sameOf = li => { const t = lblMarks[li]; if (!t) return null; for (const x of t.matchAll(MARK_RE)) { const d = markOf(x[1]); if (d?.k === 'same') return d; } return null; };
+  const sameOf = li => secSet[li]?.same || null;
   const srcFor = me => { const prev = sects.filter(x => x.li < me.li && hasText(x)), nm = secInfo(me.name);
     const sm = sameOf(me.li);
     if (sm?.from) {   // "[= Chorus 1]": that section by name, or the n-th one of that kind
@@ -650,7 +672,7 @@ function lyricModel(sc) {
   const ebar = new Map(), ebarOf = new Map(), inEmpty = new Set();
   for (const me of sects) if (emptySec.has(me.li)) {
     me.body.forEach(l => inEmpty.add(l));
-    const l0 = me.body.find(l => /\S/.test(lines[l]));
+    const l0 = me.body.find(l => /\S/.test(lines[l]) && !setOnly[l]);
     if (l0 != null && marks[l0] && partLbl[l0] == null && [...lines[l0].matchAll(MARK_RE)].some(x => ['bar', 'key'].includes(markOf(x[1])?.k))) { ebar.set(me.li, l0); ebarOf.set(l0, me.li); }
   }
   const placed = new Set(), cpOf = new Map(), repOf = new Map(), repSec = new Map();
@@ -667,7 +689,7 @@ function lyricModel(sc) {
     let body = src.body.filter(l => !marks[l]); while (body.length && !/\S/.test(lines[body[body.length - 1]])) body.pop();
     repSec.set(li, { src: src.li, lines: [] });
     let psl = -1;
-    for (const sl of body) { const vl = lines.length; if (joinPrev[sl] && psl === sl - 1) joinPrev[vl] = true; psl = sl; if (!cpOf.has(sl)) cpOf.set(sl, []); repOf.set(vl, { src: sl, rep: cpOf.get(sl).length, sec: li }); cpOf.get(sl).push(vl); repSec.get(li).lines.push(vl); cp.lines.push(vl); lines.push(lines[sl]); if (br.has(sl)) br.set(vl, br.get(sl)); if (partLbl[sl] != null) partLbl[vl] = partLbl[sl]; lineParts[vl] = lineParts[sl]; if (prefixEnd[sl]) prefixEnd[vl] = prefixEnd[sl]; virt.add(vl); srcOf.set(vl, sl); order.push(vl); }
+    for (const sl of body) { const vl = lines.length; if (joinPrev[sl] && psl === sl - 1) joinPrev[vl] = true; psl = sl; if (!cpOf.has(sl)) cpOf.set(sl, []); repOf.set(vl, { src: sl, rep: cpOf.get(sl).length, sec: li }); cpOf.get(sl).push(vl); repSec.get(li).lines.push(vl); cp.lines.push(vl); lines.push(lines[sl]); if (br.has(sl)) br.set(vl, br.get(sl)); if (partLbl[sl] != null) partLbl[vl] = partLbl[sl]; { const sv_ = secVoice[li] != null && !ownTag(sl); lineParts[vl] = sv_ ? secVoice[li] : lineParts[sl]; voiceLbl[vl] = voiceLbl[sv_ ? li : sl]; } if (prefixEnd[sl]) prefixEnd[vl] = prefixEnd[sl]; if (tagAt[sl]) tagAt[vl] = tagAt[sl]; virt.add(vl); srcOf.set(vl, sl); order.push(vl); }
   });
   order.forEach(li => {
     lineSegs[li] = [];
@@ -675,12 +697,12 @@ function lyricModel(sc) {
     if (emptySec.has(li) && !virt.has(li)) { const seg = { index: segs.length, line: li, ch: 0, end: 0, brk: false, empty: true, text: labels[li] }; segs.push(seg); byKey.set(li + ':0', seg.index); lineSegs[li].push(seg); return; }
     if (ebarOf.has(li)) { const k = byKey.get(ebarOf.get(li) + ':0'); if (k != null) byKey.set(li + ':0', k); return; }   // on the dash row
     // A line of marks only ("[m.17]", "[mf]", "[#B]") can take a time too: one seg, no point in order. Notes alone don't.
-    if (marks[li] && !virt.has(li) && [...line.matchAll(MARK_RE)].some(x => { const d = markOf(x[1]); return d && d.k !== 'note'; })) { const seg = { index: segs.length, line: li, ch: 0, end: 0, brk: false, empty: true, mark: true, text: line.trim() }; segs.push(seg); byKey.set(li + ':0', seg.index); lineSegs[li].push(seg); return; }
+    if (marks[li] && !virt.has(li) && [...line.matchAll(MARK_RE)].some(x => { const d = markOf(x[1]); return d && d.k !== 'note' && !SETTINGS.has(d.k); })) { const seg = { index: segs.length, line: li, ch: 0, end: 0, brk: false, empty: true, mark: true, text: line.trim() }; segs.push(seg); byKey.set(li + ':0', seg.index); lineSegs[li].push(seg); return; }
     if (labels[li] || partLbl[li] != null || marks[li]) return;
     const first = prefixEnd[li] || line.search(/\S/); if (first < 0) return;
     const lend = joinEnd(line) ?? line.length;
     const starts = [first, ...[...(br.get(li) || [])].filter(c => c > first && c < lend).sort((a, b) => a - b)];
-    starts.forEach((s, k) => { const seg = { index: segs.length, line: li, ch: s, end: k + 1 < starts.length ? starts[k + 1] : lend, brk: k > 0 || !!joinPrev[li] }; seg.text = stripMarks(line.slice(seg.ch, seg.end).trim()); segs.push(seg); byKey.set(li + ':' + s, seg.index); lineSegs[li].push(seg); });
+    starts.forEach((s, k) => { const seg = { index: segs.length, line: li, ch: s, end: k + 1 < starts.length ? starts[k + 1] : lend, brk: k > 0 || !!joinPrev[li] }; const tg = k ? null : tagAt[li]; seg.text = stripMarks((tg ? line.slice(s, tg.i) + line.slice(tg.end, seg.end) : line.slice(seg.ch, seg.end)).trim()); segs.push(seg); byKey.set(li + ':' + s, seg.index); lineSegs[li].push(seg); });
   });
   // The end of the piece: one more line after the last, so the end of the last line can be timed (Dan 2026-12-20).
   // Edit shows it as an "End" row; practice never shows it, and while its time is current no line is lit.
@@ -690,7 +712,7 @@ function lyricModel(sc) {
   const alts = new Map();
   for (const [vl, sl] of srcOf) (lineSegs[vl] || []).forEach(sg => { const k = byKey.get(sl + ':' + sg.ch); if (k == null) return; const g = alts.get(k) || [k]; g.push(sg.index); alts.set(k, g); alts.set(sg.index, g); });
   for (const g of new Set(alts.values())) g.sort((a, b) => a - b);
-  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, srcOf, copies, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks, emptySec, ebar, ebarOf, inEmpty, marks, lblMarks, repOf, repSec, sameSec, joinPrev, fin };
+  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, srcOf, copies, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks, emptySec, ebar, ebarOf, inEmpty, marks, lblMarks, secVoice, secSet, tagAt, voiceLbl, noteOff, repOf, repSec, sameSec, joinPrev, fin };
 }
 // Sections for some tracks only: does this track belong to the list? Names match the track's label, or one of its
 // voice parts ("B", "Bass" and "Basses" all match a bass or Bass 1 track; "Tutti" the full mix). No track: show it.
@@ -733,14 +755,50 @@ function routeSegs(an, md, fwd) {
   md._rt = { an, sig, fwd, r }; return r;
 }
 // "[Verse 1]", "[Chorus]" on a line of their own name the section below (not timed). "[1:02]" is a time, not a label.
-const LABEL_RE = /^\s*\[\s*([^\]]*[A-Za-z\u00C0-\uFFFF][^\]]*?)\s*\]\s*$/;
-// A label line may carry marks after the label: "[Verse 2] [! Goes up a tone] [m.33]", "[Chorus] [#B] [mf]".
-const LABEL_TRAIL_RE = /^\s*\[\s*([^\]]*[A-Za-z\u00C0-\uFFFF][^\]]*?)\s*\]((?:\s*\[[^\[\]\n]+\])*)\s*$/;
-function labelOf(line) {
-  const m = String(line || '').match(LABEL_TRAIL_RE); if (!m) return null;
-  const trail = (m[2] || '').trim();
-  if (trail && (markOf(m[1])?.strong || ![...trail.matchAll(MARK_RE)].every(x => markOf(x[1])))) return null;
-  return { inner: m[1], trail };
+// What a line of nothing but brackets is, in any order:
+//   {type: 'label', name, trail, voice}  a section ("[#17] [Verse 1] [T+B]"); trail = its marks, voice = who sings it
+//   {type: 'voice', voice, trail}        a voice label for the lines below ("[T+B]")
+//   {type: 'marks', setOnly}             marks or section settings only ("[m.17] [mf]", "[=]")
+// null = words. Two voices, two names or a chord beside another bracket ("[A] [D]") stay words.
+const CHORD_RE = /^[A-H](?:#|b|♯|♭)?(?:min|maj|dim|aug|sus|add|m|\d|[+°ø\/()#b]|[A-H])*$/;
+const kindCache = new Map();
+function lineKind(line) {
+  const key = String(line || '').trim(); if (key[0] !== '[' || !key.endsWith(']')) return null;
+  if (kindCache.has(key)) return kindCache.get(key);
+  if (kindCache.size > 5000) kindCache.clear();
+  const r = readKind(key); kindCache.set(key, r); return r;
+}
+function readKind(line) {
+  const toks = [...line.matchAll(/\[([^\[\]\n]+)\]/g)].map(m => ({ raw: m[0], s: m[1].trim() }));
+  if (!toks.length || line.replace(/\[([^\[\]\n]+)\]/g, '').trim()) return null;
+  let sec = null, voice = null, weak = null, strong = false, setOnly = true;
+  for (const t of toks) {
+    const nm = dirName(t.s), v = voiceOf(t.s);
+    if (nm?.id === 'section') { if (sec) return null; sec = t; t.name = nm.v; continue; }
+    if (v) { if (voice) return null; voice = t; t.v = v; continue; }
+    const d = markOf(t.s);
+    if (d) { t.d = d; if (d.strong) strong = true; if (!SETTINGS.has(d.k)) setOnly = false; if (!d.strong && (!weak || (/^(?:reh|pitch)$/.test(d.k) && !/^(?:reh|pitch)$/.test(weak.d.k)))) weak = t; continue; }
+    if (sec || !/[A-Za-z\u00C0-\uFFFF]/.test(t.s) || (toks.length > 1 && CHORD_RE.test(t.s))) return null;
+    sec = t; t.name = t.s;
+  }
+  // "[#A]", "[Pitch: D]" name a section when nothing else does; so does a plain word like "[hum]" that comes first.
+  if (!sec && weak && (/^(?:reh|pitch)$/.test(weak.d.k) || (!voice && weak === toks[0]))) { sec = weak; sec.name = weak.d.k === 'reh' ? '#' + weak.d.text : weak.s; }
+  const trail = toks.filter(t => t !== sec && t !== voice).map(t => t.raw).join(' ');
+  if (sec) return { type: 'label', name: sec.name, raw: sec.raw, trail, voice: voice?.v || null };
+  if (voice) return { type: 'voice', voice: voice.v, trail };
+  return strong ? { type: 'marks', setOnly } : null;
+}
+// The voice tag among the directives a line of words starts with: {p, label, i, end, first}. It needs a space after "]"
+// ("[A]men" stays free for a chord later).
+function leadVoice(line) {
+  const re = /\s*(\[([^\[\]\n]+)\])/y; let m, n = 0;
+  while ((m = re.exec(line))) {
+    const i = m.index + m[0].length - m[1].length, sp = line.slice(re.lastIndex).match(/^\s+(?=\S)/), v = voiceOf(m[2].trim());
+    if (v) return sp ? { ...v, i, end: re.lastIndex + sp[0].length, first: !n } : null;
+    if (!markOf(m[2])) return null;
+    n++;
+  }
+  return null;
 }
 /* ---------- Section names and bracket marks in the text ---------- */
 // "[Verse 2]", "[Strophe 2]", "[Куплет 2]": a known section (PPI.sections in i18n.js), shown in the reader's language,
@@ -782,48 +840,114 @@ function sectBody(md, li) {
   if (si.id === 'rehearsal') out.push(h('span', { class: 'reh' }, si.disp));
   else if (si.id === 'pitch') { out.push(si.word); if (si.value) out.push(' ', h('span', { class: 'pitchv' }, si.value)); }
   else out.push(si.disp);
+  if (md.secVoice?.[li] != null) out.push(' ', partChip(md.secVoice[li], md.voiceLbl[li]));
   const tr = md.lblMarks?.[li];
-  if (tr) { const sp = h('span', { class: 'strail' }); fillText(sp, tr, false, li, 0, false); if (sp.childNodes.length) out.push(' ', sp); }
+  if (tr) { const sp = h('span', { class: 'strail' }); fillText(sp, tr, false, li, 0, false, null, noteOffAt(md, li)); if (sp.childNodes.length) out.push(' ', sp); }
   return out;
 }
 const secStem = l => secInfo(l).stem;
-// Marks inside brackets that are not sections: bar numbers "[m.17]", dynamics "[mf]", directions "[cresc.]", "[↑]",
-// "[~ sing softly]" and notes "[! Verse 2 goes up]" / "[Note: …]". They change no timing. A line of nothing but
-// strong marks is a mark line (not a section, not timed). Plain words like "[hum]" only count inside a line, so an
-// older "[Hum]" on its own line stays a section. Anything else in brackets stays as it is (chords later).
+// Practice: a voice label on its own line, with the marks written beside it.
+function partHead(md, li) {
+  const d = h('div', { class: 'sect plabel' + (md.virt.has(li) ? ' virt' : ''), 'data-p': md.partLbl[li] || 'all' }, partChip(md.partLbl[li], md.voiceLbl[li]));
+  if (md.lblMarks[li]) { const sp = h('span', { class: 'strail' }); fillText(sp, md.lblMarks[li], false, li, 0, false, null, noteOffAt(md, li)); d.append(' ', sp); }
+  return marginBars(d);
+}
+// Every directive is "[name: value]" (docs/tags.md). The names, in every language, are PPI.directives in i18n.js;
+// what is typed stays as typed. Shortcuts leave the name out: a symbol ("[#17]" bar, "[#B]" mark, "[! …]" note, "[~ …]"
+// direction, "[=]" same times) or a value that can only mean one thing ("[mf]", "[rit.]", "[T+B]"; see voiceOf).
+// strong marks alone on a line are a mark line. The others ("[hum]", "[#A]", "[Pitch: D]") then name a section, so an
+// older "[Hum]" on its own line stays one. Anything else in brackets stays as it is (chords later).
+const DIR_NAMES = new Map(); for (const d of PPI.directives) for (const w of [...Object.keys(PPI.langs).map(l => d[l]), ...(d.also || [])]) if (w && !DIR_NAMES.has(w.toLowerCase())) DIR_NAMES.set(w.toLowerCase(), d.id);
+const dirWord = id => { const d = PPI.directives.find(x => x.id === id); return d[PPI.lang] || d.en; };
+// "Note.de: text" -> {id: 'note', lang: 'de', v: 'text'}; null when the name is not a directive.
+function dirName(s) {
+  const m = s.match(/^([^:]{1,30}?)(?:\.([a-z]{2}))?\s*:\s*(\S[\s\S]*)$/i), id = m && DIR_NAMES.get(m[1].trim().toLowerCase());
+  return id && (!m[2] || id === 'note') ? { id, lang: (m[2] || '').toLowerCase(), v: m[3].trim() } : null;
+}
+// Who sings: "T+B", "S1", "Bässe" or "Voice: T+B" -> {p, label}, else null.
+function voiceOf(s) { const n = dirName(s); return n ? n.id === 'voice' ? voiceInfo(n.v) : null : voiceInfo(s); }
+const SETTINGS = new Set(['same', 'last', 'short', 'tracks']);   // about the section, nothing to show in the text
+const trackNames = s => s.split(',').map(x => x.trim()).filter(Boolean);
+// A key without a colon ("[Key G]", "[Tonart Es-Dur]") has to be a real one: "[Keyboard solo]" is a section.
+const KEY_RE = /^(?:[A-H](?:is|es|s|bb|b|♭|##|#|♯)?|(?:до|ре|мі|фа|соль|ля|сі)(?:[\s-]*(?:дієз|бемоль))?)(?:[\s-]*(?:flat|sharp))?(?:[\s-]*(?:m|min|minor|maj|major|moll|dur|мажор|мінор|dorian|phrygian|lydian|mixolydian|aeolian|dorisch|phrygisch|lydisch|mixolydisch))?$/i;
+const DYN_RE = /^(?:p{1,3}|mp|mf|f{1,3}|sfz?|fp|sfp|rfz)$/;
 const MARK_RE = /\[([^\[\]\n]{1,200})\]/g;
 const DIR_WORDS = new Set(['slower', 'faster', 'softer', 'louder', 'softly', 'loud', 'hum', 'humming', 'a cappella', 'legato', 'staccato', 'marcato', 'rubato', 'unison', 'divisi', 'breathe',
   'langsamer', 'schneller', 'leiser', 'lauter', 'summen', 'gesummt', 'повільніше', 'швидше', 'тихіше', 'голосніше', 'з закритим ротом']);
+const barMark = n => ({ k: 'bar', text: n, strong: true });
+const rehMark = n => ({ k: 'reh', text: n, strong: false, title: tx('Rehearsal mark {name}', { name: n }) });
+// "[Key: G]", "[Key: D minor]", "[Tonart: Es-Dur]", "[Тональність: A]": the key, or a key change where it comes later.
+const keyMark = x => { const v = keyName(x); return { k: 'key', text: tx('Key: {key}', { key: v }), key: v, strong: true, title: tx('Key: {key}', { key: v }) }; };
+const sameMark = x => ({ k: 'same', text: '', from: x.trim(), strong: true, title: tx('Same times as {name}', { name: x.trim() || tx('the first one') }) });
+const lastMark = x => { const m = x.trim().match(/^(?:(\d{1,3}(?:[.,]\d)?)\s*(?:s|sec|sek|с)?|off|aus|ні|0)$/iu); if (!m) return null; const n = m[1] ? parseFloat(m[1].replace(',', '.')) : 0; return { k: 'last', sec: n, text: '', strong: true, title: n ? tx('Play the last {n} s', { n }) : '' }; };
+// The full form "[name: value]". null = the value doesn't fit the name (the bracket is then read as if it had no name).
+function namedMark({ id, lang, v }) {
+  let m;
+  if (id === 'note') return { k: 'note', text: v, lang, strong: true };
+  if (id === 'bar') return /^\d{1,4}[a-z]?$/i.test(v) ? barMark(v) : null;
+  if (id === 'mark') return (m = v.match(/^#?\s*([A-Za-z]{1,2}\d{0,3})$/)) ? rehMark(m[1]) : null;
+  if (id === 'key') return v.length <= 41 ? keyMark(v) : null;
+  if (id === 'dynamic') return { k: DYN_RE.test(v) ? 'dyn' : 'dir', text: v, strong: true };
+  if (id === 'direction') return { k: 'dir', text: v, strong: true };
+  if (id === 'same') return sameMark(v);
+  if (id === 'last') return lastMark(v);
+  if (id === 'short') return { k: 'short', text: '', val: v.replace(/=/g, '').trim().slice(0, 8), strong: true };
+  if (id === 'tracks') { const list = trackNames(v); return list.length ? { k: 'tracks', text: '', list, strong: true } : null; }
+  return null;
+}
+// Notes in several languages, one after another ("[! Softer] [!de Leiser]", or on lines of their own): each singer sees the
+// one in their language, else the one without a language, else the first. Returns line → the brackets not to show.
+function notesOff(lines) {
+  const off = []; let g = [], prevNotes = false;
+  const close = () => {
+    if (g.some(x => x.lang)) { const keep = g.find(x => x.lang === PPI.lang) || g.find(x => !x.lang) || g[0]; for (const x of g) if (x !== keep) (off[x.li] ??= new Set()).add(x.raw); }
+    g = [];
+  };
+  lines.forEach((line, li) => {
+    if (!line.includes('[')) { close(); prevNotes = false; return; }
+    const ms = [...line.matchAll(MARK_RE)].map(m => ({ m, d: markOf(m[1]) })), only = ms.every(x => x.d?.k === 'note') && !line.replace(MARK_RE, '').trim();
+    if (!(only && prevNotes)) close();
+    let at = 0;
+    for (const { m, d } of ms) {
+      if (d?.k !== 'note') { if (!d) close(); continue; }
+      if (line.slice(at, m.index).replace(MARK_RE, '').trim() || g.some(x => x.lang === d.lang)) close();
+      g.push({ li, raw: m[0], lang: d.lang }); at = m.index + m[0].length;
+    }
+    prevNotes = only;
+  });
+  close(); return off;
+}
+const noteOffAt = (md, li) => md.noteOff[md.srcOf.get(li) ?? li];
 function markOf(inner) {
   const s = inner.trim(); let m;
   if (!s) return null;
-  if ((m = s.match(/^!\s*([\s\S]+)$/)) || (m = s.match(/^(?:note|notiz|hinweis|примітка|нотатка)\s*:\s*([\s\S]+)$/iu))) return { k: 'note', text: m[1].trim(), strong: true };
-  if ((m = s.match(/^(?:m|mm|bar|measure|t|takt|т|такт)\.?\s*(\d{1,4}[a-z]?)$/iu)) || (m = s.match(/^#\s*(\d{1,4}[a-z]?)$/))) return { k: 'bar', text: m[1], strong: true };
+  // "[!de Leiser]": a note for one language. The code touches the "!" and a space follows; "[! de …]" is an ordinary note.
+  if ((m = s.match(/^!(?!en dehors)([a-z]{2})\s+(\S[\s\S]*)$/)) && PPI.langs[m[1]]) return { k: 'note', text: m[2].trim(), lang: m[1], strong: true };
+  if ((m = s.match(/^!\s*([\s\S]+)$/))) return { k: 'note', text: m[1].trim(), lang: '', strong: true };
+  const nm = dirName(s);
+  if (nm) { const d = namedMark(nm); if (d) return d; }
+  if (/^t[12]$/i.test(s)) return null;   // Tenor 1, not bar 1 ("[T.1]")
+  if ((m = s.match(/^(?:m|mm|bar|measure|t|takt|т|такт)\.?\s*(\d{1,4}[a-z]?)$/iu)) || (m = s.match(/^#\s*(\d{1,4}[a-z]?)$/))) return barMark(m[1]);
   // "[#B]" after a label or in a line: a rehearsal letter. On its own line it is a section ("[#A]").
-  if ((m = s.match(/^#\s*([A-Za-z]{1,2}\d{0,3})$/))) return { k: 'reh', text: m[1], strong: false, title: tx('Rehearsal mark {name}', { name: m[1] }) };
+  if ((m = s.match(/^#\s*([A-Za-z]{1,2}\d{0,3})$/))) return rehMark(m[1]);
   if (/^[↑↓↗↘⬆⬇⤴⤵]/.test(s)) return { k: 'dir', text: s, strong: true };
   if ((m = s.match(/^~\s*(.+)$/))) return { k: 'dir', text: m[1].trim(), strong: true };
-  if (/^(?:p{1,3}|mp|mf|f{1,3}|sfz?|fp|sfp|rfz)$/.test(s)) return { k: 'dyn', text: s, strong: true };
+  if (DYN_RE.test(s)) return { k: 'dyn', text: s, strong: true };
   if (s === '·') return { k: 'dir', text: s, strong: true };   // a line with nothing to say, there to take a point or a time
   if (s === ',' || /^(?:breath|atmen|вдих)$/iu.test(s)) return { k: 'dir', text: '’', strong: true, title: tx('Breath') };
   if (/^(?:cresc|decresc|dim|rit|ritard|rall|accel|riten|allarg|morendo|div|unis)\.$|^(?:a tempo|crescendo|decrescendo|diminuendo|ritardando|rallentando|accelerando|fermata|poco a poco|subito)$/i.test(s)) return { k: 'dir', text: s, strong: true };
   if (DIR_WORDS.has(s.toLowerCase())) return { k: 'dir', text: s, strong: false };
   // "[Intro] [last 8s]": the play-the-end button of this section without words starts 8 s before it ends; "[last off]" hides it.
-  if ((m = s.match(/^(?:last|letzte|останні)\s*(?:(\d{1,3}(?:[.,]\d)?)\s*(?:s|sec|sek|с)?|(off|aus|ні|0))$/iu))) { const n = m[2] ? 0 : parseFloat(m[1].replace(',', '.')); return { k: 'last', sec: n, text: '', strong: false, title: n ? tx('Play the last {n} s', { n }) : '' }; }
-  // "[Key: G]", "[Key: D minor]", "[Tonart: Es-Dur]", "[Тональність: A]": the key, or a key change where it comes later.
-  if ((m = s.match(/^(?:key|tonart|тональність)\s*[:\-–—]?\s*(\S.{0,40})$/iu))) { const v = keyName(m[1]); return { k: 'key', text: tx('Key: {key}', { key: v }), key: v, strong: true, title: tx('Key: {key}', { key: v }) }; }
+  if ((m = s.match(/^(?:last|letzte|останні)\s+(.+)$/iu) || s.match(/^(?:last|letzte|останні)(\d.*)$/iu)) && (m = lastMark(m[1]))) return m;
+  // "[Key G]" without the colon. Not a real key: only text, and a section on its own line.
+  if ((m = s.match(/^(?:key|tonart|тональність)\s*[\-–—]?\s*(\S.{0,40})$/iu))) return KEY_RE.test(m[1].trim()) || /^\S+\s*[\-–—]\s/.test(s) ? keyMark(m[1]) : { k: 'dir', text: s, strong: false };
+  { const si = secInfo(s); if (si.id === 'pitch' && si.value && (s.includes(':') || /^[A-H](?:is|es|s|b|♭|#|♯)?m?\d?$/i.test(si.value))) return { k: 'pitch', text: si.disp, strong: false }; }
   // "[Chorus] [=]": this repeat keeps the times of the section it copies; "[= Chorus 1]" names which one.
-  if ((m = s.match(/^=\s*(.{0,60})$/))) return { k: 'same', text: '', from: m[1].trim(), strong: false, title: tx('Same times as {name}', { name: m[1].trim() || tx('the first one') }) };
+  if ((m = s.match(/^=\s*(.{0,60})$/))) return sameMark(m[1]);
   return null;
 }
 // "Bb" → "B♭", "F#m" → "F♯m": accidentals right after the note letter.
 const keyName = v => v.trim().replace(/^([A-Ga-g])(?:(bb|b|♭)|(##|#|♯))(?=$|[\s\-m(,/])/, (a, l, fl, sh) => l + (fl ? '♭'.repeat(fl === 'bb' ? 2 : 1) : '♯'.repeat(sh === '##' ? 2 : 1)));
-function isMarkLine(line) {
-  if (!line || !line.includes('[')) return false;
-  let any = false;
-  const rest = line.replace(MARK_RE, (all, inner) => { const d = markOf(inner); if (d?.strong) { any = true; return ''; } return all; });
-  return any && !rest.trim();
-}
 // Text without the marks: for "Next line", the timings list and other short labels.
 const stripMarks = s => s.includes('[') ? s.replace(MARK_RE, (all, inner) => markOf(inner) ? '' : all).replace(/\s{2,}/g, ' ').trim() : s;
 const showNotes = () => ls.get('showNotes', true);
@@ -831,12 +955,13 @@ function markChip(d, raw) {
   if (d.k === 'note') return h('span', { class: 'mk mk-note', title: tx('Note') }, d.text);
   if (d.k === 'bar') return h('span', { class: 'mk mk-bar', title: tx('Bar {n}', { n: d.text }), 'aria-label': tx('Bar {n}', { n: d.text }) }, d.text);
   if (d.k === 'reh') return h('span', { class: 'reh', title: d.title }, d.text);
-  if (d.k === 'same' || d.k === 'last') return h('span', { class: 'mk-same', hidden: true });
+  if (SETTINGS.has(d.k)) return h('span', { class: 'mk-same', hidden: true });
   return h('span', { class: 'mk mk-' + d.k, title: d.title || raw }, d.text);
 }
 // Fill a line's span with its text: words (tappable in practice), marks as small chips, or in Edit the raw
 // "[…]" text coloured (it stays editable text). ch0: where body starts in the line.
-function fillText(sp, body, ed, li, ch0, words) {
+// tag: the line's own voice tag when it stands after other marks (its chip shows it); skip: notes in other languages.
+function fillText(sp, body, ed, li, ch0, words, tag, skip) {
   const put = (str, at) => {
     if (!words) { sp.append(str); return; }
     const re = /\S+|\s+/g; let m;
@@ -845,13 +970,13 @@ function fillText(sp, body, ed, li, ch0, words) {
   if (!body.includes('[')) return put(body, ch0);
   let last = 0; MARK_RE.lastIndex = 0; let m;
   while ((m = MARK_RE.exec(body))) {
-    const d = markOf(m[1]); if (!d) continue;
+    const isTag = tag && ch0 + m.index === tag.i, d = isTag ? { k: 'voice' } : markOf(m[1]); if (!d) continue;
     if (m.index > last) put(body.slice(last, m.index), ch0 + last);
     if (ed) sp.append(h('span', { class: 'mk-e mk-e-' + d.k }, m[0]));
-    else if (d.k !== 'note' || showNotes()) sp.append(markChip(d, m[0]));
+    else if (!isTag && (d.k !== 'note' || (showNotes() && !skip?.has(m[0])))) sp.append(markChip(d, m[0]));
     last = m.index + m[0].length;
     // A bar number goes to the left margin (marginBars): drop the space it leaves, so the words keep their place.
-    if (!ed && d.k === 'bar' && (m.index === 0 || /\s$/.test(body.slice(0, m.index)))) { const sp_ = body.slice(last).match(/^\s*/)[0]; last += sp_.length; MARK_RE.lastIndex = last; }
+    if (!ed && (d.k === 'bar' || isTag || skip?.has(m[0])) && (m.index === 0 || /\s$/.test(body.slice(0, m.index)))) { const sp_ = body.slice(last).match(/^\s*/)[0]; last += sp_.length; MARK_RE.lastIndex = last; }
   }
   if (last < body.length) put(body.slice(last), ch0 + last);
 }
@@ -869,7 +994,7 @@ function marginBars(div) {
 // A line of marks only ("[m.17]", "[! Higher this time]"): one row of chips, or a note box.
 // sg: the line's seg (marks-only lines can take a time), els: the view's seg elements; timed: practice shows it as a
 // line that lights up and can be tapped only when it has a time.
-function markRow(line, ed, vl, sg, els, timed) {
+function markRow(line, ed, vl, sg, els, timed, skip) {
   if (ed) {
     const d = h('div', { class: 'mline' + (vl ? ' virt' : '') + (sg ? ' tmark' : '') });
     if (sg) { d.dataset.seg = sg.index; d.append(gutterFor(sg.line, [sg], '', false, true)); }
@@ -877,7 +1002,7 @@ function markRow(line, ed, vl, sg, els, timed) {
     if (sg) { d.append(sp); if (els) els[sg.index] = sp; }
     if (vl) d.contentEditable = 'false'; return d;
   }
-  const toks = [...line.matchAll(MARK_RE)].map(m => [markOf(m[1]), m[0]]).filter(x => x[0] && (x[0].k !== 'note' || showNotes()));
+  const toks = [...line.matchAll(MARK_RE)].map(m => [markOf(m[1]), m[0]]).filter(x => x[0] && !SETTINGS.has(x[0].k) && (x[0].k !== 'note' || (showNotes() && !skip?.has(x[1]))));
   if (!toks.length) return null;
   const onlyNotes = toks.every(x => x[0].k === 'note');
   const d = h('div', { class: 'mline' + (onlyNotes ? ' nline' : '') + (vl ? ' virt' : '') });
@@ -899,10 +1024,10 @@ function practiceMarkLine(md, li, oi, els, anchors) {
   if (md.ebarOf?.has(li)) {
     const er = emptyRow(md, md.ebarOf.get(li), false, els); if (!er) return null;
     let at = er.querySelector('.eseg').nextSibling;
-    for (const m of line.matchAll(MARK_RE)) { const d = markOf(m[1]); if (d && (d.k !== 'note' || showNotes())) er.insertBefore(markChip(d, m[0]), at); }
+    for (const m of line.matchAll(MARK_RE)) { const d = markOf(m[1]); if (d && (d.k !== 'note' || (showNotes() && !noteOffAt(md, li)?.has(m[0])))) er.insertBefore(markChip(d, m[0]), at); }
     return marginBars(er);
   }
-  const ms = md.lineSegs[li]?.[0], r = markRow(line, false, md.virt.has(li), ms, els, ms && anchors.some(a => a.line === li));
+  const ms = md.lineSegs[li]?.[0], r = markRow(line, false, md.virt.has(li), ms, els, ms && anchors.some(a => a.line === li), noteOffAt(md, li));
   if (r?.classList.contains('onlybar')) {
     const nx = md.order[oi + 1], words = nx != null && md.lineSegs[nx]?.length && !md.lineSegs[nx][0].empty;
     if (!words) { r.classList.add('ownrow'); if (md.inEmpty?.has(li)) r.append(h('span', { class: 'edash', 'aria-hidden': 'true' }, '—')); }
@@ -1470,23 +1595,26 @@ function parseLyricLines(lyr) {
     for (const n of c.pn) r.links.push({ point: n, line: li, ch });
   };
   const lines = lyr.map((line, li) => {
-    if (labelOf(line) || isMarkLine(line)) return line.trim();
+    if (lineKind(line)) return line.trim();
+    const timeable = x => ['label', 'marks'].includes(lineKind(x)?.type);
     // "0:05 [Intro]": the time (or @N) of a section with no words, which is timed on its label line.
     { const c = codes(line); let rest = c.rest, m;
-      if (!c.any && (m = rest.match(TS_END)) && okTs(m[1]) && labelOf(rest.slice(0, m.index))) { c.ts.push(Math.round(tsToMs(m[1]))); c.any = true; rest = rest.slice(0, m.index); }
-      if (!c.any && (m = rest.match(TS_END)) && okTs(m[1]) && isMarkLine(rest.slice(0, m.index))) { c.ts.push(Math.round(tsToMs(m[1]))); c.any = true; rest = rest.slice(0, m.index); }
-      if (c.any && ((labelOf(rest) && partsOf(labelOf(rest).inner) == null) || isMarkLine(rest))) { put(c, li, 0); return rest.trim(); } }
+      if (!c.any && (m = rest.match(TS_END)) && okTs(m[1]) && timeable(rest.slice(0, m.index))) { c.ts.push(Math.round(tsToMs(m[1]))); c.any = true; rest = rest.slice(0, m.index); }
+      if (c.any && timeable(rest)) { put(c, li, 0); return rest.trim(); } }
     // "words |" at the end: the next line goes on from this one (soft break on two lines); the "|" stays in the text.
     const je = joinEnd(line), joined = je != null; if (joined) line = line.slice(0, je);
     const parts = line.split('|'); let s = '';
     parts.forEach((part, k) => {
-      // "[TB] 0:12 words": codes may also follow a voice-part tag
-      let pre = '', pm;
-      if (k === 0 && (pm = part.match(/^\s*\[([^\[\]]*)\]\s+/)) && partsOf(pm[1]) != null && codes(part.slice(pm[0].length)).any) { pre = pm[0].trim() + ' '; part = part.slice(pm[0].length); }
-      const c = codes(part); let m; part = c.rest;
+      // "[TB] 0:12 words", "[#17] @3 words": codes may also stand after or between the directives a line starts with.
+      const c = codes(part); let m, pre = '', p = c.rest;
+      for (let rest = p, tags = ''; (m = rest.match(/^\s*(\[([^\[\]\n]+)\])\s+/)) && (markOf(m[2]) || (k === 0 && voiceOf(m[2].trim())));) {
+        tags += m[1] + ' '; const c2 = codes(rest.slice(m[0].length)); rest = c2.rest;
+        if (c2.any) { for (const q of ['ts', 'pts', 'pn']) c[q].push(...c2[q]); c.any = true; pre = tags; p = rest; }
+      }
+      part = p;
       if (!c.any && parts.length === 1 && (m = part.match(TS_END)) && okTs(m[1])) { c.ts.push(Math.round(tsToMs(m[1]))); c.any = true; part = part.slice(0, m.index); }
       part = k === 0 && !c.any ? part.replace(/\s+$/, '') : part.trim();
-      if (pre && part) part = pre + part;
+      if (pre) part = (pre + part).trim();
       if (!part.trim()) return;
       if (s) { s += ' '; r.breaks.push([li, s.length]); }
       const st = s.length + Math.max(0, part.search(/\S/));
@@ -1639,7 +1767,7 @@ function powerSheet(existing, lyricsOnly) {
           const t = at.get(li + ':0'); if (t != null) nTimed++;
           box.append(h('div', { class: 'pl' }, h('span', { class: 'ps' }, t != null ? h('span', { class: 'pt', text: fmtTs(t) }) : null, h('span', { class: 'eline', 'aria-label': tx('No words') }, '—'))));
           return; }
-        if (md.marks[li]) { const r = markRow(md.lines[li], false, md.virt.has(li)); if (r) box.append(r); return; }
+        if (md.marks[li]) { const r = markRow(md.lines[li], false, md.virt.has(li), null, null, false, noteOffAt(md, li)); if (r) box.append(r); return; }
         const segs = md.lineSegs[li];
         if (!segs.length) { box.append(h('div', { class: 'gapl' })); return; }
         box.append(h('div', { class: 'pl' + (md.virt.has(li) ? ' virt' : '') }, segs.map(sg => {
@@ -1728,6 +1856,8 @@ function powerSheet(existing, lyricsOnly) {
         h('li', null, tx('Section names show in each singer’s language: [Verse 2], [Strophe 2] and [Куплет 2] are the same. “[Gloria = G]” gives a section its own short name on the section tabs.')),
         h('li', null, tx('“[#A]” on its own line is a rehearsal section A (a boxed letter, “A” on the tabs). “[Pitch: D]” (or [Ton: D], [Тон: D]) gives the starting note or chord; add “| Bass, Tenor” for some tracks only.')),
         h('li', null, tx('“[Key: G]” (or [Tonart: G], [Тональність: G]) shows the key; a later one marks a key change, on its own line, after a section name (“[Verse 3] [Key: A]”) or inside a line.')),
+        h('li', null, tx('Every tag is “[name: value]”: [Section: Gloria], [Voice: T+B], [Bar: 17], [Mark: B], [Key: G], [Pitch: D], [Dynamic: mf], [Direction: softly], [Note: …], [Same: Chorus 1], [Last: 8s], [Short: Gl], [Tracks: Bass]. The short forms below mean the same. Tags at the start of a line can stand in any order.')),
+        h('li', null, tx('Notes in several languages: “[! Softer] [!de Leiser]” (or “[Note.de: Leiser]”). Each singer sees the note in the app’s language, else the one without a language.')),
         h('li', null, tx('A section line can carry marks after the name: “[Verse 2] [! Goes up a tone] [m.33] [#B]”.')),
         h('li', null, tx('“[Interlude] [last 8s]”: in practice, the section without words gets a button that plays its last 8 seconds (Settings › Advanced sets the default, 5 s). “[last off]” hides the button.')),
         h('li', null, tx('Marks change no timing: [#17] or [m.17] bar number (shown in the left margin; typing #17 and a space writes it), [mf] [p] dynamics, [cresc.] [rit.] [a tempo], [↑] [↓], [~ any direction] in italics. Words like [hum] or [slower] work inside a line.')),
@@ -3234,9 +3364,7 @@ function ebarRow(md, li, els) {
 // X: "[Interlude] [last 8s]" on the label line ("[last off]" hides it), else Settings › Advanced (5 s; 0 = off).
 const lastDefault = () => { const v = +ls.get('lastSec', 5); return v >= 0 && v <= 120 ? v : 5; };
 function lastSecOf(md, li) {
-  const tr = md.lblMarks?.[li];
-  if (tr) for (const x of tr.matchAll(MARK_RE)) { const d = markOf(x[1]); if (d?.k === 'last') return d.sec; }
-  return lastDefault();
+  return md.secSet?.[li]?.last?.sec ?? lastDefault();
 }
 function lastBtn(md, li, i) {
   if (mode !== 'practice' || noAudio() || videoOnly()) return null;
@@ -3261,9 +3389,9 @@ function playLast(md, i, sec, sp) {
   seekPlay(Math.max(an[idx].t + 5, end - sec * 1000));
 }
 function gutterFor(li, segs, lp, vl, noTag) {
-  const own = !!model.prefixEnd[li];
-  const g = h('span', { class: 'gtag', contenteditable: 'false', 'data-prefix': own ? model.lines[li].slice(0, segs[0].ch) : '' });
-  const chip = h('button', { type: 'button', class: 'pchip' + (own ? '' : lp ? ' inh' : ' none'), 'data-p': lp || 'all', 'aria-label': (lp ? tx('For {parts}. Change', { parts: partsLabel(lp) }) : tx('For everyone. Change')) }, lp ? partsLabel(lp) : own ? tx('All') : '');   // no part set: an empty, still tappable spot
+  const own = !!(model.prefixEnd[li] || model.tagAt[li]), vt = model.voiceLbl[li] || partsLabel(lp);
+  const g = h('span', { class: 'gtag', contenteditable: 'false', 'data-prefix': model.prefixEnd[li] ? model.lines[li].slice(0, segs[0].ch) : '' });
+  const chip = h('button', { type: 'button', class: 'pchip' + (own ? '' : lp ? ' inh' : ' none'), 'data-p': lp || 'all', 'aria-label': (lp ? tx('For {parts}. Change', { parts: vt }) : tx('For everyone. Change')) }, lp ? vt : own ? tx('All') : '');   // no part set: an empty, still tappable spot
   if (vl) chip.disabled = true; else chip.onclick = e => { e.preventDefault(); e.stopPropagation(); lineTagSheet(li, g, lp, own); };
   const seg = segs[0].index;
   const tm = h('span', { class: 'gtimes', 'data-seg': seg });
@@ -3629,10 +3757,12 @@ function lineTagSheet(li, g, lp, own) {
   openSheet(tx('Who sings this line?'), partsToggles(cur, v => { cur = v; }, null, true),
     h('p', { class: 'muted small', style: 'margin:0' }, tx('Pick the parts that sing this line, or All. It is saved in the text as “[TB] ” at the start of the line.')),
     h('button', { class: 'btn primary', onclick: () => {
-      closeSheet();
+      closeSheet(); if (own && cur === lp) return;
       // Inside a [T+B] … block an untagged line already belongs to the block; "[All] " overrides it.
-      const blk = own ? (() => { for (let k = li - 1; k >= 0; k--) { if (model.partLbl[k] != null) return model.partLbl[k]; if (model.labels[k] || !/\S/.test(model.lines[k])) return ''; } return ''; })() : (inh || '');
-      g.dataset.prefix = cur === blk ? '' : '[' + partsLabel(cur) + '] ';
+      const blk = own ? (() => { for (let k = li - 1; k >= 0; k--) { if (model.partLbl[k] != null) return model.partLbl[k]; if (model.labels[k] || !/\S/.test(model.lines[k])) return model.secVoice[k] || ''; } return ''; })() : (inh || '');
+      const mid = model.tagAt[li] && g.parentNode?.querySelector('.mk-e-voice');   // "[#17] [TB] words": changed where it stands
+      if (mid) { if (cur !== blk) mid.textContent = '[' + partsLabel(cur) + ']'; else { const nx = mid.nextSibling; if (nx?.nodeType === 3) nx.data = nx.data.replace(/^\s+/, ''); mid.remove(); } }
+      else g.dataset.prefix = cur === blk ? '' : '[' + partsLabel(cur) + '] ';
       lyrDirty = true; commitLyricEdits();
     } }, tx('Done')));
 }
@@ -3657,26 +3787,26 @@ function renderLyrics() {
     if (!model.joinPrev[li]) row = null;
     const line = model.lines[li], vl = model.virt.has(li);
     if (model.labels[li]) {
-      prevLp = null;
+      prevLp = model.secVoice[li] != null ? model.secVoice[li] + model.voiceLbl[li] : null;
       if (!ed) { scoreEl.append(marginBars(h('div', { class: 'sect' }, ...sectBody(model, li), model.secTracks[li] ? h('span', { class: 'sectfor' }, model.secTracks[li].join(', ')) : null))); const er = model.ebar.has(li) ? null : emptyRow(model, li, false, segEls); if (er) scoreEl.append(er); return; }
       const d = h('div', { class: 'sect' + (vl ? ' virt' : '') }); fillText(d, line.trim(), true, li, 0, false);
       if (!vl && (many || model.secTracks[li])) d.append(h('span', { class: 'stk', contenteditable: 'false', role: 'button', tabindex: '0', title: tx('Which tracks have this section'), 'data-li': li, 'data-raw': line.trim() }, model.secTracks[li] ? '♪ ' + model.secTracks[li].join(', ') : tx('♪ All tracks')));
       scoreEl.append(d); const er = model.ebar.has(li) ? null : emptyRow(model, li, true, segEls); if (er) scoreEl.append(er); return;
     }
     if (model.marks[li]) { const r = ed ? (model.ebarOf.has(li) ? ebarRow(model, li, segEls) : markRow(line, ed, vl, model.lineSegs[li]?.[0], segEls)) : practiceMarkLine(model, li, oi, segEls, piece.anchors); if (r) scoreEl.append(r); return; }
-    if (model.partLbl[li] != null) { const pl = model.partLbl[li]; prevLp = pl; const d = h('div', { class: 'sect plabel' + (vl ? ' virt' : ''), 'data-p': pl || 'all' }); if (ed) d.textContent = line.trim(); else d.append(partChip(pl)); if (vl && ed) d.contentEditable = 'false'; scoreEl.append(d); return; }
+    if (model.partLbl[li] != null) { const pl = model.partLbl[li]; prevLp = pl + (model.voiceLbl[li] || ''); const d = h('div', { class: 'sect plabel' + (vl ? ' virt' : ''), 'data-p': pl || 'all' }); if (!ed) { scoreEl.append(partHead(model, li)); return; } d.textContent = line.trim(); if (vl) d.contentEditable = 'false'; scoreEl.append(d); return; }
     const segs = model.lineSegs[li];
     if (!segs.length) { prevLp = null; const g = h('div', { class: 'gap' + (vl ? ' virt' : '') }); if (ed && !vl) g.append(h('br')); if (vl) g.contentEditable = 'false'; scoreEl.append(g); return; }
     const lp = model.lineParts[li] || '';
-    if (!ed && row) { row.append(' '); const host = joinPiece(row, lp); fillSegs(host, li, segs); return; }
+    if (!ed && row) { row.append(' '); const host = joinPiece(row, lp, model.voiceLbl[li]); fillSegs(host, li, segs); return; }
     const chain = ed ? null : joinChain(model, oi, off);
     const div = h('div', { class: 'line' + (vl ? ' virt' : '') + (lp ? ' tagged' : '') + (ed && model.joinPrev[li] ? ' cont' : ''), 'data-parts': lp, 'data-p': lp || 'all' }); if (vl && ed) div.contentEditable = 'false';
     if (chain?.mixed) { delete div.dataset.parts; div.dataset.p = 'mix'; div.classList.add('mixed'); div.classList.toggle('tagged', chain.tagged); }
     if (ed) div.append(gutterFor(li, segs, lp, vl));
     else if (chain?.mixed) prevLp = null;
-    else { if (lp && lp !== prevLp) scoreEl.append(h('div', { class: 'plabel mini' + (vl ? ' virt' : ''), 'data-p': lp, 'aria-hidden': 'true' }, partChip(lp))); prevLp = lp; }
+    else { const pk = lp + (model.voiceLbl[li] || ''); if (lp && pk !== prevLp) scoreEl.append(h('div', { class: 'plabel mini' + (vl ? ' virt' : ''), 'data-p': lp, 'aria-hidden': 'true' }, partChip(lp, model.voiceLbl[li]))); prevLp = pk; }
     if (chain) row = div;
-    if (chain?.mixed) { fillSegs(joinPiece(div, lp), li, segs); scoreEl.append(marginBars(div)); return; }
+    if (chain?.mixed) { fillSegs(joinPiece(div, lp, model.voiceLbl[li]), li, segs); scoreEl.append(marginBars(div)); return; }
     fillSegs(div, li, segs);
     scoreEl.append(ed ? div : marginBars(div));
   });
@@ -3701,8 +3831,8 @@ function renderLyrics() {
       if (ed) {
         if (k > 0 && !vl) sp.append(h('span', { class: 'bk' }, '| '));
         const j_ = vl ? null : mp?.jumps.get(s_.index); if (j_ != null) sp.append(h('span', { class: 'lk' }, (j_ < 0 ? '@-' : '@' + (j_ + 1)) + ' '));
-        fillText(sp, body, true, li, s_.ch, false);
-      } else fillText(sp, body, false, li, s_.ch, true);
+        fillText(sp, body, true, li, s_.ch, false, model.tagAt[li]);
+      } else fillText(sp, body, false, li, s_.ch, true, model.tagAt[li], noteOffAt(model, li));
       div.append(sp); if (trail) div.append(trail);
       segEls[s_.index] = sp;
     });
@@ -3719,9 +3849,9 @@ function joinChain(md, oi, off) {
   if (!n) return null;
   return { mixed: ps.some(p => p !== ps[0]), tagged: ps.some(Boolean) };
 }
-function joinPiece(div, lp) {
+function joinPiece(div, lp, label) {
   if (!div.classList.contains('mixed')) return div;
-  const sp = h('span', { class: 'jpart', 'data-parts': lp, 'data-p': lp || 'all' }); if (lp) sp.append(partChip(lp), ' ');
+  const sp = h('span', { class: 'jpart', 'data-parts': lp, 'data-p': lp || 'all' }); if (lp) sp.append(partChip(lp, label), ' ');
   div.append(sp); return sp;
 }
 // Edit: the chip on a section label picks the tracks that have this section ("[Pitches | Bass, Tenor]").
@@ -3736,7 +3866,12 @@ function sectionTracksSheet(li, raw) {
   const boxes = tracks.map(x => { const c = h('input', { type: 'checkbox' }); c.checked = !!cur && trackInList(cur, x.t); return { ...x, c }; });
   const write = list => {
     pushUndo();
-    lines[li] = lines[li].replace(/\[[^\]]*\]/, '[' + name + (list.length ? ' | ' + list.join(', ') : '') + ']');
+    // "[Tracks: …]" beside the name is changed where it stands (one on a line below is dropped); else "[Name | tracks]".
+    const isTr = x => markOf(x)?.k === 'tracks', noTr = l => l.replace(MARK_RE, (a, x) => isTr(x) ? '' : a).replace(/\s{2,}/g, ' ').trim();
+    const here = [...lines[li].matchAll(MARK_RE)].find(m => isTr(m[1]));
+    for (let k = li + 1; k < lines.length && !md.labels[k]; k++) if (md.marks[k]) lines[k] = noTr(lines[k]);
+    if (here && list.length) lines[li] = lines[li].replace(here[0], () => '[' + dirWord('tracks') + ': ' + list.join(', ') + ']');
+    else { lines[li] = noTr(lines[li]); const raw0 = lineKind(lines[li]).raw, nm0 = raw0.slice(1, -1).split('|')[0].trim(); lines[li] = lines[li].replace(raw0, () => '[' + nm0 + (list.length ? ' | ' + list.join(', ') : '') + ']'); }
     piece.score = { ...piece.score, text: lines.join('\n') }; vCache = null;
     savePiece(); closeSheet(); renderLyrics(); renderComp(); navSoon();
     toast(list.length ? tx('“{name}” is now only for {join}.', { name, join: list.join(', ') }) : tx('“{name}” is for all tracks.', { name }));
@@ -3782,41 +3917,48 @@ function caretLine() {
   walk(el);
   return { el, node, off, before: before.replace(/ /g, ' '), after: after.replace(/ /g, ' ') };
 }
-function bracketSugs(q, lineHasText) {
+// Every tag is listed, with its short form. Rows of {label, write, hint}: write ends in "]" = done, else the value is typed next.
+function bracketSugs(q, lineHasText, before) {
   const nVerse = 1 + (model?.labels || []).filter(l => l && secInfo(l).id === 'verse').length;
   // In the reader's language: "[Strophe 2]" means the same as "[Verse 2]" and shows in each singer's language.
   const nm = id => { const x = (PPI.sections || []).find(y => y.id === id); return x ? x[PPI.lang] || x.en : id; };
-  const sect = lineHasText ? [] : [`${nm('verse')} ${nVerse}`, nm('chorus'), nm('prechorus'), nm('bridge'), nm('intro'), nm('outro')];
-  // Directives that need a value: picking one writes "[Pitch: " and waits for the value and "]".
-  const dir = /^[^\s:]*$/.test(q) ? [nm('pitch'), tx('Key')] : [];
-  const parts = ['All', 'S+A', 'T+B', 'S', 'A', 'T', 'B'];
-  const ok = x => !q || x.toLowerCase().startsWith(q.toLowerCase());
-  return { sect: sect.filter(ok), dir: dir.filter(ok), parts: parts.filter(ok) };
+  const prev = [...before.matchAll(MARK_RE)].map(m => m[1].trim()), named = lineKind(before)?.type === 'label', voiced = prev.some(voiceOf);
+  const sect = lineHasText || named || voiced ? [] : [`${nm('verse')} ${nVerse}`, nm('chorus'), nm('prechorus'), nm('bridge'), nm('intro'), nm('outro')];
+  const parts = voiced ? [] : ['All', 'S+A', 'T+B', 'S', 'A', 'T', 'B'];
+  const low = q.toLowerCase(), sym = /^[#!~=]$/.test(q);
+  const val = (id, w) => ({ id, label: dirWord(id), write: w ?? dirWord(id) + ': ', hint: w ? '[' + w.trim() + ' …]' : '' });
+  const tags = [{ ...val('bar', '#'), hint: '[#17]' }, { ...val('mark', '#'), hint: '[#A]' }, val('note', '! '), val('direction', '~ '), val('key'), val('pitch')];
+  if (named) tags.push({ id: 'same', label: dirWord('same'), write: '=]', hint: '[=]' }, val('last'), val('short'), val('tracks'));
+  const dyn = ['p', 'mp', 'mf', 'f', 'cresc.', 'dim.', 'rit.', 'a tempo'];
+  const ok = x => !q || x.toLowerCase().startsWith(low);
+  const names = id => { const d = PPI.directives.find(x => x.id === id); return [...Object.keys(PPI.langs).map(l => d[l]), ...(d.also || [])]; };
+  return { sect: sect.filter(ok), tags: tags.filter(t => !q || (sym ? t.write.startsWith(q) : names(t.id).some(ok))), dyn: dyn.filter(ok), parts: parts.filter(ok) };
 }
 function closeBracketPop() { document.querySelector('.bpop')?.remove(); }
 function bracketCheck(e) {
   const c = caretLine(); if (!c) return closeBracketPop();
-  const open = c.before.match(/^\s*\[([^\[\]]{0,24})$/);
-  if (open) return showBracketPop(c, open[1]);
+  const open = c.before.match(/^((?:\s*\[[^\[\]]*\])*\s*)\[([^\[\]]{0,24})$/);
+  if (open) return showBracketPop(c, open[2], open[1]);
   closeBracketPop();
   // "]" just typed to close a tag at the start of the line: read the lyrics again so it shows in place.
-  const done = e?.data === ']' && c.before.match(/^\s*\[([^\[\]]{1,40})\]$/);
+  const done = e?.data === ']' && c.before.match(/^(?:\s*\[[^\[\]]*\])*\s*\[([^\[\]]{1,60})\]$/);
   if (done) finishBracket(c, done[1].trim(), true);
 }
-function showBracketPop(c, q) {
+function showBracketPop(c, q, before) {
   const hasText = /\S/.test(c.after);
-  const sg = bracketSugs(q.trim(), hasText);
-  if (!sg.sect.length && !sg.parts.length && !sg.dir.length) return closeBracketPop();
+  const sg = bracketSugs(q.trim(), hasText, before);
+  if (!sg.sect.length && !sg.parts.length && !sg.tags.length && !sg.dyn.length) return closeBracketPop();
   let pop = document.querySelector('.bpop');
   if (!pop) { pop = h('div', { class: 'bpop', role: 'listbox', 'aria-label': tx('Tag suggestions') }); pop.addEventListener('pointerdown', e => e.preventDefault()); document.body.append(pop); }
   pop.textContent = '';
   const row = (title, list, kind) => { if (!list.length) return; pop.append(h('div', { class: 'bpop-h' }, title));
     const r = h('div', { class: 'bpop-r' }); for (const x of list) r.append(h('button', { type: 'button', class: 'bpop-b' + (kind === 'part' ? ' part' : ''), 'data-p': kind === 'part' ? (partsOf(x) || 'all') : '', role: 'option', onclick: () => { const cc = caretLine(); if (cc) finishBracket(cc, x, false); } }, x)); pop.append(r); };
   row(tx('Section'), sg.sect, 'sect');
-  if (sg.dir.length) { pop.append(h('div', { class: 'bpop-h' }, tx('Starting note, key'))); const r = h('div', { class: 'bpop-r' });
-    for (const x of sg.dir) r.append(h('button', { type: 'button', class: 'bpop-b', role: 'option', onclick: () => { const cc = caretLine(); if (cc) startDirective(cc, x); } }, x));
-    pop.append(r); }
   row(hasText ? tx('Who sings this line') : tx('Voice part (lines below)'), sg.parts, 'part');
+  if (sg.tags.length) { pop.append(h('div', { class: 'bpop-h' }, tx('Tags'))); const r = h('div', { class: 'bpop-r' });
+    for (const x of sg.tags) r.append(h('button', { type: 'button', class: 'bpop-b', role: 'option', onclick: () => { const cc = caretLine(); if (cc) { if (x.write.endsWith(']')) finishBracket(cc, x.write.slice(0, -1), false); else startDirective(cc, x.write); } } }, x.label, x.hint ? h('span', { class: 'bpop-s' }, ' ' + x.hint) : null));
+    pop.append(r); }
+  row(tx('Dynamics and tempo'), sg.dyn, 'mark');
   const sel = getSelection(), rr = sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
   const er = c.el.getBoundingClientRect(), y = rr && rr.height ? rr : er;
   const vh = window.visualViewport ? window.visualViewport.height + window.visualViewport.offsetTop : window.innerHeight;
@@ -3825,34 +3967,36 @@ function showBracketPop(c, q) {
   const hgt = pop.offsetHeight;
   pop.style.top = (y.bottom + 6 + hgt > vh - 8 ? Math.max(8, y.top - hgt - 6) : y.bottom + 6) + 'px';
 }
-// "[Pitch: " / "[Key: " written, caret after it: the singer types the value and "]" (finishBracket then reads it).
-function startDirective(c, word) {
+// "[Key: ", "[#", "[! " … written, caret after it: the value and "]" are typed next (finishBracket then reads it).
+function startDirective(c, open) {
   closeBracketPop();
   const d = c.node.data, start = d.lastIndexOf('[', c.off - 1); if (start < 0) return;
-  c.node.data = d.slice(0, start) + '[' + word + ': ' + d.slice(c.off);
-  const pos = start + word.length + 3, r = document.createRange(); r.setStart(c.node, pos); r.collapse(true);
+  c.node.data = d.slice(0, start) + '[' + open.replace(/ $/, '\u00a0') + d.slice(c.off);
+  const pos = start + open.length + 1, r = document.createRange(); r.setStart(c.node, pos); r.collapse(true);
   const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); lyrDirty = true;
 }
 // Write the tag into the line, then re-read the lyrics and put the caret back on that line.
 function finishBracket(c, name, typed) {
   closeBracketPop();
-  const isPart = partsOf(name) != null, hasText = /\S/.test(c.after);
+  const isPart = !!voiceOf(name), hasText = /\S/.test(c.after);
   const tag = isPart && /^(?:men|women)$/i.test(name) ? partsLabel(partsOf(name)) : name;   // older names become S+A / T+B
   if (typed && !isPart && hasText) return;   // a section label needs its own line; leave the text as typed
   const d = c.node.data, start = d.lastIndexOf('[', c.off - 1);
   if (start < 0) return;
   const head = d.slice(0, start), tail = d.slice(c.off);   // the query (or the typed "]") sits between them
   // A part tag before words needs a space after "]" ("[A]men" stays free for chords).
-  c.node.data = isPart && hasText ? head + '[' + tag + '] ' + tail.replace(/^\s+/, '') : head + '[' + tag + ']' + tail;
-  if (isPart && hasText) { const g = c.el.querySelector('.gtag'); if (g) g.dataset.prefix = ''; }
+  c.node.data = (isPart || !typed) && hasText ? head + '[' + tag + '] ' + tail.replace(/^\s+/, '') : head + '[' + tag + ']' + tail;
+  if (isPart && hasText && !/\]\s*\[[^\[]*$/.test(c.before)) { const g = c.el.querySelector('.gtag'); if (g) g.dataset.prefix = ''; }
   const idx = [...scoreEl.children].filter(x => !x.classList.contains('virt')).indexOf(c.el);
   lyrDirty = true; commitLyricEdits();
   const el = [...scoreEl.children].filter(x => !x.classList.contains('virt'))[idx]; if (!el) return;
   const r = document.createRange();
-  const tn = el.classList.contains('line') ? [...(el.querySelector('.seg')?.childNodes || [])].find(n => n.nodeType === 3) : null;
-  if (tn) r.setStart(tn, 0); else { r.selectNodeContents(el); r.collapse(false); }
+  // The caret goes to the first words, after the tags the line starts with.
+  let tn = null; if (el.classList.contains('line')) for (const n of el.querySelector('.seg')?.childNodes || []) { if (n.nodeType === 3) { tn = n; if (/\S/.test(n.data)) break; } else if (!/\b(mk-e|lk|bk)\b/.test(n.className)) break; }
+  if (tn) r.setStart(tn, tn.data.search(/\S/) > 0 ? tn.data.search(/\S/) : 0); else { r.selectNodeContents(el); r.collapse(false); }
   r.collapse(true); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
   scoreEl.focus({ preventScroll: true }); sel.removeAllRanges(); sel.addRange(r);
+  edCaretEl = caretSpot()?.el || null;   // already read: a space typed at once must not count as leaving the old line
 }
 scoreEl.addEventListener('keydown', e => {
   const pop = document.querySelector('.bpop'); if (!pop) return;
@@ -3896,7 +4040,7 @@ scoreEl.addEventListener('keydown', e => {
     lyrDirty = true; commitLyricEdits(); placeCaret(c.idx - 1, off); edCaretEl = caretSpot()?.el || null;
   }
 });
-document.addEventListener('selectionchange', () => { if (document.querySelector('.bpop') && !caretLine()?.before.match(/^\s*\[[^\[\]]*$/)) closeBracketPop(); });
+document.addEventListener('selectionchange', () => { if (document.querySelector('.bpop') && !caretLine()?.before.match(/^(?:\s*\[[^\[\]]*\])*\s*\[[^\[\]]*$/)) closeBracketPop(); });
 scoreEl.addEventListener('focusout', () => setTimeout(() => { if (!scoreEl.contains(document.activeElement)) commitLyricEdits(); }, 0));
 /* Re-read the text as soon as the caret leaves the line that was typed on (not on every key):
    tags, marks, labels and gutter times then update in place, the caret and scroll position stay. */
@@ -6207,21 +6351,22 @@ async function renderComp(soft) {
       const line = compModel.lines[li];
       if (compModel.labels[li]) { compEl.append(marginBars(h('div', { class: 'sect' }, ...sectBody(compModel, li), compModel.secTracks[li] ? h('span', { class: 'sectfor' }, compModel.secTracks[li].join(', ')) : null))); const er = compModel.ebar.has(li) ? null : emptyRow(compModel, li, false, compSegEls); if (er) compEl.append(er); return; }
       if (compModel.marks[li]) { const r = practiceMarkLine(compModel, li, oi, compSegEls, compAnchors()); if (r) compEl.append(r); return; }
-      if (compModel.partLbl[li] != null) { compEl.append(h('div', { class: 'sect plabel', 'data-p': compModel.partLbl[li] || 'all' }, partChip(compModel.partLbl[li]))); return; }
+      if (compModel.partLbl[li] != null) { compEl.append(partHead(compModel, li)); return; }
       const segs = compModel.lineSegs[li];
       if (!segs.length) { compEl.append(h('div', { class: 'gap' })); return; }
       const lp = compModel.lineParts[li] || '';
       let div, host; const isCont = !!row;
-      if (row) { div = row; div.append(' '); host = joinPiece(div, lp); }
+      if (row) { div = row; div.append(' '); host = joinPiece(div, lp, compModel.voiceLbl[li]); }
       else {
         const chain = joinChain(compModel, oi, off);
         div = h('div', { class: 'line' + (lp ? ' tagged' : ''), 'data-parts': lp, 'data-p': lp || 'all' });
         if (chain?.mixed) { delete div.dataset.parts; div.dataset.p = 'mix'; div.classList.add('mixed'); div.classList.toggle('tagged', chain.tagged); }
         if (chain) row = div;
-        host = joinPiece(div, lp);
+        host = joinPiece(div, lp, compModel.voiceLbl[li]);
       }
-      if (segs[0].ch > 0) { if (compModel.prefixEnd[li]) { if (host === div && !isCont) host.append(partChip(lp), ' '); } else host.append(line.slice(0, segs[0].ch)); }
-      for (const s_ of segs) { const raw = line.slice(s_.ch, s_.end), body = raw.replace(/\s+$/, ''); const sp = h('span', { class: 'seg', 'data-i': s_.index }); fillText(sp, body, false, li, s_.ch, false); host.append(sp); if (raw.length > body.length) host.append(raw.slice(body.length)); compSegEls[s_.index] = sp; }
+      if (segs[0].ch > 0 && !compModel.prefixEnd[li]) host.append(line.slice(0, segs[0].ch));
+      if ((compModel.prefixEnd[li] || compModel.tagAt[li]) && host === div && !isCont) host.append(partChip(lp, compModel.voiceLbl[li]), ' ');
+      for (const s_ of segs) { const raw = line.slice(s_.ch, s_.end), body = raw.replace(/\s+$/, ''); const sp = h('span', { class: 'seg', 'data-i': s_.index }); fillText(sp, body, false, li, s_.ch, false, compModel.tagAt[li], noteOffAt(compModel, li)); host.append(sp); if (raw.length > body.length) host.append(raw.slice(body.length)); compSegEls[s_.index] = sp; }
       if (div !== row || !div.isConnected) compEl.append(marginBars(div));
     });
     compEl.classList.toggle('hasbars', !!compEl.querySelector('.barm'));

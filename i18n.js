@@ -110,7 +110,10 @@ const S = {
     uk: { one: 'Інший рядок цього повтору взяв проміжок розділу, який він повторює.', few: 'Інші {n} рядки цього повтору взяли проміжки розділу, який він повторює.', many: 'Інші {n} рядків цього повтору взяли проміжки розділу, який він повторює.', other: 'Інші {n} рядка цього повтору взяли проміжки розділу, який він повторює.' } },
   'Rehearsal mark {name}': { de: 'Studierbuchstabe {name}', uk: 'Репетиційна позначка {name}' },
   'Key': { de: 'Tonart', uk: 'Тональність' },
-  'Starting note, key': { de: 'Anfangston, Tonart', uk: 'Початковий тон, тональність' },
+  'Tags': { de: 'Tags', uk: 'Теги' },
+  'Dynamics and tempo': { de: 'Dynamik und Tempo', uk: 'Динаміка й темп' },
+  'Every tag is “[name: value]”: [Section: Gloria], [Voice: T+B], [Bar: 17], [Mark: B], [Key: G], [Pitch: D], [Dynamic: mf], [Direction: softly], [Note: …], [Same: Chorus 1], [Last: 8s], [Short: Gl], [Tracks: Bass]. The short forms below mean the same. Tags at the start of a line can stand in any order.': { de: 'Jeder Tag ist „[Name: Wert]“: [Abschnitt: Gloria], [Stimme: T+B], [Takt: 17], [Marke: B], [Tonart: G], [Ton: D], [Dynamik: mf], [Vortrag: leise], [Notiz: …], [Wie: Refrain 1], [Letzte: 8s], [Kurz: Gl], [Spuren: Bass]. Die Kurzformen unten bedeuten dasselbe. Tags am Zeilenanfang können in beliebiger Reihenfolge stehen.', uk: 'Кожен тег має вигляд «[назва: значення]»: [Розділ: Gloria], [Партія: T+B], [Такт: 17], [Мітка: B], [Тональність: G], [Тон: D], [Динаміка: mf], [Вказівка: тихо], [Примітка: …], [Як: Приспів 1], [Останні: 8s], [Коротко: Gl], [Доріжки: Bass]. Короткі форми нижче означають те саме. Теги на початку рядка можуть стояти в будь-якому порядку.' },
+  'Notes in several languages: “[! Softer] [!de Leiser]” (or “[Note.de: Leiser]”). Each singer sees the note in the app’s language, else the one without a language.': { de: 'Notizen in mehreren Sprachen: „[! Softer] [!de Leiser]“ (oder „[Notiz.de: Leiser]“). Jeder sieht die Notiz in der Sprache der App, sonst die ohne Sprache.', uk: 'Примітки кількома мовами: «[! Softer] [!uk Тихіше]» (або «[Примітка.uk: Тихіше]»). Кожен бачить примітку мовою застосунку, інакше ту, що без мови.' },
   'Key: {key}': { de: 'Tonart: {key}', uk: 'Тональність: {key}' },
   '“[Key: G]” (or [Tonart: G], [Тональність: G]) shows the key; a later one marks a key change, on its own line, after a section name (“[Verse 3] [Key: A]”) or inside a line.': { de: '„[Tonart: G]“ (oder [Key: G], [Тональність: G]) zeigt die Tonart; ein späteres markiert einen Tonartwechsel, in einer eigenen Zeile, nach einem Abschnittsnamen („[Strophe 3] [Tonart: A]“) oder in einer Zeile.', uk: '«[Тональність: G]» (або [Key: G], [Tonart: G]) показує тональність; пізніша позначає зміну тональності — в окремому рядку, після назви розділу («[Куплет 3] [Тональність: A]») або всередині рядка.' },
   '“[#A]” on its own line is a rehearsal section A (a boxed letter, “A” on the tabs). “[Pitch: D]” (or [Ton: D], [Тон: D]) gives the starting note or chord; add “| Bass, Tenor” for some tracks only.': { de: '„[#A]“ in einer eigenen Zeile ist der Studierbuchstabe A (eingerahmt, „A“ in den Tabs). „[Ton: D]“ (oder [Pitch: D], [Тон: D]) gibt den Anfangston oder Akkord an; mit „| Bass, Tenor“ nur für diese Spuren.', uk: '«[#A]» в окремому рядку — репетиційний розділ A (літера в рамці, «A» на вкладках). «[Тон: D]» (або [Pitch: D], [Ton: D]) задає початковий тон чи акорд; додайте «| Bass, Tenor» лише для деяких доріжок.' },
@@ -1605,6 +1608,24 @@ const SECTIONS = [
   { id: 'pitches', en: 'Starting pitches', de: 'Anfangstöne', uk: 'Початкові тони', short: { en: '♪', de: '♪', uk: '♪' }, also: ['Starting notes', 'Pitches', 'Anfangstöne', 'Töne', 'Тони'] },
 ];
 
+// The names of the text editor's directives, "[name: value]" (docs/tags.md). Every language's names are read in every
+// language; also = other names that are read. Pitch and the section names share SECTIONS above.
+const DIRECTIVES = [
+  { id: 'section', en: 'Section', de: 'Abschnitt', uk: 'Розділ' },
+  { id: 'voice', en: 'Voice', de: 'Stimme', uk: 'Партія', also: ['Voices', 'Stimmen', 'Партії'] },
+  { id: 'bar', en: 'Bar', de: 'Takt', uk: 'Такт', also: ['Measure'] },
+  { id: 'mark', en: 'Mark', de: 'Marke', uk: 'Мітка' },
+  { id: 'key', en: 'Key', de: 'Tonart', uk: 'Тональність' },
+  { id: 'pitch', en: 'Pitch', de: 'Ton', uk: 'Тон' },
+  { id: 'dynamic', en: 'Dynamic', de: 'Dynamik', uk: 'Динаміка', also: ['Dynamics'] },
+  { id: 'direction', en: 'Direction', de: 'Vortrag', uk: 'Вказівка', also: ['Directions'] },
+  { id: 'note', en: 'Note', de: 'Notiz', uk: 'Примітка', also: ['Hinweis', 'Нотатка'] },
+  { id: 'same', en: 'Same', de: 'Wie', uk: 'Як' },
+  { id: 'last', en: 'Last', de: 'Letzte', uk: 'Останні' },
+  { id: 'short', en: 'Short', de: 'Kurz', uk: 'Коротко' },
+  { id: 'tracks', en: 'Tracks', de: 'Spuren', uk: 'Доріжки', also: ['Track', 'Spur', 'Доріжка'] },
+];
+
 const browserLang = () => {
   for (const l of navigator.languages || [navigator.language || 'en']) { const k = String(l).slice(0, 2).toLowerCase(); if (LANGS[k]) return k; }
   return 'en';
@@ -1653,5 +1674,5 @@ function dom(root) {
 
 document.documentElement.lang = lang;
 window.tx = tx; window.txn = txn;
-window.PPI = { lang, locale, langs: LANGS, browserLang, date, dom, strings: S, sections: SECTIONS };
+window.PPI = { lang, locale, langs: LANGS, browserLang, date, dom, strings: S, sections: SECTIONS, directives: DIRECTIVES };
 })();
