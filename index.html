@@ -18,6 +18,62 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="themes.css">
+<script>
+// Start check. Kept inside this page and free of any other file, so it still works when the app's own code can't run.
+// app.js calls PPBoot.ok() once it runs, or PPBoot.fail() when the library can't be drawn. If neither comes, the saved app
+// files are thrown away and loaded again once; if that doesn't help, a Reload button shows. Songs and settings
+// (IndexedDB, localStorage) are never touched.
+window.PPBoot = (function () {
+  var started = false, busy = false, broke = false;
+  function tr(s) { try { return PPI.strings[s][document.documentElement.lang] || s; } catch (e) { return s; } }
+  function triedJustNow() {
+    try {
+      var t = +sessionStorage.getItem('pp.recovered') || 0;
+      if (Date.now() - t < 600000) return true;
+      sessionStorage.setItem('pp.recovered', Date.now()); return false;
+    } catch (e) { return true; }
+  }
+  // Only once the server answers: without a connection the saved files are all there is.
+  async function reloadFresh() {
+    if (busy) return; busy = true;
+    try {
+      if ('caches' in window) {
+        var r = await fetch('version.js?fresh=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+        if (!r.ok) throw new Error('no answer');
+        for (var k of await caches.keys()) if (k.indexOf('pp-') === 0) await caches.delete(k);
+        var reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+        if (reg) await reg.unregister();
+        // The browser keeps its own copies for a few minutes too: replace those.
+        var files = [location.pathname];
+        document.querySelectorAll('script[src], link[rel=stylesheet]').forEach(function (n) { var u = n.src || n.href; if (u.indexOf(location.origin) === 0) files.push(u); });
+        await Promise.race([Promise.all(files.map(function (u) { return fetch(u, { cache: 'reload' }); })), new Promise(function (res) { setTimeout(res, 20000); })]);
+      }
+    } catch (e) { console.warn(e); }
+    location.reload();
+  }
+  function panel() {
+    if (document.getElementById('bootFail')) return;
+    var d = document.createElement('div'), p = document.createElement('p'), b = document.createElement('button');
+    d.id = 'bootFail'; d.className = 'note'; d.setAttribute('role', 'alert');
+    p.textContent = tr('PracticePro couldn’t start. Your songs are still on this device.'); p.style.margin = '0 0 10px';
+    b.type = 'button'; b.className = 'btn primary'; b.textContent = tr('Reload');
+    b.onclick = function () { b.disabled = true; reloadFresh(); };
+    d.append(p, b); (document.querySelector('.lib-inner') || document.body).prepend(d);
+  }
+  function fail() { if (navigator.onLine && !triedJustNow()) reloadFresh(); else panel(); }
+  addEventListener('error', function (e) { if (!e.target || e.target === window || e.target.tagName === 'SCRIPT') broke = true; }, true);
+  document.addEventListener('DOMContentLoaded', function () {
+    setTimeout(function () { if (!started && broke) fail(); }, 3000);
+    setTimeout(function () { if (!started && !broke) fail(); }, 10000);
+  });
+  // Files still loading on a very slow connection: offer the button, but keep waiting.
+  setTimeout(function () { if (!started && document.readyState === 'loading') panel(); }, 30000);
+  return {
+    ok: function () { started = true; var d = document.getElementById('bootFail'); if (d) d.remove(); if (window.PPUpdate) PPUpdate.auto(); },
+    fail: fail, started: function () { return started; }
+  };
+})();
+</script>
 <script src="theme.js"></script>
 <script src="i18n.js"></script>
 </head>
@@ -169,7 +225,37 @@
 <script src="app.js"></script>
 <script src="cloud.js"></script>
 <script>
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:') (() => {
+  // A new version is downloaded in the background (sw.js). It is switched to by itself only while the library is showing
+  // and nothing was tapped since the app was opened; otherwise it opens the next time.
+  let reg = null, touched = !!location.hash, hiddenAt = 0, switching = false;
+  for (const ev of ['pointerdown', 'keydown', 'wheel', 'drop']) addEventListener(ev, () => { touched = true; }, { capture: true, passive: true });
+  addEventListener('pp-file-opened', () => { touched = true; });
+  const inLibrary = () => !document.getElementById('libView').hidden && document.getElementById('sheet').hidden;
+  function apply(w) {
+    if (switching) return; switching = true;
+    const go = () => location.reload();
+    navigator.serviceWorker.addEventListener('controllerchange', go, { once: true });
+    setTimeout(go, 5000);
+    w.postMessage('pp-switch');
+  }
+  function auto() {
+    if (reg?.waiting && reg.active && !touched && !document.hidden && PPBoot.started() && inLibrary()) apply(reg.waiting);
+  }
+  window.PPUpdate = { apply, auto };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    // Phones keep the app in memory for days: coming back after a while counts as opening it again.
+    if (hiddenAt && Date.now() - hiddenAt > 600000) { if (inLibrary()) touched = false; reg?.update().catch(() => {}); auto(); }
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => {
+    reg = r;
+    const watch = w => w?.addEventListener('statechange', () => { if (w.state === 'installed') auto(); });
+    watch(r.installing); r.addEventListener('updatefound', () => watch(r.installing));
+    auto();
+    if (r.active) r.update().catch(() => {});   // look right away; the browser itself waits a few seconds
+  }).catch(() => {});
+})();
 </script>
 </body>
 </html>

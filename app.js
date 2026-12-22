@@ -9234,18 +9234,20 @@ async function checkUpdate() {
   } catch { toast(tx('Could not check for updates. Are you online?')); }
   finally { checking = false; }
 }
-// Lets the new service worker finish storing its files (it takes over by itself), then reloads into it.
+// Waits until the new service worker has stored the complete new version, then switches to it (PPUpdate in index.html).
 async function applyUpdate() {
-  toast(tx('Updating…'), 20000);
+  toast(tx('Updating…'), 60000);
+  const reg = await navigator.serviceWorker?.getRegistration?.();
+  if (!reg || !window.PPUpdate) return location.reload();
+  let ready = null;
   try {
-    const reg = await navigator.serviceWorker?.getRegistration?.();
-    if (reg) await Promise.race([new Promise(res => setTimeout(res, 15000)), (async () => {
-      await reg.update();
-      const w = reg.installing || reg.waiting;
-      if (w) await new Promise(res => { const done = () => { if (w.state === 'activated' || w.state === 'redundant') res(); }; w.addEventListener('statechange', done); done(); });
-    })()]);
+    await reg.update();
+    const w = reg.installing || reg.waiting;
+    if (w) await Promise.race([new Promise(res => setTimeout(res, 60000)), new Promise(res => { const done = () => { if (w.state !== 'installing') res(); }; w.addEventListener('statechange', done); done(); })]);
+    ready = reg.waiting;
   } catch (e) { console.warn(e); }
-  location.reload();
+  if (ready) PPUpdate.apply(ready);
+  else toast(tx('The new version is not ready yet. Try again in a few minutes.'), 5000);
 }
 $('#brandBtn').addEventListener('click', checkUpdate);
 // Library footer: when this browser has stored R2 keys, a button shows whether they are unlocked in this tab
@@ -9281,10 +9283,11 @@ function voicePrompt() {
   voicePrompt(); showVersion(); showKeyState(); applyBarSkin();
   try {
     const keys = await idb.keys('pieces');
+    window.PPBoot?.ok();   // index.html: the app runs, no recovery needed
     if (!keys.length && !ls.get('exampleMade', false)) ls.set('exampleV', 0);
     await updateExample(keys);
   } catch (e) { console.warn(e); }
-  renderLibrary();
+  renderLibrary().catch(e => { console.warn(e); window.PPBoot?.fail(); });
   sweepOrphans().catch(e => console.warn(e));
   window.PPX?.start?.();
 })();

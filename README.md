@@ -67,4 +67,4 @@ All translations live in one file, `i18n.js`. Each entry is `'English text': { d
 
 ## Releasing
 
-Run `tools/stamp-version.sh` before each push. It updates `version.js`, which is shown at the bottom of the library and names the offline cache, so phones pick up the new files.
+Run `tools/stamp-version.sh` before each push. It updates `version.js`, which is shown at the bottom of the library and names the offline cache, so phones pick up the new files. It also stores a hash of every app file: phones switch to a new version only when all its files are downloaded and match, so stamp last, after all other edits. A new app file must be added to the list in that script.
