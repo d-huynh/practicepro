@@ -670,11 +670,9 @@ function lyricModel(sc) {
   const emptySec = new Set(), copies = [];
   for (const me of sects) if (!me.body.some(l => /\S/.test(lines[l]) && partLbl[l] == null && !marks[l]) && !(!hasText(me) && srcFor(me))) emptySec.add(me.li);
   // Its first line, when that is a bar number or a key ("[Intro]" then "[#1]" or "[Key: G]"), goes on the dash row:
-  // the dash's time is that line's. Its other bar/key-only lines are rows of their own (inEmpty), as no words follow
-  // for them to sit beside.
-  const ebar = new Map(), ebarOf = new Map(), inEmpty = new Set();
+  // the dash's time is that line's.
+  const ebar = new Map(), ebarOf = new Map();
   for (const me of sects) if (emptySec.has(me.li)) {
-    me.body.forEach(l => inEmpty.add(l));
     const l0 = me.body.find(l => /\S/.test(lines[l]) && !setOnly[l]);
     if (l0 != null && marks[l0] && partLbl[l0] == null && [...lines[l0].matchAll(MARK_RE)].some(x => ['bar', 'key'].includes(markOf(x[1])?.k))) { ebar.set(me.li, l0); ebarOf.set(l0, me.li); }
   }
@@ -715,7 +713,7 @@ function lyricModel(sc) {
   const alts = new Map();
   for (const [vl, sl] of srcOf) (lineSegs[vl] || []).forEach(sg => { const k = byKey.get(sl + ':' + sg.ch); if (k == null) return; const g = alts.get(k) || [k]; g.push(sg.index); alts.set(k, g); alts.set(sg.index, g); });
   for (const g of new Set(alts.values())) g.sort((a, b) => a - b);
-  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, srcOf, copies, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks, emptySec, ebar, ebarOf, inEmpty, marks, lblMarks, secVoice, secSet, tagAt, voiceLbl, noteOff, repOf, repSec, sameSec, joinPrev, fin };
+  return { lines, segs, byKey, lineSegs, labels, order, realCount, virt, srcOf, copies, alts, partLbl, lineParts, prefixEnd, inhPart, secTracks, emptySec, ebar, ebarOf, marks, lblMarks, secVoice, secSet, tagAt, voiceLbl, noteOff, repOf, repSec, sameSec, joinPrev, fin };
 }
 // Sections for some tracks only: does this track belong to the list? Names match the track's label, or one of its
 // voice parts ("B", "Bass" and "Basses" all match a bass or Bass 1 track; "Tutti" the full mix). No track: show it.
@@ -990,38 +988,44 @@ function marginBars(div) {
   const nums = bars.map(b => b.textContent);
   bars.forEach(b => b.remove());
   div.classList.add('hasbar');
-  if (div.classList.contains('mline') && !div.textContent.trim()) div.classList.add('onlybar');   // "[#41]" alone: shown beside the next line
   div.prepend(h('span', { class: 'barm', title: nums.map(n => tx('Bar {n}', { n })).join(', ') }, nums.join(' ')));
   return div;
 }
 // A line of marks only ("[m.17]", "[! Higher this time]"): one row of chips, or a note box.
 // sg: the line's seg (marks-only lines can take a time), els: the view's seg elements; timed: practice shows it as a
 // line that lights up and can be tapped only when it has a time.
+const hasBarMark = line => [...line.matchAll(MARK_RE)].some(x => markOf(x[1])?.k === 'bar');
+// Edit: the dash of a line without words. It is not text: it can't be edited, the caret goes after it (into the empty
+// text node), and it hides once words are typed there (dashRows).
+const CARET = '\ufeff';
+const roDash = (cls, i, title) => h('span', { class: cls + ' rodash', contenteditable: 'false', 'data-i': i, title }, '—');
 function markRow(line, ed, vl, sg, els, timed, skip) {
   if (ed) {
     const d = h('div', { class: 'mline' + (vl ? ' virt' : '') + (sg ? ' tmark' : '') });
     if (sg) { d.dataset.seg = sg.index; d.append(gutterFor(sg.line, [sg], '', false, true)); }
     const sp = sg ? h('span', { class: 'seg mseg', 'data-i': sg.index }) : d; fillText(sp, line.trim(), true, 0, 0, false);
     if (sg) { d.append(sp); if (els) els[sg.index] = sp; }
+    if (sg && !vl && hasBarMark(line)) { d.classList.add('dashed'); sp.append(roDash('mdash', null, tx('No words on this line. Type after the dash to add some.'))); d.append(CARET); keepDash(d); }
     if (vl) d.contentEditable = 'false'; return d;
   }
   const toks = [...line.matchAll(MARK_RE)].map(m => [markOf(m[1]), m[0]]).filter(x => x[0] && !SETTINGS.has(x[0].k) && (x[0].k !== 'note' || (showNotes() && !skip?.has(x[1]))));
   if (!toks.length) return null;
   const onlyNotes = toks.every(x => x[0].k === 'note');
   const d = h('div', { class: 'mline' + (onlyNotes ? ' nline' : '') + (vl ? ' virt' : '') });
+  // A line with a bar number and no words: a long dash to tap, like a section without words. Its bar number sits in the margin.
+  if (sg && !vl && hasBarMark(line)) {
+    const sp = h('span', { class: 'seg mseg eseg', 'data-i': sg.index }, '—'); if (els) els[sg.index] = sp;
+    d.classList.add('dashrow'); d.append(sp); for (const [x, raw] of toks) d.append(' ', markChip(x, raw));
+    return marginBars(d);
+  }
   const box = sg && timed ? h('span', { class: 'seg mseg', 'data-i': sg.index }) : d;
   for (const [x, raw] of toks) box.append(x.k === 'note' && onlyNotes ? h('span', { class: 'mk-notebox' }, x.text) : markChip(x, raw), ' ');
   if (box !== d) d.append(box);
   marginBars(d);
-  if (box !== d && els) {
-    // "[#41]" alone sits beside the next line: its bar number is what lights up.
-    const bm = d.classList.contains('onlybar') ? d.querySelector('.barm') : null;
-    if (bm) { box.remove(); bm.classList.add('seg', 'mseg'); bm.dataset.i = sg.index; els[sg.index] = bm; } else els[sg.index] = box;
-  }
+  if (box !== d && els) els[sg.index] = box;
   return d;
 }
 // Practice: a line of marks only. The first bar or key of a section without words ("[Intro]" "[#1]" or "[Key: G]") goes on its dash row.
-// A bar-only line sits beside the next line, or is a row of its own when no line of words follows.
 function practiceMarkLine(md, li, oi, els, anchors) {
   const line = md.lines[li];
   if (md.ebarOf?.has(li)) {
@@ -1030,12 +1034,8 @@ function practiceMarkLine(md, li, oi, els, anchors) {
     for (const m of line.matchAll(MARK_RE)) { const d = markOf(m[1]); if (d && (d.k !== 'note' || (showNotes() && !noteOffAt(md, li)?.has(m[0])))) er.insertBefore(markChip(d, m[0]), at); }
     return marginBars(er);
   }
-  const ms = md.lineSegs[li]?.[0], r = markRow(line, false, md.virt.has(li), ms, els, ms && anchors.some(a => a.line === li), noteOffAt(md, li));
-  if (r?.classList.contains('onlybar')) {
-    const nx = md.order[oi + 1], words = nx != null && md.lineSegs[nx]?.length && !md.lineSegs[nx][0].empty;
-    if (!words) { r.classList.add('ownrow'); if (md.inEmpty?.has(li)) r.append(h('span', { class: 'edash', 'aria-hidden': 'true' }, '—')); }
-  }
-  return r;
+  const ms = md.lineSegs[li]?.[0];
+  return markRow(line, false, md.virt.has(li), ms, els, ms && anchors.some(a => a.line === li), noteOffAt(md, li));
 }
 function segOf(a, md = model) {
   if (!a || a.line == null || !md) return -1;
@@ -1633,6 +1633,36 @@ function parseLyricLines(lyr) {
   r.anchors.sort((a, b) => a.t - b.t);
   return r;
 }
+// In written text a section without words has a line "—" that carries its time and point: "[Intro]" then "0:05 —"
+// (or its first bar or key line does: "0:05 [#1]"). The app keeps them on the section's own line, so they go there before
+// the text is read: "0:05 [Intro]". old: the model of the text before the change. In a section that had no words then,
+// what stands before the first words typed also goes to the label; applyRawText moves it on to those words.
+function foldDashes(rows, old) {
+  const CODES_RE = new RegExp(String.raw`^\s*(?:(?:(?:[SATB](?:\+?[SATB]){0,3}=)?` + TS + String.raw`|@(?:\d{1,3}|-))(?=\s|$)\s*)*`);
+  const cut = x => { const c = x.match(CODES_RE)[0]; return [c.trim(), x.slice(c.length).trim()]; };
+  const p = rows.map(cut), kind = i => lineKind(p[i][1])?.type, out = rows.slice(), drop = new Set(), nth = new Map(), was = new Map();
+  if (old) { const n = new Map(); for (let li = 0; li < old.realCount; li++) if (old.labels[li]) { const t = old.lines[li].trim(), k = n.get(t) || 0; n.set(t, k + 1); was.set(t + '\n' + k, old.emptySec.has(li)); } }
+  for (let i = 0; i < rows.length; i++) {
+    if (kind(i) !== 'label') continue;
+    const t = p[i][1], n = nth.get(t) || 0; nth.set(t, n + 1);
+    const empty = was.get(t + '\n' + n); if (empty === false) continue;   // it had words: a "—" there is one of its lines
+    let e = i + 1; while (e < rows.length && kind(e) !== 'label') e++;
+    let dash = -1, word = -1, mark = -1;
+    for (let j = i + 1; j < e; j++) {
+      const x = p[j][1]; if (!x && !p[j][0]) continue;
+      if (dash < 0 && x === '—') { dash = j; continue; }
+      if (empty && dash < 0 && word < 0 && /^—\s+\S/.test(x)) { p[j][1] = x.replace(/^—\s+/, ''); out[j] = (p[j][0] ? p[j][0] + ' ' : '') + p[j][1]; }
+      const k = kind(j); if (!k && word < 0) word = j;
+      if (k === 'marks' && !lineKind(p[j][1]).setOnly && mark < 0 && word < 0) mark = j;
+    }
+    if (word >= 0 && !empty) continue;
+    const has = !!p[i][0]; let c = '';
+    if (dash >= 0) { drop.add(dash); c = p[dash][0]; }
+    if (!c && !has) { const j = word >= 0 ? word : mark; if (j >= 0 && p[j][0] && (j === word || [...p[j][1].matchAll(MARK_RE)].some(x => ['bar', 'key'].includes(markOf(x[1])?.k)))) { c = p[j][0]; out[j] = p[j][1]; } }
+    if (c && !has) out[i] = c + ' ' + t;
+  }
+  return out.filter((_, i) => !drop.has(i));
+}
 function fmtTs(ms) {
   const ds = Math.round(ms / 100), s = Math.floor(ds / 10), dec = ds % 10;
   const hh = Math.floor(s / 3600), mm = Math.floor(s / 60) % 60, ss = s % 60;
@@ -1680,7 +1710,7 @@ function parsePower(src) {
   }
   while (lyr.length && !lyr[0].trim()) lyr.shift();
   while (lyr.length && !lyr[lyr.length - 1].trim()) lyr.pop();
-  Object.assign(r, parseLyricLines(lyr));
+  Object.assign(r, parseLyricLines(foldDashes(lyr)));
   return r;
 }
 // "Play order: 0:00–2:10 ×2, 0:00–end": ranges of the audio file, played one after another.
@@ -1716,6 +1746,8 @@ function pieceToPower(p) {
     const LEADX = new RegExp(String.raw`^\s*[\[(]?` + TS + String.raw`[\])]?\s*`);
     md.lines.forEach((line, li) => {
       if (li >= md.realCount) return;
+      if (md.emptySec.has(li)) { out.push(line.trim()); if (!md.ebar.has(li)) out.push(codesOf(md.lineSegs[li][0].index) + '—'); return; }
+      if (md.ebarOf.has(li)) { out.push(codesOf(md.lineSegs[md.ebarOf.get(li)][0].index) + line.trim()); return; }
       if (md.labels[li] || md.lineSegs[li][0]?.mark) {
         const es = md.lineSegs[li][0]; out.push((es ? codesOf(es.index) : '') + line.trim()); return;
       }
@@ -2178,7 +2210,7 @@ function scoreFields(allowNone) {
     async collect() {
       if (kind === 'lyrics') {
         const text = ta.value.replace(/\r\n?/g, '\n').replace(/\s+$/, ''); if (!text.trim()) return allowNone ? null : { error: tx('Paste some lyrics, or pick a PDF or images.') };
-        const pl = parseLyricLines(text.split('\n')), sc = { kind: 'lyrics', text: pl.text, breaks: pl.breaks, links: pl.links };
+        const pl = parseLyricLines(foldDashes(text.split('\n'))), sc = { kind: 'lyrics', text: pl.text, breaks: pl.breaks, links: pl.links };
         Object.defineProperty(sc, 'found', { value: pl.anchors, enumerable: false }); return sc;
       }
       const files = [...fi.files]; if (!files.length) return allowNone ? null : { error: kind === 'pdf' ? tx('Pick a PDF file.') : tx('Pick at least one image.') };
@@ -3354,21 +3386,24 @@ const lyricEditable = () => mode === 'sync' && piece?.score?.kind === 'lyrics' &
 // A section with no words: a dash under its label, a line of its own that takes a time like any other.
 function emptyRow(md, li, ed, els) {
   const sg = md.lineSegs[li]?.[0]; if (!sg?.empty) return null;
-  const sp = h('span', { class: 'seg eseg', 'data-i': sg.index, title: tx('{name}: no words. This line marks when it starts.', { name: labelDisp(md.labels[li]) }) }, '—');
+  const title = tx('{name}: no words. This line marks when it starts.', { name: labelDisp(md.labels[li]) });
+  const sp = ed ? roDash('seg eseg', sg.index, title) : h('span', { class: 'seg eseg', 'data-i': sg.index, title }, '—');
   const div = h('div', { class: 'line erow', 'data-p': 'all', 'data-seg': sg.index });
-  if (ed) { div.contentEditable = 'false'; div.append(gutterFor(li, [sg], '', false, true)); }
+  if (ed) div.append(gutterFor(li, [sg], '', false, true));
   div.append(sp); els[sg.index] = sp;
+  if (ed) { div.append(CARET); keepDash(div); }
   if (!ed) { const b = lastBtn(md, li, sg.index); if (b) div.append(b); }
   return div;
 }
-// Edit: a section's first bar or key ("[#1]" or "[Key: G]" under "[Intro]") shares the dash row: the dash's time, then the editable line.
+// Edit: a section's first bar or key ("[#1]" or "[Key: G]" under "[Intro]") shares the dash row: the dash's time, the editable tag, the dash.
 function ebarRow(md, li, els) {
   const sg = md.lineSegs[md.ebarOf.get(li)]?.[0]; if (!sg?.empty) return markRow(md.lines[li], true, false, null, els);
   const d = h('div', { class: 'mline tmark ebar', 'data-seg': sg.index });
-  const sp = h('span', { class: 'seg eseg', contenteditable: 'false', 'data-i': sg.index, title: tx('{name}: no words. This line marks when it starts.', { name: labelDisp(md.labels[sg.line]) }) }, '—');
-  d.append(gutterFor(sg.line, [sg], '', false, true), sp); els[sg.index] = sp;
+  const sp = roDash('seg eseg', sg.index, tx('{name}: no words. This line marks when it starts.', { name: labelDisp(md.labels[sg.line]) }));
+  d.append(gutterFor(sg.line, [sg], '', false, true)); els[sg.index] = sp;
   fillText(d, md.lines[li].trim(), true, 0, 0, false);
-  return d;
+  d.append(sp, CARET);
+  return keepDash(d);
 }
 /* ---------- Play the end of a long section without words ---------- */
 // Practice: a long [Intro] or [Interlude] gets a button that plays from X s before the words start.
@@ -3903,18 +3938,81 @@ scoreEl.addEventListener('beforeinput', e => {
   if (e.inputType !== 'insertParagraph' || !scoreEl.isContentEditable || e.isComposing || document.querySelector('.bpop')) return;
   if (hashToBar(false)) { e.preventDefault(); document.execCommand('insertParagraph'); }
 });
-// A section without words shows a dash row. As soon as words are typed into it, the dash goes (hidden, so the text
-// read on commit still knows the section had it: its time and point then move to the first new line).
+// Lines without words show a dash (roDash). It goes as soon as words are typed after it. When the words of a section are
+// typed on another line, its whole dash row goes (hidden, so the text read on commit still knows the section had it:
+// its time and point then move to the first new line).
+const dashKeep = new WeakMap(), keepDash = r => { dashKeep.set(r, { dash: r.querySelector('.rodash'), gut: r.querySelector('.gtag') }); return r; };
+const DASH_ROWS = ':scope > .erow, :scope > .ebar, :scope > .dashed';
+const rowWords = r => { const t = edText(r).trim(); return r.classList.contains('erow') ? !!t : !!t && lineKind(t)?.type !== 'marks'; };
 function dropFilledDashes() {
-  const rows = scoreEl.querySelectorAll(':scope > .erow, :scope > .ebar'); if (!rows.length) return;
+  for (const r of scoreEl.querySelectorAll(DASH_ROWS)) {
+    if (r.querySelector('.rodash')) continue;
+    const k = dashKeep.get(r), t = edText(r).trim();
+    if (!k) { r.className = 'line'; delete r.dataset.seg; }   // Enter splits a dash row: the new part is an ordinary line
+    else if (r.classList.contains('erow') ? !t : lineKind(t)?.type === 'marks') {   // deleting the last typed letter took the dash (and the time) with it
+      const c = caretSpot()?.el === r; r.querySelectorAll('br').forEach(b => b.remove());
+      if (k.gut && !r.querySelector('.gtag')) r.prepend(k.gut);
+      r.append(k.dash, CARET); if (c) caretAfterDash(r);
+    }
+  }
+  const rows = scoreEl.querySelectorAll(DASH_ROWS); if (!rows.length) return;
   const lines = readEditedLines(), md = lyricModel({ text: parseLyricLines(lines.map(l => l.raw)).text, breaks: [] }), full = new Set();
   lines.forEach((L, i) => {
     if (L.emark == null) return;
     let k = i; while (k >= 0 && !md.labels[k]) k--;
     if (!(k >= 0 && md.lineSegs[k]?.[0]?.empty)) full.add(L.emark);
   });
-  rows.forEach(r => r.classList.toggle('filled', full.has(+r.dataset.seg)));
+  rows.forEach(r => { const own = rowWords(r); r.classList.toggle('typed', own); r.classList.toggle('filled', !own && !r.classList.contains('dashed') && full.has(+r.dataset.seg)); });
 }
+// The dash row the caret is in, while it has no words. after: the caret stands behind the dash.
+function caretDash() {
+  const sel = getSelection(); if (!scoreEl.isContentEditable || !sel.rangeCount || !sel.isCollapsed || !scoreEl.contains(sel.anchorNode)) return null;
+  const n = sel.anchorNode, row = (n.nodeType === 1 ? n : n.parentNode)?.closest?.('.erow, .ebar, .dashed'); if (!row || row.parentNode !== scoreEl) return null;
+  const dash = row.querySelector('.rodash'); if (!dash || rowWords(row)) return null;
+  const r = document.createRange(); r.setStartAfter(dash); r.collapse(true);
+  return { row, dash, after: sel.getRangeAt(0).compareBoundaryPoints(Range.START_TO_START, r) >= 0 };
+}
+function caretAt(r) { r.collapse(true); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+function caretAfterDash(row) {
+  const dash = row.querySelector('.rodash'); if (!dash) return;
+  let t = row.lastChild; if (t?.nodeType !== 3 || !(dash.compareDocumentPosition(t) & 4)) row.append(t = document.createTextNode(CARET));
+  const r = document.createRange(); r.setStart(t, t.data.length); caretAt(r);
+}
+// A tap on the dash (or beside it) puts the caret after it.
+document.addEventListener('click', e => {
+  if (mode !== 'sync' || !scoreEl.isContentEditable || !scoreEl.contains(e.target) || e.target.closest('.gtag') || !getSelection().isCollapsed) return;
+  const row = e.target.closest('.erow, .ebar, .dashed'); if (!row || rowWords(row)) return;
+  if (!e.target.closest('.rodash') && !row.classList.contains('erow') && !caretDash()?.after) return;
+  scoreEl.focus({ preventScroll: true }); caretAfterDash(row);
+});
+// Backspace after a dash steps back before it, Delete never pulls a dash up into the line above, Enter goes on below the dash.
+let dashEnter = false;
+scoreEl.addEventListener('beforeinput', e => {
+  if (e.isComposing || dashEnter || document.querySelector('.bpop')) return;
+  // Deleting the last typed words brings the dash back. Done here: Chrome would take the whole row away with them.
+  if (/^delete/.test(e.inputType)) {
+    const t = e.getTargetRanges()[0], n = t?.startContainer, row = (n?.nodeType === 1 ? n : n?.parentNode)?.closest?.('.erow.typed, .ebar.typed, .dashed.typed'), dash = row?.querySelector('.rodash');
+    if (dash && row.contains(t.endContainer)) {
+      const all = document.createRange(); all.setStartAfter(dash); all.setEnd(row, row.childNodes.length);
+      const cut = document.createRange(); cut.setStart(t.startContainer, t.startOffset); cut.setEnd(t.endContainer, t.endOffset);
+      const left = all.toString().replace(/\ufeff/g, '').length - cut.toString().replace(/\ufeff/g, '').length;
+      if (left <= 0 && all.comparePoint(t.startContainer, t.startOffset) >= 0) { e.preventDefault(); all.deleteContents(); caretAfterDash(row); lyrDirty = true; dropFilledDashes(); return; }
+    }
+  }
+  if (e.inputType === 'deleteContentBackward') {
+    const c = caretDash(); if (!c) return;
+    if (c.row.classList.contains('erow')) {
+      e.preventDefault(); let p = c.row.previousElementSibling; while (p && p.classList.contains('virt')) p = p.previousElementSibling;
+      if (p) placeCaret(edLines().indexOf(p), edText(p).length);
+    } else if (c.after) { e.preventDefault(); const r = document.createRange(); r.setStartBefore(c.dash); caretAt(r); }
+  } else if (e.inputType === 'deleteContentForward') {
+    const c = caretSpot(); if (!c || c.off < edText(c.el).length) return;
+    if (c.el.querySelector('.rodash') || c.el.nextElementSibling?.classList.contains('erow')) e.preventDefault();
+  } else if (e.inputType === 'insertParagraph') {
+    const c = caretDash(); if (!c || !(c.after || caretSpot()?.off >= edText(c.row).length)) return;
+    e.preventDefault(); caretAfterDash(c.row); dashEnter = true; document.execCommand('insertParagraph'); dashEnter = false;
+  }
+});
 /* ---------- "[" in the lyrics editor: suggestions for section labels and voice parts ---------- */
 // Only at the start of a line (mid-line brackets stay free for chords). "]" or a tap re-reads the lyrics at once.
 function caretLine() {
@@ -3924,7 +4022,7 @@ function caretLine() {
   let before = '', after = '', seen = false;
   const walk = n => { for (const c of n.childNodes) {
     if (c.nodeType === 3) { if (c === node) { before += c.data.slice(0, off); after += c.data.slice(off); seen = true; } else if (seen) after += c.data; else before += c.data; }
-    else if (c.nodeType === 1 && !c.classList.contains('gtag') && !c.classList.contains('stk')) walk(c);
+    else if (c.nodeType === 1 && !c.classList.contains('gtag') && !c.classList.contains('stk') && !c.classList.contains('rodash')) walk(c);
   } };
   walk(el);
   return { el, node, off, before: before.replace(/ /g, ' '), after: after.replace(/ /g, ' ') };
@@ -3999,9 +4097,9 @@ function finishBracket(c, name, typed) {
   // A part tag before words needs a space after "]" ("[A]men" stays free for chords).
   c.node.data = (isPart || !typed) && hasText ? head + '[' + tag + '] ' + tail.replace(/^\s+/, '') : head + '[' + tag + ']' + tail;
   if (isPart && hasText && !/\]\s*\[[^\[]*$/.test(c.before)) { const g = c.el.querySelector('.gtag'); if (g) g.dataset.prefix = ''; }
-  const idx = [...scoreEl.children].filter(x => !x.classList.contains('virt')).indexOf(c.el);
+  const idx = edLines().indexOf(c.el);
   lyrDirty = true; commitLyricEdits();
-  const el = [...scoreEl.children].filter(x => !x.classList.contains('virt'))[idx]; if (!el) return;
+  const el = edLines()[idx]; if (!el) return;
   const r = document.createRange();
   // The caret goes to the first words, after the tags the line starts with.
   let tn = null; if (el.classList.contains('line')) for (const n of el.querySelector('.seg')?.childNodes || []) { if (n.nodeType === 3) { tn = n; if (/\S/.test(n.data)) break; } else if (!/\b(mk-e|lk|bk)\b/.test(n.className)) break; }
@@ -4056,8 +4154,8 @@ document.addEventListener('selectionchange', () => { if (document.querySelector(
 scoreEl.addEventListener('focusout', () => setTimeout(() => { if (!scoreEl.contains(document.activeElement)) commitLyricEdits(); }, 0));
 /* Re-read the text as soon as the caret leaves the line that was typed on (not on every key):
    tags, marks, labels and gutter times then update in place, the caret and scroll position stay. */
-const edLines = () => [...scoreEl.children].filter(x => !x.classList.contains('virt') && !x.classList.contains('erow'));
-const edSkip = n => n.nodeType === 1 && /\b(gtag|stk|bk|lk)\b/.test(n.className);
+const edLines = () => [...scoreEl.children].filter(x => !x.classList.contains('virt') && !(x.classList.contains('erow') && !rowWords(x)));
+const edSkip = n => n.nodeType === 1 && /\b(gtag|stk|bk|lk|rodash)\b/.test(n.className);
 function caretSpot() {
   const sel = getSelection(); if (!sel.rangeCount || !sel.isCollapsed || !scoreEl.contains(sel.anchorNode)) return null;
   let el = sel.anchorNode; if (el === scoreEl) el = scoreEl.childNodes[sel.anchorOffset] || scoreEl.lastChild;
@@ -4066,11 +4164,16 @@ function caretSpot() {
   const r = document.createRange(); r.selectNodeContents(el); r.setEnd(sel.anchorNode, sel.anchorOffset);
   let off = 0; const walk = n => { for (const c of n.childNodes) { if (!r.intersectsNode(c)) continue; if (c.nodeType === 3) off += c === sel.anchorNode ? sel.anchorOffset : c.data.length; else if (!edSkip(c)) walk(c); } };
   walk(el);
+  if (off) off -= (r.toString().match(/\ufeff/g) || []).length;
+  // words typed right after a dash get a space before them once the text is read (readEditedLines)
+  const dash = el.classList.contains('mline') ? el.querySelector('.rodash') : null, aft = dash && rowWords(el) ? document.createRange() : null;
+  if (aft) { aft.setStartAfter(dash); if (aft.comparePoint(sel.anchorNode, sel.anchorOffset) >= 0) { aft.setEnd(el, el.childNodes.length); if (/^\S/.test(aft.toString().replace(/\ufeff/g, ''))) off++; } }
   return { el, idx: edLines().indexOf(el), off };
 }
-const edText = el => { let t = ''; const walk = n => { for (const c of n.childNodes) { if (c.nodeType === 3) t += c.data; else if (c.nodeType === 1 && !edSkip(c) && c.isContentEditable !== false) walk(c); } }; walk(el); return t.replace(/\u00a0/g, ' '); };
+const edText = el => { let t = ''; const walk = n => { for (const c of n.childNodes) { if (c.nodeType === 3) t += c.data; else if (c.nodeType === 1 && !edSkip(c) && c.isContentEditable !== false) walk(c); } }; walk(el); return t.replace(/\ufeff/g, '').replace(/\u00a0/g, ' '); };
 function placeCaret(idx, off) {
   const el = edLines()[idx]; if (!el) return;
+  if (el.querySelector('.rodash') && !rowWords(el) && off >= edText(el).length) return caretAfterDash(el);
   const r = document.createRange(); let left = off, done = false;
   const walk = n => { for (const c of n.childNodes) { if (done) return; if (c.nodeType === 3) { if (left <= c.data.length) { r.setStart(c, left); done = true; return; } left -= c.data.length; } else if (c.nodeType === 1 && !edSkip(c) && c.isContentEditable !== false) walk(c); } };
   walk(el);
@@ -4084,7 +4187,7 @@ document.addEventListener('selectionchange', () => {
   if (!scoreEl.isContentEditable) { edCaretEl = null; return; }
   const c = caretSpot(); if (!c) return;
   const prev = edCaretEl; edCaretEl = c.el;
-  if (!prev || prev === c.el || !lyrDirty || edComposing || c.idx < 0 || document.querySelector('.bpop')) return;
+  if (!prev?.isConnected || prev === c.el || !lyrDirty || edComposing || c.idx < 0 || document.querySelector('.bpop')) return;
   // A new empty line (Enter, above all at the end of the text) is not read yet: reading would drop it and the caret.
   if (!edText(c.el).trim()) return;
   const scr = []; for (let n = scoreEl; n; n = n.parentElement) if (n.scrollTop) scr.push([n, n.scrollTop]);
@@ -4098,13 +4201,17 @@ function readEditedLines() {
   const nl = () => { cur = { raw: '', marks: [] }; lines.push(cur); };
   const walk = node => {
     for (const ch of node.childNodes) {
-      if (ch.nodeType === 3) { if (!cur) nl(); cur.raw += ch.data.replace(/\n/g, ' ').replace(/\u00a0/g, ' '); continue; }
+      if (ch.nodeType === 3) { const t = ch.data.replace(/\ufeff/g, '').replace(/\n/g, ' ').replace(/\u00a0/g, ' '); if (!t && ch.data) continue; if (!cur) nl();
+        // words typed after a dash: one space between the line's tag and them
+        if (cur.dash && /\S/.test(t)) { cur.raw = cur.raw.trim() ? cur.raw.trimEnd() + ' ' + t.trimStart() : t.trimStart(); cur.dash = false; } else cur.raw += t;
+        continue; }
       if (ch.nodeType !== 1) continue;
       if (ch.tagName === 'BR') { if (!cur) nl(); cur = null; continue; }
       if (ch.classList.contains('gtag')) { if (!cur) nl(); cur.raw += ch.dataset.prefix || ''; continue; }
       if (ch.classList.contains('stk')) continue;
-      if (ch.classList.contains('eseg') && ch.parentNode.classList.contains('ebar')) { if (!cur) nl(); cur.emark = +ch.dataset.i; continue; }   // the dash on a "[#1]" line
-      if (ch.classList.contains('erow')) { const L = lines[lines.length - 1]; if (L) L.emark = +ch.dataset.seg; cur = null; continue; }
+      if (ch.classList.contains('rodash')) { if (!cur) nl(); cur.dash = true; if (ch.parentNode.classList.contains('ebar')) cur.emark = +ch.dataset.i; continue; }
+      // a section's dash row: a line of the text only once something is typed on it
+      if (ch.classList.contains('erow')) { const L = lines[lines.length - 1]; if (L) L.emark ??= +ch.dataset.seg; if (edText(ch).trim()) { nl(); walk(ch); } cur = null; continue; }
       if (ch.classList.contains('seg') && ch.dataset.i != null) { if (!cur) nl(); cur.marks.push({ pos: cur.raw.length, old: +ch.dataset.i }); walk(ch); continue; }
       if (ch.classList.contains('virt')) { cur = null; continue; }
       if (/^(DIV|P|LI)$/.test(ch.tagName)) { nl(); walk(ch); cur = null; continue; }
@@ -4131,6 +4238,9 @@ function rawLyricLines(sc, anchors) {
   const cs = k => codes.get(k)?.sort((x, y) => x[0] - y[0]).map(x => x[1]).join(' ');
   const out = [];
   lines.forEach((line, li) => {
+    // A section without words: its time and point stand on the line below, before a dash or its bar number (see foldDashes).
+    if (md.emptySec.has(li)) { out.push(line.trim()); if (!md.ebar.has(li)) out.push(((cs(li + ':0') || '') + ' —').trim()); return; }
+    if (md.ebarOf.has(li)) { out.push([cs(md.ebarOf.get(li) + ':0'), line.trim()].filter(Boolean).join(' ')); return; }
     const cuts = [0, ...(brk.get(li) || []), line.length], row = [];
     for (let k = 0; k < cuts.length - 1; k++) {
       const p = line.slice(cuts[k], cuts[k + 1]), c = cs(li + ':' + k);
@@ -4252,32 +4362,40 @@ function applyRawLyrics(val, base) {
   return applyRawText(ve.text, be.text, endA);
 }
 function applyRawText(val, base, endA) {
-  const sc = piece.score, nw = rawSplit(val.split('\n')), newL = nw.text, r = parseLyricLines(newL);
+  const sc = piece.score, md0 = lyricModel(sc), nw = rawSplit(foldDashes(val.split('\n'), md0)), newL = nw.text, r = parseLyricLines(newL);
   if (!r.text.trim()) { toast(tx('To remove the lyrics, use ✕ next to Save text.')); return false; }
-  const oldL = rawSplit(base.split('\n')).text, oldT = sc.text.split('\n'), map = lineMap(oldL, newL), same = new Map();
+  const oldL = rawSplit(foldDashes(base.split('\n'), md0)).text, oldT = sc.text.split('\n'), map = lineMap(oldL, newL), same = new Map();
   map.forEach((j, i) => { if (j >= 0 && oldL[i] === newL[j]) same.set(j, i); });
   const newT = r.text.split('\n').map((l, j) => same.has(j) ? oldT[same.get(j)] : l);
   const onLine = (list, j) => list.filter(x => x[0] === j || x.line === j);
   const breaks = [];
   newT.forEach((_, j) => { if (same.has(j)) { const i = same.get(j); for (const [l, c] of sc.breaks || []) if (l === i) breaks.push([j, c]); } else breaks.push(...onLine(r.breaks, j)); });
-  const oldMd = lyricModel(sc), newMd = lyricModel({ text: newT.join('\n'), breaks });
+  const oldMd = md0, newMd = lyricModel({ text: newT.join('\n'), breaks });
+  // Words typed into a section that had none: what was on its dash goes to the first of them.
+  const toWords = x => {
+    if (x.line == null || x.line < 0 || !newMd.labels[x.line] || newMd.emptySec.has(x.line)) return x;
+    const sg = newMd.segs.find(q => q.line > x.line && q.line < newMd.realCount && !q.empty); if (!sg || newMd.labels.slice(x.line + 1, sg.line).some(Boolean)) return x;
+    return { ...x, line: sg.line, ch: sg.ch };
+  };
+  { const nthOf = (md, li) => md.labels.slice(0, li).filter((_, k) => md.lines[k].trim() === md.lines[li].trim()).length;
+    for (const li of oldMd.emptySec) if (map[li] < 0) { const n = nthOf(oldMd, li), j = newMd.labels.findIndex((l, k) => l && k < newMd.realCount && newMd.lines[k].trim() === oldMd.lines[li].trim() && nthOf(newMd, k) === n); if (j >= 0 && !map.includes(j)) map[li] = j; } }
   const first = (md, li) => md.lineSegs[li]?.[0]?.ch;
   // other tracks' timings: kept on unchanged lines; a changed line keeps the time of its first part
   const mvOther = a => {
     if (a.line == null || a.line === END_LINE) return a;
     if (a.line >= oldMd.realCount) return moveVirt(a, oldMd, newMd, map);
     const j = map[a.line]; if (j == null || j < 0) return null;
-    if (same.get(j) === a.line) return { ...a, line: j };
+    if (same.get(j) === a.line || oldMd.emptySec.has(a.line)) return toWords({ ...a, line: j });
     if (a.ch === first(oldMd, a.line) && first(newMd, j) != null) return { ...a, line: j, ch: first(newMd, j) };
     return null;
   };
   const fromOld = list => ownOnly(list).flatMap(a => {
     if (a.line == null) return [a];
     if (a.line >= oldMd.realCount) return [];
-    const j = map[a.line]; return j >= 0 && same.get(j) === a.line ? [{ ...a, line: j }] : [];
+    const j = map[a.line]; return j >= 0 && same.get(j) === a.line ? [toWords({ ...a, line: j })] : [];
   });
-  const typed = (list, isA) => list.filter(x => !same.has(x.line)).map(x => {
-    const k = segOf(x, newMd), sg = k >= 0 ? newMd.segs[k] : null, o = { ...x, line: sg ? sg.line : x.line, ch: sg ? sg.ch : x.ch };
+  const typed = (list, isA) => list.filter(x => !same.has(x.line)).map(x0 => {
+    const x = toWords(x0), k = segOf(x, newMd), sg = k >= 0 ? newMd.segs[k] : null, o = { ...x, line: sg ? sg.line : x.line, ch: sg ? sg.ch : x.ch };
     if (isA && o.parts && o.parts === (newMd.lineParts[o.line] || '')) delete o.parts;
     return o;
   });
@@ -4364,6 +4482,8 @@ function commitLyricEdits() {
     let mk = null; for (const m of L.marks) if (m.pos <= off) mk = m; if (!mk && k === 0) mk = L.marks[0];
     if (mk && !oldToNew.has(mk.old) && typedSegs[n]) oldToNew.set(mk.old, typedSegs[n].index);
   });
+  // A line of words that became a line of marks ("[#5" to "[#56]") keeps its time too.
+  lines.forEach((L, i) => { const ns = newModel.lineSegs[i]?.[0], mk = L.marks[0]; if (ns?.mark && mk && !oldToNew.has(mk.old) && ![...oldToNew.values()].includes(ns.index)) oldToNew.set(mk.old, ns.index); });
   // A section with no words keeps its time; once words are typed into it, the time goes to its first line.
   const taken = new Set(oldToNew.values());
   lines.forEach((L, i) => {
@@ -7759,7 +7879,7 @@ function lineMap(a, b) {
 }
 // Saves new lyrics text. Every track's timings, the soft breaks and score links stay on their lines.
 async function saveLyricsText(raw) {
-  const lines = raw.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n');
+  const lines = foldDashes(raw.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n'));
   const r = parseLyricLines(lines), lv = lyricsView(piece);
   if (!r.text.trim()) { toast(tx('To remove the lyrics, use ✕ next to Save text.')); return false; }
   if (!lv) {

@@ -45,6 +45,21 @@ Leave a space after a voice tag: `[A] men` is alto. `[A]men`, with the bracket t
 
 Times (`0:12`), score points (`@5`, `@-`) and the soft break (`|`) are written without brackets. At the start of a line they can stand before, between or after the tags.
 
+## Lines without words
+
+A section without words, and a line with only a bar number, count as one line: a long dash that can take a time and a score point. In the editor the dash is not text. Type after it to add words, and it goes away.
+
+In the `</>` view and in exported text, the dash is written with its time in front:
+
+```
+[Intro]
+0:05 —
+[Interlude]
+0:48 [#17]
+```
+
+The older form, `0:05 [Intro]`, is still read.
+
 ## Voices
 
 `S`, `A`, `T` and `B` in any combination: `[S+A]`, `[TB]`, `[Tenor, Bass]`, and `[All]` or `[Tutti]` for everyone. The names also work in German (`[Sopran]`, `[Alt]`, `[Tenöre]`, `[Bässe]`, `[Alle]`) and Ukrainian (`[Сопрано]`, `[Альти]`, `[Тенори]`, `[Баси]`, `[Усі]`).

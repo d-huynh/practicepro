@@ -146,7 +146,7 @@ button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 .lyrics .sect:first-child { margin-top: 0; }
 .lyrics.editing .virt { opacity: .6; }
 /* A section with no words ([Intro], [Outro]): one dash line that takes a time. */
-.lyrics .erow.filled { display: none; }
+.lyrics .erow.filled, .lyrics.editing .typed .rodash { display: none; }
 .lyrics .erow .eseg { color: var(--muted); padding: 0 .45em; font-weight: 700; cursor: pointer; }
 .lyrics .erow .eseg.cur { color: var(--hl-ink); }
 /* Edit: the end of the piece, after the last line (hidden in practice). Full strength: its gutter time is tappable. */
@@ -888,12 +888,14 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 .lyrics .hasbar { position: relative; }
 .lyrics .barm { position: absolute; right: 100%; margin-right: .55rem; top: .2em; font-family: var(--f-ui); font-size: .68rem; font-weight: 600; line-height: 1.3; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 .3em; white-space: nowrap; }
 .lyrics .line.hasbar .barm { top: .55em; }
-.lyrics .mline.onlybar { height: 0; margin: 0; }
-.lyrics .mline.onlybar .barm { top: .55em; }
-.lyrics .mline.onlybar.ownrow { height: auto; margin: .35em 0 .2em; min-height: 1.3em; }
-.lyrics .mline.onlybar.ownrow .barm { top: 0; }
-.lyrics .mline .edash { color: var(--muted); padding: 0 .45em; font-weight: 700; }
-.lyrics.editing .ebar .eseg { color: var(--muted); padding: 0 .45em 0 .1em; margin-right: .3em; font-weight: 700; cursor: pointer; }
+/* A line with a bar number and no words: a long dash, as tall and wide to tap as a line of words */
+.lyrics .mline.dashrow { margin: 0 0 .35em; line-height: 1.65; }
+.lyrics .mline.dashrow .barm { top: .55em; }
+.lyrics .mline.dashrow .eseg { color: var(--muted); font-weight: 700; padding: 0 .45em; cursor: pointer; }
+.lyrics .mline.dashrow .eseg.cur { color: var(--hl-ink); }
+.lyrics.editing .mdash { color: var(--muted); font-weight: 700; padding-left: .45em; }
+.lyrics.editing .rodash { cursor: text; user-select: none; -webkit-user-select: none; }
+.lyrics.editing .ebar .eseg { color: var(--muted); padding: 0 .1em; margin-left: .35em; font-weight: 700; }
 .lyrics.editing .ebar .eseg.cur { color: var(--hl-ink); }
 .lyrics.editing .ebar.filled .eseg { display: none; }
 .lyrics .erow .mk { vertical-align: 0; font-size: .7em; }

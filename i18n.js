@@ -48,6 +48,7 @@ const S = {
   '“[Interlude] [last 8s]”: in practice, the section without words gets a button that plays its last 8 seconds (Settings › Advanced sets the default, 5 s). “[last off]” hides the button.': { de: '„[Interlude] [last 8s]“ (oder [letzte 8s]): Beim Üben bekommt der Abschnitt ohne Text eine Taste, die seine letzten 8 Sekunden spielt (Standard in Einstellungen › Erweitert, 5 s). „[last off]“ blendet die Taste aus.', uk: '«[Interlude] [last 8s]» (або [останні 8с]): під час вправ розділ без слів отримує кнопку, що грає його останні 8 секунд (типове значення в Налаштуваннях › Додатково, 5 с). «[last off]» ховає кнопку.' },
   'Words start in {n} s': { de: 'Text beginnt in {n} s', uk: 'Слова почнуться через {n} с' },
   '{name}: no words. This line marks when it starts.': { de: '{name}: ohne Text. Diese Zeile markiert, wann der Abschnitt beginnt.', uk: '{name}: без слів. Цей рядок позначає, коли розділ починається.' },
+  'No words on this line. Type after the dash to add some.': { de: 'Diese Zeile hat keinen Text. Hinter dem Strich tippen, um welchen einzugeben.', uk: 'У цьому рядку немає слів. Пишіть після риски, щоб додати.' },
   'No words': { de: 'Ohne Text', uk: 'Без слів' },
   'Quick picks': { de: 'Schnellauswahl', uk: 'Швидкий вибір' },
   'All': { de: 'Alle', uk: 'Усі' },
