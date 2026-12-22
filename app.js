@@ -205,14 +205,14 @@ const tKind = sc => sc && sc.kind !== 'lyrics' ? 'sheet' : 'lyrics';
 const byT = (x, y) => x.t - y.t;
 const cloneJ = o => JSON.parse(JSON.stringify(o));
 function hideProp(o, k, v) { Object.defineProperty(o, k, { value: v, writable: true, configurable: true, enumerable: false }); }
-function liveSets(p) { const o = { [tKind(p.score)]: p.anchors || [] }; if (p.alt?.score) o[tKind(p.alt.score)] = p.alt.anchors || []; return o; }
+function liveSets(p) { const o = { [tKind(p.score)]: bareTimes(p.anchors) }; if (p.alt?.score) o[tKind(p.alt.score)] = bareTimes(p.alt.anchors); return o; }
 function setLive(p, o) { p.anchors = [...(o?.[tKind(p.score)] || [])].sort(byT); if (p.alt?.score) p.alt.anchors = [...(o?.[tKind(p.alt.score)] || [])].sort(byT); }
 const timingOwner = (p = piece) => p?._tOn || null;
 // The timing sets not loaded right now: the shared one (while a track's own is loaded) and the other tracks' own.
 function storedSets(p = piece) { const on = timingOwner(p), out = []; if (on && p._shared) out.push(p._shared); for (const t of p?.tracks || []) if (t.times && t.id !== on) out.push(t.times); return out; }
 function clearStored(kind) { for (const s of storedSets()) delete s[kind]; }
 function storedPiece(p) {
-  const c = cloneJ(p), on = timingOwner(p); if (!on) return c;
+  const c = cloneJ(p), on = timingOwner(p); c.anchors = bareTimes(c.anchors); if (c.alt?.anchors) c.alt.anchors = bareTimes(c.alt.anchors); if (!on) return c;
   const t = c.tracks.find(x => x.id === on); if (t) t.times = cloneJ(liveSets(p));
   setLive(c, cloneJ(p._shared || {})); return c;
 }
@@ -241,7 +241,7 @@ function useTiming(id) {
   if (on) { const o = piece.tracks.find(x => x.id === on); if (o) o.times = live; } else hideProp(piece, '_shared', live);
   hideProp(piece, '_tOn', want);
   setLive(piece, want ? piece.tracks.find(x => x.id === want).times : piece._shared);
-  syncPointTimes();
+  syncPointTimes(); forgetTimes(); deriveLinked();
   timingReset();
   return true;
 }
@@ -1238,7 +1238,7 @@ function linkMaps(sv, lsc, md) {
   let p = 0;
   md.segs.forEach((sg, k) => {
     const j = jumps.get(k);
-    if (j === -1) { segPt[k] = -1; return; }
+    if (j === -1 || (sg.fin && j == null)) { segPt[k] = -1; return; }   // the end of the piece is not a line of music
     // A repeated section's copied line uses the point of the line it copies, unless "@N" sets its own.
     const rp = j == null && md.repOf?.get(sg.line);
     if (rp) { const sl = md.lineSegs[rp.src] || [], i = (md.lineSegs[sg.line] || []).indexOf(sg), ss = sl[Math.min(i, sl.length - 1)]; const q = ss ? segPt[ss.index] : -1; segPt[k] = q ?? -1; if (q >= 0) ptSegs[q].push(k); return; }
@@ -1250,35 +1250,109 @@ function linkMaps(sv, lsc, md) {
   return { segPt, ptSeg, ptSegs, jumps, isStart };
 }
 const isLinked = p => { if (!p || p.linked === false) return false; const v = viewsOf(p); return !!(v.lv && v.sv && (v.sv.score.points || []).length); };
-// Copies timings between the score and the lyrics for the lines that start a point; lines in between keep their own.
-function deriveLinked(from) {
-  if (!isLinked(piece)) return 0;
-  const { lv, sv } = viewsOf(piece);
+/* One timestamp for a linked line and point. In memory the text view and the PDF view each keep their list, and
+   every timestamp has an id: a line timing and a point timing with the same id are one timestamp, so changing or moving
+   it on one side does the same on the other. Nothing is copied by position.
+   - A line that takes its point in order (no "@N") and has no time of its own follows the point's time: via: 1. Such a
+     timing is made here each time; it is never saved, exported or written in the text.
+   - A new time on a line takes its point along (and the other way round). A time that is replaced this way, and was never
+     this line's own, stays in piece.loose with the point it was for (pid), and shows as a conflict until it is settled.
+   - When a line and a point stop belonging together (a point added in between, a line inserted), both keep their time.
+   Ids live only while the song is open. On opening, a linked line and point with equal times become one timestamp. */
+let tidN = 0;
+const ownOnly = l => (l || []).filter(a => !a.via);
+const bareTimes = l => ownOnly(l).map(({ id, ...a }) => a);
+function addLoose(t, pid) { const l = piece.loose || (piece.loose = []); if (!l.some(x => x.t === t && x.pid === pid)) { l.push(pid ? { t, pid } : { t }); l.sort(byT); } }
+function forgetTimes() { if (piece) hideProp(piece, '_tb', null); }   // the lists were swapped or restored: nothing in them counts as just changed
+function syncTimes(o = {}) {
+  const { lv, sv } = viewsOf(piece); compIdx = -2; vCache = null;
+  if (!isLinked(piece)) { for (const v of [lv, sv]) if (v) { const l = viewAnchors(piece, v); if (l.some(a => a.via)) setViewAnchors(piece, v, ownOnly(l)); } return; }
   const md = lyricModel(lv.score), pts = sv.score.points, mp = linkMaps(sv, lv.score, md);
-  const src = from || (lv.active ? 'lyrics' : 'sheet');
-  let n = 0;
-  if (src === 'sheet') {
-    // A point used by several lines has one time per use: its times (per part tag) go to its lines in text order.
-    const occ = new Map(), took = new Set();
-    const got = [...viewAnchors(piece, sv)].filter(a => a.pid).sort(byT).map(a => {
-      const list = mp.ptSegs[pts.findIndex(q => q.id === a.pid)]; if (!list?.length) return null;
-      const key = a.pid + '|' + (a.parts || ''), n_ = occ.get(key) || 0; occ.set(key, n_ + 1);
-      const s_ = list[n_]; if (s_ == null) return null; took.add(s_);
-      return { t: a.t, line: md.segs[s_].line, ch: md.segs[s_].ch, parts: a.parts && a.parts !== (md.lineParts[md.segs[s_].line] || '') ? a.parts : undefined };
-    }).filter(Boolean);
-    // Lines that got no time from the score keep their own, except a point's first line (its time is the point's).
-    const keep = viewAnchors(piece, lv).filter(a => { const k = segOf(a, md); return !mp.isStart(k) || (!took.has(k) && mp.ptSegs[mp.segPt[k]][0] !== k); });
-    n = got.length; setViewAnchors(piece, lv, [...keep, ...got].sort((a, b) => a.t - b.t));
-  } else {
-    const got = viewAnchors(piece, lv).map(a => { const k = segOf(a, md); if (!mp.isStart(k)) return null; const q = pts[mp.segPt[k]]; return { t: a.t, page: q.page, pt: q.pt.slice(), pid: q.id, parts: anchorParts(a, md) || undefined }; }).filter(Boolean);
-    // Only drop a point's own time when a line's own time is about to replace it: a line that merely claims the
-    // point in order (auto), with no time of its own yet, must not erase a time that point already had.
-    const gotIds = new Set(got.map(a => a.pid));
-    const keep = viewAnchors(piece, sv).filter(a => !a.pid || !gotIds.has(a.pid));
-    n = got.length; setViewAnchors(piece, sv, [...keep, ...got].sort((a, b) => a.t - b.t));
+  const was = piece._tb || null, wasT = was || new Map(), pair = piece._pair || new Set();
+  const ptIx = new Map(pts.map((q, i) => [q.id, i])), live = viewAnchors(piece, lv), S = [...viewAnchors(piece, sv)];
+  const byId = new Map(S.filter(s => s.id).map(s => [s.id, s])), moved = new Set();
+  const setT = (a, t) => { if (a.t !== t) { a.t = t; moved.add(a); } };
+  // A followed time that was nudged or shifted in the text is the point's time.
+  const vias = new Map();
+  for (const v of live) if (v.via) { const s = byId.get(v.id); if (s && s.t !== v.t && wasT.get(v.id) !== v.t) setT(s, v.t); vias.set(v.id + ':' + segOf(v, md), v); }
+  const L = ownOnly(live), segAt = new Map(L.map(a => [a, segOf(a, md)]));
+  const lk = a => anchorParts(a, md) || '', sk = s => s.parts || '';
+  const fresh = new Set();
+  for (const a of [...L, ...S]) { if (!a.id) { a.id = 'n' + ++tidN; if (was) fresh.add(a); } else if (was && (wasT.has(a.id) ? wasT.get(a.id) !== a.t : true)) fresh.add(a); }
+  // Timestamps on both sides: a change on one side is the change; a line and a point that no longer belong together split.
+  const joined = new Set();
+  for (const a of L) {
+    const s = byId.get(a.id); if (!s) continue;
+    if (joined.has(s) || mp.segPt[segAt.get(a)] !== ptIx.get(s.pid)) { pair.delete(a.id); if (s.t !== a.t) { if (wasT.get(a.id) !== a.t) fresh.add(a); else fresh.delete(a); } else { fresh.delete(a); fresh.delete(s); } a.id = 'n' + ++tidN; continue; }
+    if (a.t !== s.t) { const lc = wasT.get(a.id) !== a.t, sc = wasT.get(a.id) !== s.t; if (sc && !(lc && o.from !== 'sheet')) a.t = s.t; else s.t = a.t; }
+    if (o.from === 'sheet') { if (sk(s) && sk(s) !== (md.lineParts[a.line] || '')) a.parts = sk(s); else delete a.parts; } else if (lk(a)) s.parts = lk(a); else delete s.parts;
+    joined.add(a); joined.add(s); fresh.delete(a); fresh.delete(s);
   }
-  compIdx = -2; vCache = null;
-  return n;
+  if (o.relink) for (const a of L) if (o.relink.has(segAt.get(a)) && !joined.has(a)) fresh.add(a);
+  // A point used by several lines (or by a repeat) has one time per use: its times go to its lines in text order.
+  const key = (p, k) => p + '|' + k, rows = new Map();
+  const lineOf = new Map(L.map(a => [a.id, segAt.get(a)])), rest = [];
+  const slots = (p, k) => { const kk = key(p, k); if (!rows.has(kk)) rows.set(kk, []); return rows.get(kk); };
+  for (const s of [...S].sort(byT)) { const p = ptIx.get(s.pid); if (p == null) continue; if (joined.has(s)) slots(p, sk(s))[mp.ptSegs[p].indexOf(lineOf.get(s.id))] = s; else rest.push([p, s]); }
+  for (const [p, s] of rest) { const l = slots(p, sk(s)); let n = 0; while (l[n]) n++; l[n] = s; }
+  const ownAt = (k, parts) => L.find(a => segAt.get(a) === k && lk(a) === parts);
+  const join = (a, s) => { a.id = s.id; pair.add(s.id); joined.add(a); joined.add(s); };
+  const lost = [];
+  const drop = new Set();
+  // times set on a line
+  for (const a of L) {
+    if (joined.has(a)) continue;
+    const k = segAt.get(a), p = k >= 0 ? mp.segPt[k] : -1; if (!(p >= 0)) continue;
+    const list = mp.ptSegs[p], s = (rows.get(key(p, lk(a))) || [])[list.indexOf(k)], q = pts[p], free = s && !joined.has(s);
+    if (free && s.t === a.t) { join(a, s); delete a.auto; continue; }
+    if (a.auto) { if (free) drop.add(a); continue; }   // the automatic 0:00 start gives way to a point that has a time
+    if (free) {
+      if (!fresh.has(a) || (fresh.has(s) && o.from === 'sheet')) continue;
+      if (!pair.has(s.id)) lost.push([s.t, q.id]);
+      setT(s, a.t); join(a, s);
+    } else if (!s && (fresh.has(a) || (!pair.has(a.id) && !S.some(x => x.t === a.t && sk(x) === lk(a))))) {
+      const n = { t: a.t, page: q.page, pt: q.pt.slice(), pid: q.id, id: a.id }; if (lk(a)) n.parts = lk(a);
+      S.push(n); pair.add(a.id); joined.add(a); joined.add(n);
+      slots(p, lk(a))[list.indexOf(k)] = n;
+    }
+  }
+  // times set on a point
+  const vl = [], late = lv.active && model ? onePassEnd() : Infinity;
+  for (const [rk, list] of rows) {
+    const cut = rk.indexOf('|'), p = +rk.slice(0, cut), parts = rk.slice(cut + 1);
+    list.forEach((s, n) => {
+      if (!s || joined.has(s)) return;
+      const k = mp.ptSegs[p][n]; if (k == null) return;
+      const sg = md.segs[k], tag = parts && parts !== (md.lineParts[sg.line] || '') ? { parts } : {}, a = ownAt(k, parts);
+      if (a && !drop.has(a)) {
+        if (joined.has(a) || !fresh.has(s)) return;
+        if (!pair.has(a.id)) lost.push([a.t, s.pid]);
+        a.t = s.t; delete a.auto; join(a, s); return;
+      }
+      if (k >= late && !sg.fin) return;
+      if (o.relink?.has(k) && mp.jumps.has(k)) { const c = { t: s.t, line: sg.line, ch: sg.ch, id: s.id, ...tag }; L.push(c); segAt.set(c, k); pair.add(s.id); joined.add(c); joined.add(s); return; }
+      const v = vias.get(s.id + ':' + k) || {}; delete v.parts;
+      vl.push(Object.assign(v, { t: s.t, line: sg.line, ch: sg.ch, id: s.id, via: 1 }, tag));
+    });
+  }
+  const outL = [...L.filter(a => !drop.has(a)), ...vl].sort(byT), outS = S.sort(byT);
+  const all = new Set([...ownOnly(outL), ...outS].map(a => a.t));
+  for (const [t, pid] of lost) if (!all.has(t)) addLoose(t, pid);
+  for (const l of [outL, outS]) for (const a of l) if (!a.parts) delete a.parts;
+  setViewAnchors(piece, lv, outL); setViewAnchors(piece, sv, outS);
+  hideProp(piece, '_tb', new Map([...outS, ...ownOnly(outL)].map(a => [a.id, a.t]))); hideProp(piece, '_pair', pair);
+}
+function deriveLinked(from) { if (piece) syncTimes({ from }); }
+// The number of the point a line stands on.
+function linkedPoint(seg) { const { lv, sv } = viewsOf(piece); return linkMaps(sv, lv.score, lv.active && model ? model : lyricModel(lv.score)).segPt[seg] + 1; }
+// Conflicts of a text line: its point has another time now, or had one before this line's time took over.
+function lineConflicts(a) {
+  const { lv, sv } = viewsOf(piece); if (!a || a.via || !isLinked(piece)) return [];
+  const md = lv.active && model ? model : lyricModel(lv.score), k = segOf(a, md), p = linkMaps(sv, lv.score, md).segPt[k]; if (!(p >= 0)) return [];
+  const q = sv.score.points[p], P = anchorParts(a, md) || '', S = viewAnchors(piece, sv).filter(s => s.pid === q.id && (s.parts || '') === P), mine = S.find(s => s.id === a.id), used = new Set(viewAnchors(piece, lv).map(x => x.id));
+  const out = mine ? [] : S.filter(s => s.t !== a.t && !used.has(s.id)).map(s => ({ n: p + 1, t: s.t, s }));
+  if (mine) for (const l of piece.loose || []) if (l.pid === q.id && l.t !== a.t) out.push({ n: p + 1, t: l.t, lo: l });
+  return out;
 }
 
 /* ---------- Voice parts ---------- */
@@ -1454,11 +1528,12 @@ function parsePower(src) {
     const t = raw.trim(); let m;
     if ((m = t.match(/^##\s*(.*)$/))) {
       const n = m[1].toLowerCase();
-      sec = /video|link|youtube/.test(n) ? 'videos' : /track|audio|file|mp3|recording/.test(n) ? 'tracks' : 'lyrics';
+      sec = /timing/.test(n) ? 'timings' : /video|link|youtube/.test(n) ? 'videos' : /track|audio|file|mp3|recording/.test(n) ? 'tracks' : 'lyrics';
       continue;
     }
     if (!r.title && !sec && !inLyrics && (m = t.match(/^#\s*(.+)$/))) { r.title = m[1].trim(); continue; }
     if (!inLyrics && sec !== 'lyrics' && (m = t.match(/^(?:subtitle|part|voice(?: part)?)\s*:\s*(.*)$/i))) { r.part = m[1].trim(); continue; }
+    if (sec === 'timings') continue;   // read by applyTimings
     if (sec === 'videos') { if (t) addVideo(t); continue; }
     if (sec === 'tracks') r.tracksSec = true;
     if (sec === 'tracks' && (m = t.match(/^[-*•]?\s*(?:play order|order|segments|repeat)\s*:\s*(.*)$/i))) { const l = parsePlayOrder(m[1]); if (r.tracks.length) r.tracks[r.tracks.length - 1].segments = l; else r.segments = l; continue; }
@@ -1499,17 +1574,17 @@ function pieceToPower(p) {
   const lv = lyricsView(p);
   if (lv) {
     out.push('', '## Lyrics');
-    const md = lyricModel(lv.score), firstT = new Map(), vv = viewsOf(p), linked = isLinked(p);
-    const mp = linked ? linkMaps(vv.sv, lv.score, md) : null;
-    for (const a of lv.anchors || []) { const k = segOf(a, md); if (k >= 0 && !firstT.has(k)) firstT.set(k, a.t); }
+    const md = lyricModel(lv.score), linkAt = new Map(), own = new Map();
+    for (const l of lv.score.links || []) { const k = segOf(l, md); if (k >= 0 && l.point >= 0) linkAt.set(k, l.point); }
+    if (!lv.score.links && isLinked(p)) for (const [k, i] of linkMaps(viewsOf(p).sv, lv.score, md).jumps) linkAt.set(k, i + 1);   // older songs keep the link on the point
+    for (const a of ownOnly(lv.anchors).sort(byT)) { const k = segOf(a, md); if (k >= 0 && !(a.auto && a.t === 0)) own.set(k, (own.get(k) || '') + (a.parts ? a.parts.split('').join('+') + '=' : '') + fmtTs(a.t) + ' '); }
+    // Each line's own times ("T+B=0:12" for some parts), then "@N" / "@-". A line that follows its point has neither: see “## Timings”.
+    const codesOf = k => (own.get(k) || '') + (linkAt.has(k) ? (linkAt.get(k) ? '@' + linkAt.get(k) : '@-') + ' ' : '');
     const LEADX = new RegExp(String.raw`^\s*[\[(]?` + TS + String.raw`[\])]?\s*`);
     md.lines.forEach((line, li) => {
       if (li >= md.realCount) return;
       if (md.labels[li] || md.lineSegs[li][0]?.mark) {
-        const es = md.lineSegs[li][0]; let pre = '';
-        if (es && linked && mp.jumps.has(es.index)) pre = (mp.jumps.get(es.index) < 0 ? '@-' : '@' + (mp.jumps.get(es.index) + 1)) + ' ';
-        else if (es && firstT.has(es.index)) pre = fmtTs(firstT.get(es.index)) + ' ';
-        out.push(pre + line.trim()); return;
+        const es = md.lineSegs[li][0]; out.push((es ? codesOf(es.index) : '') + line.trim()); return;
       }
       if (md.marks[li]) { out.push(line.trim()); return; }
       const segs = md.lineSegs[li];
@@ -1518,22 +1593,22 @@ function pieceToPower(p) {
       segs.forEach((seg, k) => {
         let txt = line.slice(seg.ch, seg.end).replace(/\s+$/, '').replace(LEADX, '');
         if (segs.length === 1) { const e = txt.match(TS_END); if (e) txt = txt.slice(0, e.index); }
-        let pre = '';
-        if (linked && mp.jumps.has(seg.index)) pre = (mp.jumps.get(seg.index) < 0 ? '@-' : '@' + (mp.jumps.get(seg.index) + 1)) + ' ';
-        else if (firstT.has(seg.index) && !(linked && mp.isStart(seg.index))) pre = fmtTs(firstT.get(seg.index)) + ' ';
-        s += (k ? ' | ' : '') + pre + txt;
+        s += (k ? ' | ' : '') + codesOf(seg.index) + txt;
       });
       out.push(s);
     });
   }
+  if (p === piece) { const t = timingsText(); if (t) out.push('', T_HEAD, t); }
   return out.join('\n');
 }
 function powerSheet(existing, lyricsOnly) {
   const ta = h('textarea', { id: 'pwText', class: 'pw-ta', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', placeholder: lyricsOnly ? '[Verse 1]\n0:12 First line\nSecond line' : PW_EXAMPLE });
   // Lyrics only: the rest of the piece's text stays as it is, hidden.
   const full = existing ? pieceToPower(existing) : '', cut = full.indexOf('\n## Lyrics\n');
+  const src0 = v => lyricsOnly ? head + '\n\n## Lyrics\n' + v : v;
   const head = !lyricsOnly ? '' : cut >= 0 ? full.slice(0, cut) : full.replace(/\s+$/, '');
   ta.value = !lyricsOnly ? full : cut >= 0 ? full.slice(cut + '\n## Lyrics\n'.length) : '';
+  const full0 = splitTimings(ta.value), r0 = parsePower(src0(ta.value));
   const src = () => lyricsOnly ? head + '\n\n## Lyrics\n' + ta.value : ta.value;
   const prev = h('div', { class: 'pw-prev', 'aria-live': 'polite' });
   const err = h('p', { class: 'small', style: 'color:var(--danger);margin:0' });
@@ -1608,25 +1683,31 @@ function powerSheet(existing, lyricsOnly) {
     for (const v of r.videos) { const o = oldV.find(y => y.id === v.id), tr = piece.tracks.find(t => trackLabel(t).toLowerCase() === (v.name || '').toLowerCase()); if (tr) v.track = tr.id; else if (o?.track && piece.tracks.some(t => t.id === o.track)) v.track = o.track; }
     if (r.videos.length) piece.videos = r.videos; else delete piece.videos;
     applySegs();
+    { const nt = splitTimings(ta.value); if (nt.rows && nt.rows.join('\n') !== (full0.rows || []).join('\n') && applyTimings(nt.rows)) undoStack.pop(); }
     const lv = lyricsView(piece);
     const svv = viewsOf(piece).sv;
-    if (svv) for (const q of svv.score.points || []) delete q.seg;
+    if (svv && !(lv && !lv.score.links)) for (const q of svv.score.points || []) delete q.seg;
     if (r.links.length) piece.linked = true;
-    if (score) {
+    const sameText = lv && JSON.stringify([r.text, r.breaks, r.links, r.anchors]) === JSON.stringify([r0.text, r0.breaks, r0.links, r0.anchors]);
+    if (sameText) { /* only other parts of the song were edited: the text, its times and links stay exactly as they are */ }
+    else if (score) {
       if (lv) {
         const oldReal = lyricModel(lv.score).realCount, newReal = lyricModel(score).realCount;
-        const keepV = (lv.anchors || []).filter(a => a.line >= oldReal).map(a => ({ ...a, line: a.line - oldReal + newReal }));
+        const keepV = (lv.anchors || []).filter(a => !a.via && (a.line >= oldReal || a.line === END_LINE)).map(a => a.line === END_LINE ? a : { ...a, line: a.line - oldReal + newReal }), text0 = lv.score.text;
         lv.score.text = score.text; lv.score.breaks = score.breaks; lv.score.links = score.links;
-        const an = [...r.anchors, ...keepV].sort((a, b) => a.t - b.t);
+        // A time that still reads the same keeps its exact milliseconds (and stays the same timestamp).
+        const lmap = lineMap(text0.split('\n'), score.text.split('\n')), from = new Map(); lmap.forEach((j, i) => { if (j >= 0) from.set(j, i); });
+        const exact = r.anchors.map(a => { const o = ownOnly(lv.anchors).find(x => x.line === from.get(a.line) && (x.parts || '') === (a.parts || '') && fmtTs(x.t) === fmtTs(a.t)); return o ? { ...a, t: o.t, id: o.id } : a; });
+        const an = [...exact, ...keepV].sort((a, b) => a.t - b.t);
         if (lv === piece.alt) piece.alt.anchors = an; else piece.anchors = an;
       }
       else if (!piece.score) { piece.score = score; piece.anchors = r.anchors; }
       else piece.alt = { score, anchors: r.anchors };
     } else if (lv && lv.score === piece.score) { if (piece.alt) switchView(true); else { piece.score = null; piece.anchors = []; } }
     else if (lv) delete piece.alt;
-    if (isLinked(piece)) {
-      const v2 = viewsOf(piece), md2 = lyricModel(v2.lv.score), mp2 = linkMaps(v2.sv, v2.lv.score, md2);
-      deriveLinked(r.anchors.some(a => mp2.isStart(segOf(a, md2))) ? 'lyrics' : 'sheet');
+    if (!sameText && isLinked(piece)) {
+      const v2 = viewsOf(piece), md2 = lyricModel(v2.lv.score), was = new Set(r0.links.map(l => l.line + ':' + l.ch + ':' + l.point));
+      syncTimes({ from: r.anchors.length ? 'lyrics' : 'sheet', relink: new Set(r.links.filter(l => !was.has(l.line + ':' + l.ch + ':' + l.point)).map(l => segOf(l, md2)).filter(k => k >= 0)) });
     }
     vCache = null;
     await savePiece(true); closeSheet();
@@ -1980,9 +2061,35 @@ async function newPieceSheet() {
 // A new piece left with nothing in it is not kept.
 const isEmptyPiece = p => p && !p.title && !p.tracks.length && !p.score && !getVideos(p).length;
 
+/* ---------- The song as it was before linked lines and points became one timestamp (2026-12-22) ----------
+   The first time this version opens a song with timings, it first keeps the stored record as it is (text, points, links,
+   timings; not the audio and score files) next to the media, under "old:<song id>". Info > Edit details can bring it
+   back as a separate copy. tl: 1 marks a song that has been through this. It goes when the song is deleted. */
+const oldId = id => 'old:' + id;
+async function keepOld(p) {
+  if (p.tl) return;
+  try {
+    const timed = p.anchors?.length || p.alt?.anchors?.length || p.loose?.length || p.tracks?.some(t => t.times);
+    if (timed && !p.demo && !(await idb.get('media', oldId(p.id)))) await idb.put('media', { id: oldId(p.id), name: 'earlier version', type: 'application/json', record: cloneJ(p), added: Date.now() });
+    p.tl = 1; await idb.put('pieces', p);
+  } catch (e) { console.warn(e); toast(tx('Could not keep a copy of the earlier version: {message}', { message: e.message }), 6000); }
+}
+async function restoreOld(id) {
+  const m = await idb.get('media', oldId(id)); if (!m?.record) return null;
+  const c = cloneJ(m.record); c.id = uid(); c.title = tx('{title} (before 22 Dec 2026)', { title: c.title || tx('Untitled') }); c.tl = 1;
+  delete c.pub; delete c.sync; delete c.demo; delete c.fresh; c.created = c.updated = Date.now();
+  await idb.put('pieces', c); return c;
+}
+function oldVersionBtn() {
+  const id = piece.id, b = h('button', { class: 'btn', hidden: true, onclick: async () => { const c = await restoreOld(id); if (!c) return; closeSheet(); toast(tx('Made “{title}”.', { title: c.title })); goLibrary(); await openPiece(c.id); } }, tx('Copy of the earlier version (before 22 Dec)'));
+  idb.get('media', oldId(id)).then(m => { b.hidden = !m?.record; }).catch(() => {});
+  return b;
+}
+
 /* ---------- Opening a piece ---------- */
 async function openPiece(id) {
   const p = await idb.get('pieces', id); if (!p) return toast(tx('That piece is gone.'));
+  await keepOld(p);
   stopAudio(); piece = p; piece.anchors = (piece.anchors || []).sort((a, b) => a.t - b.t);
   if (piece.video) { piece.videos = getVideos(piece); delete piece.video; }
   if (migrateSegs(piece) | migrateStaves(piece)) idb.put('pieces', piece);
@@ -1997,6 +2104,7 @@ async function openPiece(id) {
   const first = initialTrack();
   manSeg = -1; manPt = -1;
   if (first) await loadTrack(first.id); else { activeTrack = null; audio.removeAttribute('src'); audio.load(); }
+  deriveLinked();
   await renderScore();
   await ensureClock();
   applyVideoMode();
@@ -2630,7 +2738,7 @@ function copyTimes() {
     const keys = new Set(on(pr[0][1]).map(key));
     for (const P of keys) {
       const srcT = sg => on(sg).filter(a => key(a) === P).sort(byT)[0]?.t;
-      const c0 = on(pr[0][1]).find(a => key(a) === P), t0 = srcT(pr[0][0]); if (!c0 || t0 == null) continue;
+      const c0 = on(pr[0][1]).find(a => key(a) === P && !a.via), t0 = srcT(pr[0][0]); if (!c0 || t0 == null) continue;
       const same = md.sameSec.has(li), rest = pr.slice(1);
       if (!same && rest.some(([, c]) => on(c).some(a => key(a) === P))) continue;   // the copy already has its own times
       for (const [s_, c] of rest) {
@@ -2674,22 +2782,11 @@ function playBtn(t) {
   const b = h('button', { type: 'button', class: 'gplay', 'aria-label': tx('Play from {time}', { time: fmt(t) }), onclick: e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); lastUserScroll = 0; playFrom(Math.max(0, t - 300)); } });
   b.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7.5-4.5z" fill="currentColor"/></svg>'; return b;
 }
-// Edit, linked to the PDF: the time a line without one of its own has through its score point. Shown only, not stored with the text.
-function pointTimes() {
-  const out = new Map(); if (!isLinked(piece)) return out;
-  const { lv, sv } = viewsOf(piece); if (!lv?.active) return out;
-  const mp = linkMaps(sv, lv.score, model), pts = sv.score.points, occ = new Map();
-  for (const a of [...viewAnchors(piece, sv)].filter(a => a.pid).sort(byT)) {
-    const p = pts.findIndex(q => q.id === a.pid), key = a.pid + '|' + (a.parts || ''), n = occ.get(key) || 0; occ.set(key, n + 1);
-    const k = mp.ptSegs[p]?.[n]; if (k != null && !isFin(model, k) && !out.has(k)) out.set(k, { t: a.t, point: p + 1 });
-  }
-  return out;
-}
 function refreshGutter() {
   // raw text view: timings set with Next, Undo or the panel show up in it while it holds no typed changes
   if (rawTa?.isConnected) { if (rawTa.value.replace(/\s+$/, '') === rawBase) { const st = rawTa.selectionStart; rawBase = rawTextNow(); if (rawTa.value !== rawBase) { rawTa.value = rawBase; rawTa.setSelectionRange(st, st); } } return; }
   if (!lyricEditable() || !model) return;
-  const bad = badTimes(), lim = onePassEnd(), ptT = pointTimes();
+  const bad = badTimes(), lim = onePassEnd();
   scoreEl.querySelectorAll('.gtimes').forEach(box => {
     const seg = +box.dataset.seg, cs = sameCopySeg(seg);
     if (cs) {   // "[Chorus] [=]": the copy's lines after its first follow the section it copies
@@ -2703,12 +2800,7 @@ function refreshGutter() {
     const list = multi ? [...all].sort((x, y) => x.t - y.t) : [lineTiming(seg)].filter(Boolean);
     box.textContent = ''; box.classList.toggle('multi', multi);
     const late = lateSeg(seg);
-    const pt = list.length || au || late ? null : ptT.get(seg);
-    if (pt) {
-      const b = h('button', { type: 'button', class: 'gtime auto', 'data-seg': seg, title: tx('Time of point {n}', { n: pt.point }), 'aria-label': tx('{time}, the time of point {n}. Options', { time: fmt(pt.t), n: pt.point }) }, fmt(pt.t));
-      b.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); timePop(seg, null); };
-      box.append(h('span', { class: 'grow' }, playBtn(pt.t), b));
-    } else if (!list.length) {
+    if (!list.length) {
       const b = h('button', { type: 'button', class: 'gtime' + (au ? ' auto' : ' none'), 'data-seg': seg, title: au ? (au.copy ? tx('Automatic: same as the line this repeat copies') : tx('Automatic: same as the matching line in the first verse')) : '',
         'aria-label': au ? tx('Automatic {time}, from the first verse. Hear it', { time: fmt(au.t) }) : late ? tx('No timing: this track has one verse') : tx('No timing yet. Options') }, au ? fmt(au.t) : '–');
       b.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits();
@@ -2719,8 +2811,9 @@ function refreshGutter() {
       box.append(h('span', { class: 'grow' }, au ? playBtn(au.t) : h('span', { class: 'gplay none', 'aria-hidden': 'true' }), b));
     } else for (const a of list) {
       const pl = a.parts ? partsLabel(a.parts) : multi ? tx('All') : '';
-      const b = h('button', { type: 'button', class: 'gtime' + (a === stretchFrom ? ' sfrom' : '') + (isJust(a) ? ' just' : '') + (bad.has(a) ? ' bad' : '') + (multi && editFor && !forPart(a, editFor, model) ? ' dim' : ''), 'data-seg': seg,
-        'aria-label': (bad.has(a) ? tx('Out of order:') + ' ' : '') + (pl ? tx('{time} for {parts}. Hear it and fix it', { time: fmt(a.t), parts: pl }) : tx('{time}. Hear it and fix it', { time: fmt(a.t) })) }, fmt(a.t), multi ? h('small', null, pl) : null);
+      const cf = lineConflicts(a), pn = a.via ? tx('Time of point {n}', { n: linkedPoint(seg) }) : cf.length ? tx('Point {n} has another time ({time})', { n: cf[0].n, time: fmt(cf[0].t, true) }) : '';
+      const b = h('button', { type: 'button', title: pn || null, class: 'gtime' + (a.via ? ' auto' : '') + (cf.length ? ' conf' : '') + (a === stretchFrom ? ' sfrom' : '') + (isJust(a) ? ' just' : '') + (bad.has(a) ? ' bad' : '') + (multi && editFor && !forPart(a, editFor, model) ? ' dim' : ''), 'data-seg': seg,
+        'aria-label': (bad.has(a) ? tx('Out of order:') + ' ' : '') + (pl ? tx('{time} for {parts}. Hear it and fix it', { time: fmt(a.t), parts: pl }) : tx('{time}. Hear it and fix it', { time: fmt(a.t) })) + (pn ? '. ' + pn : '') }, fmt(a.t), multi ? h('small', null, pl) : null);
       b.onclick = e => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); timePop(seg, a); };
       box.append(h('span', { class: 'grow' }, playBtn(a.t), b));
     }
@@ -2844,8 +2937,21 @@ function timePop(seg, anchor) {
   const lbl = h('span', { class: 'tpop-t' });
   // Edits go to this exact time. Undo swaps the list, so check it is still there.
   const cur = () => anchor && piece.anchors.includes(anchor) ? anchor : null;
-  const show = () => { const a = cur(); lbl.textContent = a ? fmt(a.t, true) + (a.parts ? ' · ' + partsLabel(a.parts) : '') + (badTimes().has(a) ? ' ' + tx('(out of order)') : '') : tx('No timing'); minus.disabled = plus.disabled = rm.disabled = sep.disabled = shf.disabled = !a; };
+  const show = () => { const a = cur(); lbl.textContent = a ? fmt(a.t, true) + (a.parts ? ' · ' + partsLabel(a.parts) : '') + (badTimes().has(a) ? ' ' + tx('(out of order)') : '') : tx('No timing'); minus.disabled = plus.disabled = rm.disabled = sep.disabled = shf.disabled = !a; rm.hidden = !!a?.via; if (a?.via) lbl.textContent += ' · ' + tx('Time of point {n}', { n: linkedPoint(+seg) }); drawConf(); };
   const done = () => { deriveLinked(); savePiece(); curIdx = -2; tick(); highlight(true); refreshGutter(); };
+  // The line's point has, or had, another time: pick one of the two.
+  const conf = h('div', { class: 'tpconf' });
+  const drawConf = () => {
+    conf.textContent = ''; const a = cur(); if (!a) return;
+    for (const c of lineConflicts(a)) {
+      const settle = use => { const x = cur(); if (!x) return; pushUndo(); takeActive = false;
+        if (c.lo) piece.loose = piece.loose.filter(l => l !== c.lo); else if (!use) c.s.t = x.t;
+        if (use) { x.t = c.t; delete x.auto; }
+        piece.anchors.sort(byT); done(); renderDots(); timePop(seg, x); };
+      conf.append(h('div', { class: 'tpconf-row' }, h('span', null, c.lo ? tx('Point {n} was at {time}.', { n: c.n, time: fmt(c.t, true) }) : tx('Point {n} is at {time}.', { n: c.n, time: fmt(c.t, true) })),
+        h('button', { type: 'button', class: 'btn', onclick: () => settle(true) }, tx('Use {time}', { time: fmt(c.t, true) })), h('button', { type: 'button', class: 'btn', onclick: () => settle(false) }, tx('Keep {time}', { time: fmt(a.t, true) }))));
+    }
+  };
   // Nudging moves the time and cues the audio just before it, but never starts playback.
   const nudge = d => { const a = cur(); if (!a) return; pushUndo(); takeActive = false; a.t = Math.max(0, a.t + d); delete a.auto; piece.anchors.sort((x, y) => x.t - y.t);
     // The text and the popup stay where they are: hold follow-along as if the user had just scrolled.
@@ -2888,7 +2994,7 @@ function timePop(seg, anchor) {
     : a0 && sf === a0 ? h('button', { type: 'button', class: 'btn', onclick: () => { stretchFrom = null; closeTimePop(); refreshGutter(); } }, tx('Cancel stretch')) : null;
   const cps = copySections(), cpBlk = cps.find(b => b.lines.includes(model.segs[seg]?.line));
   const cp = cpBlk && cps.some(b => b !== cpBlk && b.src.length) ? h('button', { type: 'button', class: 'btn', onclick: () => { closeTimePop(); copyTimingsSheet(cpBlk); } }, tx('Copy timings…')) : null;
-  pop.append(...[lbl, nowB, minus, plus, rm, sep, shf, st, sfBtn, cp, rr, clr].filter(Boolean)); show();
+  pop.append(...[lbl, nowB, minus, plus, rm, sep, shf, st, sfBtn, cp, rr, clr].filter(Boolean), conf); show();
   pop.addEventListener('pointerdown', e => e.preventDefault());
   pop.dataset.seg = seg; document.body.append(pop);
   // Running times: each button keeps the width of its widest time, so the buttons after it never shift.
@@ -3275,36 +3381,16 @@ function applyPtLinks(changes, focus, shift) {
       if (np < 1) links.delete(kk); else links.set(kk, { ...l, point: Math.min(np, n) });
     }
   } else pin();
+  undoStack.push(timesSnap({ s: { links: piece.score.links || null }, now: piece.score.text })); takeActive = false;
   piece.score = { ...piece.score, links: [...links.values()] };
-  mergeLinked(); vCache = null; savePiece(); renderLyrics(); renderComp(); curIdx = -2; tick();
+  // Dan (2026-12-22): a line that moves to a point with another time brings its own time along, and the conflict is shown.
+  const now = linkMaps(sv, piece.score, model);
+  syncTimes({ from: 'lyrics', relink: new Set(model.segs.map(sg => sg.index).filter(k => now.segPt[k] !== before.segPt[k] || changes.has(k))) });
+  vCache = null; savePiece(); renderLyrics(); renderComp(); curIdx = -2; tick();
   const k = gptMap?.segPt[focus];
   if (k >= 0) requestAnimationFrame(() => setTimeout(() => showCompPoint(k), 300));
 }
 function setPtLink(seg, v, shift) { applyPtLinks(new Map([[seg, v]]), seg, shift); }
-// After links change: for each point, lines that have times keep them and the point takes them (one time per use);
-// a point whose lines have no times gives its times to them. Nothing timed is lost.
-function mergeLinked() {
-  const { lv, sv } = viewsOf(piece), md = model, pts = sv.score.points || [], mp = linkMaps(sv, lv.score, md);
-  let lA = [...viewAnchors(piece, lv)], sA = [...viewAnchors(piece, sv)];
-  pts.forEach((q, i) => {
-    const list = mp.ptSegs[i]; if (!list.length) return;
-    const set = new Set(list), mine = lA.filter(a => set.has(segOf(a, md)));
-    if (mine.length) {
-      sA = sA.filter(a => a.pid !== q.id).concat(mine.map(a => ({ t: a.t, page: q.page, pt: q.pt.slice(), pid: q.id, parts: anchorParts(a, md) || undefined })));
-    } else {
-      // Only give the point's time to a line that explicitly claims this point ("@N"); a line that merely
-      // takes it in order (auto) stays without a time of its own, so the next text edit can still move it.
-      const occ = new Map();
-      for (const a of sA.filter(a => a.pid === q.id).sort(byT)) {
-        const kk = a.parts || '', n_ = occ.get(kk) || 0; occ.set(kk, n_ + 1); const s_ = list[n_]; if (s_ == null || !mp.jumps.has(s_)) continue;
-        lA.push({ t: a.t, line: md.segs[s_].line, ch: md.segs[s_].ch, parts: a.parts && a.parts !== (md.lineParts[md.segs[s_].line] || '') ? a.parts : undefined });
-      }
-    }
-  });
-  lA.forEach(a => { if (!a.parts) delete a.parts; }); sA.forEach(a => { if (!a.parts) delete a.parts; });
-  setViewAnchors(piece, lv, lA.sort(byT)); setViewAnchors(piece, sv, sA.sort(byT));
-  compIdx = -2;
-}
 // Sections of the text (real lines only): label line → its segments in order.
 function textSections() {
   const out = []; let cur = null;
@@ -3399,13 +3485,17 @@ function fillToPoint(sec, next, k0, end) {
   for (const sg of target.keys()) links.delete(key(sg));
   for (const [sg, p] of target) if (linkMaps(sv, { links: [...links.values()] }, md).segPt[sg.index] !== p) links.set(key(sg), { point: p + 1, line: sg.line, ch: sg.ch });
   const text = [...lines.slice(0, at), ...rows, ...lines.slice(at)].join('\n');
-  undoStack.push(JSON.stringify({ m: piece.anchors, a: piece.alt?.anchors || [], s: before, now: text }));
+  undoStack.push(timesSnap({ s: before, now: text }));
+  const was = new Map(ownOnly(piece.anchors).map(a => [a, pts[gptMap.segPt[segOf(a, old)]]?.id])), moved = new Map();
   takeActive = false;
-  piece.anchors = piece.anchors.map(mv).filter(Boolean);
+  piece.anchors = ownOnly(piece.anchors).map(a => { const b = mv(a); if (b) moved.set(b, was.get(a)); return b; }).filter(Boolean);
   for (const st of storedSets()) if (st.lyrics) st.lyrics = st.lyrics.map(mv).filter(Boolean);
   piece.score = { ...piece.score, text, breaks: (piece.score.breaks || []).map(([l, c]) => [l >= at ? l + n : l, c]), links: [...links.values()] };
   vCache = null; altMd = null; opCache = {}; model = lyricModel(piece.score);
-  mergeLinked(); vCache = null; savePiece(); renderLyrics(); renderComp(); curIdx = -2; tick(); navSoon();
+  // A timed line that now stands on another point brings its time along (as in applyPtLinks); the conflict is shown.
+  const np = linkMaps(sv, piece.score, model).segPt;
+  syncTimes({ from: 'lyrics', relink: new Set([...moved].filter(([a, id]) => pts[np[segOf(a)]]?.id !== id).map(([a]) => segOf(a))) });
+  vCache = null; savePiece(); renderLyrics(); renderComp(); curIdx = -2; tick(); navSoon();
   toast(txn('Filled {name} with {n} points.', Math.min(want, mine.length), { name: sec.name || tx('this section') }));
 }
 function lineTagSheet(li, g, lp, own) {
@@ -3750,7 +3840,7 @@ function rawLyricLines(sc, anchors) {
   for (const b of brk.values()) b.sort((x, y) => x - y);
   const pieceOf = (li, ch) => li >= md.realCount ? Math.max(0, (md.lineSegs[li] || []).findIndex(sg => sg.ch === ch)) : (brk.get(li) || []).filter(b => b <= ch).length;
   const add = (li, ch, ord, s) => { if (li >= md.lines.length) return; const k = li + ':' + pieceOf(li, ch); if (!codes.has(k)) codes.set(k, []); codes.get(k).push([ord, s]); };
-  for (const a of [...anchors || []].sort((x, y) => x.t - y.t)) if (a.line != null && !(a.auto && a.t === 0)) add(a.line, a.ch, a.parts ? 1 : 0, (a.parts ? a.parts.split('').join('+') + '=' : '') + fmtTs(a.t));
+  for (const a of ownOnly(anchors).sort((x, y) => x.t - y.t)) if (a.line != null && !(a.auto && a.t === 0)) add(a.line, a.ch, a.parts ? 1 : 0, (a.parts ? a.parts.split('').join('+') + '=' : '') + fmtTs(a.t));
   for (const l of sc.links || []) add(l.line, l.ch, 2, l.point > 0 ? '@' + l.point : '@-');
   const cs = k => codes.get(k)?.sort((x, y) => x[0] - y[0]).map(x => x[1]).join(' ');
   const out = [];
@@ -3775,7 +3865,74 @@ function rawEnd(v) {
   if (!m || (m[1].trim() && parseLyricLines([m[1] + ' x']).text.trim() !== 'x')) return { text: v, end: null };
   return { text: rows.slice(0, k).join('\n').replace(/\s+$/, ''), end: m[1].trim() };
 }
-const rawTextNow = () => rawLyricLines(piece.score, piece.anchors).join('\n').replace(/\s+$/, '');
+const rawTextNow = () => { const t = timingsText(); return rawLyricLines(piece.score, piece.anchors).join('\n').replace(/\s+$/, '') + (t ? '\n\n' + T_HEAD + '\n' + t : ''); };
+/* ---------- "## Timings": every timestamp of the song, one per row ----------
+   0:05     point 1  Ave, ave verum corpus
+   T+B=0:12 point 2  natum de Maria virgine
+   0:20     point 4  (no text)
+   0:33     (not linked)
+   In both text views, for songs with score points or unlinked times. Only rows that were changed, added or removed count;
+   the words of a row name its line (the second line with the same words has " (2)"). */
+const T_HEAD = '## Timings', T_HEAD_USED = () => timingsList().length > 0;
+const splitTimings = v => { const m = /^##[ \t]*timings[ \t]*$/im.exec(v); return m ? { text: v.slice(0, m.index).replace(/\s+$/, ''), rows: v.slice(m.index + m[0].length).split('\n').map(x => x.trim().replace(/\s+/g, ' ')).filter(Boolean) } : { text: v, rows: null }; };
+const cut40 = x => { x = x.replace(/\s+/g, ' ').trim(); return x.length > 40 ? x.slice(0, 39).trimEnd() + '…' : x; };
+function segLabels(md) {
+  const seen = new Map();
+  return (md?.segs || []).map(sg => { const b = sg.fin ? '(end)' : sg.mark ? sg.text.trim() : sg.empty ? '[' + sg.text + ']' : cut40(sg.text), n = (seen.get(b) || 0) + 1; seen.set(b, n); return n > 1 ? `${b} (${n})` : b; });
+}
+function timingsList() {
+  const { rows, lv, sv, lmd } = tpRows(), pts = sv?.score.points || [];
+  if (!pts.length && !piece.loose?.length) return [];
+  const names = segLabels(lmd);
+  return rows.map(r => {
+    const P = (r.la || r.pa)?.parts || '', code = (P ? P.split('').join('+') + '=' : '') + fmtTs(r.t), k = r.la ? segOf(r.la, lmd) : -1;
+    const pt = r.pa?.pid ? pts.findIndex(q => q.id === r.pa.pid) + 1 : 0, was = loosePt(r.lo, pts), cf = r.la && !r.pa ? lineConflicts(r.la).find(c => !c.lo) : null;
+    const place = pt ? 'point ' + pt : r.pa ? 'page ' + (r.pa.page + 1) : '', words = k >= 0 ? names[k] : r.lo ? (was ? `(not linked, was point ${was})` : '(not linked)') : '(no text)';
+    const cells = [code.padEnd(8), place && place.padEnd(9), words + (cf ? `  (point ${cf.n} is at ${fmtTs(cf.t)})` : '')].filter(Boolean);
+    return { r, text: cells.join(' '), target: place + '|' + (k >= 0 ? names[k] : r.lo ? 'loose' + r.t : ''), parts: P };
+  });
+}
+const timingsText = () => timingsList().map(x => x.text).join('\n');
+// Applies the changed rows. A row with the same point and words and another time moves that timestamp; a row that is gone
+// removes it; a new row adds one (a point, a line, both, or neither). Returns true when something changed.
+function applyTimings(rows) {
+  if (!rows) return false;
+  const left = timingsList().map(x => ({ ...x, key: x.text.replace(/\s+/g, ' ').trim() })), add = [], bad = [];
+  const { lv, sv, lmd } = tpRows(), pts = sv?.score.points || [], names = segLabels(lmd);
+  const RE = new RegExp(String.raw`^(?:([SATB](?:\+?[SATB]){0,3})=)?` + TS + String.raw`(?=\s|$)\s*(?:point\s+(\d+)(?=\s|$))?\s*(page\s+\d+)?\s*(.*)$`, 'i');
+  for (const row of rows) {
+    const i = left.findIndex(x => x.key === row); if (i >= 0) { left.splice(i, 1); continue; }
+    const m = row.match(RE); if (!m || (m[3] && !pts[m[3] - 1])) { bad.push(row); continue; }
+    const words = m[5].replace(/\s*\((?:no text|not linked|point)[^)]*\)\s*$/i, '').trim(), k = words ? names.indexOf(words) : -1;
+    if (words && k < 0) { bad.push(row); continue; }
+    add.push({ t: Math.round(tsToMs(m[2])), parts: m[1] ? normParts(m[1]) : '', pt: m[3] ? +m[3] : 0, k, page: m[4] || '', target: (m[3] ? 'point ' + +m[3] : (m[4] || '').toLowerCase()) + '|' + (words || '') });
+  }
+  // A row that can't be read changes nothing: while there is one, no row is taken as removed.
+  if (bad.length) toast(txn('{n} rows under “Timings” could not be read: {row}', bad.length, { row: bad[0] }), 6000);
+  if (!add.length && (!left.length || bad.length)) return false;
+  pushUndo(); takeActive = false;
+  const lA = lv ? [...ownOnly(viewAnchors(piece, lv))] : null, sA = sv ? [...viewAnchors(piece, sv)] : null; piece.loose = piece.loose || [];
+  const gone = [], jobs = [];
+  for (const n of add) {
+    const i = left.findIndex(x => x.target === n.target && x.parts === n.parts), o = i >= 0 ? left.splice(i, 1)[0].r : null;
+    if (o) for (const a of [o.la, o.pa]) { if (a) { a.t = n.t; delete a.auto; } } else jobs.push(n);
+  }
+  if (!bad.length) gone.push(...left);
+  for (const { r } of gone) { for (const [l, a] of [[lA, r.la], [sA, r.pa], [piece.loose, r.lo]]) { const i = a && l ? l.indexOf(a) : -1; if (i >= 0) l.splice(i, 1); } }
+  const links = new Map((lv?.score.links || []).map(l => [l.line + ':' + l.ch, l])); let linked = false;
+  const mp = lv && pts.length ? linkMaps(sv, lv.score, lmd) : null;
+  for (const n of jobs) {
+    const old = gone.find(g => fmtTs(g.r.t) === fmtTs(n.t)), t = old ? old.r.t : n.t, q = pts[n.pt - 1], sg = n.k >= 0 ? lmd.segs[n.k] : null;   // a row that only changed its link keeps the exact time
+    if (sg) { const tag = lmd.lineParts[sg.line] || ''; lA.push({ t, line: sg.line, ch: sg.ch, ...(n.parts && n.parts !== tag ? { parts: n.parts } : {}) }); }
+    if (q) sA.push({ t, page: q.page, pt: q.pt.slice(), pid: q.id, ...(n.parts || (sg && lmd.lineParts[sg.line]) ? { parts: n.parts || lmd.lineParts[sg.line] } : {}) });
+    if (sg && q && !sg.fin && mp.segPt[n.k] !== n.pt - 1) { links.set(sg.line + ':' + sg.ch, { point: n.pt, line: sg.line, ch: sg.ch }); linked = true; }
+    if (!sg && !q) piece.loose.push({ t });
+  }
+  if (lA) setViewAnchors(piece, lv, lA.sort(byT)); if (sA) setViewAnchors(piece, sv, sA.sort(byT)); piece.loose.sort(byT);
+  if (linked) { lv.score.links = [...links.values()]; piece.linked = true; }
+  deriveLinked('lyrics'); vCache = null; altMd = null; savePiece(); curIdx = -2; compIdx = -2; tick(); renderDots(); renderComp();
+  return true;
+}
 // A row of a copied line: only codes and "=".
 const rawCopyRow = row => { if (!row.includes('=')) return null; const r = parseLyricLines([row]); return /^=(?: =)*$/.test(r.text.trim()) ? r : null; };
 const rawSplit = rows => { const text = [], eq = []; rows.forEach(row => { const r = rawCopyRow(row); if (r && text.length) eq[text.length - 1] = [...(eq[text.length - 1] || []), r]; else if (!r) text.push(row); }); return { text, eq }; };
@@ -3793,6 +3950,14 @@ function applyRaw() {
   const val = rawTa.value.replace(/\r\n?/g, '\n').replace(/\s+$/, ''), base = rawBase;
   if (val === base) return false;
   rawBase = val;
+  const nt = splitTimings(val), bt = splitTimings(base);
+  const tim = nt.rows && nt.rows.join('\n') !== (bt.rows || []).join('\n') ? applyTimings(nt.rows) : false;
+  if (nt.text === bt.text) return tim;
+  const depth = undoStack.length, ok = applyRawLyrics(nt.text, bt.text);
+  if (tim && ok && undoStack.length > depth) undoStack.pop();   // one step back undoes both
+  return ok || tim;
+}
+function applyRawLyrics(val, base) {
   const ve = rawEnd(val), be = rawEnd(base);
   // end of the piece: kept exactly while its row reads the same; else read from the row (no row: no end times)
   const endA = ve.end === be.end ? (piece.anchors || []).filter(a => a.line === END_LINE)
@@ -3819,7 +3984,7 @@ function applyRawText(val, base, endA) {
     if (a.ch === first(oldMd, a.line) && first(newMd, j) != null) return { ...a, line: j, ch: first(newMd, j) };
     return null;
   };
-  const fromOld = list => (list || []).flatMap(a => {
+  const fromOld = list => ownOnly(list).flatMap(a => {
     if (a.line == null) return [a];
     if (a.line >= oldMd.realCount) return [];
     const j = map[a.line]; return j >= 0 && same.get(j) === a.line ? [{ ...a, line: j }] : [];
@@ -3845,8 +4010,8 @@ function applyRawText(val, base, endA) {
   const exact = list => list.map(a => {
     let o;
     if (a.line >= newMd.realCount) { const x = oldV.find(x => x.m.line === a.line && x.m.ch === a.ch && (x.a.parts || '') === (a.parts || '') && fmtTs(x.a.t) === fmtTs(a.t)); o = x?.a; }
-    else { const i = inv.get(a.line); o = i == null ? null : piece.anchors.find(x => x.line === i && (x.parts || '') === (a.parts || '') && fmtTs(x.t) === fmtTs(a.t)); }
-    return o ? { ...a, t: o.t } : a;
+    else { const i = inv.get(a.line); o = i == null ? null : piece.anchors.find(x => !x.via && x.line === i && (x.parts || '') === (a.parts || '') && fmtTs(x.t) === fmtTs(a.t)); }
+    return o ? { ...a, t: o.t, ...(o.via ? {} : { id: o.id }) } : a;
   });
   const tA = exact([...typed(r.anchors, true), ...vA]);
   pushUndo();
@@ -3854,7 +4019,8 @@ function applyRawText(val, base, endA) {
   for (const st of storedSets()) if (st.lyrics) st.lyrics = st.lyrics.map(mvOther).filter(Boolean);
   piece.score = { ...sc, text: newT.join('\n'), breaks, links: [...fromOld(sc.links), ...typed(r.links), ...vL] };
   vCache = null; altMd = null; opCache = {}; model = lyricModel(piece.score);
-  if (isLinked(piece)) deriveLinked(tA.length ? 'lyrics' : 'sheet');
+  // "@N" typed on a line: like picking the point in the points column.
+  syncTimes({ from: tA.length ? 'lyrics' : 'sheet', relink: new Set([...typed(r.links), ...vL].map(l => segOf(l)).filter(k => k >= 0)) });
   savePiece(); dropLateVerseTimings(); autoFirstTime(true); curIdx = -2; tick(); renderComp();
   return true;
 }
@@ -3890,7 +4056,7 @@ function renderRaw() {
   rawTa.addEventListener('beforeinput', e => { if (e.inputType !== 'insertText' || e.data !== '|' || rawTa.selectionStart !== rawTa.selectionEnd) return;
     const v = rawTa.value, i = rawTa.selectionStart, le = v.indexOf('\n', i); if (/\S/.test(v.slice(i, le < 0 ? v.length : le))) return;
     if (rawBreak()) e.preventDefault(); });
-  scoreEl.append(h('p', { class: 'muted small rawhint' }, tx('Times in front of a line are its timings. “T+B=0:12” is a time for some parts only, “@3” links the line to point 3, “|” splits a line. A “=” row under a repeated section is one of its copied lines. The time before “(end)” on the last row is when the last words end.')), rawTa);
+  scoreEl.append(h('p', { class: 'muted small rawhint' }, tx('Times in front of a line are its timings. “T+B=0:12” is a time for some parts only, “@3” links the line to point 3, “|” splits a line. A “=” row under a repeated section is one of its copied lines. The time before “(end)” on the last row is when the last words end.') + ' ' + (T_HEAD_USED() ? tx('“## Timings” lists every time of the song with its point and line. Change, add or remove rows there.') : '')), rawTa);
   requestAnimationFrame(fit);
 }
 function commitLyricEdits() {
@@ -3922,10 +4088,10 @@ function commitLyricEdits() {
   const lm = lineMap(oldModel.lines.slice(0, oldModel.realCount), r.text.split('\n'));
   const mv = list => list.map(a => {
     if (a.line === END_LINE) return { ...a };
-    if (a.line >= oldModel.realCount) { const m = moveVirt(a, oldModel, newModel, lm); return m && { t: m.t, line: m.line, ch: m.ch, parts: a.parts }; }
-    const n = oldToNew.get(segOf(a, oldModel)); return n != null ? { t: a.t, line: newModel.segs[n].line, ch: newModel.segs[n].ch, parts: a.parts } : null;
-  }).filter(Boolean).map(a => { if (!a.parts) delete a.parts; return a; });
-  const moved = mv(piece.anchors);
+    if (a.line >= oldModel.realCount) { const m = moveVirt(a, oldModel, newModel, lm); return m && { t: m.t, line: m.line, ch: m.ch, parts: a.parts, id: a.id }; }
+    const n = oldToNew.get(segOf(a, oldModel)); return n != null ? { t: a.t, line: newModel.segs[n].line, ch: newModel.segs[n].ch, parts: a.parts, id: a.id, auto: a.auto } : null;
+  }).filter(Boolean).map(a => { if (!a.parts) delete a.parts; if (!a.auto) delete a.auto; return a; });
+  const moved = mv(ownOnly(piece.anchors));
   for (const st of storedSets()) if (st.lyrics) st.lyrics = mv(st.lyrics);   // other tracks' timings follow the lines too
   const typed = new Set(r.anchors.map(a => a.line + ':' + a.ch));
   pushUndo();
@@ -3991,10 +4157,10 @@ function updatePointCtx() {
 }
 function editPoints(fn) {
   const lv = viewsOf(piece).lv;
-  pointsRedo = []; pointsUndo.push(JSON.stringify({ pts: points(), sel: selPoint, links: lv?.score.links, an: piece.anchors, loose: piece.loose })); if (pointsUndo.length > 100) pointsUndo.shift();
+  pointsRedo = []; pointsUndo.push(JSON.stringify({ pts: points(), sel: selPoint, links: lv?.score.links, an: piece.anchors, aa: piece.alt?.anchors, loose: piece.loose })); if (pointsUndo.length > 100) pointsUndo.shift();
   if (!piece.score.points) piece.score.points = [];
   const ids0 = piece.score.points.map(q => q.id);
-  fn(piece.score.points); renumberLinks(ids0); savePiece(); renderDots(); updatePointsHint(); setMode(mode, true);
+  fn(piece.score.points); renumberLinks(ids0); deriveLinked(); savePiece(); renderDots(); updatePointsHint(); setMode(mode, true);
 }
 // Text links name points by number ("@3"), so after points are added or removed in the PDF they are renumbered:
 // a line linked to point 3 stays on that point. A line whose point was removed goes back to "in order", so the
@@ -4008,8 +4174,8 @@ function renumberLinks(ids0) {
     return i < 0 ? [] : [{ ...l, point: i + 1 }];
   });
   if (gone.size) {
-    const an = viewAnchors(piece, sv);
-    piece.loose = [...(piece.loose || []), ...an.filter(a => gone.has(a.pid)).map(a => ({ t: a.t }))].sort((a, b) => a.t - b.t);
+    const an = viewAnchors(piece, sv), kept = new Set(lv ? ownOnly(viewAnchors(piece, lv)).map(a => a.id).filter(Boolean) : []);
+    piece.loose = [...(piece.loose || []).map(a => gone.has(a.pid) ? { t: a.t } : a), ...an.filter(a => gone.has(a.pid) && !kept.has(a.id)).map(a => ({ t: a.t }))].sort((a, b) => a.t - b.t);
     setViewAnchors(piece, sv, an.filter(a => !gone.has(a.pid)));
   }
   vCache = null; compIdx = -2;
@@ -6300,11 +6466,12 @@ function tpRows() {
   const { lv, sv } = viewsOf(piece), rows = [];
   const lmd = lv ? (lv.active ? model || lyricModel(lv.score) : lyricModel(lv.score)) : null;
   if (sv) for (const a of viewAnchors(piece, sv)) rows.push({ t: a.t, pa: a });
-  if (lv) for (const a of viewAnchors(piece, lv)) { const r = rows.find(x => !x.la && x.pa && Math.abs(x.t - a.t) < 2); if (r) r.la = a; else rows.push({ t: a.t, la: a }); }
+  if (lv) for (const a of viewAnchors(piece, lv)) { const r = a.id && rows.find(x => !x.la && x.pa?.id === a.id); if (r) r.la = a; else if (!a.via) rows.push({ t: a.t, la: a }); }
   for (const a of piece.loose || []) rows.push({ t: a.t, lo: a });
   rows.sort((a, b) => a.t - b.t);
   return { rows, lv, sv, lmd };
 }
+const loosePt = (l, pts) => l?.pid ? pts.findIndex(q => q.id === l.pid) + 1 : 0;   // the point a replaced time was for
 function renderTPanel() {
   const list = $('#tpList'); if (!piece || $('#tpanel').hidden) return;
   const keep = list.scrollTop; list.textContent = '';
@@ -6318,7 +6485,8 @@ function renderTPanel() {
     const lab = h('span', { class: 'lab' },
       r.la ? h('span', { class: 'tl', text: '♪ ' + segName(r.la) }) : null,
       r.pa ? h('span', { class: 'tp', text: '● ' + ptName(r.pa) }) : null,
-      !r.la && !r.pa ? h('span', { class: 'muted', text: tx('Not linked yet') }) : null);
+      !r.la && !r.pa ? h('span', { class: 'muted', text: loosePt(r.lo, pts) ? tx('Not linked, was point {n}', { n: loosePt(r.lo, pts) }) : tx('Not linked yet') }) : null,
+      r.la && !r.pa ? lineConflicts(r.la).filter(c => !c.lo).map(c => h('span', { class: 'tconf', text: tx('Point {n} is at {time}.', { n: c.n, time: fmt(c.t, true) }) })) : null);
     const links = h('div', { class: 'lnk', hidden: !r.lo });
     if (lv) { const sel = h('select', { 'aria-label': tx('Lyric line'), onchange: e => tpEdit(r, 'line', e.target.value) }, h('option', { value: '' }, tx('♪ no line')), lmd.segs.map((sg, k) => h('option', { value: k }, sg.text.slice(0, 34)))); sel.value = r.la ? String(segOf(r.la, lmd)) : ''; links.append(sel); }
     if (sv && pts.length) { const sel = h('select', { 'aria-label': tx('Score point'), onchange: e => tpEdit(r, 'point', e.target.value) }, h('option', { value: '' }, tx('● no point')), pts.map((q, k) => h('option', { value: k }, tx('Point {n} · p.{page}', { n: k + 1, page: q.page + 1 })))); sel.value = r.pa?.pid ? String(pts.findIndex(q => q.id === r.pa.pid)) : ''; links.append(sel); }
@@ -6373,27 +6541,30 @@ function tpEdit(r, op, v) {
   const lList = lv ? viewAnchors(piece, lv) : null, pList = sv ? viewAnchors(piece, sv) : null;
   piece.loose = piece.loose || [];
   const drop = (list, a) => { const k = list.indexOf(a); if (k >= 0) list.splice(k, 1); };
-  if (piece.anchors === lList || piece.anchors === pList) pushUndo();
+  pushUndo(); takeActive = false;
   if (op === 'nudge') { for (const a of [r.la, r.pa, r.lo]) if (a) { a.t = Math.max(0, a.t + v); delete a.auto; } }
   else if (op === 'delete') { if (r.la) drop(lList, r.la); if (r.pa) drop(pList, r.pa); if (r.lo) drop(piece.loose, r.lo); }
   else if (op === 'line') { if (r.la) drop(lList, r.la); r.la = null; if (v !== '') { const sg = lmd.segs[+v]; r.la = { t: r.t, line: sg.line, ch: sg.ch }; lList.push(r.la); } }
   else if (op === 'point') { if (r.pa) drop(pList, r.pa); r.pa = null; if (v !== '') { const q = pts[+v]; r.pa = { t: r.t, page: q.page, pt: q.pt.slice(), pid: q.id }; pList.push(r.pa); } }
   if (op === 'line' || op === 'point') { if (r.la || r.pa) { if (r.lo) drop(piece.loose, r.lo); } else if (!r.lo) piece.loose.push({ t: r.t }); }
   for (const l of [lList, pList, piece.loose]) l?.sort((a, b) => a.t - b.t);
+  deriveLinked(op === 'point' ? 'sheet' : 'lyrics'); refreshGutter();
   savePiece(); curIdx = -2; compIdx = -2; renderDots(); tick(); renderTPanel();
   if (audio.paused && audio.src && op === 'nudge') seekTo(r.t + v + 5);
 }
 // Reset: give the timestamps (all of them, in time order) to the score points 1, 2, 3... or to the lyric lines in order.
+function tpClearLoose() { pushUndo(); takeActive = false; const n = piece.loose.length; piece.loose = []; savePiece(); refreshGutter(); renderTPanel(); toast(txn('Removed {n} unlinked times. Undo brings them back.', n)); }
 function tpReset(kind) {
   const { rows, lv, sv, lmd } = tpRows(), pts = sv?.score.points || [];
   const times = rows.map(r => r.t);
   piece.loose = piece.loose || [];
-  if (piece.anchors === (kind === 'points' ? (sv && viewAnchors(piece, sv)) : (lv && viewAnchors(piece, lv)))) pushUndo();
+  pushUndo(); takeActive = false;
   let n = 0;
   if (kind === 'points') { const out = times.slice(0, pts.length).map((t, i) => ({ t, page: pts[i].page, pt: pts[i].pt.slice(), pid: pts[i].id })); n = out.length; setViewAnchors(piece, sv, out); }
-  else { const out = times.slice(0, lmd.segs.length).map((t, i) => ({ t, line: lmd.segs[i].line, ch: lmd.segs[i].ch })); n = out.length; setViewAnchors(piece, lv, out); }
+  else { const segs = lmd.segs.filter(x => !x.fin), out = times.slice(0, segs.length).map((t, i) => ({ t, line: segs[i].line, ch: segs[i].ch })); n = out.length; setViewAnchors(piece, lv, out); }
   const used = new Set([...(sv ? viewAnchors(piece, sv) : []), ...(lv ? viewAnchors(piece, lv) : [])].map(a => Math.round(a.t)));
   piece.loose = times.filter(t => !used.has(Math.round(t))).map(t => ({ t }));
+  forgetTimes(); deriveLinked(); refreshGutter();
   vCache = null; savePiece(); curIdx = -2; compIdx = -2; renderDots(); tick(); highlight(true); renderTPanel();
   const left = times.length - n;
   toast((kind === 'points' ? txn('{n} timestamps given to the points in order.', n) : txn('{n} timestamps given to the lyric lines in order.', n)) + (left > 0 ? ' ' + txn('{n} left unlinked.', left) : ''), 4500);
@@ -6401,9 +6572,9 @@ function tpReset(kind) {
 function renderTFoot() {
   const f = $('#tpFoot'); f.textContent = '';
   const { lv, sv } = viewsOf(piece), hasPts = !!(sv && (sv.score.points || []).length);
-  f.hidden = !lv && !hasPts;
+  const nl = piece.loose?.length || 0; f.hidden = !lv && !hasPts && !nl;
   const mk = (kind, label) => { const b = h('button', { class: 'btn', type: 'button', onclick: () => { if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = tx('Tap again to reset'); setTimeout(() => { b.classList.remove('armed'); b.textContent = label; }, 3000); return; } tpReset(kind); } }, label); return b; };
-  f.append(...[h('span', { class: 'muted' }, tx('Reset in order:')), hasPts ? mk('points', tx('Points')) : null, lv ? mk('lyrics', tx('Text')) : null].filter(Boolean));
+  f.append(...[h('span', { class: 'muted' }, tx('Reset in order:')), hasPts ? mk('points', tx('Points')) : null, lv ? mk('lyrics', tx('Text')) : null, nl ? h('button', { class: 'btn', type: 'button', onclick: tpClearLoose }, txn('Remove {n} unlinked', nl)) : null].filter(Boolean));
 }
 function tpAdd() {
   const t = Math.round(nowMs()); piece.loose = piece.loose || []; piece.loose.push({ t }); piece.loose.sort((a, b) => a.t - b.t);
@@ -6428,8 +6599,9 @@ $('#tpAdd').addEventListener('click', tpAdd);
 
 /* ---------- Sync: stamping anchors ---------- */
 // Both views' timings (copy and stretch change them all).
-function pushUndoAll() { undoStack.push(JSON.stringify({ m: piece.anchors, a: piece.alt?.anchors || [] })); }
-function pushUndo() { undoStack.push(JSON.stringify(piece.anchors)); if (undoStack.length > 200) { undoStack.shift(); takeDepth = Math.max(0, takeDepth - 1); } }
+const timesSnap = more => JSON.stringify({ m: piece.anchors, a: piece.alt?.anchors || [], l: piece.loose || [], ...more });
+function pushUndoAll() { undoStack.push(timesSnap()); }
+function pushUndo() { undoStack.push(timesSnap()); if (undoStack.length > 200) { undoStack.shift(); takeDepth = Math.max(0, takeDepth - 1); } }
 function stamp(make) {
   if (!audio.src || !activeTrack) { toast(tx('Add a practice track first.')); return; }
   const t = Math.max(0, Math.round(nowMs() - offsetMs * (speed / 100)));
@@ -6462,14 +6634,14 @@ function undo() {
   commitLyricEdits();
   if (!undoStack.length) return toast(tx('Nothing to undo.'));
   const u = JSON.parse(undoStack.pop());
-  if (Array.isArray(u)) piece.anchors = u; else { piece.anchors = u.m; if (piece.alt) piece.alt.anchors = u.a || []; vCache = null; compIdx = -2; }
-  // Filling a section with points also added lines: they go too, unless the text was changed since.
-  const back = u.s && isLyrics() && piece.score.text === u.now; if (back) { piece.score = { ...piece.score, ...u.s }; vCache = null; altMd = null; opCache = {}; model = lyricModel(piece.score); }
+  piece.anchors = u.m; if (piece.alt) piece.alt.anchors = u.a; if (u.l) piece.loose = u.l; vCache = null; compIdx = -2; forgetTimes();
+  // Filling a section with points also added lines, and picking a point changed links: they go back too, unless the text was changed since.
+  const back = u.s && isLyrics() && piece.score.text === u.now; if (back) { piece.score = { ...piece.score, ...u.s }; if (!u.s.links) delete piece.score.links; vCache = null; altMd = null; opCache = {}; model = lyricModel(piece.score); }
   if (undoStack.length <= takeDepth) takeActive = false;
   if (rerec) { if (undoStack.length < rerec.depth) rerec = null; else if (rerec.hist.length > undoStack.length - rerec.depth) { const p = rerec.hist.pop(); rerec.seg = p.seg; rerec.last = p.last; } updateRerecUi(); }
   // Paused, the views stay where they are (Dan, to-do 76): undo doesn't scroll to the current line or point.
   if (audio.paused) lastUserScroll = compUserScroll = Date.now();
-  if (back) { savePiece(); renderLyrics(); renderComp(); curIdx = -2; tick(); return; }
+  if (back) { deriveLinked(); savePiece(); renderLyrics(); renderComp(); curIdx = -2; tick(); return; }
   deriveLinked(); savePiece(); curIdx = -2; renderDots(); tick(); highlight(true); refreshGutter();
 }
 // The first lyric line (not a [Verse 1] label or a [T+B] label line), or an empty first section like [Intro], starts
@@ -6752,7 +6924,7 @@ function pieceItems() {
 }
 // Copies and playlists: in the Info sheet under "Edit details".
 function copyItems() {
-  return [h('button', { class: 'btn', onclick: async () => { const c = await duplicatePiece(piece.id); if (!c) return; closeSheet(); toast(tx('Made “{title}”.', { title: c.title })); goLibrary(); await openPiece(c.id); } }, tx('Duplicate this piece')),
+  return [h('button', { class: 'btn', onclick: async () => { const c = await duplicatePiece(piece.id); if (!c) return; closeSheet(); toast(tx('Made “{title}”.', { title: c.title })); goLibrary(); await openPiece(c.id); } }, tx('Duplicate this piece')), oldVersionBtn(),
     (() => { const s = playlistOrigin(piece); if (!s) return null;
       const b = h('button', { class: 'btn', onclick: () => b.replaceWith(h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Replace the playlist’s version?')),
         h('span', { class: 'muted' }, tx('“{title}” on this device gets this copy’s content, and this copy is removed.', { title: s.title || tx('Untitled') }))),
@@ -7298,7 +7470,7 @@ async function saveLyricsText(raw) {
       if (a.ch === first(oldMd, a.line) && first(newMd, nl) != null) return { ...a, line: nl, ch: first(newMd, nl) };
       return null;
     };
-    const mv = list => (list || []).map(mvOne).filter(Boolean);
+    const mv = list => ownOnly(list).map(mvOne).filter(Boolean);
     const typed = new Set(r.anchors.map(a => a.line + ':' + a.ch));
     const host = lv === piece.alt ? piece.alt : piece;
     pushUndoAll();
@@ -7672,7 +7844,7 @@ async function deletePiece() {
 async function removePieces(ids) {
   const gone = [];
   for (const id of ids) { const p = await idb.get('pieces', id); if (piece?.id === id) dead.add(piece); if (!p) continue; gone.push(p); await idb.del('pieces', id); }
-  await gcMedia(gone.flatMap(pieceMediaIds));
+  await gcMedia(gone.flatMap(p => [...pieceMediaIds(p), oldId(p.id)]));
   const keys = gone.map(p => p.src?.key).filter(Boolean);
   if (keys.length) { const v = ls.get('plSongs', {}); keys.forEach(k => delete v[k]); ls.set('plSongs', v); }
   return gone;
@@ -7682,7 +7854,7 @@ const pieceMediaIds = p => [...(p.tracks || []).map(t => t.id), ...allScoreIds(p
 // playlists no longer in the library, and song versions of songs no longer on this device.
 // Media added in the last hour is kept, in case another tab is still making a piece with it.
 async function sweepOrphans() {
-  const pieces = await idb.all('pieces'), used = new Set(pieces.flatMap(pieceMediaIds)), keys = new Set(pieces.flatMap(p => [p.src?.key, p.pub?.key]).filter(Boolean));
+  const pieces = await idb.all('pieces'), used = new Set(pieces.flatMap(p => [...pieceMediaIds(p), oldId(p.id)])), keys = new Set(pieces.flatMap(p => [p.src?.key, p.pub?.key]).filter(Boolean));
   const recent = Date.now() - 3600e3; let n = 0;
   for (const id of await idb.keys('media')) if (!used.has(id)) { const m = await idb.get('media', id); if (!(m?.added > recent)) { await idb.del('media', id); n++; } }
   const v = ls.get('plSongs', null);
@@ -7810,7 +7982,7 @@ async function importFile(f, demo, quiet, opt = {}) {
       verses: Array.isArray(j.verses) && j.verses.length ? [...new Set(j.verses.filter(v => Number.isInteger(v) && v >= 0 && v < 50))].sort((a, b) => a - b) : undefined, verseRow: j.verseRow === true || undefined,
       verseCount: Number.isInteger(j.verseCount) && j.verseCount > 0 && j.verseCount < 50 ? j.verseCount : undefined,
       segments: cleanSegments(j.segments),
-      linked: j.linked === false ? false : undefined, loose: Array.isArray(j.loose) ? j.loose.filter(a => typeof a.t === 'number').map(a => ({ t: a.t })) : undefined,
+      linked: j.linked === false ? false : undefined, loose: Array.isArray(j.loose) ? j.loose.filter(a => typeof a.t === 'number').map(a => ({ t: a.t, ...(typeof a.pid === 'string' ? { pid: a.pid } : {}) })) : undefined,
       score: j.score ? JSON.parse(JSON.stringify(j.score)) : null,
       alt: j.alt?.score ? { score: JSON.parse(JSON.stringify(j.alt.score)), anchors: (j.alt.anchors || []).filter(a => typeof a.t === 'number') } : undefined,
       videos: (() => { const vs = (j.videos || (j.video ? [j.video] : [])).filter(v => v?.id && /^[\w-]{11}$/.test(v.id)).map((v, i) => ({ kind: 'youtube', id: v.id, url: ytUrl(v.id), name: String(v.name || tx('Video {n}', { n: i + 1 })).slice(0, 60), track: typeof v.track === 'string' && (j.tracks || []).some(t => t.id === v.track) ? v.track : undefined })); return vs.length ? vs : undefined; })(),
@@ -7999,12 +8171,12 @@ $('#nextBtn').onclick = () => isPages() ? nextPoint() : nextSeg();
 function ptSnap(o) {
   const r = { pts: points(), sel: selPoint };
   if ('sys' in o) r.sys = piece.score.systems || null;
-  if ('an' in o) { const lv = viewsOf(piece).lv; r.links = lv?.score.links; r.an = piece.anchors; r.loose = piece.loose; }
+  if ('an' in o) { const lv = viewsOf(piece).lv; r.links = lv?.score.links; r.an = piece.anchors; r.aa = piece.alt?.anchors; r.loose = piece.loose; }
   return JSON.stringify(r);
 }
 function ptStep(from, to) { const s = from.pop(); if (!s) return; if (audio.paused) lastUserScroll = compUserScroll = Date.now();   // paused: neither view moves (to-do 76)
   const o = JSON.parse(s); to.push(ptSnap(o)); if (to.length > 100) to.shift(); piece.score.points = o.pts; selPoint = o.sel; if ('sys' in o) { if (o.sys) piece.score.systems = o.sys; else delete piece.score.systems; renderStaves(); }
-  if ('an' in o) { const lv = viewsOf(piece).lv; if (lv) { if (o.links) lv.score.links = o.links; else delete lv.score.links; } piece.anchors = o.an; piece.loose = o.loose || []; vCache = null; compIdx = -2; } const byId = new Map(o.pts.map(q => [q.id, q])); for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q = a.pid && byId.get(a.pid); if (q) { a.page = q.page; a.pt = q.pt.slice(); } } curIdx = -2; savePiece(); tick(); renderDots(); updatePointsHint(); setMode(mode, true); }
+  if ('an' in o) { const lv = viewsOf(piece).lv; if (lv) { if (o.links) lv.score.links = o.links; else delete lv.score.links; } piece.anchors = o.an; if (o.aa && piece.alt) piece.alt.anchors = o.aa; piece.loose = o.loose || []; forgetTimes(); vCache = null; compIdx = -2; } const byId = new Map(o.pts.map(q => [q.id, q])); for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q = a.pid && byId.get(a.pid); if (q) { a.page = q.page; a.pt = q.pt.slice(); } } deriveLinked(); curIdx = -2; savePiece(); tick(); renderDots(); updatePointsHint(); setMode(mode, true); }
 $('#ptUndoBtn').onclick = () => ptStep(pointsUndo, pointsRedo);
 $('#ptRedoBtn').onclick = () => ptStep(pointsRedo, pointsUndo);
 $('#stRedoBtn').onclick = () => $('#ptRedoBtn').click();

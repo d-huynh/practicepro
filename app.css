@@ -677,6 +677,12 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .gtag .pchip.inh { opacity: .6; }
 .gtag .gtime { border: 0; background: none; color: var(--accent); font-size: .72rem; font-variant-numeric: tabular-nums; padding: 2px; cursor: pointer; width: 2.7em; flex: none; text-align: left; }
 .gtag .gtime.auto { color: var(--muted); font-style: italic; opacity: .75; }
+.gtag .gtime.conf { text-decoration: underline dotted var(--danger); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.gtag .gtime.conf::after { content: '≠'; color: var(--danger); font-weight: 700; margin-left: 1px; }
+.tpconf { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; }
+.tpconf:empty { display: none; }
+.tpconf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tconf { color: var(--danger); font-size: .8em; }
 .gtag .gtime.sfrom { background: var(--accent); color: var(--bg); border-radius: 6px; }
 .gtag .gtime.just { outline: 2px solid var(--accent); outline-offset: -1px; border-radius: 6px; font-weight: 700; }
 #nextBtn.rerec { outline: 2px dashed var(--accent); outline-offset: -4px; }
