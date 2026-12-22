@@ -1,16 +1,16 @@
 // Set by tools/stamp-version.sh before each push. Shown at the bottom of the library; also names the offline cache.
-self.PP_VERSION = '2026.12.22-2351';
-self.PP_BUILT = '2026-12-22T23:51:16Z';
+self.PP_VERSION = '2026.12.22-2357';
+self.PP_BUILT = '2026-12-22T23:57:31Z';
 // The app's files and their hashes, checked by sw.js before a new version is used.
 self.PP_FILES = {
   'index.html': 'aa76a160dec50288',
   'admin.html': '613b60cb4c71fb61',
-  'app.css': '9d8fa0ca89662170',
+  'app.css': 'a1b402cf04ae7da3',
   'themes.css': '09ecb595c5164c57',
   'theme.js': 'e294a5ebc76c5e16',
   'i18n.js': '02e3a3c0c2cd90e4',
   'format.js': 'e83ffdaef4c36b96',
-  'app.js': '023e95e1f40cd0b9',
+  'app.js': 'd2273caa247d4169',
   'cloud.js': '0d23ea1ae9dd2945',
   'config.js': 'dd0b0677f421f269',
   'admin.js': 'd7b21c1476efe4f0',
