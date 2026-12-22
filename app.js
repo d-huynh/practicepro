@@ -4684,9 +4684,9 @@ let ptEdit = false;
 const ptOn = () => isPages() && !staffOn() && (mode === 'points' || (mode === 'sync' && ptEdit));
 function updatePointsHint() {
   const n = points().length;
-  if (ptOn()) $('#hint').textContent = selPoint != null && selPoint < n - 1
-    ? tx('Tap the page to insert a point after {n}.', { n: selPoint + 1 })
-    : tx('Tap the page to add point {n}. Tap a number to select it, drag it to move it.', { n: n + 1 });
+  if (ptOn()) $('#hint').textContent = n
+    ? tx('Tap the page to add a point. It is numbered after the closest point to its left. Tap a number to select it, drag it to move it.')
+    : tx('Tap the page to add points');
   updatePointCtx();
 }
 // The selected point's bar number, counted across the whole score (every page, top to bottom, in order), not
@@ -4739,6 +4739,25 @@ function openCtx(which) {
   ctxOpen = which; updatePointCtx();
   const box = $('#ctxScroll'), b = which && box.querySelector(`[data-ctx="${which}"]`);
   box.scrollLeft = b ? box.scrollLeft + b.getBoundingClientRect().left - box.getBoundingClientRect().left : 0;
+}
+// Where a new point goes in the numbering (Dan, Dec 22): right after the closest point to its left in the same
+// system, whatever point is selected. First in its system: after the last point of the row above, or of the page
+// before; with nothing before it, it becomes point 1. Where points of a repeat share a spot, the selected one
+// counts, else the last. Without a detected system, points within 5% of the page height count as one row.
+function pointSlot(list, page, pt) {
+  const sc = piece.score, all = list.map((q, i) => ({ i, page: q.page, x: q.pt[0], y: q.pt[1] }));
+  const sameRow = (n, y1, y2) => { const a = systemAt(sc, n, y1), b = systemAt(sc, n, y2); return a || b ? a === b : Math.abs(y1 - y2) <= 0.05; };
+  const after = row => {
+    const x = Math.max(...row.map(q => q.x)), near = row.filter(q => x - q.x <= 0.01);
+    return (near.find(q => q.i === selPoint) || near.at(-1)).i + 1;
+  };
+  const here = all.filter(q => q.page === page), row = here.filter(q => sameRow(page, q.y, pt[1])), left = row.filter(q => q.x <= pt[0]);
+  if (left.length) return after(left);
+  let above = here.filter(q => !row.includes(q) && q.y < pt[1]);
+  if (!above.length) { const before = all.filter(q => q.page < page), n = Math.max(...before.map(q => q.page)); above = before.filter(q => q.page === n); }
+  if (!above.length) return 0;
+  const low = above.reduce((a, b) => b.y > a.y ? b : a);
+  return after(above.filter(q => sameRow(low.page, q.y, low.y)));
 }
 function editPoints(fn) {
   const lv = viewsOf(piece).lv;
@@ -7602,7 +7621,10 @@ scoreEl.addEventListener('click', e => {
     if (!pg) return;
     const r = pg.getBoundingClientRect();
     const pt = [Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 1000) / 1000, Math.round(Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) * 1000) / 1000];
-    editPoints(list => { const at = selPoint == null ? list.length : selPoint + 1; list.splice(at, 0, { id: 'q' + Math.random().toString(36).slice(2, 9), page: +pg.dataset.p, pt }); selPoint = at; });
+    const page = +pg.dataset.p, at = pointSlot(points(), page, pt), n = at + 1;
+    editPoints(list => { list.splice(at, 0, { id: 'q' + Math.random().toString(36).slice(2, 9), page, pt }); selPoint = at; });
+    const last = points().length;   // the points from n on moved up by one
+    toast(tx('Added point {n}.', { n }) + (last === n ? '' : ' ' + (last === n + 1 ? tx('Point {a} is now {b}.', { a: n, b: last }) : tx('Points {a}–{b} are now {c}–{d}.', { a: n, b: last - 1, c: n + 1, d: last }))));
     return;
   }
   if (mode === 'sync' && points().length) {
