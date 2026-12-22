@@ -1195,7 +1195,7 @@ function navJump(k) {
     const t = navSecs[k]?.t; if (t != null) seekPlay(t + 5); else toast(tx('This section has no timing in what is playing now.'));
   }
   // Put the section's first line where the current line usually sits, not at the top of the pane.
-  if (el?.isConnected) requestAnimationFrame(() => { lastUserScroll = 0; compUserScroll = 0; follow(el, false, null, src.pane === main.parentNode ? main : compMain); });
+  if (el?.isConnected) requestAnimationFrame(() => { lastUserScroll = 0; compUserScroll = 0; letFollow(); follow(el, false, null, src.pane === main.parentNode ? main : compMain); });
 }
 // Loop from a section's start to the next section that starts later.
 function navLoop(k) {
@@ -2262,7 +2262,7 @@ async function applyLayout(k) {
   piece.split = k === 'row' || k === 'col'; piece.noViews = false; piece.layoutChosen = true;
   if (piece.split) ls.set('splitDir', k);
   savePiece(); applySplitDir();
-  await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); main.scrollTop = 0; tick(); highlight(true);
+  await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); main.scrollTop = 0; letFollow(); tick(); highlight(true);
 }
 function layoutSheet() {
   const keep = h('input', { type: 'checkbox', id: 'layKeep' });
@@ -2552,7 +2552,7 @@ function switchView(noRender) {
   savePiece();
   if (noRender) return;
   setMode(mode); updateLoopBtn();
-  (async () => { await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); main.scrollTop = 0; tick(); highlight(true); restoreVState(); navSoon(); })();
+  (async () => { await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); main.scrollTop = 0; letFollow(); tick(); highlight(true); restoreVState(); navSoon(); })();
 }
 // The title sheet (track, verse, offline). With full = true it is the playback sheet of the player bar's
 // voice button, used when the header is hidden (phone in landscape): it also has the views and the way out.
@@ -3091,7 +3091,7 @@ function timePop(seg, anchor) {
   // Nudging moves the time and cues the audio just before it, but never starts playback.
   const nudge = d => { const a = cur(); if (!a) return; pushUndo(); takeActive = false; a.t = Math.max(0, a.t + d); delete a.auto; piece.anchors.sort((x, y) => x.t - y.t);
     // The text and the popup stay where they are: hold follow-along as if the user had just scrolled.
-    lastUserScroll = Date.now(); done(); show(); seekTo(Math.max(0, a.t - 500)); };
+    lastUserScroll = Date.now(); done(); show(); seekTo(Math.max(0, a.t - 500), true); };
   const minus = h('button', { type: 'button', class: 'btn', 'aria-label': tx('Earlier by a tenth of a second'), onclick: () => nudge(-100) }, '−0.1s');
   const plus = h('button', { type: 'button', class: 'btn', 'aria-label': tx('Later by a tenth of a second'), onclick: () => nudge(100) }, '+0.1s');
   const rm = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); pushUndo(); takeActive = false; piece.anchors = piece.anchors.filter(x => x !== a); if (+seg === firstSeg()?.index && !lineTimings(+seg).length) piece.noAutoStart = firstKey(); done(); toast(tx('Removed this time. Undo brings it back.')); } }, tx('Remove'));
@@ -3287,7 +3287,8 @@ function updateTimes() {
   $('#tCur').textContent = fmt(nowMs()); $('#tDur').textContent = fmt(d);
   if (!seeking) { const sk = $('#seek'); sk.value = d ? Math.round(nowMs() / d * 1000) : 0; sk.style.setProperty('--p', sk.value / 1000); }
 }
-function seekTo(ms) { if (!audio.src) return; if (rerec?.auto) { rerec = null; updateRerecUi(); } if (manPt >= 0) { manPt = -1; highlight(true); } audio.currentTime = Math.max(0, ms) / 1000; tick(); }
+// still: the seek is part of an edit (nudging a time), so the views stay.
+function seekTo(ms, still) { if (!audio.src) return; if (still) followOk.clear(); else letFollow(); if (rerec?.auto) { rerec = null; updateRerecUi(); } if (manPt >= 0) { manPt = -1; highlight(true); } audio.currentTime = Math.max(0, ms) / 1000; tick(); }
 // Tapping a line, a dot or a section: go there and play, even when the player was paused, unless the singer
 // chose "Tap moves only" (to-do 65): then a tap while paused only moves the position. Practice mode only.
 const tapMovesOnly = () => mode === 'practice' && ls.get('tapMove', false);
@@ -3301,10 +3302,15 @@ let compReady = Promise.resolve();
 // soft = { main, comp } view spots: the panes were just swapped (editOtherView), so each view is rebuilt without
 // ever emptying its pane: text is rebuilt within one task, pages are built aside and put in place in one step,
 // and the scroll spot is put back in that same step (before anything is painted).
-let softSpots = null;
+let softSpots = null, scoreShown = null;   // scoreShown: which view the main pane shows, "piece id:kind"
 async function renderScore() {
-  const tok = ++renderToken, soft = softSpots; softSpots = null;
+  const tok = ++renderToken; let soft = softSpots; softSpots = null;
   compReady = renderComp(soft); renderViewCtl();
+  // The same view again while editing paused (text or files changed in Info): it keeps its scroll position.
+  const shown = piece.score ? piece.id + ':' + (piece.score.kind === 'lyrics' ? 'lyrics' : 'pages') : null;
+  if (!soft && shown && shown === scoreShown && viewHeld()) soft = { keep: [main.scrollTop, main.scrollLeft] };
+  scoreShown = shown;
+  const putBack = () => { if (soft?.keep) [main.scrollTop, main.scrollLeft] = soft.keep; else if (soft) putSpot(main, soft.main); };
   imgURLs.forEach(u => URL.revokeObjectURL(u)); imgURLs = []; pdfDoc = null;
   const sc = piece.score, aside = soft && (sc?.kind === 'pdf' || sc?.kind === 'images') && scoreEl.classList.contains('pages') ? h('div') : null;
   if (!aside) { scoreEl.textContent = ''; scoreEl.className = 'gut'; scoreEl.contentEditable = 'false'; }
@@ -3316,12 +3322,12 @@ async function renderScore() {
     scoreEl.append(h('div', { class: 'empty' }, h('p', null, tx('This piece has no lyrics or score yet.')), h('button', { class: 'btn primary', onclick: addScoreSheet }, tx('Add lyrics or score'))));
     return;
   }
-  if (sc.kind === 'lyrics') { renderLyrics(); if (soft) putSpot(main, soft.main); return; }
+  if (sc.kind === 'lyrics') { renderLyrics(); putBack(); return; }
   const vars = () => { scoreEl.classList.add('pages'); scoreEl.style.setProperty('--zoom', zoom); scoreEl.style.setProperty('--fit', mode === 'margins' ? 1 : fitOf(sc).f); };
   if (!aside) vars();
   const todo = await buildPages(aside || scoreEl, sc, () => tok === renderToken, imgURLs, () => highlight(true), true, scoreEl);
   if (!todo) return;
-  if (aside) { vars(); scoreEl.replaceChildren(...aside.childNodes); putSpot(main, soft.main); }
+  if (aside) { vars(); scoreEl.replaceChildren(...aside.childNodes); putBack(); }
   if (!scoreEl.children.length) scoreEl.append(h('div', { class: 'empty' }, tx('This score has no pages yet. Add a PDF or photos in Info.')));
   pdfDoc = todo.length ? todo : null;
   if (pdfDoc) drawPdfPages(tok);
@@ -3773,14 +3779,14 @@ function lineTagSheet(li, g, lp, own) {
 }
 function renderLyrics() {
   if (rawTa?.isConnected) applyRaw();   // pending raw text edits first
-  const ed = lyricEditable();
+  const ed = lyricEditable(), keepY = !compRender && scoreEl.childNodes.length && viewHeld() ? main.scrollTop : null;
   scoreEl.className = 'gut lyrics' + (ed ? ' editing' : ''); scoreEl.textContent = ''; segEls = [];
   if (ed && trackRowEl) { trackRowEl.classList.add('virt'); trackRowEl.contentEditable = 'false'; scoreEl.append(trackRowEl); renderTrackRow(); }
   scoreEl.contentEditable = ed ? 'true' : 'false'; scoreEl.spellcheck = false; lyrDirty = false;
   if (ed) scoreEl.setAttribute('aria-label', tx('Text editor')); else scoreEl.removeAttribute('aria-label');
   model = lyricModel(piece.score);
   const rb = compRender ? h('button') : $('#rawBtn'); rb.hidden = !ed; rb.setAttribute('aria-pressed', ed && rawOn ? 'true' : 'false'); rawTa = null;
-  if (ed && rawOn) { renderRaw(); closeTimePop(); return; }
+  if (ed && rawOn) { renderRaw(); closeTimePop(); if (keepY != null) main.scrollTop = keepY; return; }
   scoreEl.classList.toggle('hasparts', model.lineParts.some(Boolean));
   let prevLp = null;   // practice view: a small part label above the first line of each run of tagged lines
   const mp = ed && isLinked(piece) ? linkMaps(viewsOf(piece).sv, piece.score, model) : null;
@@ -3826,6 +3832,7 @@ function renderLyrics() {
   applyPartDim();
   if (compRender) { refreshGutter(); return; }
   closeTimePop(); refreshGutter();
+  if (keepY != null) main.scrollTop = keepY;
   highlight(true);
   function fillSegs(div, li, segs) {
     const line = model.lines[li], vl = model.virt.has(li);
@@ -6343,12 +6350,14 @@ async function renderComp(soft) {
   if (!soft && compShown && compShown === piece?.alt?.score && compEl.classList.contains('pages')) {
     soft = { comp: viewSpot(compMain), keep: [compMain.scrollTop, compMain.scrollLeft] };
     if (audio.paused) compUserScroll = Date.now();
+  } else if (!soft && !compMain.hidden && piece?.alt?.score?.kind === 'lyrics' && compEl.classList.contains('editing') && viewHeld(compMain)) {
+    soft = { keep: [compMain.scrollTop, compMain.scrollLeft] };   // the text beside the PDF, redrawn while paused
   }
-  compShown = null;
+  const fresh = !soft;   // a view that was not there before may go to the current spot
   const tok = ++compToken;
   compURLs.forEach(u => URL.revokeObjectURL(u)); compURLs = []; compPdf = null; compModel = null; compSegEls = []; compIdx = -2; compMarker = null;
   const asc = piece?.alt?.score, aside = soft && (asc?.kind === 'pdf' || asc?.kind === 'images') && compEl.classList.contains('pages') ? h('div') : null;
-  if (!aside) { compEl.textContent = ''; compEl.className = 'gut'; }
+  if (!aside) { compShown = null; compEl.textContent = ''; compEl.className = 'gut'; }
   $('#compZoomPill').hidden = true;
   $('#cpane').hidden = $('#divider').hidden = compMain.hidden = !splitOn(); applySplitDir();
   markEditPane();
@@ -6356,7 +6365,7 @@ async function renderComp(soft) {
   if (compMain.hidden) return;
   const sc = piece.alt.score;
   if (sc.kind === 'lyrics') {
-    if (mode !== 'practice') { const r = renderCompEditor(); if (soft) putSpot(compMain, soft.comp); return r; }
+    if (mode !== 'practice') { if (fresh) letFollow(compMain); const r = renderCompEditor(); if (soft?.keep) [compMain.scrollTop, compMain.scrollLeft] = soft.keep; else if (soft) putSpot(compMain, soft.comp); return r; }
     compEl.className = 'gut lyrics'; compModel = altModel();
     const off = offTrackLines(compModel);
     let row = null;
@@ -6406,6 +6415,7 @@ async function renderComp(soft) {
     const mine = forPart(a, curPart(), null); if (!mine && mode === 'practice') return;
     pg.append(h('button', { class: 'dot' + (mine ? '' : ' other') + (a.parts ? ' tagged' : ''), 'data-a': i, 'data-parts': a.parts || '', 'aria-label': tx('Jump to {time}', { time: fmt(a.t) }) + (a.parts ? ' (' + partsLabel(a.parts) + ')' : ''), style: `left:${a.pt[0] * 100}%;top:${a.pt[1] * 100}%` }));
   });
+  if (fresh) letFollow(compMain);
   compTick(nowMs(), true);
 }
 // Edit with the PDF as the view you edit: the text beside it looks just as it does when it is the one you edit
@@ -6640,8 +6650,14 @@ function ptPhraseEnd(i) {
   if (!c) return null;
   return n && n.page === c.page && Math.abs(n.pt[1] - c.pt[1]) < 0.04 && n.pt[0] > c.pt[0] ? n.pt[0] : 1;
 }
+// Edit, paused (Dan 2026-12-22): no edit or redraw scrolls a view back to the playing position; both views stay where
+// they were scrolled. Only going somewhere (a seek, Prev/Next, a section, a view just opened) calls letFollow, which
+// allows it for a moment.
+const followOk = new Map();
+function letFollow(...boxes) { for (const b of boxes.length ? boxes : [main, compMain, $('#tpList')]) followOk.set(b, Date.now() + 400); }
+const viewHeld = (box = main) => !!piece && mode !== 'practice' && audio.paused && Date.now() > (followOk.get(box) || 0);
 function follow(el, horiz, pt, box = main, endX = null, band = null) {
-  if (ls.get('follow', 'needed') === 'off') return;
+  if (ls.get('follow', 'needed') === 'off' || viewHeld(box)) return;
   if (box === main && scoreEl.isContentEditable && scoreEl.contains(document.activeElement)) return;
   // Editing the page itself (Staves, Margins, Edit points): while paused the view stays where the editor put it
   // (a redraw on resize or focus change used to scroll it back to the current point, often the top of page 1).
@@ -6708,6 +6724,7 @@ function setMode(m, silent) {
   if (m === 'breaks' && piece.score?.kind !== 'lyrics') m = 'practice';
   if ((m === 'points' || m === 'margins') && !isPages()) m = 'practice';
   if (m !== mode) rerec = null;
+  if (mode === 'practice' && m !== 'practice') letFollow();
   const leftMargins = mode === 'margins' && m !== 'margins';
   mode = m; takeActive = false; navSoon(); $('#pieceView').classList.toggle('practicing', m === 'practice');
   [...$('#modeCtl').children].forEach(b => b.setAttribute('aria-selected', b.dataset.mode === m ? 'true' : 'false'));
@@ -6752,7 +6769,7 @@ function tpLabel(a) {
   if (a.page != null) { const pts = points(), k = a.pid ? pts.findIndex(q => q.id === a.pid) : -1; return k >= 0 ? tx('Point {n} · page {page}', { n: k + 1, page: a.page + 1 }) : tx('Page {page} spot', { page: a.page + 1 }); }
   return anchorLabel(a);
 }
-function setTPanel(on) { tpOpen = on; $('#tpanel').hidden = !on || mode === 'practice'; $('#timesBtn').setAttribute('aria-pressed', on ? 'true' : 'false'); if (on) renderTPanel(); }
+function setTPanel(on) { tpOpen = on; $('#tpanel').hidden = !on || mode === 'practice'; $('#timesBtn').setAttribute('aria-pressed', on ? 'true' : 'false'); if (on) { letFollow($('#tpList')); renderTPanel(); } }
 window.tpDirty = () => { if (!tpOpen || $('#tpanel').hidden) return; cancelAnimationFrame(tpT); tpT = requestAnimationFrame(renderTPanel); };
 // One list of timestamps: each row can carry a lyric line, a score point, both, or neither (added, linked later).
 function tpRows() {
@@ -6843,7 +6860,7 @@ function tpEdit(r, op, v) {
   for (const l of [lList, pList, piece.loose]) l?.sort((a, b) => a.t - b.t);
   deriveLinked(op === 'point' ? 'sheet' : 'lyrics'); refreshGutter();
   savePiece(); curIdx = -2; compIdx = -2; renderDots(); tick(); renderTPanel();
-  if (audio.paused && audio.src && op === 'nudge') seekTo(r.t + v + 5);
+  if (audio.paused && audio.src && op === 'nudge') seekTo(r.t + v + 5, true);
 }
 // Reset: give the timestamps (all of them, in time order) to the score points 1, 2, 3... or to the lyric lines in order.
 function tpClearLoose() { pushUndo(); takeActive = false; const n = piece.loose.length; piece.loose = []; savePiece(); refreshGutter(); renderTPanel(); toast(txn('Removed {n} unlinked times. Undo brings them back.', n)); }
@@ -6883,7 +6900,7 @@ function tpFollow(force) {
   list.querySelectorAll('.tp-row.cur').forEach(e => e.classList.remove('cur'));
   if (!cur) return; cur.classList.add('cur');
   const lr = list.getBoundingClientRect(), rr = cur.getBoundingClientRect();
-  if (rr.top < lr.top || rr.bottom > lr.bottom) list.scrollTop += rr.top - lr.top - lr.height / 3;
+  if (!viewHeld(list) && (rr.top < lr.top || rr.bottom > lr.bottom)) list.scrollTop += rr.top - lr.top - lr.height / 3;
 }
 $('#timesBtn').addEventListener('click', () => setTPanel(!tpOpen));
 $('#rawBtn').addEventListener('click', () => setRaw(!rawOn));
