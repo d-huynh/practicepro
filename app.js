@@ -2954,7 +2954,7 @@ function renderVoiceBtn() {
   const name = cur ? (pc.length && pc[0] !== 'P' ? pc.map(c => c === 'F' ? tx('All') : c).join('+').slice(0, 5) : cur.label.slice(0, 4)) : '♪';
   const tb = $('#trackBtn'), many = !videoOnly() && sources().length > 1;
   if (tb) {   // track button: one tap to the list of tracks
-    tb.hidden = !many; tb.textContent = '♪ ' + (cur?.label || name);
+    tb.hidden = !many; tb.replaceChildren(h('span', { class: 'tk-full', text: '♪ ' + (cur?.label || name) }), h('span', { class: 'tk-short', text: name }));   // short (S, T+B): Edit on phones
     tb.setAttribute('aria-label', tx('Track: {track}. Change', { track: cur?.label || '' }));
   }
   // With the track button showing, the playback button shows the verse, or a settings icon.
@@ -2963,12 +2963,11 @@ function renderVoiceBtn() {
 }
 function renderTracks() {
   renderVoiceBtn();
-  const src = sources(), cur = src.find(s => s.cur), btn = $('#ttlBtn'), sub = $('#pPart');
-  const many = src.length > 1;
-  btn.classList.toggle('pick', many); btn.disabled = false;
+  const btn = $('#ttlBtn'), sub = $('#pPart');
+  btn.disabled = false;
   btn.setAttribute('aria-label', tx('{title}. Info, tracks and verses', { title: piece.title || tx('Untitled') }));
-  // The verse playing is not shown here (Dan): the subtitle names the track, or the piece's subtitle.
-  sub.textContent = many ? '♪ ' + (cur?.label || '') + ' ▾' : (piece.part || '');
+  // Neither the track nor the verse is shown here (Dan): both are in the player bar.
+  sub.textContent = piece.part || '';
   sub.hidden = !sub.textContent;
 }
 /* ---------- Player bar skin: Comfortable (default, key 'large') or Compact ---------- */
@@ -2983,8 +2982,8 @@ function applyBarSkin() {
   const pc = $('#progCompact'), pl = $('#progLarge'); if (!pc || !pl) return;
   pc.hidden = large; pl.hidden = !large;
   if (large) {
-    $('#seekRowL').append($('#speedSel'), $('#navMarks'), $('#seek'), $('#timesBox'), $('#skinBtn'));
-    $('#trackGrpL').append($('#recBtn'), $('#trackBtn'), $('#voiceBtn'), $('#undoIco'));
+    $('#seekRowL').append($('#speedSel'), $('#navMarks'), $('#seek'), $('#timesBox'), $('#undoIco'), $('#skinBtn'));
+    $('#trackGrpL').append($('#recBtn'), $('#trackBtn'), $('#voiceBtn'));
     $('#transportL').append($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#ffBtn'), $('#fwdBtn'));
     $('#loopGrpL').append($('#loopBtn'));
   } else {

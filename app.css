@@ -80,7 +80,6 @@ details.adv[open] { display: flex; flex-direction: column; gap: 14px; }
 .spacer { flex: 1; }
 button.ttl { border: 0; background: transparent; text-align: left; padding: 2px 4px; margin: 0 -4px; border-radius: 8px; cursor: pointer; }
 button.ttl:hover { background: var(--raise); }
-button.ttl.pick #pPart { color: var(--accent); font-weight: 700; }
 /* Title opens the Info sheet: a small info icon stays visible even when a long title ellipsizes. Faint in practice, accent in Edit. */
 .ttl > .ttlrow { display: flex; align-items: center; gap: 5px; overflow: visible; }
 #pTitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -477,11 +476,15 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .recbtn[aria-pressed="true"] .recdot::before { background: #fff; }
 #progLarge .recdot { width: 42px; height: 42px; }
 #progLarge .recdot::before { width: 18px; height: 18px; }
+.tk-short { display: none; }
+#progLarge #undoIco { min-width: 32px; min-height: 40px; margin-block: -10px; padding: 0; }
 #undoIco { border: 0; background: transparent; box-shadow: none; transform: none; }
 #progLarge .trackgrpL:has(#recBtn:not([hidden])) .trackbtn { flex: 0 1 auto; }
-/* Phones, Comfortable skin: in Edit the record button and Undo take the track name's place (the title row has the track too). */
+/* Phones, Comfortable skin: in Edit the track button shares the left end with Record, so it shows the voice's short name. */
 @media (max-width: 420px) { .ctlrow .recbtn { width: 36px; } .recdot { width: 30px; height: 30px; } #progLarge .recbtn { width: 38px; } #progLarge .recdot { width: 36px; height: 36px; }
-  .trackgrpL:has(#recBtn:not([hidden])) :is(#trackBtn, #voiceBtn) { display: none !important; } #progLarge .trackgrpL #undoIco { min-width: 32px; padding: 0; } }
+  .ctlrowL:has(#recBtn:not([hidden])) .jump:not(.recbtn) { width: 36px; } .ctlrowL:has(#recBtn:not([hidden])) .transportL { gap: 2px; }
+  .trackgrpL:has(#recBtn:not([hidden])) #voiceBtn { display: none; } .trackgrpL:has(#recBtn:not([hidden])) .tk-full { display: none; } .trackgrpL:has(#recBtn:not([hidden])) .tk-short { display: inline; }
+  #progLarge .trackgrpL:has(#recBtn:not([hidden])) #trackBtn { flex: 1 1 0; padding: 0 1px; min-width: 32px; font-size: .84rem; text-align: center; } }
 /* Playback control picker (Settings sheet): a small drawing of each skin instead of a text label. */
 .skinpick button { flex: 1; display: flex; align-items: center; justify-content: center; padding: 8px 10px; }
 .skinpick svg { color: var(--muted); }
