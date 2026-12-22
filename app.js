@@ -4897,12 +4897,17 @@ function showLyHl(el, pg, band, x) {
   if (band && x != null) el.style.setProperty('--tx', (band.l != null ? (x - band.l) / Math.max(0.01, band.r - band.l) : x) * 100 + '%');
   el.classList.toggle('tri', !!band && x != null);
 }
+// One band per line of words being sung; els = the pane's band elements, reused.
+function showLyHls(els, pg, bands, x) {
+  while (els.length < bands.length) els.push(h('div', { class: 'lyhl' }));
+  els.forEach((el, i) => showLyHl(el, pg, bands[i] || null, bands[i]?.x ?? x));
+}
 function showStaffHl(el, pg, band) {
   if (!band || !pg) { el.remove(); return; }
   if (el.parentNode !== pg) pg.append(el);
   el.style.top = band.top * 100 + '%'; el.style.height = (band.bottom - band.top) * 100 + '%';
 }
-let staffHlEl = null, compStaffHlEl = null, lyHlEl = null, compLyHlEl = null;
+let staffHlEl = null, compStaffHlEl = null; const lyHlEls = [], compLyHlEls = [];
 // The verse being sung (0 = first): the verse picked for a one-verse track, else, when the audio holds every verse,
 // the place of the current lyric line's section among the sections of that name ([Verse 1], [Verse 2] …).
 function verseNow(t) {
@@ -4991,9 +4996,11 @@ function lySecs(sy, k, l, c) {
 const lyPartsAt = (sy, k, l, x, c) => { const ss = lySecs(sy, k, l, c); return (ss.find(s => x < s.b) || ss[ss.length - 1]).ps; };
 const lyAll = sy => [...(sy.ly || []).map((l, j) => ({ l, k: '', j })), ...sy.staves.flatMap((s, k) => (s.ly || []).map((l, j) => ({ l, k, j })))].sort((a, b) => a.l.y - b.l.y);
 const lyPN = p => p === 'SATB' ? tx('All') : p ? partsLabel(p) : '?';
-function lyricBand(cur, sc, t) {
-  if (!cur?.pt || cur.page == null || !sc || sc.kind === 'lyrics' || mode !== 'practice') return null;
-  const sy = systemAt(sc, cur.page, cur.pt[1]); if (!sy) return null;
+// Every line of words the singer sings at the current point (Dan 2026-12-22): one per place in the system (above, between
+// or under the staves), so a line for S+A and one for S alone both light up; within a place, the verse's line.
+function lyricBands(cur, sc, t) {
+  if (!cur?.pt || cur.page == null || !sc || sc.kind === 'lyrics' || mode !== 'practice') return [];
+  const sy = systemAt(sc, cur.page, cur.pt[1]); if (!sy) return [];
   const x = cur.pt[0], c = cropOf(sc, cur.page), part = practicePart(), div = practiceDiv(part), full = sysParts(sy) || 'SATB';
   // Lines whose box reaches the point (a little slack: points sit just before the note).
   const all = lyAll(sy), here = all.filter(o => { const [a, b] = lyReach(o.l, c); return x >= a - 0.02 && x <= b + 0.01; });
@@ -5003,25 +5010,27 @@ function lyricBand(cur, sc, t) {
     mine = here.filter(o => overlaps(pt(o), part));
     // Old layouts: words detected under one staff only were everyone's.
     if (!mine.length && all.every(o => o.l.ps == null && !o.l.sp) && new Set(all.map(o => o.k)).size === 1) mine = here;
-    // A line with the singer's own part before lines that all parts share; of divisi staves, the singer's.
-    const own = mine.filter(o => [...full].some(ch => !pt(o).includes(ch)));
-    if (own.length) mine = own;
+    // Of divisi staves, the singer's.
     const dvOf = o => o.k === '' ? '' : sy.staves[o.k]?.dv || '';
     if (mine.some(o => dvOf(o))) { const m = mine.filter(o => !dvOf(o) || dvOf(o) === div); mine = m.length ? m : mine.filter(o => dvOf(o) === dvOf(mine[0])); }
   } else {
     const shared = here.filter(o => [...full].every(ch => pt(o).includes(ch)));
     mine = shared.length ? shared : new Set(here.map(o => o.k)).size === 1 ? here : [];
   }
-  if (!mine.length) return null;
   // The verse: a line numbered for it, else the unnumbered lines by order (one line = every verse).
-  const v = verseNow(t) + 1, rest = mine.filter(o => !o.l.v?.length);
-  const hit = mine.find(o => o.l.v?.includes(v)) || (rest.length === 1 && rest.length === mine.length ? rest[0] : rest[v - 1 - mine.filter(o => o.l.v?.length && Math.min(...o.l.v) < v).length]);
-  if (!hit) return null;
-  const l = hit.l, sec = lySecs(sy, hit.k, l, c).find(s => x < s.b + 0.01 && overlaps(s.ps || full, part || full)) || { a: lySpan(l, c)[0], b: lySpan(l, c)[1] };
-  // Generously taller than the detected line (its soft edges fade out), so tall letters and descenders sit inside.
-  // The triangle points at the word the point sits over (detected words), else at the point itself.
-  const near = wordAt(l.w, x), [a, b] = lySpan(l, c), part1 = l.sp?.length || l.x0 != null || l.x1 != null;
-  const pad = l.h * 0.55; return { top: l.y - pad, bottom: l.y + l.h + pad, x: near ? near[0] : null, sk: l.sk, ...(part1 && { l: Math.max(a, sec.a), r: Math.min(b, sec.b) }) };
+  const v = verseNow(t) + 1, places = new Map();
+  for (const o of mine) { const g = lyGap(sy, o.l); places.set(g, [...(places.get(g) || []), o]); }
+  const hits = [...places.values()].map(ls_ => {
+    const rest = ls_.filter(o => !o.l.v?.length);
+    return ls_.find(o => o.l.v?.includes(v)) || (rest.length === 1 && ls_.length === 1 ? rest[0] : rest[v - 1 - ls_.filter(o => o.l.v?.length && Math.min(...o.l.v) < v).length]);
+  }).filter(Boolean);
+  return hits.map(hit => {
+    const l = hit.l, sec = lySecs(sy, hit.k, l, c).find(s => x < s.b + 0.01 && overlaps(s.ps || full, part || full)) || { a: lySpan(l, c)[0], b: lySpan(l, c)[1] };
+    // Generously taller than the detected line (its soft edges fade out), so tall letters and descenders sit inside.
+    // The triangle points at the word the point sits over (detected words), else at the point itself.
+    const near = wordAt(l.w, x), [a, b] = lySpan(l, c), part1 = l.sp?.length || l.x0 != null || l.x1 != null;
+    const pad = l.h * 0.55; return { top: l.y - pad, bottom: l.y + l.h + pad, x: near ? near[0] : null, sk: l.sk, ...(part1 && { l: Math.max(a, sec.a), r: Math.min(b, sec.b) }) };
+  });
 }
 let staffEdit = false;
 const staffOn = () => staffEdit && (mode === 'points' || mode === 'sync') && isPages();
@@ -6637,23 +6646,26 @@ function compTick(t, force) {
   compIdx = i; compOth = oi; const cur = oi >= 0 ? a[oi] : i >= 0 ? a[i] : null;
   if (compModel) {
     const vc = verses(), fwd = vc && vc.md === compModel && vc.v > 0 ? vc.map.fwd : null;
-    let cs = cur ? routeSegs(a, compModel, fwd)[i] : -1; if (isFin(compModel, cs) && !compEl.querySelector('.endrow')) cs = -1; compCs = cs;
+    const route = cur ? routeSegs(a, compModel, fwd) : null;
+    let cs = route ? route[i] : -1; if (isFin(compModel, cs) && !compEl.querySelector('.endrow')) cs = -1; compCs = cs;
     compEl.querySelectorAll('.seg.cur').forEach(e => e.classList.remove('cur'));
-    if (cs >= 0) { lightRow(compSegEls[cs], true); follow(compSegEls[cs], false, null, compMain); }
+    if (cs >= 0) {
+      const also = pracLook() ? litWith(a, i, compModel, route) : [];
+      [cs, ...also].forEach(k => lightRow(compSegEls[k], true)); follow(compSegEls[Math.min(cs, ...also)], false, null, compMain);
+    }
     return;
   }
   if (!compMarker) compMarker = h('div', { class: 'marker' });
   markSoon(compEl, a, nextFor(a, i, null), piece.alt?.score);
   if (!compStaffHlEl) compStaffHlEl = h('div', { class: 'staffhl' });
-  if (!cur || cur.page == null) { compMarker.remove(); compStaffHlEl.remove(); compLyHlEl?.remove(); return; }
+  if (!cur || cur.page == null) { compMarker.remove(); compStaffHlEl.remove(); compLyHlEls.forEach(e => e.remove()); return; }
   const pg = compEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
   if (compMarker.parentNode !== pg) pg.append(compMarker);
   compMarker.classList.toggle('oth', oi >= 0);
   const end = phraseEnd(a, oi >= 0 ? oi : i), band = oi >= 0 ? null : curStaff(cur, piece.alt?.score);
   placeMarker(compMarker, cur, piece.alt?.score, oi >= 0 ? othBand(cur, piece.alt?.score) : band);
   showStaffHl(compStaffHlEl, pg, band);
-  if (!compLyHlEl) compLyHlEl = h('div', { class: 'lyhl' });
-  { const lb = lyricBand(cur, piece.alt?.score, t); showLyHl(compLyHlEl, pg, lb, lb?.x ?? cur.pt?.[0]); }
+  showLyHls(compLyHlEls, pg, lyricBands(cur, piece.alt?.score, t), cur.pt?.[0]);
   requestAnimationFrame(() => follow(pg, true, cur.pt, compMain, end, band));
 }
 // Edit with two views: the view you edit is the main pane. A tap on the other view makes it the one you edit;
@@ -6737,7 +6749,7 @@ compEl.addEventListener('click', e => {
 });
 
 /* ---------- Highlight and follow ---------- */
-let markerEl = null, lastCs = -1, lastNs = -1;
+let markerEl = null, lastCs = -1, lastNs = -1, lastAlso = '';
 // The singer's next point (other parts' points are skipped; in practice they have no dot). In practice it sits on
 // the singer's staff like the current marker; it goes back to its tapped spot when it is no longer next.
 function markSoon(root, a, k, sc) {
@@ -6757,13 +6769,31 @@ function lightRow(el, whole) {
   const lit = [...row.querySelectorAll('.seg')].filter(sg => !sg.closest('.jpart.other'));
   lit.forEach((sg, i) => { sg.classList.add('cur'); if (i) sg.classList.add('jl'); if (i < lit.length - 1) sg.classList.add('jr'); });   // square inner corners: one band
 }
+// Practice (Dan 2026-12-22): lines for different voices can run at the same time ("[S+A] …" with "[S] Ah" above it).
+// Every one that includes the singer's voice lights up, not only the last to start. Lines have a start but no end, so
+// "at the same time" = the same start, or within a second of each other when the lines are for different voices (they
+// are timed in separate passes). r = routeSegs(a, md); returns segment indexes besides a[i]'s own.
+const TOGETHER = 1000;
+function litWith(a, i, md, r) {
+  const out = [], lead = md.segs[r[i]]; if (!lead || lead.fin) return out;
+  const p = curPart(), off = offTrackLines(md), tag = x => { const v = anchorParts(x, md); return v === 'SATB' ? '' : v; };
+  const last = new Map([[tag(a[i]), a[i].t]]);   // per voice tag, only its latest line counts
+  for (let j = i - 1; j >= 0 && a[j].t >= a[i].t - TOGETHER; j--) {
+    const x = a[j], sg = md.segs[r[j]]; if (!sg || sg.fin || off.has(sg.line) || !forPart(x, p, md)) continue;
+    const g = tag(x); if (!last.has(g)) last.set(g, x.t);
+    if (x.t !== last.get(g) || ((sg.empty || lead.empty) && x.t !== a[i].t)) continue;
+    if (sg.line !== lead.line && !out.includes(sg.index)) out.push(sg.index);
+  }
+  return out;
+}
 function highlight(force) {
   if (!piece || !piece.score) return;
   const a = piece.anchors; let cur = curIdx >= 0 ? a[curIdx] : null;
   if (piece.score.kind === 'lyrics') {
     if (!model) return;
     const pl = pracLook(), vc = pl ? verses() : null;
-    let cs = cur ? routeSegs(a, model, vc && vc.v > 0 && vc.md === model ? vc.map.fwd : null)[curIdx] : -1;
+    const route = cur ? routeSegs(a, model, vc && vc.v > 0 && vc.md === model ? vc.map.fwd : null) : null;
+    let cs = route ? route[curIdx] : -1;
     if (manualOn()) cs = manSeg < model.segs.length ? manSeg : -1;
     if ((mode !== 'sync' || pl) && isFin(model, cs)) cs = -1;   // after the end of the last line nothing is lit
     const rr = mode === 'sync' && rerec;
@@ -6772,13 +6802,15 @@ function highlight(force) {
     if (mode === 'breaks') ns = -1;
     // Re-recording: the line to record next is the focus (marked and followed), not the line playing or the time just recorded.
     const hc = rr && !rerec.auto ? -1 : cs;
-    if (force || hc !== lastCs || ns !== lastNs) {
+    const also = pl && hc >= 0 && !manualOn() && mode !== 'breaks' ? litWith(a, curIdx, model, route) : [], alsoKey = also.join();
+    if (force || hc !== lastCs || ns !== lastNs || alsoKey !== lastAlso) {
       scoreEl.querySelectorAll('.seg.cur, .seg.next, .seg.rrnext').forEach(e => e.classList.remove('cur', 'next', 'rrnext'));
       if (hc >= 0 && mode !== 'breaks') lightRow(segEls[hc], pl);
+      also.forEach(k => lightRow(segEls[k], true));
       if (ns >= 0 && ns !== hc && (!pl || rr)) segEls[ns]?.classList.add(rr ? 'rrnext' : 'next');
-      const target = rr ? (ns >= 0 ? segEls[ns] : null) : (cs >= 0 && mode !== 'breaks') ? segEls[cs] : (mode === 'sync' && ns >= 0 ? segEls[ns] : null);
+      const target = rr ? (ns >= 0 ? segEls[ns] : null) : (cs >= 0 && mode !== 'breaks') ? segEls[Math.min(cs, ...also)] : (mode === 'sync' && ns >= 0 ? segEls[ns] : null);
       if (target && (rr ? ns !== lastNs || force : cs !== lastCs || force) && mode !== 'breaks') follow(target);
-      lastCs = hc; lastNs = ns; markOther();
+      lastCs = hc; lastNs = ns; lastAlso = alsoKey; markOther();
     }
     $('#nextLbl').textContent = rr && !rerec.auto && ns >= 0 ? tx('Re-record: {text}', { text: model.segs[ns].text }) : ns >= 0 ? model.segs[ns].text : (model.segs.length ? (mode === 'sync' && onePassEnd() < model.segs.length ? tx('End of the verse') : tx('End of lyrics')) : '');
   } else {
@@ -6797,14 +6829,14 @@ function highlight(force) {
       if (!cur && pts[n]) { const pgEl = scoreEl.querySelector(`.page[data-p="${pts[n].page}"]`); if (pgEl) requestAnimationFrame(() => follow(pgEl, true, pts[n].pt)); }
     }
     if (!staffHlEl) staffHlEl = h('div', { class: 'staffhl' });
-    if (mode === 'points') { markerEl.remove(); staffHlEl.remove(); lyHlEl?.remove(); return; }
+    if (mode === 'points') { markerEl.remove(); staffHlEl.remove(); lyHlEls.forEach(e => e.remove()); return; }
     // Stepping by hand through points that have no time (no audio, or not timed yet): the marker sits on that point.
     const mp = manPtOn() ? points()[manPt] : null;
     const oi = mode === 'practice' && !mp ? othPt : -1;
     if (oi >= 0) cur = a[oi];
     if (mp) cur = { page: mp.page, pt: mp.pt, pid: mp.id };
     markerEl.classList.toggle('oth', oi >= 0);
-    if (!cur || cur.page == null) { markerEl.remove(); staffHlEl.remove(); lyHlEl?.remove(); markSoon(scoreEl, a, nextFor(a, curIdx, null), piece.score); return; }
+    if (!cur || cur.page == null) { markerEl.remove(); staffHlEl.remove(); lyHlEls.forEach(e => e.remove()); markSoon(scoreEl, a, nextFor(a, curIdx, null), piece.score); return; }
     const pg = scoreEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
     if (markerEl.parentNode !== pg) pg.append(markerEl);
     markerEl.classList.toggle('pulse', !audio.paused);
@@ -6812,8 +6844,7 @@ function highlight(force) {
     const end = mp ? ptPhraseEnd(manPt) : phraseEnd(a, oi >= 0 ? oi : curIdx), band = oi >= 0 ? null : curStaff(cur, piece.score);
     placeMarker(markerEl, cur, piece.score, oi >= 0 ? othBand(cur, piece.score) : band);
     showStaffHl(staffHlEl, pg, band);
-    if (!lyHlEl) lyHlEl = h('div', { class: 'lyhl' });
-    { const lb = lyricBand(cur, piece.score, nowMs()); showLyHl(lyHlEl, pg, lb, lb?.x ?? cur.pt?.[0]); }
+    showLyHls(lyHlEls, pg, lyricBands(cur, piece.score, nowMs()), cur.pt?.[0]);
     requestAnimationFrame(() => follow(pg, true, cur.pt, main, end, band));
   }
 }
