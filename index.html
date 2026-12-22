@@ -64,10 +64,6 @@
       <div class="pane"><div class="pdfbar" id="pdfBar" role="toolbar" aria-label="Score tools" hidden>
         <div class="tgrp" id="ptEditRow" hidden>
           <button class="btn primary" id="ptDoneBtn" type="button">Done</button>
-          <button class="btn" id="ptUndoBtn" type="button" aria-label="Undo" title="Undo">↶</button>
-          <button class="btn" id="ptRedoBtn" type="button" aria-label="Redo" title="Redo" disabled>↷</button>
-          <button class="btn danger" id="ptDelBtn" type="button">Remove point</button>
-          <button class="btn" id="ptSysBtn" type="button" title="Add a point at the start of every system" aria-haspopup="menu" aria-expanded="false">+ System starts</button>
           <span class="tsp"></span>
           <button class="btn" id="ptPrevBtn" type="button" title="Show where the selected point sits on each staff" aria-pressed="true">Preview</button>
           <button class="btn" id="ptPrevAllBtn" type="button" title="Show the preview of every point" aria-pressed="false">All points</button>
@@ -82,11 +78,7 @@
         </div>
         <div class="tgrp" id="staffRow" hidden>
           <button class="btn primary" id="stDoneBtn" type="button">Done</button>
-          <button class="btn" id="stUndoBtn" type="button" aria-label="Undo" title="Undo">↶</button>
-          <button class="btn" id="stRedoBtn" type="button" aria-label="Redo" title="Redo" disabled>↷</button>
-          <button class="btn" id="stDetectBtn" type="button" title="Find the staves on the page in view">Detect</button>
           <button class="btn" id="stPrevBtn" type="button" title="See the page without labels and handles" aria-pressed="false">Preview</button>
-          <button class="btn" id="stHandlesBtn" type="button" title="Show the handles of every staff, not just the picked one" aria-pressed="false">Handles</button>
           <span class="tsp"></span>
           <button class="btn icon fullbtn" id="stFullBtn" type="button" aria-label="Full screen" title="Full screen" aria-pressed="false"><svg class="fs-in" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="fs-out" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <button class="btn icon tmore" id="stMoreBtn" type="button" aria-label="More staff tools" title="More staff tools" aria-haspopup="menu" aria-expanded="false">⋮</button>
@@ -95,7 +87,29 @@
           <button class="btn primary" id="mgDoneBtn" type="button">Done</button>
           <button class="btn" id="mgAllBtn" type="button">Page 1’s margins on all pages</button>
         </div>
-      </div><div class="pdfctx" id="ptCtxRow" hidden><span class="small muted" id="ptCtxInfo"></span></div><main id="scoreMain" class="mode-practice"><div id="score" class="gut"></div></main>
+      </div><div class="pdfctx" id="ptCtxRow" role="toolbar" aria-label="Page, point and bar tools" hidden>
+        <div class="ctxscroll" id="ctxScroll">
+          <button class="btn ctxbtn" id="ctxPageBtn" data-ctx="page" type="button" aria-expanded="false" aria-controls="ctxPage"></button>
+          <span class="ctxtools" id="ctxPage" hidden>
+            <button class="btn" id="ctxLockBtn" type="button"></button>
+            <button class="btn" id="stDetectBtn" type="button">Detect systems</button>
+            <button class="btn" id="stHandlesBtn" type="button" title="Show the handles of every staff, not just the picked one" aria-pressed="false">Handles</button>
+          </span>
+          <button class="btn ctxbtn" id="ctxPointBtn" data-ctx="point" type="button" aria-expanded="false" aria-controls="ctxPoint"></button>
+          <span class="ctxtools" id="ctxPoint" hidden>
+            <button class="btn" id="ptAddBtn" type="button" title="Tap the page to add points" aria-pressed="false">Add points</button>
+            <button class="btn danger" id="ptDelBtn" type="button">Remove</button>
+            <button class="btn" id="ptSysBtn" type="button" title="Add a point at the start of every system" aria-haspopup="menu" aria-expanded="false">+ System starts</button>
+          </span>
+          <button class="btn ctxbtn" id="ctxBarBtn" data-ctx="bar" type="button" aria-expanded="false" aria-controls="ctxBar"></button>
+          <span class="ctxtools" id="ctxBar" hidden>
+            <button class="btn" id="barDetectBtn" type="button" aria-haspopup="menu" aria-expanded="false">Detect bar numbers</button>
+            <button class="btn" id="barOffBtn" type="button" aria-pressed="false">Bars that don’t count (pickup)</button>
+          </span>
+        </div>
+        <button class="btn icon" id="ptUndoBtn" type="button" aria-label="Undo" title="Undo">↶</button>
+        <button class="btn icon" id="ptRedoBtn" type="button" aria-label="Redo" title="Redo" disabled>↷</button>
+      </div><main id="scoreMain" class="mode-practice"><div id="score" class="gut"></div></main>
       <button class="rawbtn rawfab prevfab" id="txPrevBtn" type="button" aria-pressed="false" aria-label="Preview as in practice" title="Preview as in practice" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button>
       <button class="rawbtn rawfab" id="rawBtn" type="button" aria-pressed="false" aria-label="Text with timings" title="Text with timings" hidden><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6 3 12l5 6M16 6l5 6-5 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="zoompill" id="zoomPill" hidden><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomLbl" aria-label="Fit to width">100%</button><button id="zoomIn" aria-label="Zoom in">+</button></div></div>

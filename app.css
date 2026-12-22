@@ -288,8 +288,20 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .pdfbar .btn { min-height: 30px; padding: 2px 9px; white-space: nowrap; font-size: .82rem; border-radius: 9px; }
 .pdfbar .tsp { flex: 1; min-width: 4px; }
 .pdfbar .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-/* The selected point's context info (page, point #, bar), below the main score toolbar. */
-.pdfctx { flex: none; display: flex; padding: 3px max(6px, env(safe-area-inset-left, 0px)); border-bottom: 1px solid var(--line); background: var(--surface); }
+/* Page, Point and Bar, below the main score toolbar: each unfolds its tools beside it; Undo and Redo at the right. */
+.pdfctx { flex: none; display: flex; align-items: center; gap: 4px; padding: 3px max(6px, env(safe-area-inset-left, 0px)); border-bottom: 1px solid var(--line); background: var(--surface); position: relative; z-index: 5; }
+.ctxscroll { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.ctxscroll::-webkit-scrollbar { display: none; }
+.pdfctx .btn { flex: none; min-height: 30px; padding: 2px 9px; white-space: nowrap; font-size: .82rem; border-radius: 9px; }
+.pdfctx .btn.icon { min-width: 34px; }
+.pdfctx .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.pdfctx .ctxbtn { border-color: transparent; background: transparent; gap: 0; font-variant-numeric: tabular-nums; }
+.pdfctx .ctxbtn::after { content: '›'; margin-left: 5px; opacity: .6; }
+.pdfctx .ctxbtn[aria-expanded="true"] { color: var(--accent); font-weight: 700; }
+.pdfctx .ctxbtn[aria-expanded="true"]::after { content: '‹'; }
+.ctxtools { flex: none; display: flex; gap: 4px; padding-right: 6px; border-right: 1px solid var(--line); }
+.ctxtools[hidden] { display: none; }
+@media (max-width: 420px) { .pdfctx .btn { padding: 2px 7px; } .pdfctx .btn.icon { min-width: 30px; } }
 .pdfctx[hidden] { display: none; }
 /* Edit › Staves: a tap on a band or a dashed box picks it (handles + a small tool bar); drags on it still scroll. */
 .staff, .lyline { pointer-events: auto; cursor: pointer; }
@@ -307,7 +319,7 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .stdraw .page { touch-action: none; cursor: crosshair; }
 .stdraw .staff, .stdraw .lyline { cursor: crosshair; }
 /* Points stay out of the way while staves are edited. */
-.stedit .pnum, .stedit .dot, .stedit .marker { display: none; }
+.stedit .pnum, .stedit .dot, .stedit .marker, .stedit .ptghost, .stedit .ptsys { display: none; }
 /* Preview: the layout without labels and handles. */
 .stprev .stlbl, .stprev .lylbl, .stprev .stgrip, .stprev .lygrip, .stprev .lysplit, .stprev .lyps, .stprev .stjoin, .stprev .stctx { display: none; }
 .stprev .staff, .stprev .lyline { pointer-events: none; border-width: 1px; }
