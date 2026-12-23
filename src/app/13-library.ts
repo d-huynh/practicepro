@@ -2,6 +2,7 @@
 // Several redraws can overlap (a download finishing while the library redraws): only the latest one fills the list.
 let libGen = 0;
 async function renderLibrary() {
+  renderNews();
   const gen = ++libGen, list = $('#pieceList');
   const pieces = (await idb.all('pieces')).sort((a: any, b: any) => Math.max(b.used || 0, b.updated || 0) - Math.max(a.used || 0, a.updated || 0));
   const media: any = new Map((await idb.all('media')).map((m: any) => [m.id, m]));
@@ -194,7 +195,7 @@ function openSheet(title: string, ...content: (HTMLElement | null)[]) {
   if ($('#sheet').hidden && history.state?.pp !== 'sheet') navPush('sheet');
   $('#sheet').hidden = false; panel.scrollTop = 0;
 }
-function closeSheetNow() { $('#sheet').hidden = true; pvStop(); if (piece?.fresh) { delete piece.fresh; savePiece(); } }
+function closeSheetNow() { $('#sheet').hidden = true; pvStop(); renderNews(); if (piece?.fresh) { delete piece.fresh; savePiece(); } }
 // Closed by a button: also drop its back-button entry, unless another sheet opened right away (it reuses the entry).
 function closeSheet() { closeSheetNow(); setTimeout(() => { if ($('#sheet').hidden && history.state?.pp === 'sheet' && !histSkip) navBackTo(navD() - 1); }, 0); }
 // Back button (phones): one history entry for an open piece, one for an open sheet, so back steps out one level

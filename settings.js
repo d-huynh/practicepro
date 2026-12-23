@@ -3,7 +3,7 @@
 // who never changed that setting, and nobody else.
 //
 // To set something back for everyone, also for people who changed it: add a step at the end of UPDATES, for example
-//   { to: 2, reset: ['staffFollow'] }
+//   { to: 3, reset: ['staffFollow'] }
 // Every device runs each step once, the first time it opens a version of the app that has it. The step can't be taken back.
 //
 // Not in here, so never reset: the singer's language and voices, songs, playlists, passwords, storage keys, View only, and what the
@@ -15,7 +15,7 @@
   var GROUPS = {
     look: { scheme: 'rubric', themeMode: 'auto', shape: 'classic', hlStyle: 'deep', lyricRem: 1.5 },
     layout: { layoutDefault: '', splitDir: '', splitSwap: false, splitPos: 0.5 },
-    scroll: { follow: 'needed', pageStop: true, scrollSpeed: 'normal', scrollAlong: false, scrollDrift: false, scrollDriftFrom: 30, scrollDriftPast: 40, staffFollow: true },
+    scroll: { follow: 'needed', pageStop: true, scrollMsX: 380, scrollMsY: 380, scrollAlong: false, scrollDrift: false, scrollDriftFrom: 30, scrollDriftPast: 40, staffFollow: true },
     practice: { barSkin: 'large', tapMove: false, expandRepeats: true, showNotes: true, lastSec: 5,
       'nav.tabs': true, 'nav.map': false, 'nav.marks': true, 'nav.skip': false, 'nav.hold': true, 'nav.align': true, 'nav.lines': false },
     edit: { offset: 150, ptShift: true, ptLit: true, ptPreview: true, ptPrevAll: false, stHandles: false, barTimes: false, 'stShow.clef': true, 'stShow.lyr': true, 'stShow.bars': true },
@@ -27,6 +27,12 @@
       var size = [1.15, 1.3, 1.5, 1.75, 2.05, 2.4][read('lyricSize')];
       if (size && read('lyricRem') === undefined) set('lyricRem', size);
       drop('lyricSize');
+    } },
+    // One scroll speed became two, horizontal and vertical, in milliseconds.
+    { to: 2, run: function () {
+      var ms = { slow: 700, fast: 200 }[read('scrollSpeed')];
+      if (ms) { set('scrollMsX', ms); set('scrollMsY', ms); }
+      drop('scrollSpeed');
     } }
   ];
 

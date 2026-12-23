@@ -19,25 +19,25 @@ test('only values that differ from the default are stored', async ({ page }) => 
 
 test('the first start of this version keeps what people chose', async ({ page }) => {
   await start(page);
-  await put(page, { ...PERSONAL, settingsV: null, follow: 'center', pageStop: true, 'nav.map': true, 'nav.tabs': true, staffFollow: false, lyricSize: 4 });
+  await put(page, { ...PERSONAL, settingsV: null, follow: 'center', pageStop: true, 'nav.map': true, 'nav.tabs': true, staffFollow: false, lyricSize: 4, scrollSpeed: 'slow' });
   await again(page);
   const s = await kept(page);
-  expect(s).toMatchObject({ settingsV: '1', follow: '"center"', 'nav.map': 'true', staffFollow: 'false', lyricRem: '2.05' });
-  for (const k of ['pageStop', 'nav.tabs', 'lyricSize']) expect(s[k]).toBeUndefined();
+  expect(s).toMatchObject({ settingsV: '2', scrollMsX: '700', scrollMsY: '700', follow: '"center"', 'nav.map': 'true', staffFollow: 'false', lyricRem: '2.05' });
+  for (const k of ['pageStop', 'nav.tabs', 'lyricSize', 'scrollSpeed']) expect(s[k]).toBeUndefined();
   for (const [k, v] of Object.entries(PERSONAL)) expect(JSON.parse(s[k]), k).toEqual(v);
 });
 
 test('a later version can reset a setting for everyone, once', async ({ page }) => {
   await start(page); await put(page, { ...PERSONAL, follow: 'off', scheme: 'vespers' });
-  const steps = [{ to: 1, reset: ['scheme'] }, { to: 2, reset: ['follow', 'myPart', 'playlists'] }];   // the last two are no settings
+  const steps = [{ to: 2, reset: ['scheme'] }, { to: 3, reset: ['follow', 'myPart', 'playlists'] }];   // the last two are no settings
   await page.evaluate(st => PPS.update(st), steps);
   let s = await kept(page);
-  expect(s.follow).toBeUndefined(); expect(s).toMatchObject({ scheme: '"vespers"', settingsV: '2' });
+  expect(s.follow).toBeUndefined(); expect(s).toMatchObject({ scheme: '"vespers"', settingsV: '3' });
   for (const [k, v] of Object.entries(PERSONAL)) expect(JSON.parse(s[k]), k).toEqual(v);
   await page.evaluate(st => { PP.ls.set('follow', 'off'); PPS.update(st); }, steps);
   s = await kept(page); expect(s.follow).toBe('"off"');
   // An older app version (after going back) leaves the number alone.
-  await again(page); expect((await kept(page)).settingsV).toBe('2');
+  await again(page); expect((await kept(page)).settingsV).toBe('3');
 });
 
 test('Settings resets one group or everything, with Undo', async ({ page }) => {
@@ -70,4 +70,43 @@ test('every setting the app reads has its default in settings.js', async ({ page
   const names = new Set(files.flatMap(f => [...readFileSync(f, 'utf8').matchAll(/\b(?:ls\.|T\.|= )get\('([\w.]+)'\)/g)].map(m => m[1])));
   expect(names.size).toBeGreaterThan(25);
   expect(await page.evaluate(l => l.filter(k => PP.ls.get(k) === undefined), [...names])).toEqual([]);
+});
+
+test('the message on top of the library changes the real settings and stays folded', async ({ page }) => {
+  await start(page);
+  let s2; const news = page.locator('#libNews'), body = news.locator('.news-body');
+  await expect(body).toBeVisible();
+  await expect(page.locator('#news-staffFollow')).toBeChecked(); await expect(page.locator('#news-scrollDriftFrom')).toBeHidden();
+  await page.locator('#news-scrollAlong').check(); await page.locator('#news-scrollDrift').check();
+  await page.locator('#news-scrollDriftFrom').fill('50');
+  await body.getByRole('radio', { name: 'Fast' }).click();
+  expect(await kept(page)).toMatchObject({ scrollAlong: 'true', scrollDrift: 'true', scrollDriftFrom: '50', scrollMsX: '200' });
+  await expect(body).not.toContainText('Vertical');
+  // Settings shows the same values, and a change there shows in the message.
+  await page.locator('#settingsBtn').click();
+  await expect(page.locator('#opt-scrollDrift')).toBeChecked(); await expect(page.locator('#opt-scrollDriftFrom')).toHaveValue('50');
+  // The two speeds have sliders under Advanced (right = faster); the buttons follow the horizontal one.
+  await page.locator('#sheet details.adv summary').click(); const x = page.locator('#opt-scrollMsX');
+  await expect(x).toHaveValue('900'); await x.fill('500');
+  await expect(page.locator('.speedx [aria-selected=true]')).toHaveCount(0);
+  await page.locator('#sheet .speedx').getByRole('radio', { name: 'Normal' }).click(); await expect(x).toHaveValue('720');
+  await page.locator('#opt-scrollMsY').fill('1000');
+  s2 = await kept(page); expect(s2.scrollMsX).toBeUndefined(); expect(s2.scrollMsY).toBe('100');
+  await page.locator('label[for=opt-scrollAlong]').click(); await page.locator('#sheet .sheet-head button').click();
+  await expect(page.locator('#news-scrollAlong')).not.toBeChecked(); await expect(page.locator('#news-scrollDrift')).toBeChecked();
+  // Folded, also after opening the app again; a newer message unfolds.
+  await news.locator('summary').click(); await expect(body).toBeHidden();
+  await again(page); await expect(news.locator('summary')).toBeVisible(); await expect(body).toBeHidden();
+  await put(page, { newsFolded: 'older' }); await again(page); await expect(body).toBeVisible();
+});
+
+test('sideways and up/down scrolling keep their own speed', async ({ page }) => {
+  await start(page);
+  const r = await page.evaluate(() => window.__pp(`(async () => {
+    const box = h('div', { style: 'position:fixed;top:0;left:0;width:200px;height:200px;overflow:auto' }, h('div', { style: 'width:900px;height:900px' })); document.body.append(box);
+    ls.set('scrollMsX', 100); ls.set('scrollMsY', 1000); glide(box, 300, 300);
+    while (box.scrollLeft < 299) await new Promise(requestAnimationFrame);
+    const y = box.scrollTop; while (box.scrollTop < 299) await new Promise(requestAnimationFrame);
+    box.remove(); return y; })()`));
+  expect(r).toBeLessThan(200);
 });

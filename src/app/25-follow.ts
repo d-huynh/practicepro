@@ -198,7 +198,8 @@ function pageArea(el: HTMLElement, r: any) {
 }
 
 /* ---------- Eased scrolling ---------- */
-// Our own ease-in, ease-out, so scrolling feels the same in every browser and its speed can be set (Dan 2026-12-22).
+// Our own ease-in, ease-out, so scrolling feels the same in every browser and its speed can be set (Dan 2026-12-22),
+// sideways and up/down separately (scrollMsX, scrollMsY). SCROLL_MS: what Slow, Normal and Fast stand for.
 // rests: per scrolling box, where it rests (top, left: the goal of the last scroll), where we last put it (y, x), the
 // scroll on its way (anim), the point it was brought to (pk), and whether it has moved ahead of its rest (ahead).
 // Once anything else moves the box (a finger, the zoom, a redraw) the entry no longer matches and is dropped.
@@ -221,15 +222,16 @@ function glide(box: HTMLElement, top: number, left: number, k = 1) {
   if (stillMotion() || document.hidden) return putView(box, v, v.top, v.left);
   // A long way takes a little longer than a short one, but not in proportion.
   const far = Math.max(Math.abs(dy) / (box.clientHeight || 1), Math.abs(dx) / (box.clientWidth || 1));
-  const ms = (SCROLL_MS[ls.get('scrollSpeed')] || SCROLL_MS.normal) * k * Math.min(1.3, 0.7 + 0.4 * far);
+  const f = k * Math.min(1.3, 0.7 + 0.4 * far), msX = ls.get('scrollMsX') * f, msY = ls.get('scrollMsY') * f;
+  const ms = Math.max(dx ? msX : 0, dy ? msY : 0) || 1, ease = (p: number) => p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2;
   let t0 = 0;
   const step = (now: number) => {
     v.anim = 0; if (rests.get(box) !== v) return;
     if (!ownView(box, v)) return dropView(box);
     if (!t0) t0 = now;
-    const p = Math.min(1, (now - t0) / ms), e = p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2;
-    putView(box, v, y0 + dy * e, x0 + dx * e);
-    if (p < 1) v.anim = requestAnimationFrame(step);
+    const t = now - t0;
+    putView(box, v, y0 + dy * ease(Math.min(1, t / msY)), x0 + dx * ease(Math.min(1, t / msX)));
+    if (t < ms) v.anim = requestAnimationFrame(step);
   };
   v.anim = requestAnimationFrame(step);
 }

@@ -61,6 +61,10 @@ button { touch-action: manipulation; cursor: pointer; }
 .piece-item .pi-main { flex: 1; min-width: 0; }
 .piece-item .pi-title { font-weight: 700; font-size: 1.05rem; }
 .pi-upd { display: block; color: var(--muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
+/* What's new, on top of the library */
+.news { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 12px; }
+.news > summary { cursor: pointer; font-weight: 700; padding: 11px 14px; }
+.news-body { display: flex; flex-direction: column; gap: 12px; padding: 2px 14px 14px; }
 details.adv { border-top: 1px solid var(--line); padding-top: 10px; }
 details.adv > summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
 details.adv[open] { display: flex; flex-direction: column; gap: 14px; }
@@ -682,7 +686,7 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .opt { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
 .opt > div { flex: 1; min-width: 0; }
 .opt b { display: block; }
-.opt .muted { font-size: .85rem; overflow-wrap: anywhere; }
+.opt .muted { font-size: .85rem; font-weight: 400; overflow-wrap: anywhere; }
 /* Download songs sheet: a song row, and its files when unfolded */
 .dl-song > label { display: flex; flex-direction: column; }
 .dl-song .linkbtn { flex: none; }

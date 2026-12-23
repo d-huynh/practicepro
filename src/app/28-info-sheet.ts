@@ -656,7 +656,7 @@ function settingsSheet() {
       advancedCtl(),
       ...(window.PPX?.settingsItems?.() || []),
       h('div', { class: 'field' }, h('label', { for: 'offRange' }, tx('Tap delay correction')), h('div', { class: 'range-row' }, off, offVal), h('span', { class: 'muted small' }, tx('Each tap or Next is saved this much earlier, to make up for reaction time.'))),
-      updatedCtl(), notesCtl(), lastCtl(), staffFollowCtl(), inspectCtl()),
+      updatedCtl(), notesCtl(), lastCtl(), staffFollowCtl(), speedSliders(), inspectCtl()),
     resetCtl());
 }
 // Advanced user (off by default): shows the advanced UI (View JSON in ⋮ menus) and opens Settings › Advanced.
@@ -847,27 +847,53 @@ function followCtl(compact?: boolean | undefined) {
     h('span', { class: 'muted small' }, tx('Off: the page stays where you put it. Only when needed: the page moves when the current point is about to leave the screen. Center each point: every point is brought to the middle.')),
     h('label', { for: 'pageStop', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, stop, tx('Don’t scroll past the end of the page')), scrollCtl());
 }
-// How fast the views scroll, and the two sideways-scrolling experiments for scores (they show with a score open, and in Settings).
+// How fast the score scrolls sideways, and the two sideways-scrolling experiments for scores (they show with a score open, and in Settings).
 function scrollCtl() {
-  const cur = ls.get('scrollSpeed'), seg = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': tx('Scroll speed') });
+  return !piece || isPages() || compPages() ? h('div', { class: 'field' }, speedCtl(), h('span', { class: 'lbl2' }, tx('Zoomed-in score (trying out)')), ...sidewaysOpts()) : null;
+}
+// The horizontal and the vertical scrolling have a speed of their own (Dan 2026-12-23), stored as the milliseconds one scroll
+// takes. Slow / Normal / Fast sets the horizontal one; Settings › Advanced has a slider for each.
+function speedCtl() {
+  const seg = h('div', { class: 'segctl speedx', role: 'radiogroup', 'aria-label': tx('Horizontal scroll speed') });
   for (const [k, l] of [['slow', tx('Slow')], ['normal', tx('Normal')], ['fast', tx('Fast')]])
-    seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === cur ? 'true' : 'false', onclick: (e: UiEvent) => { ls.set('scrollSpeed', k); [...seg.children].forEach(b => b.setAttribute('aria-selected', b === e.currentTarget ? 'true' : 'false')); } }, l));
-  const opt = (k: string, title: string, sub: string, more?: HTMLElement) => { const c = h('input', { type: 'checkbox', id: 'opt-' + k }); c.checked = ls.get(k); c.onchange = () => { ls.set(k, c.checked); if (more) more.hidden = !c.checked; };
-    return h('label', { class: 'opt', for: 'opt-' + k }, h('div', null, h('b', null, title), h('span', { class: 'muted' }, sub)), c); };
+    seg.append(h('button', { type: 'button', role: 'radio', 'data-ms': SCROLL_MS[k], onclick: () => { ls.set('scrollMsX', SCROLL_MS[k]); paintSpeedX(); } }, l));
+  paintSpeedX(seg);
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Horizontal scroll speed')), seg);
+}
+// The buttons and the slider can be on the page together: a change on one shows on the others.
+function paintSpeedX(root: ParentNode = document) {
+  const ms = ls.get('scrollMsX');
+  root.querySelectorAll<HTMLElement>('.speedx button').forEach(b => b.setAttribute('aria-selected', +b.dataset.ms! === ms ? 'true' : 'false'));
+  const r = root.querySelector<HTMLInputElement>('#opt-scrollMsX'); if (r && speedMs(r) !== ms) { r.value = String(SPEED_SUM - ms); r.dispatchEvent(new Event('show')); }
+}
+// Sliders to the right = faster, so they hold 1100 minus the milliseconds: from 1000 ms to 100 ms.
+const SPEED_SUM = 1100, speedMs = (r: HTMLInputElement) => SPEED_SUM - +r.value;
+function speedSlider(k: string, label: string) {
+  const r: HTMLInputElement = h('input', { type: 'range', id: 'opt-' + k, min: 100, max: 1000, step: 20, value: SPEED_SUM - ls.get(k) }), v = h('span', { class: 'small', style: 'min-width:4.5em;text-align:right' });
+  const show = () => { v.textContent = tx('{offsetMs} ms', { offsetMs: speedMs(r) }); r.setAttribute('aria-valuetext', v.textContent!); };
+  r.oninput = () => { ls.set(k, speedMs(r)); show(); paintSpeedX(); }; r.addEventListener('show', show); show();
+  return h('div', { class: 'field' }, h('label', { for: 'opt-' + k }, label), h('div', { class: 'range-row' }, r, v));
+}
+const speedSliders = () => h('div', { class: 'field' }, speedSlider('scrollMsX', tx('Horizontal scroll speed')), speedSlider('scrollMsY', tx('Vertical scroll speed')),
+  h('span', { class: 'muted small' }, tx('How long one scroll takes. Further to the right is faster.')));
+// pre: start of the ids, for the message in the library (28b-news.ts), which can be on the page together with Settings.
+function scrollOpt(k: string, title: string, sub: string, pre = 'opt-', more?: HTMLElement) {
+  const c = h('input', { type: 'checkbox', id: pre + k }); c.checked = ls.get(k); c.onchange = () => { ls.set(k, c.checked); if (more) more.hidden = !c.checked; };
+  return h('label', { class: 'opt', for: pre + k }, h('div', null, h('b', null, title), h('span', { class: 'muted' }, sub)), c);
+}
+function sidewaysOpts(pre = 'opt-') {
   const pct = (k: string, min: number, max: number, label: string, val: string) => {
-    const r = h('input', { type: 'range', id: 'opt-' + k, min, max, step: 5, value: ls.get(k) }), v = h('span', { class: 'small', style: 'min-width:9.5em;text-align:right' });
+    const r = h('input', { type: 'range', id: pre + k, min, max, step: 5, value: ls.get(k) }), v = h('span', { class: 'small', style: 'min-width:9.5em;text-align:right' });
     const show = () => { v.textContent = tx(val, { n: r.value }); r.setAttribute('aria-valuetext', v.textContent!); };
     r.oninput = () => { ls.set(k, +r.value); show(); }; show();
-    return h('div', null, h('label', { for: 'opt-' + k, class: 'small' }, label), h('div', { class: 'range-row' }, r, v));
+    return h('div', null, h('label', { for: pre + k, class: 'small' }, label), h('div', { class: 'range-row' }, r, v));
   };
   const driftSet = h('div', { style: 'padding:0 12px' },
     pct('scrollDriftFrom', 10, 70, tx('Start drifting'), '{n}% of the time left'),
     pct('scrollDriftPast', 0, 70, tx('Drift past the next point'), '{n}% of the screen'));
   driftSet.hidden = !ls.get('scrollDrift');
-  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Scroll speed')), seg,
-    ...(!piece || isPages() || compPages() ? [h('span', { class: 'lbl2' }, tx('Zoomed-in score (trying out)')),
-      opt('scrollAlong', tx('Scroll along the system'), tx('When the next point or the end of the system is off the screen, the page moves along with the music')),
-      opt('scrollDrift', tx('Drift to the next point'), tx('Moves slowly sideways shortly before the next point, then quickly the rest of the way'), driftSet), driftSet] : []));
+  return [scrollOpt('scrollAlong', tx('Scroll along the system'), tx('When the next point or the end of the system is off the screen, the page moves along with the music'), pre),
+    scrollOpt('scrollDrift', tx('Drift to the next point'), tx('Moves slowly sideways shortly before the next point, then quickly the rest of the way'), pre, driftSet), driftSet];
 }
 async function removeTrack(id: string) {
   const rt = piece.tracks.find(t => t.id === id); if (rt) releaseOwner(rt);
