@@ -219,7 +219,7 @@ function showScoreAt(t: number) {
       let k = -1; for (let j = 0; j < a.length && a[j].t <= t; j++) if (a[j].page != null && a[j].pt) k = j;
       if (k < 0 || k <= own()) continue;   // the singer's own spot is this one already, or a later one
       const pg = root.querySelector(`.page[data-p="${a[k].page}"]`); if (!pg) continue;
-      follow(pg, true, a[k].pt, box, phraseEnd(a, k), curStaff(a[k], sc));
+      follow(pg, true, a[k].pt, box, phraseEnd(a, k, sc), curStaff(a[k], sc));
     }
   });
 }

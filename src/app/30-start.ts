@@ -213,7 +213,7 @@ function setZoom(z: number, fx?: number | null | undefined, fy?: number | null |
   const cx = main.scrollLeft + mx, cy = main.scrollTop + my, r = z / zoom;
   zoom = z; scoreEl.style.setProperty('--zoom', zoom);
   main.scrollLeft = cx * r - mx; main.scrollTop = cy * r - my;
-  lastUserScroll = Date.now(); updateZoomLbl(); wakeZoom();
+  lastUserScroll = Date.now(); dropView(main); regrip.add(main); updateZoomLbl(); wakeZoom();
   if (piece) { piece.zoom = zoom; saveVState(); }
   clearTimeout(zoomT); zoomT = setTimeout(() => { if (pdfDoc) drawPdfPages(++renderToken); }, 350);
 }
@@ -244,7 +244,7 @@ function setCompZoom(z: number, fx?: number | null | undefined, fy?: number | nu
   const cx = compMain.scrollLeft + mx, cy = compMain.scrollTop + my, r = z / compZoom;
   compZoom = z; compEl.style.setProperty('--zoom', compZoom);
   compMain.scrollLeft = cx * r - mx; compMain.scrollTop = cy * r - my;
-  compUserScroll = Date.now(); updateCompZoomLbl(); wakeCompZoom();
+  compUserScroll = Date.now(); dropView(compMain); regrip.add(compMain); updateCompZoomLbl(); wakeCompZoom();
   if (piece) { piece.compZoom = compZoom; savePiece(); }
   clearTimeout(compZoomT); compZoomT = setTimeout(() => { if (compPdf) drawCompPdf(++compToken); }, 350);
 }

@@ -108,7 +108,7 @@ function highlight(force?: boolean | undefined) {
     if (markerEl.parentNode !== pg) pg.append(markerEl);
     markerEl.classList.toggle('pulse', !audio.paused);
     markSoon(scoreEl, a, mp ? -1 : nextFor(a, curIdx, null), piece.score);
-    const end = mp ? ptPhraseEnd(manPt) : phraseEnd(a, oi >= 0 ? oi : curIdx), band: any = oi >= 0 ? null : curStaff(cur, piece.score);
+    const end = mp ? ptPhraseEnd(manPt) : phraseEnd(a, oi >= 0 ? oi : curIdx, piece.score), band: any = oi >= 0 ? null : curStaff(cur, piece.score);
     placeMarker(markerEl, cur, piece.score, oi >= 0 ? othBand(cur, piece.score) : band);
     showStaffHl(staffHlEl, pg, band);
     showLyHls(lyHlEls, pg, lyricBands(cur, piece.score, nowMs()), cur.pt?.[0]);
@@ -117,16 +117,24 @@ function highlight(force?: boolean | undefined) {
 }
 // Where the current phrase on the score ends: the next point when it is later on the same system,
 // otherwise the end of the system (the right edge of the page).
-function phraseEnd(a: any, i: number) {
+function phraseEnd(a: any, i: number, sc: Score | null | undefined) {
   const c = a[i], n = a[nextFor(a, i, null)];
   if (!c?.pt) return null;
-  if (n?.pt && n.page === c.page && Math.abs(n.pt[1] - c.pt[1]) < 0.04 && n.pt[0] > c.pt[0]) return n.pt[0];
-  return 1;
+  return laterOnSystem(c, n, sc) ? n.pt[0] : 1;
 }
 function ptPhraseEnd(i: number) {
   const pts = points(), c = pts[i], n = pts[i + 1];
   if (!c) return null;
-  return n && n.page === c.page && Math.abs(n.pt[1] - c.pt[1]) < 0.04 && n.pt[0] > c.pt[0] ? n.pt[0] : 1;
+  return laterOnSystem(c, n, piece.score) ? n.pt![0] : 1;
+}
+// Whether point n comes later on the same system as c. With the staves known, the two may sit on different staves of
+// it (one tapped on the soprano, the next on the bass); without them, only about the same height counts.
+function laterOnSystem(c: any, n: any, sc: Score | null | undefined) {
+  if (!c?.pt || !n?.pt || n.page !== c.page || !(n.pt[0] > c.pt[0])) return false;
+  if (Math.abs(n.pt[1] - c.pt[1]) < 0.04) return true;
+  // Both have to sit on it: systemAt also takes a point well above or below, which can belong to a system not detected.
+  const sy = sc && systemAt(sc, c.page, c.pt[1]), on = (y: number) => y > sysTop(sy!) - 0.02 && y < sysBot(sy!) + 0.02;
+  return !!sy && on(c.pt[1]) && on(n.pt[1]);
 }
 // Edit, paused (Dan 2026-12-22): no edit or redraw scrolls a view back to the playing position; both views stay where
 // they were scrolled. Only going somewhere (a seek, Prev/Next, a section, a view just opened) calls letFollow, which
@@ -144,7 +152,7 @@ function follow(el: HTMLElement, horiz?: boolean | undefined, pt?: any, box = ma
   const v = restOf(box), to = followSpot(box, el, horiz!, pt!, v, endX, band), pk = pt ? spotKey(el.dataset.p, pt) : null;
   const same = pk != null && v.pk === pk, moved = Math.abs(to.top - v.top) > 4 || Math.abs(to.left - v.left) > 4;
   if (same && !moved) return;   // redrawn at the same point: a scroll on its way there, or ahead of it, goes on
-  const ahead = v.ahead; v.pk = pk; v.ahead = false; rests.set(box, v);
+  const ahead = v.ahead; regrip.delete(box); v.pk = pk; v.ahead = false; rests.set(box, v);
   if (!moved && !ahead) return;
   glide(box, to.top, to.left, ahead ? 0.6 : 1);
 }
@@ -229,10 +237,14 @@ function glide(box: HTMLElement, top: number, left: number, k = 1) {
 /* ---------- Sideways scrolling between two points (experimental, Dan 2026-12-22) ---------- */
 // Practice, while playing, a score zoomed wider than its view. Both are off by default (Follow the music):
 // - scrollAlong: when the music up to the next point (or the end of the system) doesn't fit in the view, the view
-//   moves along with it, so a system with a single point can be read to its end.
-// - scrollDrift: when the next point on the same system will need a scroll, the view starts to drift there slowly in
-//   the last 30% of the time before it; at the point itself it goes the rest of the way quickly (see follow).
-const DRIFT_FROM = 0.7, DRIFT_PART = 0.35;
+//   moves along with it, on any system, however many points it has.
+// - scrollDrift: when the next point on the same system will need a scroll, the view starts to drift there slowly
+//   shortly before it, until some music past that point shows; at the point it goes the rest of the way quickly (see
+//   follow). Two settings (Dan 2026-12-23), in percent: scrollDriftFrom = the time left when it starts, scrollDriftPast
+//   = how much of the view shows music past the point when the point comes.
+const DRIFT_FROM = 30, DRIFT_PAST = 40;
+// Zooming while playing: once the view has been left alone for a moment, it goes on from the current point.
+const regrip = new Set<HTMLElement>();
 // The point shown after a[i]: the singer's next one, or one another part sings while the singer waits.
 function nextShown(a: any, cur: number, oth: number) {
   let k = nextFor(a, cur, null); while (k < a.length && a[k].page == null) k = nextFor(a, k, null);
@@ -261,15 +273,21 @@ function scrollAhead(t: number) {
   if (splitOn() && compPages()) aheadIn(compMain, compEl, compAnchors(), piece.alt!.score, compIdx, compOth, t, dt, along, drift);
 }
 function aheadIn(box: HTMLElement, root: any, a: any, sc: Score | null | undefined, cur: number, oth: number, t: number, dt: number, along: any, drift: any) {
-  const i = oth >= 0 ? oth : cur, c = a[i], v = rests.get(box);
-  if (!c?.pt || !v || v.anim || v.pk !== spotKey(c.page, c.pt) || box.scrollWidth <= box.clientWidth + 4) return;
-  if (!ownView(box, v)) return dropView(box);   // scrolled by hand: it stays there until the next point
+  const i = oth >= 0 ? oth : cur, c = a[i]; let v = rests.get(box);
+  if (!c?.pt || box.scrollWidth <= box.clientWidth + 4) return;
   const pg = root.querySelector(`.page[data-p="${c.page}"]`); if (!pg) return;
+  if (!v && regrip.has(box) && Date.now() - (box === main ? lastUserScroll : compUserScroll) >= 2500) {
+    regrip.delete(box);
+    const y = pg.getBoundingClientRect().top + c.pt[1] * pg.offsetHeight - box.getBoundingClientRect().top; if (y < 0 || y > box.clientHeight) return;
+    v = restOf(box); v.left = followSpot(box, pg, true, c.pt, v, phraseEnd(a, i, sc), null).left; v.pk = spotKey(c.page, c.pt); v.ahead = true; rests.set(box, v);
+  }
+  if (!v || v.anim || v.pk !== spotKey(c.page, c.pt)) return;
+  if (!ownView(box, v)) return dropView(box);   // scrolled by hand: it stays there until the next point
   const n = a[nextShown(a, cur, oth)], t1 = n ? n.t : (audio.duration || 0) * 1000, p = (t - c.t) / (t1 - c.t);
   if (!(t1 - c.t > 800) || !(p >= 0 && p <= 1)) return;
   const mr = box.getBoundingClientRect(), b = pg.getBoundingClientRect(), w = box.clientWidth, sy = systemAt(sc, c.page, c.pt[1]);
   const at = (x: number) => box.scrollLeft + b.left - mr.left + x * b.width;   // page x to scroll distance
-  const area = pageArea(pg, b), onSys = !!n?.pt && n.page === c.page && Math.abs(n.pt[1] - c.pt[1]) < 0.04 && n.pt[0] > c.pt[0];
+  const area = pageArea(pg, b), onSys = laterOnSystem(c, n, sc);
   const sysEnd = Math.min(sy?.bars?.length! > 1 ? sy!.bars!.at(-1)! : 1, (area.right - b.left) / b.width);
   const x1 = onSys ? n.pt[0] : Math.max(c.pt[0], sysEnd), x = at(musicX(sy?.bars, c.pt[0], x1, p));
   const most = box.scrollWidth - w, L = v.left, end = Math.min(most, at(x1) - w * 0.95);
@@ -279,10 +297,12 @@ function aheadIn(box: HTMLElement, root: any, a: any, sc: Score | null | undefin
     const from = Math.max(at(c.pt[0]), L + w * 0.4), to = Math.min(at(x1), Math.max(end + w * 0.6, from + (end - L) * 0.7));
     const q = to > from ? Math.max(0, Math.min(1, (x - from) / (to - from))) : 1, k = 0.15;
     want = L + (end - L) * (q < k ? q * q / (2 * k) : q > 1 - k ? 1 - k - (1 - q) ** 2 / (2 * k) : q - k / 2) / (1 - k);   // soft start and stop
-  } else if (drift && onSys && p > DRIFT_FROM) {
-    const j = a.indexOf(n), go = followSpot(box, pg, true, n.pt, v, phraseEnd(a, j), null).left - L, d = (p - DRIFT_FROM) / (1 - DRIFT_FROM);
-    // Never so far that the music being sung leaves the view on the left.
-    if (go > 4) want = L + Math.max(0, Math.min(go * DRIFT_PART * d * d, x - L - w * 0.12));
+  }
+  const left = Math.max(5, Math.min(95, ls.get('scrollDriftFrom', DRIFT_FROM))) / 100, past = Math.max(0, Math.min(90, ls.get('scrollDriftPast', DRIFT_PAST))) / 100;
+  if (drift && onSys && p > 1 - left) {
+    const j = a.indexOf(n), go = followSpot(box, pg, true, n.pt, v, phraseEnd(a, j, sc), null).left, d = (p - 1 + left) / left;
+    // Never past where the view goes at the point, nor so far that the music being sung leaves the view on the left.
+    if (go > L + 4) want += Math.max(0, Math.min((Math.min(go, at(n.pt[0]) - w * (1 - past)) - want) * d * d * (3 - 2 * d), x - want - w * 0.12));
   }
   if (Math.abs(want - v.x) < 0.2) return;
   v.ahead = true;
