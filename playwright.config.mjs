@@ -13,7 +13,7 @@ export default defineConfig({
     { name: 'next', use: use('/practicepro/next/') },
     // Singers mostly use Chrome on Android and Safari on iPhone (Dan 2026-12-23). The Safari engine is only installed on
     // GitHub (.github/workflows/tests.yml), so the iPhone runs only when IPHONE=1.
-    { name: 'android', testMatch: ['app.spec.mjs', 'singer.spec.mjs', 'tags.spec.mjs'], use: { ...devices['Pixel 7'], baseURL: `${origin}/practicepro/` } },
+    { name: 'android', testMatch: ['app.spec.mjs', 'singer.spec.mjs', 'two-editors.spec.mjs', 'tags.spec.mjs'], use: { ...devices['Pixel 7'], baseURL: `${origin}/practicepro/` } },
     ...(process.env.IPHONE ? [{ name: 'iphone', use: { ...devices['iPhone 15'], baseURL: `${origin}/practicepro/` } }] : []),
     ...(process.env.IPHONE ? [{ name: 'iphone-next', use: { ...devices['iPhone 15'], baseURL: `${origin}/practicepro/next/` } }] : []),
   ],

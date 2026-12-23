@@ -228,6 +228,111 @@ function fillToPoint(sec: any, next: any, k0: number | undefined, end: number | 
   vCache = null; savePiece(); renderLyrics(); renderComp(); curIdx = -2; tick(); navSoon();
   toast(txn('Filled {name} with {n} points.', Math.min(want, mine.length), { name: sec.name || tx('this section') }));
 }
+/* ---------- A new section of the text from a point of the PDF (Point › Section, Dan 2026-12-23) ---------- */
+// Where a section that starts at point k goes in the text, so the text stays in song order:
+//   seg   the first line, in text order, that stands on point k or a later one (null: the section goes to the end)
+//   at    the text line the new label goes above
+//   inside  the label goes between lines of a section, which then belong to the new one; else it goes between sections
+function sectionPlace(k: number, md: TextModel, mp: LinkMaps) {
+  const label = (li: number) => { while (li >= 0 && !md.labels[li]) li--; return li; };
+  let sg = null;
+  for (const x of md.segs) {
+    if (x.fin || x.with != null || !(mp.segPt[x.index] >= k)) continue;
+    if (x.line < md.realCount) { sg = x; break; }
+    // A repeated section whose copied lines have points of their own counts too: the label goes above it.
+    if (mp.jumps.has(x.index)) return { seg: null, at: md.repOf.get(x.line)!.sec, inside: false };
+  }
+  if (!sg) { let at = md.realCount; while (at > 0 && !md.lines[at - 1].trim()) at--; return { seg: null, at, inside: false }; }
+  const L = label(sg.line), first = md.segs.find(x => x.line < md.realCount && !x.fin && x.with == null && label(x.line) === L);
+  if (L >= 0 && first === sg) return { seg: sg, at: L, inside: false };
+  // Notes, marks and voice labels right above the line stay with it.
+  let at = sg.line; if (sg === md.lineSegs[at][0]) while (at - 1 > L && md.lines[at - 1].trim() && !md.lineSegs[at - 1]?.length && !md.ebarOf.has(at - 1)) at--;
+  return { seg: sg, at, inside: true };
+}
+// The names offered, in the reader's language as in the text editor's "[" list; verses get the next free number.
+function sectionNames(md: TextModel | null, at: number) {
+  const nm = (id: string) => { const x = PPI.sections.find((y: any) => y.id === id); return x ? x[PPI.lang] || x.en : id; };
+  const verses = (md?.labels || []).map((l, li) => l && secInfo(l).id === 'verse' ? { li, n: +(secInfo(l).disp.match(/\d+/)?.[0] || 1) } : null).filter(Boolean) as { li: number; n: number }[];
+  let n = 1 + verses.filter(v => v.li < at).length; while (verses.some(v => v.n === n)) n++;
+  return [nm('intro'), nm('verse') + ' ' + n, nm('prechorus'), nm('chorus'), nm('bridge'), nm('outro')];
+}
+// What Undo in the score toolbar needs to take a text change back. now: the text this state is restored from.
+const textSnap = (now: string | null) => ({ score: viewsOf(piece).lv?.score || null, split: !!piece.split, sets: storedSets().map(s => s.lyrics || null), now });
+function sectionFromPoint(k: number, name: string) {
+  const { lv, sv } = viewsOf(piece); if (!sv?.active || !points()[k]) return;
+  const pts = points(), snap: any = { pts, sel: selPoint, links: lv?.score.links, an: piece.anchors, aa: piece.alt?.anchors, loose: piece.loose };
+  const save = (now: string) => { pointsRedo = []; pointsUndo.push(JSON.stringify({ ...snap, ly: textSnap(now) })); if (pointsUndo.length > 100) pointsUndo.shift(); };
+  const tag = '[' + name + ']'; let row = 0;
+  if (!lv) {   // no text yet: the section is its first line, and the text shows beside the PDF
+    save(tag); clearStored('lyrics');
+    piece.alt = { score: { kind: 'lyrics', text: tag, breaks: [], links: [{ point: k + 1, line: 0, ch: 0 }] }, anchors: [] }; piece.split = true;
+  } else {
+    const sc = lv.score, src = (sc.text || '').replace(/\r\n?/g, '\n'), old = lyricModel(sc), was = linkMaps(sv, sc, old), lines = src.split('\n');
+    const { seg: sg, at, inside } = sectionPlace(k, old, was), li = sg?.line ?? -1;
+    // A line joined to the one before by a soft break inside it is cut there; its voice tag is written on both parts.
+    const cut = inside && sg !== old.lineSegs[li][0] ? sg!.ch : 0, pre = cut ? lines[li].slice(0, old.lineSegs[li][0].ch) : '';
+    const top = lines.slice(0, cut ? li + 1 : at), rest = lines.slice(at);
+    if (cut) { top[li] = lines[li].slice(0, cut).trimEnd(); rest[0] = pre + lines[li].slice(cut); }
+    if (inside && old.joinPrev[at] && !cut) top[at - 1] = top[at - 1].replace(/\s*\|\s*$/, '');
+    // The voice label that held for the lines below goes on with them.
+    const vp = inside && old.lineParts[li] && !old.prefixEnd[li] && !old.tagAt[li] && !old.inhPart[li] && !old.partLbl.slice(at, li).some(p => p != null) ? ' [' + (old.voiceLbl[li] || partsLabel(old.lineParts[li])) + ']' : '';
+    const add = [tag + vp];
+    // The line below stands on a later point: the start of the section is a row of its own, as when points are filled in.
+    const own = inside && was.segPt[sg!.index] > k, bar = own ? scoreBars(sv.score).of[k] : null;
+    if (own) add.push(bar == null ? '[·]' : '[m.' + bar + ']');
+    if (top.length && top.at(-1)!.trim()) add.unshift('');
+    if (!inside && rest.some(l => l.trim())) add.push('');
+    if (!rest.some(l => l.trim())) rest.length = 0;
+    const all = top.some(l => l.trim()) ? [...top, ...add, ...rest] : [...add, ...rest];
+    const shift = all.length - rest.length - at, base = all.length - rest.length;
+    row = all.indexOf(tag + vp, all.length - rest.length - add.length);
+    const lm = lines.map((_, i) => i < at ? i : i + shift);
+    const move = (l: number, c: number): [number, number] => cut && l === li ? (c >= cut ? [base, c - cut + pre.length] : [li, c]) : [lm[l], c];
+    const score: any = { ...sc, text: all.join('\n'), breaks: (sc.breaks || []).filter(([l, c]) => !(cut && l === li && c === cut)).map(([l, c]) => move(l, c)) };
+    const md = lyricModel(score);
+    const mv = (a: any) => { if (a.line == null || a.line === END_LINE) return { ...a }; if (a.line >= old.realCount) return moveVirt(a, old, md, lm); const [line, ch] = move(a.line, a.ch); return { ...a, line, ch }; };
+    const key = (x: Seg) => x.line + ':' + x.ch, links = new Map<string, any>();
+    for (const l of sc.links || [...was.jumps].map(([x, p]) => ({ point: p + 1, line: old.segs[x].line, ch: old.segs[x].ch }))) { const n = mv(l); if (n) links.set(n.line + ':' + n.ch, n); }
+    const set = (x: Seg, p: number) => links.set(key(x), { point: p + 1, line: x.line, ch: x.ch }), maps = () => linkMaps(sv, { links: [...links.values()] }, md);
+    // The new section's own row, or the copied lines of a section it repeats, get the points from k on.
+    if (!inside || own) {
+      const mine = md.repSec.get(row)?.lines.flatMap(l => md.lineSegs[l]).filter(x => x.with == null) || [md.lineSegs[own ? row + 1 : row][0]];
+      // Copied lines past the last point wait for points still to come (a link to a number that isn't there yet); with a
+      // section after it on the next points, they get no point, so the score doesn't go back to the section they copy.
+      const stop = sg ? Math.max(k + 1, was.segPt[sg.index]) : Infinity;
+      mine.forEach((x, i) => { if (x) set(x, k + i < stop ? k + i : -1); });
+    }
+    // The lines below keep the points they had. Only lines that nothing is timed on yet, and that merely followed in order, move
+    // along to the next points when the section takes the point of the first of them.
+    const an = [...ownOnly(viewAnchors(piece, lv)).filter(a => a.line !== END_LINE && sg && segOf(a, old) >= sg.index && !a.auto), ...ownOnly(piece.anchors).filter(a => a.pid && pts.findIndex(q => q.id === a.pid) >= k)];
+    const along = !inside && sg && was.segPt[sg.index] === k && !was.jumps.has(sg.index) && !an.length;
+    if (!along) for (const x of old.segs) {
+      if (x.fin || x.with != null || !(was.segPt[x.index] >= 0)) continue;
+      const n = mv({ line: x.line, ch: x.ch }), y = n ? segOf(n, md) : -1;
+      if (y >= 0 && maps().segPt[y] !== was.segPt[x.index]) set(md.segs[y], was.segPt[x.index]);
+    }
+    score.links = [...links.values()];
+    save(score.text);
+    setViewAnchors(piece, lv, viewAnchors(piece, lv).map(mv).filter(Boolean));
+    for (const st of storedSets()) if (st.lyrics) st.lyrics = st.lyrics.map(mv).filter(Boolean) as Anchor[];
+    piece.alt!.score = score;
+  }
+  textBesideChanged(); renderDots(); updatePointsHint();
+  // Bring the section's first line into view in the text beside the PDF, and mark it for a moment.
+  const x = compModel && (compModel.lineSegs[compModel.repSec.get(row)?.lines[0] ?? -9]?.[0] || compModel.segs.find(y => y.line >= row && y.line < compModel!.realCount)), el = x && splitOn() ? compSegEls[x.index] : null;
+  if (el) { el.classList.add('pick'); compUserScroll = Date.now(); tpBring(compMain, el); setTimeout(() => el.classList.remove('pick'), 2500); }
+  toast(tx('{name} starts at point {n}.', { name, n: k + 1 }) + (splitOn() ? '' : ' ' + tx('It is in the text.')), 4000);
+}
+// The text beside the PDF was changed from the PDF's side.
+function textBesideChanged() {
+  vCache = null; altMd = null; opCache = {}; compIdx = -2; deriveLinked('sheet'); savePiece(); renderViewCtl(); renderComp(); curIdx = -2; tick(); navSoon();
+}
+$('#ptSecBtn').onclick = (e: UiEvent) => {
+  const k = selPoint; if (k == null || !points()[k]) return;
+  const { lv, sv } = viewsOf(piece), md = lv ? lyricModel(lv.score) : null;
+  const names = sectionNames(md, md ? sectionPlace(k, md, linkMaps(sv!, lv!.score, md)).at : 0);
+  toolMenu(e.currentTarget as HTMLButtonElement, names.map(n => [n, () => sectionFromPoint(k, n)]), tx('Start a new section of the text at point {n}', { n: k + 1 }) + '.');
+};
 /* ---------- Bar numbers typed in the text: the line goes to the PDF point in that bar ---------- */
 // The bar each point stands in (null = not known) and the last bar known. Counting stops at the first system whose bars
 // were not detected (or a page with points but no systems): every number after it would be wrong.
