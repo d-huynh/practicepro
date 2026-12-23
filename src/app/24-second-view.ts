@@ -166,7 +166,7 @@ function compTick(t: number, force?: boolean | undefined) {
   const end = phraseEnd(a, oi >= 0 ? oi : i, piece.alt?.score), band: any = oi >= 0 ? null : curStaff(cur, piece.alt?.score);
   placeMarker(compMarker, cur, piece.alt?.score, oi >= 0 ? othBand(cur, piece.alt?.score) : band);
   showStaffHl(compStaffHlEl, pg, band);
-  showLyHls(compLyHlEls, pg, lyricBands(cur, piece.alt?.score, t), cur.pt?.[0]);
+  showLyHls(compLyHlEls, pg, lyricBands(cur, piece.alt?.score, t, end), cur.pt?.[0]);
   requestAnimationFrame(() => follow(pg, true, cur.pt!, compMain, end, band));
 }
 // Edit with two views: the view you edit is the main pane. A tap on the other view makes it the one you edit;

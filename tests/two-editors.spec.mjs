@@ -101,7 +101,7 @@ test.describe('one tap in the other editor', () => {
     expect(await inApp(page, 'points().length')).toBe(6);
     // a tap beside the points only switches
     await words(page, 'four').click(); await expect.poll(() => inApp(page, 'isLyrics()')).toBe(true); await page.waitForTimeout(600);
-    const pg = await page.locator('#comp .page').first().boundingBox(); await page.mouse.click(pg.x + pg.width / 2, pg.y + pg.height * 0.5);
+    const pane = await page.locator('#compMain').boundingBox(); await page.mouse.click(pane.x + pane.width / 2, pane.y + pane.height - 12);
     await expect.poll(() => inApp(page, 'isPages()')).toBe(true); expect(await inApp(page, 'points().length')).toBe(6);
   });
 });

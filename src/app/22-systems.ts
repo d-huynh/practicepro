@@ -157,7 +157,7 @@ function showLyHl(el: HTMLElement, pg: HTMLElement, band: any, x: number | null)
 // One band per line of words being sung; els = the pane's band elements, reused.
 function showLyHls(els: HTMLElement[], pg: HTMLElement, bands: any[], x: number | undefined) {
   while (els.length < bands.length) els.push(h('div', { class: 'lyhl' }));
-  els.forEach((el: HTMLElement, i) => showLyHl(el, pg, bands[i] || null, bands[i]?.x ?? x));
+  els.forEach((el: HTMLElement, i) => showLyHl(el, pg, bands[i] || null, bands[i]?.ahead ? null : bands[i]?.x ?? x));
 }
 function showStaffHl(el: HTMLElement, pg: HTMLElement, band: any) {
   if (!band || !pg) { el.remove(); return; }
@@ -257,40 +257,55 @@ const lyPN = (p: Parts) => p === 'SATB' ? tx('All') : p ? partsLabel(p) : '?';
 // Every line of words the singer sings at the current point (Dan 2026-12-22): one per place in the system (above, between
 // or under the staves) and voices, so a line for S+A and one for S alone both light up; of several verses, the current one.
 // With the full mix, every part's lines.
-function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number) {
+// endX = where the next point sits on this system (1 = none, up to the system's end): boxes (or sections of a split box)
+// that start between the current point and that one light up too (Dan 2026-12-23), without the triangle.
+function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: number | null = null) {
   if (!cur?.pt || cur.page == null || !sc || sc.kind === 'lyrics' || mode !== 'practice') return [];
   const sy = systemAt(sc, cur.page, cur.pt[1], cur.pt[0]); if (!sy) return [];
-  const x = cur.pt[0], c = cropOf(sc, cur.page), mix = fullMix(), part = mix ? '' : practicePart(), div = practiceDiv(part), full = sysParts(sy) || 'SATB';
-  // Lines whose box reaches the point (a little slack: points sit just before the note).
-  const all = lyAll(sy), here = all.filter(o => { const [a, b] = lyReach(o.l, c); return x >= a - 0.02 && x <= b + 0.01; });
-  const pt = (o: any) => lyPartsAt(sy, o.k, o.l, Math.max(x, lySpan(o.l, c)[0]), c);
-  let mine: any[];
-  if (mix) mine = here;   // every part's words
-  else if (part) {
-    mine = here.filter(o => overlaps(pt(o), part));
-    // Old layouts: words detected under one staff only were everyone's.
-    if (!mine.length && all.every(o => o.l.ps == null && !o.l.sp) && new Set(all.map(o => o.k)).size === 1) mine = here;
-    // Of divisi staves, the singer's.
-    const dvOf = (o: any) => o.k === '' ? '' : sy.staves[o.k]?.dv || '';
-    if (mine.some(o => dvOf(o))) { const m = mine.filter(o => !dvOf(o) || dvOf(o) === div); mine = m.length ? m : mine.filter(o => dvOf(o) === dvOf(mine[0])); }
-  } else {
-    const shared = here.filter(o => [...full].every(ch => pt(o).includes(ch)));
-    mine = shared.length ? shared : new Set(here.map(o => o.k)).size === 1 ? here : [];
-  }
-  // The verse: a line numbered for it, else the unnumbered lines by order (one line = every verse).
-  const v = verseNow(t) + 1, places = new Map();
-  for (const o of mine) { const g = lyGap(sy, o.l) + pt(o); places.set(g, [...(places.get(g) || []), o]); }
-  const hits = [...places.values()].map(ls_ => {
-    const rest = ls_.filter((o: any) => !o.l.v?.length);
-    return ls_.find((o: any) => o.l.v?.includes(v)) || (rest.length === 1 && ls_.length === 1 ? rest[0] : rest[v - 1 - ls_.filter((o: any) => o.l.v?.length && Math.min(...o.l.v) < v).length]);
-  }).filter(Boolean);
-  return hits.map(hit => {
+  const x0 = cur.pt[0], c = cropOf(sc, cur.page), mix = fullMix(), part = mix ? '' : practicePart(), div = practiceDiv(part), full = sysParts(sy) || 'SATB';
+  const all = lyAll(sy);
+  // The lines sung at page x: those whose box reaches it (a little slack: points sit just before the note).
+  const linesAt = (x: number): any[] => {
+    const here = all.filter(o => { const [a, b] = lyReach(o.l, c); return x >= a - 0.02 && x <= b + 0.01; });
+    const pt = (o: any) => lyPartsAt(sy, o.k, o.l, Math.max(x, lySpan(o.l, c)[0]), c);
+    let mine: any[];
+    if (mix) mine = here;   // every part's words
+    else if (part) {
+      mine = here.filter(o => overlaps(pt(o), part));
+      // Old layouts: words detected under one staff only were everyone's.
+      if (!mine.length && all.every(o => o.l.ps == null && !o.l.sp) && new Set(all.map(o => o.k)).size === 1) mine = here;
+      // Of divisi staves, the singer's.
+      const dvOf = (o: any) => o.k === '' ? '' : sy.staves[o.k]?.dv || '';
+      if (mine.some(o => dvOf(o))) { const m = mine.filter(o => !dvOf(o) || dvOf(o) === div); mine = m.length ? m : mine.filter(o => dvOf(o) === dvOf(mine[0])); }
+    } else {
+      const shared = here.filter(o => [...full].every(ch => pt(o).includes(ch)));
+      mine = shared.length ? shared : new Set(here.map(o => o.k)).size === 1 ? here : [];
+    }
+    // The verse: a line numbered for it, else the unnumbered lines by order (one line = every verse).
+    const v = verseNow(t) + 1, places = new Map();
+    for (const o of mine) { const g = lyGap(sy, o.l) + pt(o); places.set(g, [...(places.get(g) || []), o]); }
+    return [...places.values()].map(ls_ => {
+      const rest = ls_.filter((o: any) => !o.l.v?.length);
+      return ls_.find((o: any) => o.l.v?.includes(v)) || (rest.length === 1 && ls_.length === 1 ? rest[0] : rest[v - 1 - ls_.filter((o: any) => o.l.v?.length && Math.min(...o.l.v) < v).length]);
+    }).filter(Boolean);
+  };
+  const band = (hit: any, x: number, ahead: boolean) => {
     const l = hit.l, sec = lySecs(sy, hit.k, l, c).find(s => x < s.b + 0.01 && overlaps(s.ps || full, part || full)) || { a: lySpan(l, c)[0], b: lySpan(l, c)[1] };
     // Generously taller than the detected line (its soft edges fade out), so tall letters and descenders sit inside.
     // The triangle points at the word the point sits over (detected words), else at the point itself.
     const near = wordAt(l.w, x), [a, b] = lySpan(l, c), part1 = l.sp?.length || l.x0 != null || l.x1 != null;
-    const pad = l.h * 0.55; return { top: l.y - pad, bottom: l.y + l.h + pad, x: near ? near[0] : null, sk: l.sk, ...(part1 && { l: Math.max(a, sec.a), r: Math.min(b, sec.b) }) };
+    const pad = l.h * 0.55; return { top: l.y - pad, bottom: l.y + l.h + pad, x: near ? near[0] : null, ahead, sk: l.sk, ...(part1 && { l: Math.max(a, sec.a), r: Math.min(b, sec.b) }) };
+  };
+  const now = linesAt(x0), out = now.map(o => band(o, x0, false));
+  if (endX == null) return out;
+  // Judged at the middle of each box, so that side by side they don't count as verses of each other. One that starts
+  // right at the next point (same slack as above) waits for it.
+  for (const o of all) lySecs(sy, o.k, o.l, c).forEach((s, i) => {
+    const a = i ? s.a : lyReach(o.l, c)[0], mid = (Math.max(a, s.a) + s.b) / 2;
+    if (a - 0.02 <= x0 || a >= endX - 0.02 || !overlaps(s.ps || full, part || full)) return;
+    if (linesAt(mid).includes(o)) out.push(band(o, mid, true));
   });
+  return out;
 }
 let staffEdit = false;
 const staffOn = () => staffEdit && (mode === 'points' || mode === 'sync') && isPages();
@@ -396,16 +411,18 @@ function renderStaves() {
   if (mode === 'practice') staffEdit = ptEdit = false;
   // Let go of a box with a suggestion for where its words are: use it (it redraws).
   if (lySug && (!staffOn() || stSelEl() !== lySug.l)) { const sg = lySug; lySug = null; if (applySug(sg)) return; }
-  scoreEl.querySelectorAll('.staff, .sybar, .sybars, .sybaroff, .lyline, .stjoin, .stctx, .lydraft, .stlock').forEach((e: any) => e.remove());
+  scoreEl.querySelectorAll('.staff, .sybar, .sybars, .sybaroff, .sybarpick, .lyline, .stjoin, .stctx, .lydraft, .stlock').forEach((e: any) => e.remove());
   if (!staffOn()) { stSel = null; stDraw = false; }
   if (stSel && !stSelEl()) stSel = null;
   if (!staffOn() || stSel || stDraw || !(piece.score!.systems?.[barSel?.n]?.[barSel?.si]?.bars?.length! > 1)) barSel = null;
-  syncPdfBar();
+  if (!staffOn() || staffTab !== 'bar' || stSel || stDraw || barSel || !pickedBar()) barPick = null;
+  syncPdfBar(); renderBarTimes();
   { const e: any = stSel && staffOn() ? stSelEl() : null; if (e) lastPick = { n: stSel.n, y: e.y + e.h / 2, t: Date.now() }; }
   if (!staffOn()) return;
   const sc = piece.score, any = Object.values(sc!.systems || {}).some(l => l.length);
   $('#hint').textContent = stDraw ? tx('Drag over the words that were missed to draw a box around them.')
     : barSel ? tx('Tap the number of a bar that should not count, such as a pickup bar. Tap it again to count it. Tap the page when done.')
+    : any && staffTab === 'bar' ? tx('Tap a bar to set its meter and tempo.')
     : any ? tx('Tap a staff or a dashed line of text for its tools; tap it again for all its settings. Drag a label to move it. A missed line of words: ⋮ › Draw a text box.')
     : tx('No staves yet. Tap Page › Detect, or use ⋮ to add a treble and bass staff.');
   // Lines of text nobody sings yet (no voices on their staves or picked): flagged red with '?'.
@@ -471,12 +488,13 @@ function renderStaves() {
       pg.append(h('button', { type: 'button', class: 'stjoin', 'data-n': n, 'data-a': all[i].id, 'data-b': all[i + 1].id, 'data-y': (end + B.y) / 2, style: `top:${((end + B.y) / 2 + lyRise(A, (c.l + c.r) / 2)) * 100}%;left:${(c.l + c.r) / 2 * 100}%`, 'aria-label': tx('Border between two staves: drag to move both edges') }));
     }
   }
-  renderStCtx();
+  renderStCtx(); renderBarCtx();
 }
 // The barlines Detect found in a system, as faint lines from its first staff to its last, and a chip with the
 // number of its first bar (Dan, 2026-12-21: easier to find a bar from than a count), counted in reading order
-// across the whole piece (barNums). Bars that don't count are shaded and show "–". A tap on a chip numbers every bar of
-// the system; there a tap on a bar's chip takes it out of the count or puts it back.
+// across the whole piece (barNums). Bars that don't count are shaded and show "–"; bars with a meter or tempo of their own
+// show it. A tap on a chip picks the bar. Skip bars numbers every bar of a system; there a tap on a bar's chip takes it out
+// of the count or puts it back.
 function barMarks(sy: any, pg: HTMLElement, nums: any, n: number, si: number) {
   if (!(sy.bars?.length! > 1) || !sy.staves.length) return [];
   const A = sy.staves[0], B = sy.staves[sy.staves.length - 1], k = Array.isArray(A.sk) ? A.sk[1] : 0;
@@ -487,12 +505,12 @@ function barMarks(sy: any, pg: HTMLElement, nums: any, n: number, si: number) {
   // At the bar's own left end (Dan, 2026-12-21: easier to read where a system starts than where it ends).
   const chip = (i: any) => h('button', { type: 'button', class: 'sybars' + (off(i) ? ' off' : '') + (open ? ' open' : ''), 'data-b': i, style: `left:${sy.bars![i] * 100}%;bottom:${(1 - staffLines(A, sy.bars![i])[0]) * 100}%`,
     ...(open && { 'aria-pressed': String(!off(i)) }),
-    'aria-label': off(i) ? tx('Bar not counted') : open ? tx('Bar {n}: counted. Tap to leave it out of the count.', { n: nums[i] }) : tx('Bar {n}. Tap to choose which bars count.', { n: nums[i] }),
+    'aria-label': off(i) ? tx('Bar not counted') : open ? tx('Bar {n}: counted. Tap to leave it out of the count.', { n: nums[i] }) : tx('Bar {n}. Tap for its meter and tempo.', { n: nums[i] }) + (barSigns(sy, i) && ' ' + barSigns(sy, i)),
     title: off(i) ? tx('Bar not counted') : null,
-    onclick: (e: UiEvent) => { e.stopPropagation(); if (open) toggleBar(n, si, i); else pickBars(n, si); } }, off(i) ? '–' : open ? String(nums[i]) : tx('Bar {n}', { n: nums[i] }));
+    onclick: (e: UiEvent) => { e.stopPropagation(); if (open) toggleBar(n, si, i); else pickBar(n, si, i); } }, (off(i) ? '–' : open ? String(nums[i]) : tx('Bar {n}', { n: nums[i] })) + (!open && barSigns(sy, i) ? ' · ' + barSigns(sy, i) : ''));
   return [...sy.bars!.slice(1).map((x: any) => h('div', { class: 'sybar', 'aria-hidden': 'true', style: `left:${x * 100}%;` + span(x) })),
     ...(sy.nc || []).map((i: any) => h('div', { class: 'sybaroff', 'aria-hidden': 'true', style: `left:${sy.bars![i] * 100}%;width:${(sy.bars![i + 1] - sy.bars![i]) * 100}%;` + span((sy.bars![i] + sy.bars![i + 1]) / 2) })),
-    ...nums.map((_: any, i: any) => i).filter((i: any) => open || off(i) || i === first).map(chip)];
+    ...nums.map((_: any, i: any) => i).filter((i: any) => open || off(i) || i === first || barSigns(sy, i) || (barPick?.n === n && barPick.si === si && barPick.i === i)).map(chip)];
 }
 function pickBars(n: number, si: number) { staffTab = 'bar'; stSel = null; stDraw = false; barSel = { n, si }; renderStaves(); }
 function toggleBar(n: number, si: number, i: number) {
@@ -976,11 +994,13 @@ function pickSt(sel: any) {
 scoreEl.addEventListener('pointerup', stDrop, true); scoreEl.addEventListener('pointercancel', stDrop, true);
 scoreEl.addEventListener('click', (e: UiEvent) => {
   if (!staffOn()) return;
-  if (e.target.closest<HTMLElement>('.stctx, .stlock, .sybars')) return;
+  if (e.target.closest<HTMLElement>('.stctx, .stlock, .sybars, .btime')) return;
   if (e.target.closest<HTMLElement>('.stlbl, .stgrip, .stjoin, .lylbl, .lygrip, .lysplit')) { e.stopPropagation(); return; }
   const chip = e.target.closest<HTMLElement>('.lyps[data-sec]');
   if (chip) { e.stopPropagation(); const [n, si, k, j] = lyIdx(chip); partsBar(n, si, k, j, +(chip as HTMLElement).dataset.sec!); return; }
   if (Date.now() - drawEnd < 400 || Date.now() - pinchEnd < 450) return;
+  // In the Bar tab a tap picks the bar; while bars are being skipped it ends that.
+  if (staffTab === 'bar') { if (barSel) { barSel = null; renderStaves(); } else tapBar(e); return; }
   // A tap on a band or a dashed box picks it; a tap on the bare page lets go.
   const ly = e.target.closest<HTMLElement>('.lyline'), sf = e.target.closest<HTMLElement>('.staff');
   // Where on the box it was tapped (page x): its tool bar opens there and Split splits there (Dan 2026-12-21).

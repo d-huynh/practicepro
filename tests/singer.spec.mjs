@@ -116,6 +116,26 @@ test.describe('preparing a song', () => {
     const sys = await inApp(page, `pageSystems(piece.score, 0).map(s => [s.staves.length, (s.bars?.length || 1) - 1])`);
     expect(JSON.stringify(sys) + '\n').toMatchSnapshot('example-systems.json');
   });
+  test('meter and tempo of a bar, and estimated bar times', async ({ page }) => {
+    await start(page); await openExample(page);
+    await page.locator('#editBtn').click();
+    const times = await inApp(page, `JSON.stringify(piece.anchors)`);
+    await inApp(page, `detectStaves([0])`); await inApp(page, `setTab('bar')`);
+    expect(await page.locator('.btime').count()).toBe(0);
+    await inApp(page, `pickBar(0, 0, 1)`);
+    await page.locator('.barctx .btn').first().click();
+    await page.locator('#sheetPanel [role=radio]', { hasText: '2/4' }).click();
+    await page.locator('#barTempo').fill('104'); await page.locator('#barTempo').blur();
+    const mt = () => inApp(page, `piece.score.systems[0][0].mt`);
+    expect(await mt()).toEqual([{ i: 1, m: '2/4', q: 104, u: 1 }]);
+    await inApp(page, `closeSheet()`);
+    // They stay when the bars are found again.
+    await inApp(page, `detectBars([0])`); expect(await mt()).toEqual([{ i: 1, m: '2/4', q: 104, u: 1 }]);
+    await inApp(page, `(ls.set('barTimes', true), renderDots())`);
+    expect(await page.locator('.btime.est').count()).toBeGreaterThan(10); expect(await page.locator('.btime.set').count()).toBeGreaterThan(5);
+    expect(await inApp(page, `JSON.stringify(piece.anchors)`)).toBe(times);
+    await page.locator('#doneBtn, #editBtn').first().click(); await expect(page.locator('.btime')).toHaveCount(0);
+  });
   test('a tilted system has leaning boxes, and a point belongs to the system it stands in at its x', async ({ page }) => {
     await start(page); await openExample(page);
     await page.locator('#editBtn').click();
@@ -123,6 +143,17 @@ test.describe('preparing a song', () => {
     const lean = await page.locator('.staff').first().evaluate(e => getComputedStyle(e, '::before').transform.match(/[-\d.]+/g).map(Number)[1]);
     expect(lean).toBeGreaterThan(0.02);
     expect(await inApp(page, `[[0.9, 0.405], [0.1, 0.395], [0.5, 0.405]].map(([x, y]) => pageSystems(piece.score, 0).indexOf(systemAt(piece.score, 0, y, x)))`)).toEqual([0, 1, 1]);
+  });
+  test('all of the singer’s text boxes that start before the next point light up', async ({ page }) => {
+    await start(page); await page.evaluate(() => PP.ls.set('myPart', 'B')); await openExample(page);
+    // Points on this system at x 0.125, 0.377 and 0.625. The box at 0.36 starts at the second point; the second row is verse 2.
+    const box = (x0, x1, more) => ({ y: 0.45, h: 0.012, x0, x1, ps: 'TB', ...more });
+    const ly = [box(0.1, 0.2), box(0.22, 0.32), box(0.225, 0.33, { y: 0.465 }), box(0.24, 0.3, { y: 0.4, ps: 'SA' }), box(0.36, 0.5), box(0.64, 0.8), box(0.85, 0.95)];
+    await inApp(page, `(${(b => { piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: 0.35, h: 0.05 }, { c: 'ba', p: 'TB', y: 0.41, h: 0.035 }], ly: b }] }; }).toString()})(${JSON.stringify(ly)})`);
+    const lit = async ms => { await inApp(page, `(seekTo(${ms}), highlight(true))`); return page.locator('.page .lyhl').evaluateAll(els => els.map(e => [Math.round(parseFloat(e.style.left)), e.classList.contains('tri')]).sort((a, b) => a[0] - b[0])); };
+    expect(await lit(5300)).toEqual([[10, true], [22, false]]);
+    expect(await lit(7200)).toEqual([[36, true]]);
+    expect(await lit(9700)).toEqual([[64, true], [85, false]]);
   });
   test('page locks and margins stay after edits', async ({ page }) => {
     await start(page); await openExample(page);
