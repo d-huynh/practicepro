@@ -264,17 +264,21 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 :is(.lyline, .ptly).all { z-index: 3; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .lyline.dragging { box-shadow: 0 2px 10px rgba(0,0,0,.3); }
 /* Outside the box, left of the words (Dan 2026-12-21: the box hugs the words; nothing drawn on it may cover them).
-   .up: above the box, when it starts at the margin. */
-.lylbl { position: absolute; right: calc(100% + 6px); top: 50%; transform: translateY(-50%); min-height: 0; padding: 2px 7px; border: 0; border-radius: 999px; font: 700 .7rem/1 var(--f-ui); background: rgba(255,255,255,.95); color: #333; box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: grab; touch-action: none; white-space: nowrap; }
+   .up / .dn: above or below it, when there is no room there (placeLySel); .far: clear of a handle or a chip. */
+.lylbl { position: absolute; right: calc(100% + 22px); top: 50%; transform: translateY(-50%); min-height: 0; padding: 2px 7px; border: 0; border-radius: 999px; font: 700 .7rem/1 var(--f-ui); background: rgba(255,255,255,.95); color: #333; box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: grab; touch-action: none; white-space: nowrap; }
 .lyline.all .lylbl { background: var(--accent); color: var(--accent-ink); }
-.lylbl.up { right: 0; top: auto; bottom: calc(100% + 3px); transform: none; }
+.lylbl:is(.up, .dn) { right: auto; transform: none; }
+.lylbl.up { top: auto; bottom: calc(100% + 4px); } .lylbl.up.far { bottom: calc(100% + 26px); }
+.lylbl.dn { top: calc(100% + 4px); } .lylbl.dn.far { top: calc(100% + 26px); }
 .lylbl.pSA, .lylbl.pS, .lylbl.pA { box-shadow: 0 0 0 1.5px var(--women, #e57aa3), 0 1px 3px rgba(0,0,0,.3); }
 .lylbl.pTB, .lylbl.pT, .lylbl.pB { box-shadow: 0 0 0 1.5px var(--men, #5b8def), 0 1px 3px rgba(0,0,0,.3); }
 .lylbl.none { background: #c62828; color: #fff; }
-.lygrip { position: absolute; left: 30%; bottom: -30px; width: 56px; height: 30px; margin-left: -28px; padding: 0; border: 0; background: transparent; cursor: ns-resize; touch-action: none; z-index: 4; }
-.lygrip.top { left: 55%; top: -30px; bottom: auto; }
-.lygrip::after { content: ""; position: absolute; left: 10px; right: 10px; top: 4px; height: 6px; border-radius: 3px; background: #6f6f6f; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
-.lygrip.top::after { top: auto; bottom: 4px; }
+/* Handles (Dan 2026-12-23): dots right on the box's edge, on a low box (.tiny) just outside it; the area to grab is larger. */
+.lygrip { position: absolute; left: 50%; bottom: -26px; width: 44px; height: 30px; margin-left: -22px; padding: 0; border: 0; background: transparent; cursor: ns-resize; touch-action: none; z-index: 4; }
+.lygrip.top { top: -26px; bottom: auto; }
+.lygrip::after { content: ""; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid #fff; background: #5a5a5a; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.lygrip::after { top: 5px; } .lygrip.top::after { top: 25px; }
+.tiny > .lygrip::after { top: 12px; } .tiny > .lygrip.top::after { top: 18px; }
 .lyline.all .lygrip::after { background: var(--accent); }
 /* Who sings a line (or each part of a split line): small chips at the left end of each part; '?' = no voices yet. */
 .lyps { position: absolute; top: 50%; transform: translateY(-50%); z-index: 3; min-height: 0; padding: 1px 5px; border: 0; border-radius: 999px; font: 700 .62rem/1.2 var(--f-ui); background: rgba(255,255,255,.92); color: #333; box-shadow: 0 0 0 1px rgba(0,0,0,.18); white-space: nowrap; pointer-events: none; }
@@ -288,15 +292,18 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .lydiv { position: absolute; top: -3px; bottom: -3px; border-left: 2px dashed #6f6f6f; pointer-events: none; }
 .lysplit { position: absolute; top: -14px; bottom: -14px; width: 28px; margin-left: -14px; padding: 0; border: 0; background: transparent; cursor: ew-resize; touch-action: none; z-index: 5; pointer-events: auto; }
 .lysplit::after { content: ""; position: absolute; left: 12px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
-.lygrip.side { top: 50%; bottom: auto; left: auto; width: 28px; height: 40px; margin: -20px 0 0; cursor: ew-resize; pointer-events: auto; }
-.lygrip.side.l { left: -4px; } .lygrip.side.r { right: -4px; }
+.lygrip.side { top: 50%; bottom: auto; left: auto; width: 28px; height: 36px; margin: -18px 0 0; cursor: ew-resize; pointer-events: auto; }
+.lygrip.side.l { left: -20px; } .lygrip.side.r { right: -20px; }
+.lygrip.side::after { top: 50%; } .lygrip.side.l::after { left: 19px; } .lygrip.side.r::after { left: 9px; }
+.tiny > .lygrip.side.l::after { left: 11px; top: 50%; } .tiny > .lygrip.side.r::after { left: 17px; top: 50%; }
 /* Chips outside the box too: left of an unpicked line; above the picked one (tap = who sings it). */
 .lyline.sel .lyps { top: auto; bottom: calc(100% + 3px); transform: none; }
+/* Phones: the shading alone says which part, so the voices fit in one row. */
+@media (max-width: 420px) { .lysecname { display: none; } }
 /* The part of a split box whose voices are being picked. */
 .lysec { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 18%, transparent); pointer-events: none; }
 /* Where the words seem to start and end (a box added or moved by hand), until the box is let go. */
 .lysug { position: absolute; top: -4px; bottom: -4px; box-sizing: border-box; border-left: 2px dashed var(--accent); border-right: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; z-index: 2; }
-.lygrip.side::after { left: 11px; right: auto; top: 8px; bottom: 8px; width: 6px; height: auto; }
 /* Score toolbar: PDF / page tools on top of the score pane in Edit, so the bottom dock keeps only playback and timing. */
 .pdfbar { flex: none; display: flex; overflow-x: auto; scrollbar-width: none; padding: 4px max(6px, env(safe-area-inset-left, 0px)); gap: 4px; border-bottom: 1px solid var(--line); background: var(--surface); position: relative; z-index: 5; }
 .pdfbar::-webkit-scrollbar { display: none; }
@@ -318,11 +325,16 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .pdfbar .btn:has(.ti), .pdfctx .btn:has(.ti) { display: inline-flex; align-items: center; gap: 5px; }
 .pdfctx .btn[hidden]:has(.ti) { display: none; }
 .ti { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
-#ctxSysBtn .ti { width: 20px; height: 20px; }
+:is(#ctxSysBtn, #ctxLyrBtn) .ti { width: 20px; height: 20px; }
 /* Phones, Page tab with several pages: Lock shows only its icon, so everything fits in every language. */
 @media (max-width: 420px) { #ptCtxRow.many[data-tab="page"] #ctxLockBtn .tl { display: none; } #ptCtxRow.many[data-tab="page"] #ctxLockBtn::after { content: "▾"; } }
 /* Phones: "Page 1", Points, Bars and Systems fit beside Full screen and ⋮. */
 @media (max-width: 420px) { .pdfbar { gap: 3px; } #tabRow { gap: 3px; } #tabRow .tab { padding: 2px 5px; gap: 3px; font-size: .78rem; } #tabRow .tab .ti { width: 16px; } #tabRow .btn.icon { padding: 2px 4px; min-width: 28px; } }
+/* Phones, German and Ukrainian: the Bar tab's tools and the five tabs fit too. */
+@media (max-width: 420px) { :root:not(:lang(en)) #barOffBtn .tl { display: none; } }
+@media (max-width: 385px) { :root:not(:lang(en)) #tabRow .tab { padding: 2px 3px; } }
+/* Phones: Systems and Lyrics are spelled out only while open. */
+@media (max-width: 420px) { #tabRow .tab:is(#ctxSysBtn, #ctxLyrBtn):not([aria-pressed="true"]) .tl { display: none; } }
 .pdfbar .tab { font-variant-numeric: tabular-nums; }
 @media (max-width: 420px) { .pdfctx .btn, .pdfbar .btn { padding: 2px 7px; } .pdfctx .btn.icon, .pdfbar .btn.icon { min-width: 30px; } }
 /* Phones, Point tab: tighter, and Remove shows only its icon (screen readers still get its name), so Preview fits. Where
@@ -340,7 +352,8 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .staff > * { pointer-events: auto; }
 .staff.sel::before { border-width: 3px; box-shadow: 0 0 0 2px var(--surface), 0 2px 10px rgba(0,0,0,.25); }
 .stlbl, .stgrip { z-index: 4; }
-.lyline.sel { border-width: 2px; border-style: solid; z-index: 4; }
+.lyline.sel { border-width: 2px; border-style: solid; z-index: 4; cursor: move; touch-action: none; }
+.lyline.sel.tiny::before { content: ""; position: absolute; inset: -5px 0; }
 .stctx { position: absolute; z-index: 6; display: flex; flex-wrap: wrap; gap: 4px; width: max-content; max-width: calc(100% - 8px); padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 4px 16px rgba(0,0,0,.25); pointer-events: auto; }
 .stctx .btn { min-height: 34px; padding: 4px 10px; font-size: .85rem; white-space: nowrap; }
 .stctx .btn.icon { min-width: 34px; padding: 4px; }
@@ -353,7 +366,10 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .stdraw .page { touch-action: none; cursor: crosshair; }
 .stdraw .staff::before, .stdraw .lyline { cursor: crosshair; }
 /* Points stay out of the way while staves are edited. */
-.stedit .pnum, .stedit .dot, .stedit .marker, .stedit .ptghost, .stedit .ptsys, .stedit .ptly { display: none; }
+.stedit .pnum, .stedit .dot, .stedit .marker, .stedit .ptghost, .stedit .ptsys, .stedit .ptly, .stedit .ptlit { display: none; }
+/* Edit › Lyrics: the staves are only a faint guide; just the lines of words can be picked. */
+.lyronly .staff::before { pointer-events: none; }
+.lyronly :is(.stlbl, .stgrip, .stjoin, .sybar, .sybars, .sybaroff, .stlock) { display: none; }
 /* Systems › Show: labels switched off; a picked staff or line keeps its own. */
 .sthide-clef .staff:not(.sel) .stlbl, .sthide-lyr .lyline:not(.sel) :is(.lylbl, .lyps), .sthide-bars .sybars:not(.open) { display: none; }
 .pdfbar .tmore { width: auto; min-width: 30px; padding: 2px 6px; font-size: 1rem; }

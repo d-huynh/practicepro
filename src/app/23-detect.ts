@@ -666,7 +666,7 @@ function nextPoint() {
 }
 function renderDots() {
   if (!piece.score || piece.score.kind === 'lyrics') return;
-  scoreEl.querySelectorAll('.dot, .pnum, .ptghost, .ptsys, .ptly').forEach((d: any) => d.remove());
+  scoreEl.querySelectorAll('.dot, .pnum, .ptghost, .ptsys, .ptly, .ptlit').forEach((d: any) => d.remove());
   renderStaves();
   const pts = points();
   if ((mode === 'points' || mode === 'sync') && pts.length) {

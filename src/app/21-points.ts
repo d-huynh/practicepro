@@ -33,7 +33,7 @@ function pointBar(sc: Score | null | undefined, q: Point) {
 // and shows its tools in a second bar, with Undo and Redo at the right. A second tap turns it off again.
 // Page is the page in view (what its tools work on), Point the selected point and Bar the bar it is in.
 // Point = adding and moving points; the other three work on the systems drawn on the pages.
-let staffTab = 'systems';   // which of page / bar / systems is open while the systems are shown
+let staffTab = 'systems';   // which of page / bar / systems / lyrics is open while the systems are shown
 const lyricsTab = () => staffOn() && staffTab === 'lyrics';   // only the lines of text are edited
 const ctxOn = () => isPages() && (mode === 'points' || mode === 'sync');
 // Icon + short label of a toolbar button; `name` is the full name for screen readers.
@@ -70,7 +70,7 @@ function updatePointCtx() {
   $('#ptDelBtn').disabled = $('#ptSecBtn').disabled = !q;
   $('#ptSecBtn').title = q ? tx('Start a new section of the text at point {n}', { n: selPoint! + 1 }) : tx('Start a new section of the text at this point');
   $('#ptDelBtn').setAttribute('aria-label', q ? tx('Remove point {n}', { n: selPoint! + 1 }) : tx('Remove point'));
-  $('#barOffBtn').setAttribute('aria-pressed', String(!!barSel));
+  $('#barOffBtn').setAttribute('aria-pressed', String(!!barSel)); $('#lyDrawBtn').setAttribute('aria-pressed', String(stDraw));
   if (barArm && (tab !== 'bar' || (barArm.pages.length === 1 && barArm.pages[0] !== page))) disarmBars();
   $('#ptUndoBtn').disabled = !pointsUndo.length; $('#ptRedoBtn').disabled = !pointsRedo.length;
   if (!barArm) setTool($('#barDetectBtn'), tx('Detect') + (many ? ' ▾' : ''), 'wand', tx('Detect bar numbers'));
@@ -78,6 +78,7 @@ function updatePointCtx() {
 }
 function setTab(which: any) {
   if (which !== 'bar') barSel = barPick = null;
+  stDraw = false;
   if (which === 'point') setPtEdit(true);
   else if (which) { staffTab = which; staffEdit = true; ptEdit = false; renderStaves(); }
   else { staffEdit = false; setPtEdit(false); }

@@ -417,6 +417,47 @@ test.describe('the voice picker', () => {
     await inApp(page, `pickSt({ n: 0, si: 0, k: 0, j: 0, tx: .7 })`); await btn('Remove split').click(); expect(await sp()).toEqual([null]);
     await page.locator('#ptUndoBtn').click(); expect(await sp()).toEqual([[{ x: .6, ps: 'S' }]]);
   });
+  test('in the Lyrics tab only the words are picked, and the picked box is dragged by itself', async ({ page }) => {
+    await start(page); await openExample(page); await page.locator('#editBtn').click();
+    await inApp(page, `isLyrics() && switchView()`);
+    await expect.poll(() => inApp(page, `isPages() && !!document.querySelector('.page')`)).toBe(true);
+    await page.locator('#ctxLyrBtn').click();
+    await inApp(page, `(piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: .16, h: .06 }, { c: 'ba', p: 'TB', y: .27, h: .06 }], ly: [{ y: .24, h: .015, x0: .2, x1: .8, sp: [{ x: .6, ps: 'S' }] }] }] }, renderStaves())`);
+    const line = () => inApp(page, `(({ y, h, x0, x1, sp }) => ({ y, h, x0, x1, sp }))(lyAll(piece.score.systems[0][0])[0].l)`), mid = async sel => { const b = await page.locator(sel).first().boundingBox(); return [b.x + b.width / 4, b.y + b.height / 2]; };
+    const drag = async (x, y, dx, dy) => { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx / 2, y + dy / 2); await page.mouse.move(x + dx, y + dy); await page.mouse.up(); };
+    await page.mouse.click(...await mid('.staff')); await expect(page.locator('.stctx')).toHaveCount(0);
+    await page.mouse.click(...await mid('.lyline')); await expect(page.locator('.lyline.sel')).toHaveCount(1);
+    const was = await line();
+    await drag(...await mid('.lyline'), 4, 8);   // up and down: the ends stay
+    let l = await line(); expect(l.y).toBeGreaterThan(was.y); expect([l.x0, l.x1, l.h]).toEqual([was.x0, was.x1, was.h]);
+    await expect(page.locator('.lyline.sel')).toHaveCount(1); await expect(page.locator('#sheetPanel')).toBeHidden();
+    const w = await page.evaluate(() => document.querySelector('.page').offsetWidth);
+    await drag(...await mid('.lyline'), Math.round(w * .15), 0);   // sideways: the split goes along
+    l = await line(); expect(l.x0).toBeGreaterThan(was.x0 + .08); expect(l.x1 - l.x0).toBeCloseTo(.6, 2); expect(l.sp[0].x - l.x0).toBeCloseTo(.4, 2);
+    await page.locator('#ptUndoBtn').click(); expect((await line()).x0).toBe(was.x0); await expect(page.locator('.lyline.sel')).toHaveCount(0);
+  });
+  test('the picked box keeps its label and handles in view', async ({ page }) => {
+    await start(page); await openExample(page); await page.locator('#editBtn').click();
+    await inApp(page, `(isLyrics() && switchView(), setTab('lyrics'))`);
+    await expect.poll(() => inApp(page, `isPages() && !!document.querySelector('.page')`)).toBe(true);
+    await inApp(page, `(piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: .16, h: .06 }], ly: [{ y: .24, h: .015 }] }] }, setZoom(2.5), pickSt({ n: 0, si: 0, k: '', j: 0 }), 1)`);
+    for (const at of [0, 0.4, 1]) {
+      await inApp(page, `(main.scrollLeft = ${at} * (main.scrollWidth - main.clientWidth), main.scrollTop = scoreEl.querySelector('.lyline').offsetTop - 120, 1)`); await page.waitForTimeout(150);
+      const off = await inApp(page, `(() => { const v = visibleBox(scoreEl.querySelector('.page')); return [...scoreEl.querySelectorAll('.lylbl, .lygrip:not(.side)')].filter(e => { const r = e.getBoundingClientRect(); return r.left < v.left || r.right > v.right || r.top < v.top || r.bottom > v.bottom; }).map(e => e.className); })()`);
+      expect(off).toEqual([]);
+    }
+  });
+  test('a selected point lights up the words of the track’s voices', async ({ page }) => {
+    await start(page); await openExample(page); await page.locator('#editBtn').click();
+    await inApp(page, `isLyrics() && switchView()`);
+    await expect.poll(() => inApp(page, `isPages() && !!document.querySelector('.page')`)).toBe(true);
+    const lit = async parts => { await inApp(page, `(piece.tracks.find(t => t.id === activeTrack).parts = ${JSON.stringify(parts)}, renderDots())`); return inApp(page, `[...scoreEl.querySelectorAll('.ptlit')].map(e => +(parseFloat(e.style.top) / 100).toFixed(2))`); };
+    await inApp(page, `(piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: .16, h: .04 }, { c: 'ba', p: 'TB', y: .3, h: .04 }], ly: [{ y: .21, h: .01, ps: 'S' }, { y: .25, h: .01, ps: 'SA' }, { y: .36, h: .01, ps: 'TB' }] }] }, piece.score.points = [{ id: 'z', page: 0, pt: [.4, .18] }], piece.anchors = [], setPtEdit(true), selPoint = 0, 1)`);
+    expect(await lit(['S'])).toEqual([.2, .24]); expect(await lit(['A'])).toEqual([.24]); expect(await lit(['B'])).toEqual([.35]);
+    expect(await lit(['F'])).toEqual([.2, .24, .35]); expect(await lit([])).toEqual([.2, .24, .35]);
+    await page.locator('#ptPrevBtn').click(); await page.getByRole('menuitemcheckbox', { name: 'Light up the lyrics as in practice' }).click();
+    await expect(page.locator('.ptlit')).toHaveCount(0);
+  });
   for (const zoomed of [false, true]) test(`the tool bars on the score open at the tap${zoomed ? ', zoomed in too' : ''}`, async ({ page }) => {
     await start(page); await openExample(page);
     await page.locator('#editBtn').click();
