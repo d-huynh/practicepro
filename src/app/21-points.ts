@@ -67,7 +67,8 @@ function updatePointCtx() {
   setTool($('#ctxLockBtn'), (locked ? tx('Unlock') : tx('Lock')) + (many ? ' ▾' : ''), locked ? 'unlock' : 'lock', locked ? tx('Unlock') : tx('Lock'));
   $('#ctxLockBtn').title = locked ? tx('Locked: Detect leaves this page alone') : tx('Lock this page so Detect leaves it alone');
   $('#stHandlesBtn').setAttribute('aria-pressed', String(stHandles()));
-  $('#ptDelBtn').disabled = !q;
+  $('#ptDelBtn').disabled = $('#ptSecBtn').disabled = !q;
+  $('#ptSecBtn').title = q ? tx('Start a new section of the text at point {n}', { n: selPoint! + 1 }) : tx('Start a new section of the text at this point');
   $('#ptDelBtn').setAttribute('aria-label', q ? tx('Remove point {n}', { n: selPoint! + 1 }) : tx('Remove point'));
   $('#barOffBtn').setAttribute('aria-pressed', String(!!barSel));
   if (barArm && (tab !== 'bar' || (barArm.pages.length === 1 && barArm.pages[0] !== page))) disarmBars();
@@ -106,16 +107,20 @@ function editPoints(fn: any) {
   pointsRedo = []; pointsUndo.push(JSON.stringify({ pts: points(), sel: selPoint, links: lv?.score.links, an: piece.anchors, aa: piece.alt?.anchors, loose: piece.loose })); if (pointsUndo.length > 100) pointsUndo.shift();
   if (!piece.score!.points) piece.score!.points = [];
   const ids0 = piece.score!.points.map(q => q.id);
-  fn(piece.score!.points); renumberLinks(ids0); deriveLinked(); savePiece(); renderDots(); updatePointsHint(); setMode(mode, true);
+  fn(piece.score!.points); renumberLinks(ids0); deriveLinked(); savePiece(); renderDots(); updatePointsHint(); setMode(mode, true); redrawTextBeside();
 }
+// The text beside the PDF shows each line's point: after points were added, moved or removed it is drawn again in place.
+function redrawTextBeside() { if (editSplit() && piece.alt!.score!.kind === 'lyrics') renderComp({ keep: [compMain.scrollTop, compMain.scrollLeft] }); }
 // Text links name points by number ("@3"), so after points are added or removed in the PDF they are renumbered:
 // a line linked to point 3 stays on that point. A line whose point was removed goes back to "in order", so the
 // lines after it move up. Timings of removed points are kept as loose timestamps.
 function renumberLinks(ids0: any[]) {
   const { lv, sv } = viewsOf(piece); if (!sv) return;
   const now = new Map((sv.score.points || []).map((q, i) => [q.id, i])), gone = new Set(ids0.filter((id: string) => !now.has(id)));
+  const all = sv.score.points || [], last = ids0.length ? now.get(ids0.at(-1)) : -1, end = last == null ? all.length - ids0.length : last + 1 - ids0.length;   // how far the end of the old list moved
   if (lv?.score.links) lv.score.links = lv.score.links.flatMap(l => {
     if (!(l.point >= 1)) return [l];
+    if (l.point > ids0.length) return [{ ...l, point: l.point + end }];   // waits for a point still to come (sectionFromPoint)
     const id = ids0[l.point - 1], i = id == null ? -1 : now.get(id) ?? -1;
     return i < 0 ? [] : [{ ...l, point: i + 1 }];
   });
