@@ -1,21 +1,24 @@
 # PracticePro
 
-**Practise your part with the recording, the score and the words moving together.**
+**Practice like a pro.**
 
-PracticePro is a practice app for choir singers and other musicians. It runs in the browser on your phone, tablet or computer, and you don't need an account.
+PracticePro helps singers and musicians learn and practice their parts. It plays a recording while the score and lyrics follow along.
+
+The app runs in the browser on your phone, tablet or computer. It can work offline, and you don't need an account.
 
 **[Open PracticePro](https://d-huynh.github.io/practicepro/)**
 
 ## Who it's for
 
-- **Singers:** follow along in the score and lyrics while the music plays, and learn your part.
+- **Singers and musicians:** follow along in the score and lyrics while the music plays, and learn your part. The app is designed for small screens like a phone, so it's practical for practicing on the way.
+- **Anyone who reads from sheet music:** use it as a digital sheet music viewer for practicing or in rehearsals, even without a recording.
 - **Anyone who helps others learn:** prepare a song once, with its timing, and share it with your choir.
 
 ## What it does
 
 - **Follows the music.** The score, the lyrics or both scroll along, and the current spot lights up.
 - **Puts your voice first.** Choose S, A, T or B to open your practice track and highlight your lines.
-- **Helps with the hard bits.** Tap a line to jump there, loop a passage, or slow the music down without changing the pitch.
+- **Helps with the hard bits.** Tap a line of the lyrics or a measure in the sheet music to jump there, loop a passage, or slow the music down without changing the pitch.
 - **Uses your own material.** Add audio files or YouTube links, a PDF or photos of the score, and the lyrics.
 - **Works offline** with songs saved on your device.
 
