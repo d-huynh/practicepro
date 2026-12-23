@@ -6,7 +6,8 @@ PracticePro helps singers and musicians learn and practice their parts. It plays
 
 It's a web app designed for phones first, and it also works in the browser on a tablet or computer. It can work offline, and you don't need an account.
 
-**[Open PracticePro](https://d-huynh.github.io/practicepro/)**
+- **[Use PracticePro now](https://d-huynh.github.io/practicepro/)** right in your browser
+- **[Install it on your device](#install-it-on-your-phone-or-computer)** (optional)
 
 ## Who it's for
 
