@@ -34,7 +34,7 @@ function mapJSON(p, offsetMs) {
 // p.sync = { rev: that version's name, fp: this piece's fingerprint right then, at: that version's last change }.
 // Its content differs from it when its fingerprint changed. Choices a singer makes while practising
 // (verses, tap offset) don't count, so they never cause a "two versions" question.
-const SKIP = new Set(['updated', 'durationMs', 'pages', 'tapOffsetMs', 'verses', 'verseRow', 'rev', 'files', 'sizes', 'format']);
+const SKIP = new Set(['updated', 'durationMs', 'pages', 'tapOffsetMs', 'verses', 'verseRow', 'rev', 'files', 'sizes', 'fileName', 'format']);
 // How the song looks on this device doesn't count either (Dan 2026-12-19): opening it with the text as the
 // main view swaps score and alt, so the fingerprint always reads the score as main and the text as alt.
 const byT = l => Array.isArray(l) ? l.slice().sort((a, b) => a.t - b.t) : l;
