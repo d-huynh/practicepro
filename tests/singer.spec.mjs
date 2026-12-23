@@ -116,6 +116,26 @@ test.describe('preparing a song', () => {
     const sys = await inApp(page, `pageSystems(piece.score, 0).map(s => [s.staves.length, (s.bars?.length || 1) - 1])`);
     expect(JSON.stringify(sys) + '\n').toMatchSnapshot('example-systems.json');
   });
+  test('meter and tempo of a bar, and estimated bar times', async ({ page }) => {
+    await start(page); await openExample(page);
+    await page.locator('#editBtn').click();
+    const times = await inApp(page, `JSON.stringify(piece.anchors)`);
+    await inApp(page, `detectStaves([0])`); await inApp(page, `setTab('bar')`);
+    expect(await page.locator('.btime').count()).toBe(0);
+    await inApp(page, `pickBar(0, 0, 1)`);
+    await page.locator('.barctx .btn').first().click();
+    await page.locator('#sheetPanel [role=radio]', { hasText: '2/4' }).click();
+    await page.locator('#barTempo').fill('104'); await page.locator('#barTempo').blur();
+    const mt = () => inApp(page, `piece.score.systems[0][0].mt`);
+    expect(await mt()).toEqual([{ i: 1, m: '2/4', q: 104, u: 1 }]);
+    await inApp(page, `closeSheet()`);
+    // They stay when the bars are found again.
+    await inApp(page, `detectBars([0])`); expect(await mt()).toEqual([{ i: 1, m: '2/4', q: 104, u: 1 }]);
+    await inApp(page, `(ls.set('barTimes', true), renderDots())`);
+    expect(await page.locator('.btime.est').count()).toBeGreaterThan(10); expect(await page.locator('.btime.set').count()).toBeGreaterThan(5);
+    expect(await inApp(page, `JSON.stringify(piece.anchors)`)).toBe(times);
+    await page.locator('#doneBtn, #editBtn').first().click(); await expect(page.locator('.btime')).toHaveCount(0);
+  });
   test('a tilted system has leaning boxes, and a point belongs to the system it stands in at its x', async ({ page }) => {
     await start(page); await openExample(page);
     await page.locator('#editBtn').click();

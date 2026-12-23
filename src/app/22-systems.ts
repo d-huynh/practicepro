@@ -411,16 +411,18 @@ function renderStaves() {
   if (mode === 'practice') staffEdit = ptEdit = false;
   // Let go of a box with a suggestion for where its words are: use it (it redraws).
   if (lySug && (!staffOn() || stSelEl() !== lySug.l)) { const sg = lySug; lySug = null; if (applySug(sg)) return; }
-  scoreEl.querySelectorAll('.staff, .sybar, .sybars, .sybaroff, .lyline, .stjoin, .stctx, .lydraft, .stlock').forEach((e: any) => e.remove());
+  scoreEl.querySelectorAll('.staff, .sybar, .sybars, .sybaroff, .sybarpick, .lyline, .stjoin, .stctx, .lydraft, .stlock').forEach((e: any) => e.remove());
   if (!staffOn()) { stSel = null; stDraw = false; }
   if (stSel && !stSelEl()) stSel = null;
   if (!staffOn() || stSel || stDraw || !(piece.score!.systems?.[barSel?.n]?.[barSel?.si]?.bars?.length! > 1)) barSel = null;
-  syncPdfBar();
+  if (!staffOn() || staffTab !== 'bar' || stSel || stDraw || barSel || !pickedBar()) barPick = null;
+  syncPdfBar(); renderBarTimes();
   { const e: any = stSel && staffOn() ? stSelEl() : null; if (e) lastPick = { n: stSel.n, y: e.y + e.h / 2, t: Date.now() }; }
   if (!staffOn()) return;
   const sc = piece.score, any = Object.values(sc!.systems || {}).some(l => l.length);
   $('#hint').textContent = stDraw ? tx('Drag over the words that were missed to draw a box around them.')
     : barSel ? tx('Tap the number of a bar that should not count, such as a pickup bar. Tap it again to count it. Tap the page when done.')
+    : any && staffTab === 'bar' ? tx('Tap a bar to set its meter and tempo.')
     : any ? tx('Tap a staff or a dashed line of text for its tools; tap it again for all its settings. Drag a label to move it. A missed line of words: ⋮ › Draw a text box.')
     : tx('No staves yet. Tap Page › Detect, or use ⋮ to add a treble and bass staff.');
   // Lines of text nobody sings yet (no voices on their staves or picked): flagged red with '?'.
@@ -486,12 +488,13 @@ function renderStaves() {
       pg.append(h('button', { type: 'button', class: 'stjoin', 'data-n': n, 'data-a': all[i].id, 'data-b': all[i + 1].id, 'data-y': (end + B.y) / 2, style: `top:${((end + B.y) / 2 + lyRise(A, (c.l + c.r) / 2)) * 100}%;left:${(c.l + c.r) / 2 * 100}%`, 'aria-label': tx('Border between two staves: drag to move both edges') }));
     }
   }
-  renderStCtx();
+  renderStCtx(); renderBarCtx();
 }
 // The barlines Detect found in a system, as faint lines from its first staff to its last, and a chip with the
 // number of its first bar (Dan, 2026-12-21: easier to find a bar from than a count), counted in reading order
-// across the whole piece (barNums). Bars that don't count are shaded and show "–". A tap on a chip numbers every bar of
-// the system; there a tap on a bar's chip takes it out of the count or puts it back.
+// across the whole piece (barNums). Bars that don't count are shaded and show "–"; bars with a meter or tempo of their own
+// show it. A tap on a chip picks the bar. Skip bars numbers every bar of a system; there a tap on a bar's chip takes it out
+// of the count or puts it back.
 function barMarks(sy: any, pg: HTMLElement, nums: any, n: number, si: number) {
   if (!(sy.bars?.length! > 1) || !sy.staves.length) return [];
   const A = sy.staves[0], B = sy.staves[sy.staves.length - 1], k = Array.isArray(A.sk) ? A.sk[1] : 0;
@@ -502,12 +505,12 @@ function barMarks(sy: any, pg: HTMLElement, nums: any, n: number, si: number) {
   // At the bar's own left end (Dan, 2026-12-21: easier to read where a system starts than where it ends).
   const chip = (i: any) => h('button', { type: 'button', class: 'sybars' + (off(i) ? ' off' : '') + (open ? ' open' : ''), 'data-b': i, style: `left:${sy.bars![i] * 100}%;bottom:${(1 - staffLines(A, sy.bars![i])[0]) * 100}%`,
     ...(open && { 'aria-pressed': String(!off(i)) }),
-    'aria-label': off(i) ? tx('Bar not counted') : open ? tx('Bar {n}: counted. Tap to leave it out of the count.', { n: nums[i] }) : tx('Bar {n}. Tap to choose which bars count.', { n: nums[i] }),
+    'aria-label': off(i) ? tx('Bar not counted') : open ? tx('Bar {n}: counted. Tap to leave it out of the count.', { n: nums[i] }) : tx('Bar {n}. Tap for its meter and tempo.', { n: nums[i] }) + (barSigns(sy, i) && ' ' + barSigns(sy, i)),
     title: off(i) ? tx('Bar not counted') : null,
-    onclick: (e: UiEvent) => { e.stopPropagation(); if (open) toggleBar(n, si, i); else pickBars(n, si); } }, off(i) ? '–' : open ? String(nums[i]) : tx('Bar {n}', { n: nums[i] }));
+    onclick: (e: UiEvent) => { e.stopPropagation(); if (open) toggleBar(n, si, i); else pickBar(n, si, i); } }, (off(i) ? '–' : open ? String(nums[i]) : tx('Bar {n}', { n: nums[i] })) + (!open && barSigns(sy, i) ? ' · ' + barSigns(sy, i) : ''));
   return [...sy.bars!.slice(1).map((x: any) => h('div', { class: 'sybar', 'aria-hidden': 'true', style: `left:${x * 100}%;` + span(x) })),
     ...(sy.nc || []).map((i: any) => h('div', { class: 'sybaroff', 'aria-hidden': 'true', style: `left:${sy.bars![i] * 100}%;width:${(sy.bars![i + 1] - sy.bars![i]) * 100}%;` + span((sy.bars![i] + sy.bars![i + 1]) / 2) })),
-    ...nums.map((_: any, i: any) => i).filter((i: any) => open || off(i) || i === first).map(chip)];
+    ...nums.map((_: any, i: any) => i).filter((i: any) => open || off(i) || i === first || barSigns(sy, i) || (barPick?.n === n && barPick.si === si && barPick.i === i)).map(chip)];
 }
 function pickBars(n: number, si: number) { staffTab = 'bar'; stSel = null; stDraw = false; barSel = { n, si }; renderStaves(); }
 function toggleBar(n: number, si: number, i: number) {
@@ -991,11 +994,13 @@ function pickSt(sel: any) {
 scoreEl.addEventListener('pointerup', stDrop, true); scoreEl.addEventListener('pointercancel', stDrop, true);
 scoreEl.addEventListener('click', (e: UiEvent) => {
   if (!staffOn()) return;
-  if (e.target.closest<HTMLElement>('.stctx, .stlock, .sybars')) return;
+  if (e.target.closest<HTMLElement>('.stctx, .stlock, .sybars, .btime')) return;
   if (e.target.closest<HTMLElement>('.stlbl, .stgrip, .stjoin, .lylbl, .lygrip, .lysplit')) { e.stopPropagation(); return; }
   const chip = e.target.closest<HTMLElement>('.lyps[data-sec]');
   if (chip) { e.stopPropagation(); const [n, si, k, j] = lyIdx(chip); partsBar(n, si, k, j, +(chip as HTMLElement).dataset.sec!); return; }
   if (Date.now() - drawEnd < 400 || Date.now() - pinchEnd < 450) return;
+  // In the Bar tab a tap picks the bar; while bars are being skipped it ends that.
+  if (staffTab === 'bar') { if (barSel) { barSel = null; renderStaves(); } else tapBar(e); return; }
   // A tap on a band or a dashed box picks it; a tap on the bare page lets go.
   const ly = e.target.closest<HTMLElement>('.lyline'), sf = e.target.closest<HTMLElement>('.staff');
   // Where on the box it was tapped (page x): its tool bar opens there and Split splits there (Dan 2026-12-21).

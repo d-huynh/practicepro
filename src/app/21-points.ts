@@ -49,7 +49,7 @@ function updatePointCtx() {
   const on = ctxOn(), tab = activeTab();
   $('#tabRow').hidden = !on; $('#ptCtxRow').hidden = !tab;
   if (!on) return;
-  const pts = points(), q = selPoint != null ? pts[selPoint] : null, bar = q && pointBar(piece.score, q);
+  const pts = points(), q = selPoint != null ? pts[selPoint] : null, bar = barPick ? pickedBar()?.num : q && pointBar(piece.score, q);
   const page = pageInView()?.n ?? q?.page ?? 0, locked = pageLocked(page);
   // Only the open tab is spelled out ("Point 2"); the others show their icon and number. With no point or bar
   // picked they read Points and Bars (Dan).
@@ -77,7 +77,7 @@ function updatePointCtx() {
   syncDetectBtn();
 }
 function setTab(which: any) {
-  if (which !== 'bar') barSel = null;
+  if (which !== 'bar') barSel = barPick = null;
   if (which === 'point') setPtEdit(true);
   else if (which) { staffTab = which; staffEdit = true; ptEdit = false; renderStaves(); }
   else { staffEdit = false; setPtEdit(false); }

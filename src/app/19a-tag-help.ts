@@ -125,7 +125,9 @@ for (const ev of ['resize', 'scroll']) window.visualViewport?.addEventListener(e
 main.addEventListener('scroll', () => { if (tagBar) tagBarSoon(); }, { passive: true });
 // Enter or Tab after "##" takes the first key; Escape puts the bar away until the caret moves.
 document.addEventListener('keydown', e => {
-  if (!tagBar || e.isComposing) return;
+  if (e.isComposing) return;
+  if (tagSoon && (e.key === 'Enter' || e.key === 'Tab')) { cancelAnimationFrame(tagSoon); tagSoon = 0; showTagBar(); }   // typed faster than the bar is drawn
+  if (!tagBar) return;
   if (e.key === 'Escape') { e.preventDefault(); closeTagBar(); }
   else if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && tagBar.dataset.pick && caretTag()) { e.preventDefault(); e.stopPropagation(); tagBar.querySelector<HTMLElement>('.bpop-b')?.click(); }
 }, true);

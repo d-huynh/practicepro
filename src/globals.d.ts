@@ -69,7 +69,16 @@ interface StaffSystem {
   staves: Staff[]; ly?: WordLine[];
   /** The left edge and the end of each bar; nc: indexes of bars that don't count. */
   bars?: number[]; nc?: number[];
+  /** Bars where a meter or tempo starts. */
+  mt?: BarMark[];
 }
+/** From bar i on: the meter, and the tempo as q beats per minute of u quarter notes each. */
+interface BarMark { i: number; m?: string; q?: number; u?: number }
+/** A bar in the count of the whole piece, for the estimated times (23a-bar-times). */
+interface BarSpot { n: number; si: number; i: number; num: number; off: boolean; blk: number; x0: number; x1: number; at: number; len: number; m: string; q: number; u: number; mq: number | null }
+interface BarEst { t: number; mq: number; pt?: boolean; off?: boolean }
+interface BarPoint { q: Point; t: number; k: number; f: number; w: number; off: number; n: number }
+interface BarGap { a: BarPoint; b: BarPoint; dt: number; q: number; w: number; known: boolean; s: number }
 /** Systems per page number. */
 type Systems = Record<number, StaffSystem[]>;
 /** Which staff a line of words belongs to; '' = the system. */
