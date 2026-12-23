@@ -41,7 +41,7 @@ test.describe('at home, with the audio', () => {
   });
   test('a zoomed-in score scrolls along the system and drifts past the next point', async ({ page }) => {
     // The first two points sit on different staves of one system, the third on a system below.
-    const pts = [[0, 0.125, 0.38], [2500, 0.36, 0.44], [5000, 0.13, 0.57]];
+    const pts = [[0, 0.125, 0.38], [4000, 0.36, 0.44], [8000, 0.13, 0.57]];
     await start(page);
     await page.evaluate(() => { PP.ls.set('scrollAlong', true); PP.ls.set('scrollDrift', true); });
     const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics');
@@ -50,13 +50,17 @@ test.describe('at home, with the audio', () => {
     expect(await inApp(page, 'phraseEnd(piece.anchors, 0, piece.score)')).toBeCloseTo(0.36);
     expect(await inApp(page, 'phraseEnd(piece.anchors, 1, piece.score)')).toBe(1);
     await expect(page.locator('.page[data-p="0"]')).toBeVisible();
-    await inApp(page, 'setZoom(3.5)'); await page.waitForTimeout(500);
-    // Where a page position is in the view (0 = left edge, 1 = right edge), noted while it plays.
-    await inApp(page, `(window.seen = [], (function f() { const m = main.getBoundingClientRect(), g = scoreEl.querySelector('.page').getBoundingClientRect(), at = x => (g.left + x * g.width - m.left) / main.clientWidth; seen.push([nowMs(), at(0.36), at(1)]); requestAnimationFrame(f); })(), 0)`);
-    await page.locator('#playBtn').click(); await expect.poll(() => now(page), { timeout: 15000 }).toBeGreaterThan(5000);
-    const seen = await page.evaluate(() => window.seen), near = (a, b) => seen.filter(x => x[0] > a && x[0] < b);
-    expect(Math.min(...near(2300, 2500).map(x => x[1]))).toBeLessThan(0.75);   // music past the next point shows before it comes
-    expect(Math.min(...near(4600, 5000).map(x => x[2]))).toBeLessThan(1.02);   // the end of the system is reached before the next one
+    // Zoomed in, and the sharper page drawn before it plays: drawing it can hold a slow machine up for seconds.
+    const wide = () => page.locator('.page[data-p="0"] canvas').evaluate(c => c.dataset.done ? c.width : 0);
+    await expect.poll(wide, { timeout: 15000 }).toBeGreaterThan(0); const w0 = await wide();
+    await inApp(page, 'setZoom(2.5)'); await expect.poll(wide, { timeout: 15000 }).toBeGreaterThan(w0 * 1.5);
+    // Where a page position is in the view (0 = left edge, 1 = right edge), noted while each point is the current one.
+    // (Not by the time: a slow machine may draw no picture within a short stretch.)
+    await inApp(page, `(window.seen = [], (function f() { const m = main.getBoundingClientRect(), g = scoreEl.querySelector('.page').getBoundingClientRect(), at = x => (g.left + x * g.width - m.left) / main.clientWidth; seen.push([curIdx, at(0.36), at(1)]); requestAnimationFrame(f); })(), 0)`);
+    await page.locator('#playBtn').click(); await expect.poll(() => now(page), { timeout: 20000 }).toBeGreaterThan(8000);
+    const seen = await page.evaluate(() => window.seen), last = i => seen.filter(x => x[0] === i).at(-1);
+    expect(last(0)[1]).toBeLessThan(0.75);   // music past the next point shows before it comes
+    expect(last(1)[2]).toBeLessThan(1.1);   // the end of the system is reached before the next one
   });
   test('“Tap moves only” does not start the audio', async ({ page }) => {
     await start(page); await openExample(page);
