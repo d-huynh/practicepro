@@ -25,11 +25,11 @@ function practiceDiv(part: Parts) {
 }
 function staffBand(q: Point, part: Parts, sc = piece?.score, div = '') {
   if (!q?.pt || q.page == null || !part) return null;
-  const sy: any = systemAt(sc, q.page, q.pt[1]);
+  const sy: any = systemAt(sc, q.page, q.pt[1], q.pt[0]);
   // Of the staves for the part, the one for the singer's divisi, else one for the whole part, else the first.
   // Staves whose own voices hold the part first: one that took a voice only for its words (s.px) comes after.
   const pick = (l: any) => { const o = l.filter((x: Staff) => overlaps(ownP(x), part)), m = o.length ? o : l.filter((x: any) => x.p && overlaps(x.p, part)); return m.find((x: any) => div && x.dv === div) || m.find((x: any) => !x.dv) || m[0]; };
-  if (sy) { const s = pick(sy.staves); return s ? { page: q.page, top: r3(s.y), bottom: r3(s.y + s.h), lines: staffLines(s, q.pt[0]) } : null; }
+  if (sy) { const s = pick(sy.staves); return s ? { page: q.page, top: r3(s.y), bottom: r3(s.y + s.h), sk: s.sk, lines: staffLines(s, q.pt[0]) } : null; }
   const s = q.staves?.find(x => x.p && overlaps(x.p, part)); if (!s) return null;
   const s2 = { ...s, y: q.pt[1] + s.y };
   return { page: q.page, top: r3(s2.y), bottom: r3(s2.y + s.h), lines: staffLines(s2, q.pt[0]) };
@@ -54,13 +54,15 @@ async function fillLines(n: number) {
   let r = null;
   try { r = await systemsOf(n, detectTry.get(piece.id + ':' + n) || 0); } catch { return; }
   if (!r?.systems.length || piece.score!.systems?.[n] !== list) return;
-  const found = r.systems.flat().map((st: any) => ({ t: st.t / r.H, b: st.b / r.H }));
   let ch = false;
   for (const sy of list) for (const s of sy.staves) {
+    // Compared at the x where the band's own place is true (s.sk), so a tilted band stays where it is drawn.
+    const found = r.systems.flat().map((st: any) => { const d = s.sk && st.sk ? (s.sk[0] - st.sk[0]) * st.sk[1] : 0; return { t: st.t / r.H + d, b: st.b / r.H + d, sk: st.sk && [s.sk?.[0] ?? st.sk[0], st.sk[1]] }; });
     const inn = found.filter((f: any) => (f.t + f.b) / 2 >= s.y && (f.t + f.b) / 2 <= s.y + s.h); if (!inn.length) continue;
-    const sk = r.sk || undefined;
+    const mid = s.y + s.h / 2;
+    const near = inn.slice().sort((a: any, b: any) => Math.abs((a.t + a.b) / 2 - mid) - Math.abs((b.t + b.b) / 2 - mid))[0];
+    const sk: Slant | undefined = near.sk || undefined;
     if (JSON.stringify(s.sk) !== JSON.stringify(sk)) { if (sk) s.sk = sk; else delete s.sk; ch = true; }
-    const mid = s.y + s.h / 2, near = inn.slice().sort((a: any, b: any) => Math.abs((a.t + a.b) / 2 - mid) - Math.abs((b.t + b.b) / 2 - mid))[0];
     const [A, B] = staffKind(s) === 'pf' && inn.length > 1 ? [inn[0], inn[inn.length - 1]] : [near, near];
     const l = [r3(A.t - s.y), r3(B.b - A.t)];
     if (!Array.isArray(s.l) || s.l[0] !== l[0] || s.l[1] !== l[1]) { s.l = l; ch = true; }
@@ -79,7 +81,7 @@ function markerY(cur: Anchor, sc: Score | null | undefined, band?: any) {
     const b = band || singerStaff(cur, sc);
     if (b?.lines) y = (b.lines[0] + b.lines[1]) / 2;
     else if (cur.pt) {
-      const sy = systemAt(sc, cur.page!, y);
+      const sy = systemAt(sc, cur.page!, y, cur.pt[0]);
       if (sy?.staves.length) y = sy.staves.map(s => staffLines(s, cur.pt![0])).map(l => [(l[0] + l[1]) / 2, Math.max(0, l[0] - y, y - l[1])]).sort((p, q) => p[1] - q[1])[0][0];
     }
   }
@@ -91,9 +93,9 @@ function markerY(cur: Anchor, sc: Score | null | undefined, band?: any) {
 function showPtGhosts(pg: any, i?: number | undefined, page?: number, pt?: number[]) {
   scoreEl.querySelectorAll(`.ptghost:not(.pall), .ptsys, .ptly, .pall[data-q="${i}"]`).forEach((g: any) => g.remove());
   if (!pg || !pt) return;
-  const sy = systemAt(piece.score, page!, pt[1]); if (!sy) return;
+  const sy = systemAt(piece.score, page!, pt[1], pt[0]); if (!sy) return;
   const c = cropOf(piece.score, page!);
-  for (const s of sy.staves) pg.append(h('div', { class: 'ptsys', 'data-q': i, 'data-p': s.p || 'acc', 'aria-hidden': 'true', style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${s.y * 100}%;height:${s.h * 100}%` }));
+  for (const s of sy.staves) pg.append(h('div', { class: 'ptsys', 'data-q': i, 'data-p': s.p || 'acc', 'aria-hidden': 'true', style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${s.y * 100}%;height:${s.h * 100}%` + lySkew(s, pg, c.l, c.r) }));
   if (!ls.get('ptPreview', true)) return;
   if (ptOn()) showPtLyrics(pg, i, sy, c);
   ghostsFor(pg, i!, page!, pt, sy, '');
@@ -132,7 +134,7 @@ function showAllGhosts(pts: Point[]) {
   pts.forEach((q: Point, i) => {
     if (i === selPoint && ls.get('ptPreview', true)) return;
     const pg = scoreEl.querySelector(`.page[data-p="${q.page}"]`); if (!pg || !q.pt) return;
-    const sy = systemAt(piece.score, q.page, q.pt[1]); if (sy) ghostsFor(pg, i, q.page, q.pt, sy, ' pall');
+    const sy = systemAt(piece.score, q.page, q.pt[1], q.pt[0]); if (sy) ghostsFor(pg, i, q.page, q.pt, sy, ' pall');
   });
 }
 // Experiment (Settings › Advanced, off by default): in practice, follow scrolls so the singer's own staff at the
@@ -148,7 +150,7 @@ function singerStaff(cur: Anchor, sc: Score | null | undefined) {
 // The verse's line of words: its band, and a small triangle pointing at the current point's spot on it.
 function showLyHl(el: HTMLElement, pg: HTMLElement, band: any, x: number | null) {
   showStaffHl(el, pg, band);
-  if (band) { const v = lyTilt(band, pg, band.l ?? 0, band.r ?? 1); el.style.transform = v?.t || ''; el.style.transformOrigin = v?.o || ''; el.style.left = band.l != null ? band.l * 100 + '%' : ''; el.style.right = band.r != null ? (1 - band.r) * 100 + '%' : ''; }
+  if (band) { el.style.left = band.l != null ? band.l * 100 + '%' : ''; el.style.right = band.r != null ? (1 - band.r) * 100 + '%' : ''; }
   if (band && x != null) el.style.setProperty('--tx', (band.l != null ? (x - band.l) / Math.max(0.01, band.r - band.l) : x) * 100 + '%');
   el.classList.toggle('tri', !!band && x != null);
 }
@@ -161,6 +163,7 @@ function showStaffHl(el: HTMLElement, pg: HTMLElement, band: any) {
   if (!band || !pg) { el.remove(); return; }
   if (el.parentNode !== pg) pg.append(el);
   el.style.top = band.top * 100 + '%'; el.style.height = (band.bottom - band.top) * 100 + '%';
+  const v = lyTilt(band, pg, band.l ?? 0, band.r ?? 1); el.style.transform = v?.t || ''; el.style.transformOrigin = v?.o || '';
 }
 let staffHlEl: any = null, compStaffHlEl: any = null; const lyHlEls: any = [], compLyHlEls: any = [];
 // The verse being sung (0 = first): the verse picked for a one-verse track, else, when the audio holds every verse,
@@ -180,13 +183,13 @@ function verseNow(t: number) {
 // starts a little after it (points often sit just before the note), else the nearest. w = [[left, right], …].
 // A line of text on a tilted scan (l.sk = [page x where l.y is true, rise per page width], as on staves):
 // how far it is lower at x, and the CSS that tilts its box (the page's shape turns the rise into an angle).
-const lyRise = (l: WordLine, x: number | null) => Array.isArray(l?.sk) && x != null ? (x - l.sk[0]) * l.sk[1] : 0;
-function lyTilt(l: WordLine, pg: HTMLElement, x0: number, x1: number) {
+const lyRise = (l: { sk?: Slant }, x: number | null) => Array.isArray(l?.sk) && x != null ? (x - l.sk[0]) * l.sk[1] : 0;
+function lyTilt(l: { sk?: Slant }, pg: HTMLElement, x0: number, x1: number) {
   if (!Array.isArray(l?.sk) || !l.sk[1]) return null;
   const r = pg?.offsetWidth ? pg.offsetHeight / pg.offsetWidth : 1.414;
   return { t: `skewY(${(Math.atan(l.sk[1] * r) * 180 / Math.PI).toFixed(3)}deg)`, o: `${((l.sk[0] - x0) / (x1 - x0) * 100).toFixed(2)}% 50%` };
 }
-const lySkew = (l: WordLine, pg: HTMLElement, x0: number, x1: number) => { const v = lyTilt(l, pg, x0, x1); return v ? `;transform:${v.t};transform-origin:${v.o}` : ''; };
+const lySkew = (l: { sk?: Slant }, pg: HTMLElement, x0: number, x1: number) => { const v = lyTilt(l, pg, x0, x1); return v ? `;transform:${v.t};transform-origin:${v.o}` : ''; };
 function wordAt(w: number[][] | undefined, x: number) {
   if (!w?.length) return null;
   return w.find(([p, q]) => x >= p - 0.003 && x <= q + 0.003) || w.find(([p]) => p > x && p - x < 0.04)
@@ -256,7 +259,7 @@ const lyPN = (p: Parts) => p === 'SATB' ? tx('All') : p ? partsLabel(p) : '?';
 // With the full mix, every part's lines.
 function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number) {
   if (!cur?.pt || cur.page == null || !sc || sc.kind === 'lyrics' || mode !== 'practice') return [];
-  const sy = systemAt(sc, cur.page, cur.pt[1]); if (!sy) return [];
+  const sy = systemAt(sc, cur.page, cur.pt[1], cur.pt[0]); if (!sy) return [];
   const x = cur.pt[0], c = cropOf(sc, cur.page), mix = fullMix(), part = mix ? '' : practicePart(), div = practiceDiv(part), full = sysParts(sy) || 'SATB';
   // Lines whose box reaches the point (a little slack: points sit just before the note).
   const all = lyAll(sy), here = all.filter(o => { const [a, b] = lyReach(o.l, c); return x >= a - 0.02 && x <= b + 0.01; });
@@ -377,6 +380,13 @@ function lockFrom(from: number, on: boolean) {
   toast(from ? (on ? tx('Pages from {n} down locked.', { n: from + 1 }) : tx('Pages from {n} down unlocked.', { n: from + 1 })) : on ? tx('All pages locked.') : tx('All pages unlocked.'));
 }
 // The staff or line of text tapped in Edit › Systems: { n, si, k } (k '' = the system's own line) plus j for a line.
+// A staff's band on the page. On a tilted scan its frame leans with the staff (drawn by .staff::before, so the label and
+// the handles stay above the boxes of text); --rl moves those, at the left end, along with it.
+function staffBox(s: Staff, pg: HTMLElement, c: Crop) {
+  const v = lyTilt(s, pg, c.l, c.r);
+  return `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${s.y * 100}%;height:${s.h * 100}%` + (v ? `;--lean:${v.t};--at:${v.o};--rl:${(lyRise(s, c.l + 0.06) / s.h * 100).toFixed(2)}%` : '');
+}
+const placeStaff = (el: HTMLElement, s: Staff, pg: HTMLElement) => { el.style.cssText = staffBox(s, pg, cropOf(piece.score, +pg.dataset.p!)); };
 let stSel: any = null, stDraw = false;
 // The system whose bars show their numbers, to pick the ones that don't count: { n, si }.
 let barSel: any = null;
@@ -421,7 +431,7 @@ function renderStaves() {
       st.forEach((s, k) => {
         const a = { 'data-n': n, 'data-s': si, 'data-k': k }, sel = isSelStaff(n, si, k), grips = sel || allH;
         // Handles only on the staff that is picked, so the page stays readable.
-        pg.append(h('div', { class: 'staff' + (sel ? ' sel' : ''), ...a, 'data-p': s.p || 'acc', style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${s.y * 100}%;height:${s.h * 100}%` },
+        pg.append(h('div', { class: 'staff' + (sel ? ' sel' : ''), ...a, 'data-p': s.p || 'acc', style: staffBox(s, pg, c) },
           h('button', { type: 'button', class: 'stlbl', ...a, 'aria-label': tx('Staff {n}: {part}. Drag to move, tap to change it.', { n: k + 1, part: staffLabel(s) }) }, staffShort(s)),
           grips ? h('button', { type: 'button', class: 'stgrip top', ...a, 'aria-label': tx('Top of staff {n}', { n: k + 1 }) }) : null,
           grips ? h('button', { type: 'button', class: 'stgrip', ...a, 'aria-label': tx('Height of staff {n}', { n: k + 1 }) }) : null));
@@ -458,7 +468,7 @@ function renderStaves() {
       const A = all[i].s, B = all[i + 1].s, end = A.y + A.h;
       if (Math.abs(B.y - end) > 0.012) continue;
       if (!allH && (!stSel || stSel.j != null || stSel.n !== n || ![all[i].id, all[i + 1].id].includes(stSel.si + ':' + stSel.k))) continue;
-      pg.append(h('button', { type: 'button', class: 'stjoin', 'data-n': n, 'data-a': all[i].id, 'data-b': all[i + 1].id, style: `top:${(end + B.y) / 2 * 100}%;left:${(c.l + c.r) / 2 * 100}%`, 'aria-label': tx('Border between two staves: drag to move both edges') }));
+      pg.append(h('button', { type: 'button', class: 'stjoin', 'data-n': n, 'data-a': all[i].id, 'data-b': all[i + 1].id, 'data-y': (end + B.y) / 2, style: `top:${((end + B.y) / 2 + lyRise(A, (c.l + c.r) / 2)) * 100}%;left:${(c.l + c.r) / 2 * 100}%`, 'aria-label': tx('Border between two staves: drag to move both edges') }));
     }
   }
   renderStCtx();
@@ -499,7 +509,9 @@ function uncountedBars() {
 function renderStCtx() {
   const el: any = stSelEl(); if (!el || stDraw) return;
   const { n, si, k, j } = stSel, pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!pg) return;
-  const c = cropOf(piece.score, n), bot = el.y + el.h, below = bot < 0.86, gap = j == null ? 6 : 34;   // clear of a text line's outside handles
+  // On a tilted scan: clear of the box where the tool bar is (a staff's: along its left half).
+  const c = cropOf(piece.score, n), lean = j == null ? [c.l, (c.l + c.r) / 2].map(x => lyRise(el, x)) : [lyRise(el, stSel.tx ?? c.l)];
+  const top = el.y + Math.min(...lean), bot = el.y + el.h + Math.max(...lean), below = bot < 0.86, gap = j == null ? 6 : 34;   // clear of a text line's outside handles
   const b = (label: string, fn: any, cls?: string) => h('button', { type: 'button', class: 'btn' + (cls ? ' ' + cls : ''), onclick: (e: UiEvent) => { e.stopPropagation(); fn(e.currentTarget); } }, label);
   if (lyBar && lyBar.l !== el) lyBar = null;
   const items = lyBar ? partsBarItems(piece.score!.systems![n][si], el, c) : j == null ? [
@@ -516,7 +528,7 @@ function renderStCtx() {
   ];
   pg.append(h('div', { class: 'stctx' + (lyBar ? ' lybar' : ''), role: 'toolbar', 'aria-label': lyBar ? tx('Sung by') : j == null ? tx('Staff tools') : tx('Text line tools'),
     'data-tx': j != null && stSel.tx != null ? stSel.tx : '',
-    style: `left:calc(${c.l * 100}% + 4px);` + (below ? `top:calc(${bot * 100}% + ${gap}px)` : `bottom:calc(${(1 - el.y) * 100}% + ${gap}px)`) },
+    style: `left:calc(${c.l * 100}% + 4px);` + (below ? `top:calc(${bot * 100}% + ${gap}px)` : `bottom:calc(${(1 - top) * 100}% + ${gap}px)`) },
     ...items, lyBar ? null : h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Close'), onclick: (e: UiEvent) => { e.stopPropagation(); stSel = null; renderStaves(); } }, '✕')));
   // A line of text tapped at x: the bar starts near there (kept on the page).
   const bar = pg.lastElementChild, x = parseFloat(bar.dataset.tx);
@@ -556,9 +568,11 @@ async function boxWords(n: number, l: WordLine) {
   grayKeep = { k: pk, g };
   const X0 = Math.round(c.l * g.w), X1 = Math.round(c.r * g.w);
   if (!g.straight) g.straight = straighten(g, X0, X1);
-  const { gray, w: W, h: H } = g.straight.g, [ra, rb] = lyReach(l, c);
-  // The straightened page is level where the page's middle is; the box is level where l.sk says.
-  const cx = (X0 + X1) / 2, t = g.straight.t || 0, off = Array.isArray(l.sk) ? Math.round((l.sk[0] * W - cx) * t) : 0;
+  // The straightened page is level where the page's middle is; the box is level where l.sk says. A system can lean
+  // more or less than its page: then the page is straightened for this box.
+  const cx = (X0 + X1) / 2, own = Array.isArray(l.sk) ? l.sk[1] * g.h / g.w : 0, near = !own || Math.abs(own - (g.straight.t || 0)) < 0.001, t = near ? g.straight.t || 0 : own;
+  const { gray, w: W, h: H } = near ? g.straight.g : sheared(g, cx, own), [ra, rb] = lyReach(l, c);
+  const off = Array.isArray(l.sk) ? Math.round((l.sk[0] * W - cx) * t) : 0;
   const xa = Math.max(0, Math.round(ra * W)), xb = Math.min(W - 1, Math.round(rb * W));
   const ya = Math.max(0, Math.round(l.y * H) + off), ye = Math.min(H - 1, Math.round((l.y + l.h) * H) + off), n2 = ye - ya + 1;
   if (n2 < 4 || xb - xa < 10) return null;
@@ -838,7 +852,7 @@ const stBand = (n: number, id: string) => { const [si, k] = id.split(':').map(Nu
 scoreEl.addEventListener('pointerdown', (e: UiEvent) => {
   const b = e.target.closest<HTMLElement>('.stjoin'); if (!b || !staffOn() || e.button > 0) return;
   const n = +(b as HTMLElement).dataset.n!, A = stBand(n, (b as HTMLElement).dataset.a!), B = stBand(n, (b as HTMLElement).dataset.b!); if (!A.s || !B.s) return;
-  stJoin = { b, n, A, B, pg: b.closest<HTMLElement>('.page'), y0: e.clientY, m0: parseFloat((b as HTMLElement).style.top) / 100, id: e.pointerId, moved: false };
+  stJoin = { b, n, A, B, pg: b.closest<HTMLElement>('.page'), y0: e.clientY, m0: +b.dataset.y!, top0: parseFloat(b.style.top) / 100, id: e.pointerId, moved: false };
   e.preventDefault(); e.stopPropagation();
   try { b.setPointerCapture(e.pointerId); } catch {}
 }, true);
@@ -848,9 +862,9 @@ scoreEl.addEventListener('pointermove', (e: UiEvent) => {
   if (!d.moved && Math.abs(e.clientY - d.y0) < 5) return;
   d.moved = true; e.preventDefault(); e.stopPropagation();
   const m = joinAt(d, e), bot = d.B.s.y + d.B.s.h;
-  d.b.style.top = m * 100 + '%';
-  if (d.A.el) { d.A.el.style.height = (m - d.A.s.y) * 100 + '%'; d.A.el.classList.add('dragging'); }
-  if (d.B.el) { d.B.el.style.top = m * 100 + '%'; d.B.el.style.height = (bot - m) * 100 + '%'; d.B.el.classList.add('dragging'); }
+  d.b.style.top = (d.top0 + m - d.m0) * 100 + '%';
+  if (d.A.el) { placeStaff(d.A.el, { ...d.A.s, h: m - d.A.s.y }, d.pg); d.A.el.classList.add('dragging'); }
+  if (d.B.el) { placeStaff(d.B.el, { ...d.B.s, y: m, h: bot - m }, d.pg); d.B.el.classList.add('dragging'); }
 }, true);
 const stJoinDrop = (e: UiEvent) => {
   const d = stJoin; if (!d || e.pointerId !== d.id) return;
@@ -927,7 +941,7 @@ scoreEl.addEventListener('pointermove', (e: UiEvent) => {
   if (d.top) { const bot = s0.y + s0.h, y = Math.min(bot - 0.008, Math.max(0, bot - 0.3, s0.y + dy)); d.s.y = r3(y); d.s.h = r3(bot - y); if (Array.isArray(s0.l)) d.s.l = [r3(s0.l[0] + s0.y - d.s.y), s0.l[1]]; }
   else if (d.grip) d.s.h = r3(Math.min(0.3, Math.max(0.008, s0.h + dy)));
   else d.s.y = r3(Math.min(1 - s0.h, Math.max(0, s0.y + dy)));
-  d.band.style.top = d.s.y * 100 + '%'; d.band.style.height = d.s.h * 100 + '%';
+  if (d.ly) { d.band.style.top = d.s.y * 100 + '%'; d.band.style.height = d.s.h * 100 + '%'; } else placeStaff(d.band, d.s, d.pg);
   d.band.classList.add('dragging');
 }, true);
 const stDrop = (e: UiEvent) => {
@@ -1012,13 +1026,16 @@ function lyDrawX(d: any, c: Crop) {
 }
 scoreEl.addEventListener('pointerup', lyDrawDrop); scoreEl.addEventListener('pointercancel', lyDrawDrop);
 function addDrawnLine(n: number, y: number, hh: number, xs: any[]) {
-  const mid = y + hh / 2, sy = systemAt(piece.score, n, mid);
+  const at = (xs[0] + xs[1]) / 2, sy = systemAt(piece.score, n, y + hh / 2, at);
   if (!sy) { toast(tx('No staves near this line. Detect or add staves first, then draw the box.'), 4000); return; }
   const si = pageSystems(piece.score, n).indexOf(sy), st = sy.staves;
+  // On a tilted scan the box takes the system's tilt: its middle stays where it was drawn.
+  const tilt = st.find(s => s.sk)?.sk; if (tilt) y = r3(y - lyRise({ sk: tilt }, at));
+  const mid = y + hh / 2;
   // Inside a staff's band: that staff's words; outside all of them: the whole system's (same rule as lyResort).
   const k = st.findIndex(s => mid >= s.y && mid <= s.y + s.h);
   stDraw = false;
-  const c = cropOf(piece.score, n), line: any = { y, h: hh, ...(xs && xs[0] > c.l + 0.006 && { x0: xs[0] }), ...(xs && xs[1] < c.r - 0.006 && { x1: xs[1] }) }, tilt = st[k]?.sk || st.find(s => s.sk)?.sk;
+  const c = cropOf(piece.score, n), line: any = { y, h: hh, ...(xs && xs[0] > c.l + 0.006 && { x0: xs[0] }), ...(xs && xs[1] < c.r - 0.006 && { x1: xs[1] }) };
   if (tilt) line.sk = tilt;
   const to = k < 0 ? '' : k;
   editStaff(n, si, (list: any[], sy: StaffSystem) => { const s = to === '' ? sy : list[k]; s.ly = [...(s.ly || []), line].sort((a, b) => a.y - b.y); stSel = { n, si, k: to, j: s.ly.indexOf(line) }; });

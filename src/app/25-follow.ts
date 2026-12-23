@@ -133,8 +133,8 @@ function laterOnSystem(c: any, n: any, sc: Score | null | undefined) {
   if (!c?.pt || !n?.pt || n.page !== c.page || !(n.pt[0] > c.pt[0])) return false;
   if (Math.abs(n.pt[1] - c.pt[1]) < 0.04) return true;
   // Both have to sit on it: systemAt also takes a point well above or below, which can belong to a system not detected.
-  const sy = sc && systemAt(sc, c.page, c.pt[1]), on = (y: number) => y > sysTop(sy!) - 0.02 && y < sysBot(sy!) + 0.02;
-  return !!sy && on(c.pt[1]) && on(n.pt[1]);
+  const sy = sc && systemAt(sc, c.page, c.pt[1], c.pt[0]), on = (pt: number[]) => { const y = pt[1] - lyRise(sy!.staves[0], pt[0]); return y > sysTop(sy!) - 0.02 && y < sysBot(sy!) + 0.02; };
+  return !!sy && on(c.pt) && on(n.pt);
 }
 // Edit, paused (Dan 2026-12-22): no edit or redraw scrolls a view back to the playing position; both views stay where
 // they were scrolled. Only going somewhere (a seek, Prev/Next, a section, a view just opened) calls letFollow, which
@@ -168,7 +168,7 @@ function followSpot(box: HTMLElement, el: HTMLElement, horiz: boolean, pt: numbe
     const fm = ls.get('follow', 'needed'), stop = ls.get('pageStop', true);
     const y = r.top + pt[1] * r.height - mr.top;
     // Experiment: with the singer's staff known, keep that band in view instead of the point.
-    const yT = band ? r.top + band.top * r.height - mr.top : y, yB = band ? r.top + band.bottom * r.height - mr.top : y;
+    const lean = band ? lyRise(band, pt[0]) : 0, yT = band ? r.top + (band.top + lean) * r.height - mr.top : y, yB = band ? r.top + (band.bottom + lean) * r.height - mr.top : y;
     const yM = (yT + yB) / 2;
     if (fm !== 'needed' || yT < mr.height * 0.12 || yB > mr.height * 0.82) {
       top = rest.top + yM - mr.height * (fm === 'center' ? 0.5 : 0.3);
@@ -285,7 +285,7 @@ function aheadIn(box: HTMLElement, root: any, a: any, sc: Score | null | undefin
   if (!ownView(box, v)) return dropView(box);   // scrolled by hand: it stays there until the next point
   const n = a[nextShown(a, cur, oth)], t1 = n ? n.t : (audio.duration || 0) * 1000, p = (t - c.t) / (t1 - c.t);
   if (!(t1 - c.t > 800) || !(p >= 0 && p <= 1)) return;
-  const mr = box.getBoundingClientRect(), b = pg.getBoundingClientRect(), w = box.clientWidth, sy = systemAt(sc, c.page, c.pt[1]);
+  const mr = box.getBoundingClientRect(), b = pg.getBoundingClientRect(), w = box.clientWidth, sy = systemAt(sc, c.page, c.pt[1], c.pt[0]);
   const at = (x: number) => box.scrollLeft + b.left - mr.left + x * b.width;   // page x to scroll distance
   const area = pageArea(pg, b), onSys = laterOnSystem(c, n, sc);
   const sysEnd = Math.min(sy?.bars?.length! > 1 ? sy!.bars!.at(-1)! : 1, (area.right - b.left) / b.width);
