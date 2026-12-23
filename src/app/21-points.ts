@@ -66,7 +66,6 @@ function updatePointCtx() {
   setTool($('#ctxPagesBtn'), (open ? tx('{n} unlocked', { n: open }) : tx('All locked')) + ' ▾', null, txn('{n} of {m} pages unlocked. Show the list of pages.', open, { m: nums.length }));
   setTool($('#ctxLockBtn'), (locked ? tx('Unlock') : tx('Lock')) + (many ? ' ▾' : ''), locked ? 'unlock' : 'lock', locked ? tx('Unlock') : tx('Lock'));
   $('#ctxLockBtn').title = locked ? tx('Locked: Detect leaves this page alone') : tx('Lock this page so Detect leaves it alone');
-  $('#stHandlesBtn').setAttribute('aria-pressed', String(stHandles()));
   $('#ptDelBtn').disabled = !q;
   $('#ptDelBtn').setAttribute('aria-label', q ? tx('Remove point {n}', { n: selPoint! + 1 }) : tx('Remove point'));
   $('#barOffBtn').setAttribute('aria-pressed', String(!!barSel));

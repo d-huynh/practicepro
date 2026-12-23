@@ -300,8 +300,8 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .pdfctx .btn[hidden]:has(.ti) { display: none; }
 .ti { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
 #ctxSysBtn .ti { width: 20px; height: 20px; }
-/* Phones, Page tab with several pages: Lock and Handles show only their icon, so everything fits. */
-@media (max-width: 420px) { #ptCtxRow.many[data-tab="page"] :is(#ctxLockBtn, #stHandlesBtn) .tl { display: none; } #ptCtxRow.many[data-tab="page"] #ctxLockBtn::after { content: "▾"; } }
+/* Phones, Page tab with several pages: Lock shows only its icon, so everything fits in every language. */
+@media (max-width: 420px) { #ptCtxRow.many[data-tab="page"] #ctxLockBtn .tl { display: none; } #ptCtxRow.many[data-tab="page"] #ctxLockBtn::after { content: "▾"; } }
 /* Phones: "Page 1", Points, Bars and Systems fit beside Full screen and ⋮. */
 @media (max-width: 420px) { .pdfbar { gap: 3px; } #tabRow { gap: 3px; } #tabRow .tab { padding: 2px 5px; gap: 3px; font-size: .78rem; } #tabRow .tab .ti { width: 16px; } #tabRow .btn.icon { padding: 2px 4px; min-width: 28px; } }
 .pdfbar .tab { font-variant-numeric: tabular-nums; }
