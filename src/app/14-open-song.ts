@@ -440,7 +440,7 @@ function sysRows(P: any) {
   const out = []; let any = false;
   for (const pg of P.root.querySelectorAll('.page[data-p]')) {
     const n = +pg.dataset.p, c = pg.closest('.pclip')?.dataset, l = +(c?.cl ?? 0);
-    let rows: { top: number; bot: number; y?: number }[] = pageSystems(P.sc, n).filter((sy: StaffSystem) => sy.staves?.length).map((sy: StaffSystem) => ({ top: sysTop(sy), bot: Math.max(...sy.staves.map(s => s.y + s.h)) }));
+    let rows: { top: number; bot: number; y?: number }[] = pageSystems(P.sc, n).filter((sy: StaffSystem) => sy.staves?.length).map((sy: StaffSystem) => { const e = Math.abs(sy.staves[0].sk?.[1] || 0) / 2; return { top: sysTop(sy) - e, bot: sysBot(sy) + e }; });   // e: a tilted system reaches higher at one side and lower at the other
     if (!rows.length) {
       for (const y of (P.sc.points || []).filter((q: any) => q.page === n && q.pt).map((q: any) => q.pt[1]).sort((a: number, b: number) => a - b)) {
         const r: any = rows[rows.length - 1]; if (r && y - r.y < 0.05) r.bot = y + 0.055; else rows.push({ y, top: Math.max(0, y - 0.055), bot: y + 0.055 });
