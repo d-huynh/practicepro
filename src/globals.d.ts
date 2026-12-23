@@ -61,7 +61,7 @@ interface WordLine {
 interface Staff {
   y: number; h: number; sk?: Slant;
   /** Kind: 'tr' treble, 'ba' bass, 'pf' piano. */
-  c?: string; p?: Parts; dv?: string; px?: Parts;
+  c?: string; p?: Parts; dv?: string; vs?: string[]; px?: Parts;
   /** The five lines: [distance from y to the top line, height]. */
   l?: number[]; ly?: WordLine[];
 }

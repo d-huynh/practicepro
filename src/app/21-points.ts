@@ -199,8 +199,15 @@ $('#mgAllBtn').onclick = () => { const sc = piece.score; if (!sc!.pageCrop) retu
 const STAFF_KINDS = ['tr', 'ba', 'pf'];
 const kindName = (c: string) => c === 'ba' ? tx('Bass clef') : c === 'pf' ? tx('Piano') : tx('Treble clef');
 const staffKind = (s: Staff) => s.c || (s.p === '' ? 'pf' : s.p === 'B' || s.p === 'TB' ? 'ba' : 'tr');
-// dv = divisi of the staff ('1' / '2'): its voices are S1, A1… (absent: the whole part).
-const staffVoices = (s: Staff) => s.dv && s.p ? s.p.split('').map(c => c + s.dv).join('+') : tx(partsLabel(s.p!));
+// dv = divisi of the staff ('1' / '2'): its voices are S1, A1… (absent: the whole part). vs = its part codes when dv can't
+// say it (B3, baritone, S1+S2, T2+B1); p has their letters, which is all that versions before 2026-12-23 read. It counts
+// only while it fits p, so a change made in such a version wins.
+const staffCodes = (s: Staff): string[] => !s.dv && s.vs?.length && normParts(s.vs.map(c => c[0])) === s.p ? s.vs : [...(s.p || '')].map(c => c + (s.dv || ''));
+function setStaffCodes(s: Staff, codes: string[]) {
+  const l = sortParts(codes), d = new Set(l.map(c => c[1] || '')); s.p = normParts(l.map(c => c[0])); delete s.dv; delete s.vs;
+  if (d.size === 1 && '12'.includes([...d][0])) { if (l[0].length > 1) s.dv = l[0][1]; } else if (l.some(c => c.length > 1)) s.vs = l;
+}
+const staffVoices = (s: Staff) => { const l = staffCodes(s); return l.some(c => c.length > 1) ? l.map(partShort).join('+') : tx(partsLabel(s.p!)); };
 // On the page a staff says who sings it, without its clef (Dan); one nobody sings keeps its kind (Piano).
 const staffShort = (s: Staff) => s.p ? staffVoices(s) : kindName(staffKind(s));
 const staffLabel = (s: Staff) => s.p ? kindName(staffKind(s)) + ' · ' + staffVoices(s) : kindName(staffKind(s));

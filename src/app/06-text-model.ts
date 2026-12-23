@@ -13,12 +13,12 @@ const normParts = (x: string | string[]) => 'SATB'.split('').filter(c => x.inclu
 // "S1" is read as soprano; label keeps the "1" for the chip.
 function voiceInfo(str: string, plain?: boolean | undefined) {
   const raw = String(str || '').trim().toLowerCase(); if (!raw || raw.length > 40) return null;
-  const m = raw.match(/^(?:[satb][12]?){1,4}$/) && raw.match(/[satb][12]?/g);
-  const toks = m || raw.replace(/(\p{L})\s+([12])(?!\d)/gu, '$1$2').split(/\s*[+&\/,]\s*|\s+/).filter(t => t && !/^(?:and|und|та|і|й)$/.test(t));
+  const m = raw.match(/^(?:[satb][123]?){1,4}$/) && raw.match(/[satb][123]?/g);
+  const toks = m || raw.replace(/(\p{L})\s+([123])(?!\d)/gu, '$1$2').split(/\s*[+&\/,]\s*|\s+/).filter(t => t && !/^(?:and|und|та|і|й)$/.test(t));
   if (!toks.length) return null;
   let out = '', div = false; const lab = [];
   for (const t of toks) {
-    const d = t.match(/^(.+?)([12])$/), w = d ? d[1] : t, v = PART_TOK[w] ?? (plain ? undefined : PART_TOK_MORE[w]);
+    const d = t.match(/^(.+?)([123])$/), w = d ? d[1] : t, v = PART_TOK[w] ?? (plain ? undefined : PART_TOK_MORE[w]);
     if (v == null || (d && (plain || v.length !== 1))) return null;
     out += v; if (d) { div = true; lab.push(v + d[2]); } else lab.push(...v);
   }
@@ -47,10 +47,21 @@ function practicePart() {
   if (!piece) return '';
   const codes = playingParts();
   const bases = [...new Set(codes.map(c => c[0]).filter(c => 'SATB'.includes(c)))];
-  const my = ls.get('myPart', '');
   if (bases.length === 1) return bases[0];
-  if (bases.length > 1) return bases.includes(my) ? my : '';   // a track for several parts: follow mine when it is one of them
-  return my && 'SATB'.includes(my) ? my : '';
+  // A track for several parts: mine when it is one of them. Of several voices the singer picked, the first the song has something for.
+  let my = partBases(myParts()); if (bases.length > 1) my = my.filter(c => bases.includes(c));
+  return my.length > 1 ? my.find(partInSong) || my[0] : my[0] || '';
+}
+// Whether the song has lines and staves for a part. Songs that name no voices have everything for everyone.
+let songTextOf: string | undefined, songTextParts: Parts[] = [];
+function partInSong(p: string) {
+  const { lv, sv } = viewsOf(piece);
+  if (lv) {
+    const tx0 = lv.score!.text || ''; if (tx0 !== songTextOf) { const md = lyricModel(lv.score); songTextOf = tx0; songTextParts = md.segs.filter(x => !x.empty).map(x => md.timeParts[x.line] || ''); }
+    if (songTextParts.length && !songTextParts.some(x => !x || x.includes(p))) return false;
+  }
+  const st = Object.values((sv?.score.systems || {}) as Systems).flat().flatMap(sy => sy.staves).filter(s => ownP(s));
+  return !st.length || st.some(s => ownP(s).includes(p));
 }
 const curPart = () => pracLook() ? practicePart() : editFor;
 // The full mix is playing (Tutti, or a track marked S, A, T and B). Dan 2026-12-22: the words then light up for every
@@ -62,19 +73,6 @@ const partIn = (md: any) => md ? textPart() : curPart();   // md = the text's mo
 function applyPartDim(root = scoreEl) {
   const tp = textPart(), sp = curPart();
   root.querySelectorAll('[data-parts]').forEach((el: HTMLElement) => { const p = el.matches('.dot') ? sp : tp; el.classList.toggle('other', !!p && !!el.dataset.parts && !overlaps(el.dataset.parts, p)); });
-}
-// All / S / A / T / B toggles; any combination, none = All.
-// With presets: quick picks S+A and T+B.
-function partsToggles(cur: string, onChange: any, label: any, presets: boolean) {
-  const box = h('div', { class: 'segctl parts', role: 'group', 'aria-label': label || tx('Voice parts') });
-  const quick = presets ? h('div', { class: 'segctl parts quick', role: 'group', 'aria-label': tx('Quick picks') }) : null;
-  const paint = () => {
-    box.textContent = '';
-    if (quick) { quick.textContent = ''; for (const [nm, v] of [['S+A', 'SA'], ['T+B', 'TB']]) quick.append(h('button', { type: 'button', 'aria-pressed': cur === v ? 'true' : 'false', 'aria-selected': cur === v ? 'true' : 'false', onclick: () => { cur = v; onChange(cur); paint(); } }, nm)); }
-    box.append(h('button', { type: 'button', 'aria-pressed': !cur ? 'true' : 'false', 'aria-selected': !cur ? 'true' : 'false', onclick: () => { cur = ''; onChange(cur); paint(); } }, tx('All')));
-    for (const c of 'SATB') { const on = cur.includes(c); box.append(h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', 'aria-selected': on ? 'true' : 'false', 'aria-label': partNameT(c), onclick: () => { cur = normParts(on ? cur.replace(c, '') : cur + c); if (cur === 'SATB') cur = ''; onChange(cur); paint(); } }, c)); }
-  };
-  paint(); return quick ? h('div', { class: 'partpick' }, box, quick) : box;
 }
 function setEditFor(p: Parts) {
   // A running re-record was heading for a line of the old choice: Next picks the next line of the new one.
@@ -154,7 +152,7 @@ function renderForBtn() {
   b.title = l; b.setAttribute('aria-label', l);
 }
 function forPartsSheet() {
-  openSheet(tx('Timings for'), partsToggles(editFor, (v: string) => { setEditFor(v); }, null, true),
+  openSheet(tx('Timings for'), partsToggles(editFor, (v: string) => { setEditFor(v); }),
     h('p', { class: 'muted small', style: 'margin:0' }, tx('All: record times for everyone. Pick one or more parts to record a separate time just for them, for example T+B when the tenors and basses come in later.')),
     h('button', { class: 'btn primary', onclick: closeSheet }, tx('Done')));
 }
@@ -168,7 +166,7 @@ $('#hint').onclick = () => {
 function tagSheet(r: any) {
   const lmd = isLyrics() ? model : r.la ? lyricModel(viewsOf(piece).lv!.score) : null;
   const a = r.la || r.pa; let cur = anchorParts(a, lmd!); if (cur === 'SATB') cur = '';
-  openSheet(tx('Who follows this timing?'), partsToggles(cur, (v: string) => { cur = v; }, null, true),
+  openSheet(tx('Who follows this timing?'), partsToggles(cur, (v: string) => { cur = v; }),
     h('p', { class: 'muted small', style: 'margin:0' }, tx('All: everyone. Pick one or more parts when only they sing here, for example T+B when the tenors and basses come in later.')),
     h('button', { class: 'btn primary', onclick: () => {
       for (const x of [r.la, r.pa]) if (x) { const inh = x.line != null && lmd ? lmd.timeParts[x.line] || '' : ''; if (cur && cur !== inh) x.parts = cur; else if (!cur && inh) x.parts = 'SATB'; else delete x.parts; }

@@ -174,7 +174,7 @@ async function replaceTrackAudio(t: any, f: File) {
   renameTrack(t, m.id); t!.name = m.name; t!.type = m.type; if (d) t!.durationMs = d; else delete t!.durationMs;
   // A copy made by Duplicate track takes its voice part and name from the new file, if the file name has one.
   const pc = nameParts(stripExt(m.name!)), base = (t!.label || '').replace(/\s*\([^)]*\)$/, '');
-  if (pc.length && t!.label && t!.label !== base && t!.label === tx('{name} (copy)', { name: base })) { t!.parts = pc; t!.label = partsName(pc); }
+  if (pc.length && t!.label && t!.label !== base && t!.label === tx('{name} (copy)', { name: base })) { t!.parts = storeParts(pc); t!.label = partsName(pc); }
   // Another length: the track gets its own copy of the timing to retime, so the tracks it shared with keep theirs.
   const own = d && oldMs && Math.abs(d - oldMs) > 1500 && piece.tracks.some(x => x !== t && ownerOf(x) === ownerOf(t));
   if (own) { const copy = cloneJ(setsOf(ownerOf(t))); releaseOwner(t!); delete t!.timingOf; t!.times = copy; }
@@ -253,7 +253,7 @@ async function addTrackFile(f: File, quiet?: boolean | undefined) {
   const t: any = { id: m.id, name: m.name, type: m.type }, pc = nameParts(stripExt(f.name));
   // "Tenor pronunciation" keeps its whole name, so it can be told from the other voices' pronunciation tracks.
   if (pc[0] === 'P' && partOf(stripExt(f.name).replace(PRON_RE, ' '))) t.parts = pc;
-  else if (pc.length && !piece.tracks.some(x => partsName(trackParts(x)) === partsName(pc))) { t.parts = pc; t.label = partsName(pc); }
+  else if (pc.length && !piece.tracks.some(x => partsName(trackParts(x)) === partsName(pc))) { t.parts = storeParts(pc); t.label = partsName(pc); }
   // Timing: a recording as long as one already here (within 1.5 s) shares its timing; any other starts with none.
   const d: any = await audioDur(f); if (d) t.durationMs = d;
   if (piece.tracks.length) {
