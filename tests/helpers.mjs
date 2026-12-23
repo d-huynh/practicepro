@@ -1,4 +1,5 @@
 import { test as base, expect, webkit } from '@playwright/test';
+import { createServer, get } from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,9 +20,9 @@ export { expect };
 export const EXAMPLE = 'example-jingle-bells';
 
 // Opens the library with the voice question already answered. Nothing outside the test server is loaded.
-export async function start(page) {
+export async function start(page, url = './') {
   await page.context().route(u => u.hostname !== 'localhost', r => r.abort());
-  await page.goto('./');
+  await page.goto(url);
   await page.waitForFunction(() => window.PPBoot?.started() && document.querySelector('#pieceList li'));
 }
 // Runs code inside the app's scope and returns its (JSON) value.
@@ -68,5 +69,13 @@ export const song = (over = {}) => ({
 // No connection: the test server drops every request of this browser (tests/server.mjs). Playwright's own offline switch
 // makes the Safari engine fail the page load itself, before the service worker can answer.
 export const offline = context => context.addCookies([{ name: 'offline', value: '1', domain: 'localhost', path: '/' }]);
-// From now on the test server answers this browser with the app's next version ('new'), or with a half-published one ('half').
-export const release = (context, which) => context.addCookies([{ name: 'release', value: which, domain: 'localhost', path: '/' }]);
+// The site at an address of its own, for one test. release('new') publishes the app's next version there, release('half') a
+// half-published one. (A cookie won't do: Safari's engine loads the service worker's version.js without cookies.)
+export async function ownSite(baseURL) {
+  let which = '';
+  const to = new URL(baseURL), server = createServer((req, res) => {
+    get({ host: to.hostname, port: to.port, path: req.url, headers: { cookie: which && 'release=' + which } }, r => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+  });
+  await new Promise(ok => server.listen(0, ok));
+  return { url: `http://localhost:${server.address().port}${to.pathname}`, release: w => { which = w; }, close: () => { server.closeAllConnections(); server.close(); } };
+}

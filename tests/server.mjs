@@ -28,7 +28,7 @@ for (const dir of [app, join(app, 'next')]) {
   writeFileSync(join(dir, 'version.js'), v);
 }
 
-// A next version of the app, for a browser that asks for it (helpers.mjs: release()): index.html and app.js carry a mark.
+// A next version of the app, for the test that asks for it (helpers.mjs: ownSite()): index.html and app.js carry a mark.
 // 'half' is a site in the middle of a push: version.js and index.html are new, app.js is still the old one.
 const MARK = { 'index.html': s => s.replace('<head>', '<head><meta name="release" content="new">'), 'app.js': s => s + "\nself.__release = 'new';\n" };
 function released(file, which) {
