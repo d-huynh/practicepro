@@ -33,24 +33,75 @@ interface TimingSets { lyrics?: Anchor[]; sheet?: Anchor[] }
 type ViewKind = keyof TimingSets;
 
 interface Track {
-  id: string; name?: string; durationMs?: number;
+  id: string; name?: string; type?: string; label?: string; durationMs?: number;
+  /** The recording holds one verse; the others reuse its times. */
+  oneVerse?: boolean;
   parts?: string[]; segments?: AudioRow[];
-  more?: { id: string; durationMs?: number }[];
+  more?: (FileRef & { durationMs?: number })[];
   /** Its own timing, or the id of the track whose timing it uses. Neither = the shared one. */
   times?: TimingSets; timingOf?: string;
 }
-interface Point { id: string; page: number; pt: number[]; seg?: number[] }
-interface Score {
-  kind: string; text?: string; breaks?: number[][];
-  points?: Point[]; links?: { line: number; ch: number; point: number }[];
+interface Point { id: string; page: number; pt: number[]; seg?: number[]; /** Older songs: staves per point. */ staves?: Staff[] }
+
+/* Staves, systems and lines of words found on a page. All places are fractions of the page's width or height. */
+/** A slant: [x where the stored place is true, how far it drops per page width]. */
+type Slant = number[];
+/** A line of words under or between staves. */
+interface WordLine {
+  y: number; h: number; sk?: Slant;
+  /** The words, as [left, right]. */
+  w?: number[][];
+  /** Ends set by hand; absent = around the words. */
+  x0?: number; x1?: number;
+  /** Who sings it; absent = by its place. sp: from x on, other voices. */
+  ps?: Parts; sp?: { x: number; ps?: Parts }[];
+  /** The verses it holds, and whether its staff was picked by hand. */
+  v?: number[]; own?: boolean | number;
 }
-interface AltView { score?: Score; anchors?: Anchor[] }
+interface Staff {
+  y: number; h: number; sk?: Slant;
+  /** Kind: 'tr' treble, 'ba' bass, 'pf' piano. */
+  c?: string; p?: Parts; dv?: string; px?: Parts;
+  /** The five lines: [distance from y to the top line, height]. */
+  l?: number[]; ly?: WordLine[];
+}
+interface StaffSystem {
+  staves: Staff[]; ly?: WordLine[];
+  /** The left edge and the end of each bar; nc: indexes of bars that don't count. */
+  bars?: number[]; nc?: number[];
+}
+/** Systems per page number. */
+type Systems = Record<number, StaffSystem[]>;
+/** Which staff a line of words belongs to; '' = the system. */
+type LineOwner = number | '';
+/** Margins; t and b are optional in older songs. */
+interface Crop { l: number; r: number; t?: number; b?: number }
+/** Where a singer's staff is at a point. */
+interface Band { page: number; top: number; bottom: number; lines?: number[] }
+
+interface FileRef { id: string; name?: string; type?: string }
+interface Score extends Partial<FileRef> {
+  kind: string; text?: string; breaks?: number[][]; items?: FileRef[];
+  points?: Point[]; links?: { line: number; ch: number; point: number }[];
+  systems?: Systems; crop?: Crop; pageCrop?: Record<number, Crop>; lockedPages?: Record<number, boolean | number>;
+  /** Page sizes, once drawn. */
+  pages?: any;
+}
+interface Video { kind?: string; id: string; url?: string; name?: string; track?: string }
+interface AltView { score?: Score | null; anchors?: Anchor[] }
 interface Piece {
-  id: string; title: string; score?: Score; anchors: Anchor[]; alt?: AltView;
+  id: string; title: string; score?: Score | null; anchors: Anchor[]; alt?: AltView;
   tracks: Track[]; segments?: unknown; linked?: boolean; verseCount?: number;
   /** Times that lost to another one on the same line and point, until someone settles it. */
   loose?: { t: number; pid?: string }[];
-  mapTrack?: string; noAutoStart?: unknown;
+  mapTrack?: string | null; noAutoStart?: unknown;
+  part?: string; note?: string; created?: number; updated?: number; used?: number; demo?: boolean;
+  videos?: Video[]; video?: Video; verses?: number[]; verseRow?: boolean; verse?: any;
+  /** Where the song came from (a playlist), where it was uploaded, and the version it started from. */
+  src?: any; pub?: any; sync?: { rev?: string | null; fp?: string; at?: number };
+  /** How it was last looked at on this device. */
+  userTrack?: string; activeTrack?: string | null; activeVideo?: string | null; showVideo?: boolean;
+  split?: boolean; noViews?: boolean; layoutChosen?: boolean; zoom?: number; compZoom?: number; vstate?: Record<string, any>; fresh?: boolean; tl?: any;
   /** Only while the song is open, never saved: see 03-track-timings and 10-linking. */
   _tOn?: string | null; _shared?: TimingSets; _tb?: Map<string, number> | null; _pair?: Set<string>;
 }
@@ -74,13 +125,40 @@ interface TextModel {
   repOf: Map<number, { src: number; rep: number; sec: number }>;
   repSec: Map<number, { src: number; lines: number[] }>; sameSec: Map<number, string>;
   prefixEnd: number[]; lineParts: Parts[]; timeParts: Parts[];
+  /** Lines of the text itself; the ones after it are copies. */
+  realCount: number;
+  /** Per line: who a label is for, marks around it, the voices of a section, a section's settings and tracks. */
+  partLbl: Parts[]; voiceLbl: string[]; marks: boolean[]; lblMarks: string[]; secVoice: Parts[]; secSet: any[]; secTracks: any[]; tagAt: any[];
+  inhPart: boolean[]; joinPrev: boolean[]; noteOff: any; withOf: number[];
+  emptySec: Set<number>; ebar: Map<number, number>; ebarOf: Map<number, number>; unused: Set<number>;
+  /** "[+]" groups: the segs that share the time of this one. */
+  mates: Map<number, number[]>;
+  /** The last routeSegs() result. */
+  _rt?: any;
 }
 /** How text parts and PDF points belong together (linkMaps). */
 interface LinkMaps { segPt: number[]; ptSeg: number[]; ptSegs: number[][]; jumps: Map<number, number>; isStart: (seg: number) => boolean }
 /** A section of the text, with the times of its lines (copySections). */
 interface TextSection { name: string; lines: number[]; src: { j: number; k: number; t: number }[] }
 
+/** An event of the page's own controls: `target` is always an element here. */
+type UiEvent = MouseEvent & KeyboardEvent & PointerEvent & InputEvent & TouchEvent & WheelEvent & { readonly target: HTMLInputElement };
+
 declare function tx(text: string, vars?: Vars): string;
 declare function txn(text: string, n: number, vars?: Vars): string;
 /** What "Clear times…" clears: this line, its section, this line and the ones below, or everything. */
 type ClearScope = 'line' | 'section' | 'from' | 'all';
+
+/* The other scripts of the page, not in TypeScript yet. */
+declare const PPI: any, PPF: any, PPUpdate: any, fflate: any;
+declare let tpDirty: any;
+interface Window { [name: string]: any }
+// Handlers written for UiEvent, on the page and on elements.
+interface Document {
+  addEventListener(type: string, fn: (e: UiEvent) => any, options?: boolean | AddEventListenerOptions): void;
+  removeEventListener(type: string, fn: (e: UiEvent) => any, options?: boolean | EventListenerOptions): void;
+}
+interface HTMLElement {
+  addEventListener(type: string, fn: (e: UiEvent) => any, options?: boolean | AddEventListenerOptions): void;
+  removeEventListener(type: string, fn: (e: UiEvent) => any, options?: boolean | EventListenerOptions): void;
+}

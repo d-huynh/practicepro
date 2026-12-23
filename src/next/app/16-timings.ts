@@ -136,7 +136,6 @@ function playBtn(t: number) {
 }
 function refreshGutter() {
   // raw text view: timings set with Next, Undo or the panel show up in it while it holds no typed changes
-  // @ts-expect-error rawTa comes from 19-text-editor.js, which is not in TypeScript yet
   if (rawTa?.isConnected) { if (rawTa.value.replace(/\s+$/, '') === rawBase) { const st = rawTa.selectionStart; rawBase = rawTextNow(); if (rawTa.value !== rawBase) { rawTa.value = rawBase; rawTa.setSelectionRange(st, st); } } return; }
   if (!lyricEditable() || !model) return;
   const bad = badTimes(), lim = onePassEnd();
@@ -290,7 +289,7 @@ function fillCopy(seg: number) {
   if (add.length) { piece.anchors = [...piece.anchors, ...add].sort(byT); edSegC = null; }
   return add.length;
 }
-function closeTimePop() { document.querySelector('.tpop')?.remove(); }
+function closeTimePop() { document.querySelector<HTMLElement>('.tpop')?.remove(); }
 function timePop(seg: number, anchor: Anchor | null) {
   closeTimePop();
   const pop = h('div', { class: 'tpop', role: 'dialog', 'aria-label': tx('Timing') });
@@ -354,17 +353,17 @@ function timePop(seg: number, anchor: Anchor | null) {
     : a0 && sf === a0 ? h('button', { type: 'button', class: 'btn', onclick: () => { stretchFrom = null; closeTimePop(); refreshGutter(); } }, tx('Cancel stretch')) : null;
   const cps = copySections(), cpBlk = cps.find(b => b.lines.includes(model.segs[seg]?.line));
   const cp = cpBlk && cps.some(b => b !== cpBlk && b.src.length) ? h('button', { type: 'button', class: 'btn', onclick: () => { closeTimePop(); copyTimingsSheet(cpBlk); } }, tx('Copy timings…')) : null;
-  pop.append(...[lbl, nowB, minus, plus, rm, sep, shf, st, sfBtn, cp, rr, clr].filter(Boolean), conf); show();
+  pop.append(...[lbl, nowB, minus, plus, rm, sep, shf, st, sfBtn, cp, rr, clr].filter(Boolean) as HTMLElement[], conf); show();
   pop.addEventListener('pointerdown', (e: Event) => e.preventDefault());
-  pop.dataset.seg = seg; document.body.append(pop);
+  pop.dataset.seg = seg as any; document.body.append(pop);
   // Running times: each button keeps the width of its widest time, so the buttons after it never shift.
-  for (const [b, k] of [[nowB, 'Now ({time})'], [st, 'Stretch to now ({time})']]) if (b) {
+  for (const [b, k] of [[nowB, 'Now ({time})'], [st, 'Stretch to now ({time})']] as [HTMLButtonElement | null, string][]) if (b) {
     const tx0 = b.textContent; b.textContent = tx(k, { time: fmt(Math.max(nowMs(), (audio.duration || 0) * 1000), true).replace(/\d/g, '0') });
     b.style.minWidth = b.offsetWidth + 'px'; b.textContent = tx0;
   }
   placePop(pop);
 }
-document.addEventListener('pointerdown', e => { if (!(e.target as Element).closest('.tpop, .gtime')) closeTimePop(); }, true);
+document.addEventListener('pointerdown', e => { if (!(e.target as Element).closest<HTMLElement>('.tpop, .gtime')) closeTimePop(); }, true);
 document.addEventListener('scroll', () => { const pop = document.querySelector<HTMLElement>('.tpop'); if (pop) placePop(pop); }, { capture: true, passive: true });
 function placePop(pop: HTMLElement) {
   const q = `[data-seg="${pop.dataset.seg}"]`, btn = (pop.classList.contains('ppop') && scoreEl.querySelector('.gpt' + q)) || scoreEl.querySelector('.gtime' + q) || scoreEl.querySelector('.gpt' + q); if (!btn) return closeTimePop();
@@ -412,7 +411,7 @@ function shiftSheet(a0: Anchor) {
   };
   const amt = h('input', { type: 'text', id: 'shAmt', autocomplete: 'off', placeholder: '-1.5', style: 'width:6em' });
   const q = (d: number) => h('button', { type: 'button', class: 'btn', onclick: () => go(d) }, (d > 0 ? '+' : '−') + Math.abs(d) / 1000 + ' s');
-  const typed = () => { const m = amt.value.trim().replace(',', '.').replace(/^[−–]/, '-').match(/^([+-]?)(.+)$/), ms = m ? typedMs(m[2]) : null; if (ms == null) return toast(tx('Type seconds like -1 or +0.5.')); go(m[1] === '-' ? -ms : ms); };
+  const typed = () => { const m = amt.value.trim().replace(',', '.').replace(/^[−–]/, '-').match(/^([+-]?)(.+)$/), ms = m ? typedMs(m[2]) : null; if (ms == null) return toast(tx('Type seconds like -1 or +0.5.')); go(m![1] === '-' ? -ms : ms); };
   amt.onkeydown = (e: KeyboardEvent) => { if (e.key === 'Enter') typed(); };
   openSheet(editFor ? tx('Shift times for {parts}', { parts: partsLabel(editFor) }) : tx('Shift times'),
     h('p', { class: 'muted small', style: 'margin:0' }, txn('Moves {n} timings, from this one ({time}) on, by the same amount. Untimed lines stay untimed.', n, { time: fmt(a0.t, true) })),
@@ -449,7 +448,7 @@ function clearTimes(seg: number, scope: ClearScope, blk?: { lines: number[] }) {
   toast((editFor ? txn('Cleared {n} timings for {parts}. Undo brings them back.', n, { parts: partsLabel(editFor) }) : txn('Cleared {n} timings. Undo brings them back.', n)), 4200);
 }
 // Next timing after index i that the current part follows.
-function nextFor(a: Anchor[], i: number, md: TextModel | null) { const p = partIn(md); let k = i + 1; while (k < a.length && !forPart(a[k], p, md)) k++; return k; }
+function nextFor(a: Anchor[], i: number, md: TextModel | null) { const p = partIn(md!); let k = i + 1; while (k < a.length && !forPart(a[k], p, md!)) k++; return k; }
 // After a section without words ([Intro]): where the words start. The singer's next timing, or an earlier line
 // that another part sings (S+A start the verse, T+B join later): the section ends there for everyone.
 function wordsAt(a: Anchor[], i: number, md: TextModel | null) {

@@ -68,3 +68,5 @@ export const song = (over = {}) => ({
 // No connection: the test server drops every request of this browser (tests/server.mjs). Playwright's own offline switch
 // makes the Safari engine fail the page load itself, before the service worker can answer.
 export const offline = context => context.addCookies([{ name: 'offline', value: '1', domain: 'localhost', path: '/' }]);
+// From now on the test server answers this browser with the app's next version ('new'), or with a half-published one ('half').
+export const release = (context, which) => context.addCookies([{ name: 'release', value: which, domain: 'localhost', path: '/' }]);

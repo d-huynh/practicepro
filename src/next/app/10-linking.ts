@@ -8,7 +8,7 @@ const viewAnchors = (p: Piece, v: View): Anchor[] => v.active ? p.anchors : (p.a
 function setViewAnchors(p: Piece, v: View, list: Anchor[]) { if (v.active) p.anchors = list; else p.alt!.anchors = list; }
 // Lyric segments take the score points one by one, in order. "@N" jumps to point N (counting goes on from there);
 // "@-" marks a line with no point of its own (it keeps its own timestamp and the score stays where it was).
-function linkMaps(sv: View, lsc: Score, md: TextModel): LinkMaps {
+function linkMaps(sv: View, lsc: Pick<Score, "links">, md: TextModel): LinkMaps {
   const pts = sv.score.points || [], n = pts.length, jumps = new Map<number, number>();
   if (lsc.links) for (const l of lsc.links) { const k = segOf({ line: l.line, ch: l.ch }, md); if (k >= 0 && l.point >= 0) jumps.set(k, l.point - 1); }
   else pts.forEach((q, i) => { if (Array.isArray(q.seg)) { const k = segOf({ line: q.seg[0], ch: q.seg[1] }, md); if (k >= 0 && !jumps.has(k)) jumps.set(k, i); } });

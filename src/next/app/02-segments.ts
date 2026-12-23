@@ -14,7 +14,7 @@ function cleanSegments(list: unknown): AudioRow[] | undefined {
 }
 // The segments laid out on the timeline, for a file of fileMs (unknown: NaN). Touching segments are merged.
 // A segment may name another file (src, appended audio) and its length (dur); otherwise it is the track's own file.
-function segLayout(list: PlayRow[] | undefined, fileMs: number): LaidRow[] {
+function segLayout(list: PlayRow[] | null | undefined, fileMs: number): LaidRow[] {
   const end0 = isFinite(fileMs) && fileMs > 0 ? fileMs : Infinity, out: LaidRow[] = [];
   for (const s of list?.length ? list : [{ from: 0 }] as PlayRow[]) {
     const end = s.dur! > 0 ? s.dur! : end0;

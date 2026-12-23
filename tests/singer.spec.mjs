@@ -95,6 +95,22 @@ test.describe('preparing a song', () => {
     const sys = await inApp(page, `pageSystems(piece.score, 0).map(s => [s.staves.length, (s.bars?.length || 1) - 1])`);
     expect(JSON.stringify(sys) + '\n').toMatchSnapshot('example-systems.json');
   });
+  test('page locks and margins stay after edits', async ({ page }) => {
+    await start(page); await openExample(page);
+    await page.locator('#editBtn').click();
+    await inApp(page, `(toggleLock(0), setPageCrop(0, { l: 0.1, r: 0.9, t: 0.05, b: 0.95 }))`);
+    const kept = async () => { const sc = (await stored(page, EXAMPLE)).score; return { locks: sc.lockedPages, crop: sc.crop, staves: sc.systems?.[0] }; };
+    await expect.poll(async () => (await kept()).crop?.l).toBe(0.1);
+    const was = await kept(); expect(was.locks).toEqual({ 0: 1 }); expect(was.crop).toEqual({ l: 0.1, r: 0.9, t: 0.05, b: 0.95 });
+    // Detection leaves a locked page alone; a moved point is a normal edit.
+    await inApp(page, `detectStaves([0])`); await expect(page.locator('#toast')).toContainText('locked');
+    await inApp(page, `(setPtEdit(true), selPoint = 2)`); await inApp(page, `$('#ptDelBtn').onclick()`);
+    await inApp(page, `savePiece(true)`); expect(await kept()).toEqual(was);
+    await page.reload(); await page.waitForFunction(() => window.PPBoot?.started()); await openExample(page);
+    expect(await kept()).toEqual(was); expect(await inApp(page, `[pageLocked(0), cropOf(piece.score, 0).l]`)).toEqual([true, 0.1]);
+    // They also travel with a shared song.
+    expect(await inApp(page, `(j => [j.score.lockedPages, j.score.crop])(mapJSON(piece))`)).toEqual([was.locks, was.crop]);
+  });
 });
 
 // The online storage, played by the test: one playlist with the example song.
@@ -139,6 +155,37 @@ test.describe('playlists', () => {
     await pw.fill('wrong'); await pw.press('Enter'); await expect(page.locator('body')).toContainText('Wrong password');
     await pw.fill('secret'); await pw.press('Enter');
     await expect(page.locator('.lib-inner').first()).toContainText('Online song');
+  });
+});
+
+test.describe('a newer version of a playlist song', () => {
+  test.use({ serviceWorkers: 'block' });
+  // The song on the device, then a new version of it online (another title), and the playlist opened again.
+  async function newer(page, change) {
+    await start(page); const o = await online(page), open = async () => { await page.goto('about:blank'); await page.goto('./#pl=' + CODE); await expect(page.locator('.lib-inner').first()).toContainText('Online song'); };
+    await open(); await page.getByText('Online song').first().click();
+    await expect.poll(async () => (await stored(page, 'online-song'))?.title).toBe('Online song');
+    await expect(page.locator('#toast')).toContainText('is ready');
+    if (change) await page.evaluate(async () => { const p = await PP.idb.get('pieces', 'online-song'); p.title = 'Mine now'; p.updated = Date.now(); await PP.idb.put('pieces', p); });
+    const at = Date.now() + 60000;
+    Object.assign(o.j, { title: 'Second version', rev: 'r2', updated: new Date(at).toISOString() }); Object.assign(o.pl.songs[0], { v: 'v2', updated: at });
+    await open(); const sync = page.locator('.pl-row .pl-sync').first(); await expect(sync).toBeVisible();
+    expect((await stored(page, 'online-song')).title).toBe(change ? 'Mine now' : 'Online song');   // nothing changes without a tap
+    await sync.click();
+    return o;
+  }
+  const titles = page => page.evaluate(async () => (await PP.idb.all('pieces')).filter(p => !p.demo).map(p => p.title).sort());
+  test('replaces an unchanged copy after a tap', async ({ page }) => {
+    const o = await newer(page);
+    await expect.poll(() => titles(page)).toEqual(['Second version']);
+    expect((await stored(page, 'online-song')).anchors.length).toBe(o.j.anchors.length);
+  });
+  for (const [pick, want] of [['Keep mine', ['Mine now']], ['Keep both', ['Mine now', 'Second version']]]) test(`asks when the copy was changed: ${pick}`, async ({ page }) => {
+    await newer(page, true);
+    await page.locator('.sheet button', { hasText: pick }).first().click();
+    await expect(page.locator('#sheet')).toBeHidden();
+    // The own copy gets the date in its name.
+    await expect.poll(async () => (await titles(page)).map(t => t.replace(/ \(\d{4}-\d\d-\d\d \d\d:\d\d\)$/, ''))).toEqual(want);
   });
 });
 

@@ -1,5 +1,5 @@
 // The app as a singer uses it.
-import { test, expect, offline, start, inApp, openSong, openExample, stored, song, EXAMPLE } from './helpers.mjs';
+import { test, expect, offline, release, start, inApp, openSong, openExample, stored, song, EXAMPLE } from './helpers.mjs';
 
 test('first start shows the example song', async ({ page }) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
@@ -76,4 +76,32 @@ test('starts and opens a song without a connection', async ({ page, context }) =
   await expect(page.locator('#pieceList')).toContainText('Jingle Bells');
   await openExample(page);
   await expect(page.locator('.page canvas').first()).toBeVisible();
+});
+
+test('an update never mixes two versions and leaves the songs alone', async ({ page, context }) => {
+  await start(page);
+  await page.evaluate(s => PP.idb.put('pieces', s), song());
+  const saved = () => page.evaluate(async () => ({ pieces: await PP.idb.all('pieces'), media: (await PP.idb.all('media')).map(m => [m.id, m.blob.size]) }));
+  await page.evaluate(() => navigator.serviceWorker.ready); const was = await saved();
+  // Which version the page and its program come from: both old or both new, never one of each.
+  const runs = () => page.evaluate(() => !window.PPBoot?.started() ? 'loading' : [document.querySelector('meta[name=release]')?.content || 'old', self.__release || 'old'].join('+')).catch(() => 'loading');
+  const ready = () => page.waitForFunction(() => window.PPBoot?.started() && document.querySelector('#pieceList li'));
+  await page.reload(); await ready(); expect(await runs()).toBe('old+old');
+
+  await release(context, 'half');
+  await page.reload(); await ready();
+  // The half-published version is tried and refused.
+  expect(await page.evaluate(async () => {
+    const r = await navigator.serviceWorker.getRegistration(); await r.update().catch(() => {});
+    const w = r.installing; if (w) await new Promise(ok => { const look = () => { if (w.state !== 'installing') ok(); }; w.addEventListener('statechange', look); look(); });
+    return !!r.waiting;
+  })).toBe(false);
+  await page.reload(); await ready(); expect(await runs()).toBe('old+old');
+
+  await release(context, 'new');
+  const seen = new Set();
+  await page.reload();
+  await expect.poll(async () => { const v = await runs(); seen.add(v); return v; }, { intervals: [50], timeout: 20000 }).toBe('new+new');
+  expect([...seen].filter(v => !['old+old', 'new+new', 'loading'].includes(v))).toEqual([]);
+  await ready(); expect(await saved()).toEqual(was);
 });

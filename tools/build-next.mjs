@@ -36,15 +36,18 @@ const parts = names.map(f => {
 rmSync(out, { recursive: true, force: true }); mkdirSync(out);
 cpSync('example.zip', join(out, 'demo-song.zip'));   // the current app's service worker would keep a file named example.zip
 for (const f of ['icons', 'vendor', 'themes.css', 'app.css', 'config.js']) cpSync(f, join(out, f), { recursive: true });
-const own = s => s.replace(/(['"`])pp\./g, '$1pn.').replace(/(['"`])pp-\1/g, '$1pn-$1').replaceAll("indexedDB.open('practicepro'", "indexedDB.open('practicenxt'")
-  .replace(/(['"`])admin\.html/g, '$1#').replaceAll("location.replace('#')", 'void 0')
+// Both kinds of quotes: taking the types away turns '…' into "…".
+const own = s => s.replace(/(['"`](?:k:)?)pp\./g, '$1pn.').replace(/(['"`])pp-\1/g, '$1pn-$1').replace(/indexedDB\.open\((['"`])practicepro\1/g, 'indexedDB.open($1practicenxt$1')
+  .replace(/(['"`])admin\.html/g, '$1#').replace(/location\.replace\((['"`])#\1\)/g, 'void 0')
   .replace(/example(\\?)\.zip/g, 'demo-song$1.zip');   // no online storage page here
 function put(f, s) {
   s = own(s);
-  for (const bad of [/(localStorage|sessionStorage)[^\n]{0,40}['"`]pp\./, /caches[^\n]{0,40}['"`]pp-/, /indexedDB\.open\('practicepro'/, /['"`]admin\.html/]) if (bad.test(s)) fail(`${f} would use the current app's storage: ${bad}`);
+  for (const bad of [/(localStorage|sessionStorage)[^\n]{0,40}['"`]pp\./, /caches[^\n]{0,40}['"`]pp-/, /indexedDB\s*\.\s*open\(\s*['"`]practicepro['"`]/, /['"`]admin\.html/]) if (bad.test(s)) fail(`${f} would use the current app's storage: ${bad}`);
   writeFileSync(join(out, f), s);
 }
-put('app.js', "(() => {\n'use strict';\n" + parts.join('') + '})();\n');
+const app = "(() => {\n'use strict';\n" + parts.join('') + '})();\n';
+if (!/indexedDB\.open\((['"`])practicenxt\1/.test(own(app))) fail('app.js does not open the preview version\'s own database');
+put('app.js', app);
 for (const f of ['theme.js', 'i18n.js', 'format.js', 'cloud.js']) put(f, read(f));
 put('preview.js', read('src/next/preview.js'));
 put('sw.js', read('sw.js'));
