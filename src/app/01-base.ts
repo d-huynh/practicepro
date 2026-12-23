@@ -29,6 +29,15 @@ let toastTimer: number | undefined;
 /* Dan 2026-12-21: while a staff or text box is picked in Edit › Systems, the message sits at the top or the bottom edge of
    the score pane (whichever is farther from the picked box), centred on the pane, out of the way of what is edited. */
 let lastPick: any = null;   // { n, y (page fraction), t }: the staff or text box picked last in Edit › Systems
+// The part of an element that is on screen: its box cut down by the window and every scrolling or clipping parent.
+function visibleBox(el: Element) {
+  const r = el.getBoundingClientRect(), b = { left: Math.max(r.left, 0), top: Math.max(r.top, 0), right: Math.min(r.right, innerWidth), bottom: Math.min(r.bottom, innerHeight) };
+  for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
+    if (getComputedStyle(e).overflowY === 'visible') continue;
+    const q = e.getBoundingClientRect(); b.left = Math.max(b.left, q.left); b.top = Math.max(b.top, q.top); b.right = Math.min(b.right, q.right); b.bottom = Math.min(b.bottom, q.bottom);
+  }
+  return b;
+}
 function toastPlace(t: any) {
   t.style.left = t.style.top = t.style.bottom = t.style.transform = '';
   if (!staffOn()) return;
@@ -37,9 +46,7 @@ function toastPlace(t: any) {
   if (sel) { const r = sel.getBoundingClientRect(); cy = (r.top + r.bottom) / 2; }
   else if (lastPick && Date.now() - lastPick.t < 15000) { const r = scoreEl.querySelector(`.page[data-p="${lastPick.n}"]`)?.getBoundingClientRect(); if (r) cy = r.top + lastPick.y * r.height; }
   if (cy == null) return;
-  // The visible part of the pane: the score's box cut down by every scrolling or clipping parent.
-  const pr = scoreEl.getBoundingClientRect(); let top = Math.max(pr.top, 0), bot = Math.min(pr.bottom, innerHeight);
-  for (let e = scoreEl.parentElement; e && e !== document.body; e = e.parentElement) { const o = getComputedStyle(e).overflowY; if (o === 'visible') continue; const r = e.getBoundingClientRect(); top = Math.max(top, r.top); bot = Math.min(bot, r.bottom); }
+  const pr = scoreEl.getBoundingClientRect(), { top, bottom: bot } = visibleBox(scoreEl);
   if (bot - top < 200 || cy < top || cy > bot) return;
   const up = cy > (top + bot) / 2;
   t.style.left = (pr.left + pr.width / 2) + 'px'; t.style.transform = 'translateX(-50%)';

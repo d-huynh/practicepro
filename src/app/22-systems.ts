@@ -529,9 +529,9 @@ function uncountedBars() {
 function renderStCtx() {
   const el: any = stSelEl(); if (!el || stDraw) return;
   const { n, si, k, j } = stSel, pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!pg) return;
-  // On a tilted scan: clear of the box where the tool bar is (a staff's: along its left half).
-  const c = cropOf(piece.score, n), lean = j == null ? [c.l, (c.l + c.r) / 2].map(x => lyRise(el, x)) : [lyRise(el, stSel.tx ?? c.l)];
-  const top = el.y + Math.min(...lean), bot = el.y + el.h + Math.max(...lean), below = bot < 0.86, gap = j == null ? 6 : 34;   // clear of a text line's outside handles
+  // On a tilted scan: clear of the leaning box where the tool bar is (a staff: along all of it).
+  const c = cropOf(piece.score, n), lean = j == null ? [c.l, c.r].map(x => lyRise(el, x)) : [lyRise(el, stSel.tx ?? c.l)];
+  const top = el.y + Math.min(...lean), bot = el.y + el.h + Math.max(...lean), gap = j == null || lyBar ? 8 : 34;   // clear of a text line's outside handles, except while its voices are picked
   const b = (label: string, fn: any, cls?: string) => h('button', { type: 'button', class: 'btn' + (cls ? ' ' + cls : ''), onclick: (e: UiEvent) => { e.stopPropagation(); fn(e.currentTarget); } }, label);
   if (lyBar && lyBar.l !== el) lyBar = null;
   const items = lyBar ? partsBarItems(piece.score!.systems![n][si], el, c) : j == null ? [
@@ -546,16 +546,35 @@ function renderStCtx() {
     b(tx('Add a line below'), () => addLineBelow(n, si, k, j)),
     b(tx('Remove'), () => { stSel = null; editStaff(n, si, (st: Staff[], s2: any) => { const own = k === '' ? s2 : st[k]; if (!own?.ly) return; own.ly.splice(j, 1); if (!own.ly.length) delete own.ly; }); }, 'danger')
   ];
-  pg.append(h('div', { class: 'stctx' + (lyBar ? ' lybar' : ''), role: 'toolbar', 'aria-label': lyBar ? tx('Sung by') : j == null ? tx('Staff tools') : tx('Text line tools'),
-    'data-tx': j != null && stSel.tx != null ? stSel.tx : '',
-    style: `left:calc(${c.l * 100}% + 4px);` + (below ? `top:calc(${bot * 100}% + ${gap}px)` : `bottom:calc(${(1 - top) * 100}% + ${gap}px)`) },
-    ...items, lyBar ? null : h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Close'), onclick: (e: UiEvent) => { e.stopPropagation(); stSel = null; renderStaves(); } }, '✕')));
-  // A line of text tapped at x: the bar starts near there (kept on the page).
-  const bar = pg.lastElementChild, x = parseFloat(bar.dataset.tx);
-  if (bar.classList.contains('stctx') && !isNaN(x)) {
-    const W = pg.offsetWidth, w = bar.offsetWidth, px = Math.max(4, Math.min(W - w - 4, x * W - 40));
-    bar.style.left = px + 'px';
-  }
+  const bar = h('div', { class: 'stctx' + (lyBar ? ' lybar' : ''), role: 'toolbar', 'aria-label': lyBar ? tx('Sung by') : j == null ? tx('Staff tools') : tx('Text line tools') },
+    ...items, lyBar ? null : h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Close'), onclick: (e: UiEvent) => { e.stopPropagation(); stSel = null; renderStaves(); } }, '✕'));
+  placeStCtx(bar, pg, n, top, bot, gap, gap, stSel.tx ?? c.l);
+}
+/* The tool bar of a picked staff, line of text or bar opens at the finger (Dan 2026-12-23): centred on the tap, right
+   under the picked thing, or above it when that is nearer or there is no room below. Something tall (a bar through all
+   the staves of a system) would put it far away: then it opens just under the finger.
+   top, bot: the picked thing on page n, as page fractions; x: where to open when it was not picked by a tap. */
+let stTap: any = null;   // the last tap on a page: { n, x, y } as page fractions
+scoreEl.addEventListener('pointerdown', (e: UiEvent) => {
+  const pg = e.target.closest<HTMLElement>('.page[data-p]'); if (!pg || !staffOn() || e.target.closest<HTMLElement>('.stctx')) return;
+  const r = pg.getBoundingClientRect(); stTap = { n: +pg.dataset.p!, x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+}, true);
+function placeStCtx(bar: HTMLElement, pg: HTMLElement, n: number, top: number, bot: number, gapUp: number, gapDown: number, x: number) {
+  pg.append(bar);
+  const r = pg.getBoundingClientRect(), v = visibleBox(pg), W = r.width, H = r.height, FAR = 90, EDGE = 4;
+  // What can be seen of the page, in page pixels. Scrolled out of sight: the whole page.
+  let L = v.left - r.left, R = v.right - r.left, T = v.top - r.top, B = v.bottom - r.top;
+  if (R - L < 120) { L = 0; R = W; }
+  if (B - T < 120 || bot * H < T || top * H > B) { T = 0; B = H; }
+  bar.style.maxWidth = R - L - 2 * EDGE + 'px';
+  const w = bar.offsetWidth, hgt = bar.offsetHeight, tap = stTap?.n === n ? stTap : null, onIt = tap && tap.y * H > top * H - 24 && tap.y * H < bot * H + 24;
+  const up = top * H - gapUp - hgt, down = bot * H + gapDown, fits = (y: number) => y >= T + EDGE && y + hgt <= B - EDGE;
+  const ty = onIt ? tap.y * H : bot * H, dUp = ty - up - hgt, dDown = down - ty;
+  let y = fits(down) && (dDown <= dUp + 20 || !fits(up)) ? down : fits(up) ? up : null;
+  if (onIt && (y == null || (y === down ? dDown : dUp) > FAR)) y = fits(ty + 28) ? ty + 28 : fits(ty - 28 - hgt) ? ty - 28 - hgt : y;
+  y ??= Math.max(T + EDGE, Math.min(B - EDGE - hgt, down));
+  bar.style.top = y + 'px';
+  bar.style.left = Math.max(L + EDGE, Math.min(R - EDGE - w, (tap ? tap.x : x) * W - w / 2)) + 'px';
 }
 /* Dan 2026-12-21: a text box added or moved by hand: where its words start and end is looked for (the same reading of
    the page as Detect) and shown dashed while the box stays picked. Letting go of the box uses it (the box hugs those
@@ -1175,15 +1194,18 @@ function partsBarItems(sy: StaffSystem, el: any, c: Crop) {
   const close = () => { lyBar = null; stSel = null; };
   const tg = (label: string, on: boolean, fn: any, aria?: string | undefined) => h('button', { type: 'button', class: 'btn tog', 'aria-pressed': String(!!on), ...(aria && { 'aria-label': aria, title: aria }), onclick: (e: UiEvent) => { e.stopPropagation(); fn(); } }, label);
   const bar = voiceChoices(pick, (v, done) => { if (done) close(); setLyParts(n, si, k, j, S.i, v.length ? normParts(v) : done ? 'SATB' : ''); }).map(x => tg(x.label, x.k ? x.on : now === 'SATB' && !pick.more, x.pick, x.name));
-  return [
+  // Two rows, so nothing has to be scrolled into view (Dan 2026-12-23): single voices on top, whole choices below.
+  const row = (...l: any[]) => h('div', { class: 'lyrow' }, ...l.filter(Boolean));
+  return [row(
     secs.length > 1 ? h('span', { class: 'small muted', style: 'align-self:center;padding:0 4px' }, S.i ? tx('After split {n}', { n: S.i }) : tx('Start')) : null,
-    S.i === 0 ? tg(tx('Auto'), cur == null, () => { close(); setLyParts(n, si, k, j, 0, null); }, k === '' ? tx('Automatic: {parts}', { parts: lyPN(autoParts(sy, k, el)) }) : tx('Like its staff: {parts}', { parts: lyPN(autoParts(sy, k, el)) })) : null,
     // The voices singing it now (Automatic ones too) are pressed.
-    ...bar.slice(0, 4),   // More… right after S A T B: on a phone the row's end is out of sight
+    ...bar.slice(0, 4),
     tg(tx('More…'), pick.more!, () => { lyBar.more = !pick.more; renderStaves(); }, tx('Pick several voices')),
-    ...bar.slice(4),
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('All settings of this line'), title: tx('All settings of this line'), onclick: (e: UiEvent) => { e.stopPropagation(); close(); lyricLineSheet(n, si, k, j, S.i); } }, '⋯'),
-    h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Done'), title: tx('Done'), onclick: (e: UiEvent) => { e.stopPropagation(); close(); renderStaves(); } }, '✓')].filter(Boolean);
+    h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Done'), title: tx('Done'), onclick: (e: UiEvent) => { e.stopPropagation(); close(); renderStaves(); } }, '✓')),
+  row(
+    S.i === 0 ? tg(tx('Auto'), cur == null, () => { close(); setLyParts(n, si, k, j, 0, null); }, k === '' ? tx('Automatic: {parts}', { parts: lyPN(autoParts(sy, k, el)) }) : tx('Like its staff: {parts}', { parts: lyPN(autoParts(sy, k, el)) })) : null,
+    ...bar.slice(4))];
 }
 function toolOutside(e: UiEvent) { if (!e.target.closest<HTMLElement>('#toolMenu') && !(toolMenu as any).btn?.contains(e.target)) closeToolMenu(); }
 function toolEsc(e: UiEvent) { if (e.key === 'Escape') closeToolMenu(); }

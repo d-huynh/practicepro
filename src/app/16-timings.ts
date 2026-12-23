@@ -367,11 +367,12 @@ document.addEventListener('pointerdown', e => { if (!(e.target as Element).close
 document.addEventListener('scroll', () => { const pop = document.querySelector<HTMLElement>('.tpop'); if (pop) placePop(pop); }, { capture: true, passive: true });
 function placePop(pop: HTMLElement) {
   const q = `[data-seg="${pop.dataset.seg}"]`, btn = (pop.classList.contains('ppop') && scoreEl.querySelector('.gpt' + q)) || scoreEl.querySelector('.gtime' + q) || scoreEl.querySelector('.gpt' + q); if (!btn) return closeTimePop();
-  // Below the whole line (or above it near the bottom), so the words of the line stay visible.
-  const r = (btn.closest('.line') || btn).getBoundingClientRect(), w = pop.offsetWidth, hgt = pop.offsetHeight, vw = document.documentElement.clientWidth;
+  // Below the whole line (or above it near the bottom), so the words of the line stay visible. A line that takes
+  // several rows would put it far from the tapped time: then right below (above) the button.
+  const b = btn.getBoundingClientRect(), l = (btn.closest('.line') || btn).getBoundingClientRect(), r = { top: b.top - l.top > 50 ? b.top : l.top, bottom: l.bottom - b.bottom > 50 ? b.bottom : l.bottom }, w = pop.offsetWidth, hgt = pop.offsetHeight, vw = document.documentElement.clientWidth;
   if (r.bottom < 0 || r.top > window.innerHeight) { pop.style.visibility = 'hidden'; return; }
   pop.style.visibility = '';
-  pop.style.left = Math.max(8, Math.min(vw - w - 8, btn.getBoundingClientRect().left)) + 'px';
+  pop.style.left = Math.max(8, Math.min(vw - w - 8, b.left)) + 'px';
   const bot = main.getBoundingClientRect().bottom || window.innerHeight;
   pop.style.top = (r.bottom + 4 + hgt > bot - 8 ? Math.max(8, r.top - hgt - 4) : r.bottom + 4) + 'px';
 }

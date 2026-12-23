@@ -379,4 +379,24 @@ test.describe('the voice picker', () => {
     await inApp(page, `partsBar(0, 0, 0, 0)`); await tap('More…'); await tap('A'); await tap('T');
     expect(await parts()).toEqual(['SAT']); await expect(page.locator('.lybar')).toHaveCount(1);
   });
+  for (const zoomed of [false, true]) test(`the tool bars on the score open at the tap${zoomed ? ', zoomed in too' : ''}`, async ({ page }) => {
+    await start(page); await openExample(page);
+    await page.locator('#editBtn').click();
+    await inApp(page, `(isLyrics() && switchView(), setTab('systems'))`);
+    await expect.poll(() => inApp(page, `isPages() && !!document.querySelector('.page')`)).toBe(true);
+    await inApp(page, `(piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: .16, h: .06, ly: [{ y: .23, h: .015 }] }, { c: 'ba', p: 'TB', y: .25, h: .06 }] }] }, renderStaves())`);
+    if (zoomed) await inApp(page, `(setZoom(2.5), main.scrollLeft = 500, renderStaves())`);
+    // Taps the picked thing in the middle of the screen, then measures its tool bar.
+    const at = async sel => {
+      const p = await page.evaluate(q => { const el = document.querySelector(q); el.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = el.getBoundingClientRect(); return { x: innerWidth * .6, y: r.top + r.height / 2 }; }, sel);
+      await page.mouse.click(p.x, p.y); const b = await page.locator('.stctx').boundingBox(), W = await page.evaluate(() => innerWidth);
+      expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(W);
+      expect(b.x).toBeLessThanOrEqual(p.x); expect(b.x + b.width).toBeGreaterThanOrEqual(p.x);
+      expect(Math.max(b.y - p.y, p.y - b.y - b.height)).toBeLessThanOrEqual(120);
+    };
+    await at('.staff[data-p="TB"]'); await inApp(page, `(stSel = null, renderStaves())`);
+    await at('.lyline'); await page.locator('.stctx .btn', { hasText: 'Sung by' }).click();
+    const rows = await page.locator('.lybar .lyrow').evaluateAll(l => l.map(r => [r.scrollWidth <= r.clientWidth, r.offsetHeight < 60]));
+    expect(rows).toEqual([[true, true], [true, true]]);
+  });
 });

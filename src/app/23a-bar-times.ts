@@ -188,17 +188,17 @@ const barSigns = (sy: StaffSystem, i: number) => { const o = sy.mt?.find(x => x.
 function renderBarCtx() {
   const x = pickedBar(); if (!x) { barPick = null; return; }
   const pg = scoreEl.querySelector(`.page[data-p="${x.n}"]`), sy = pickedSys()!; if (!pg) return;
-  const A = sy.staves[0], B = sy.staves[sy.staves.length - 1], b = sy.bars!, c = cropOf(piece.score, x.n), top = staffLines(A, b[x.i])[0], bot = staffLines(B, b[x.i])[1], below = sysBot(sy) < 0.86;
+  const A = sy.staves[0], B = sy.staves[sy.staves.length - 1], b = sy.bars!, top = staffLines(A, b[x.i])[0], bot = staffLines(B, b[x.i])[1];
   pg.append(h('div', { class: 'sybarpick', 'aria-hidden': 'true', style: `left:${b[x.i] * 100}%;width:${(b[x.i + 1] - b[x.i]) * 100}%;top:${top * 100}%;height:${(bot - top) * 100}%` }));
   const btn = (label: string, fn: any, more = {}) => h('button', { type: 'button', class: 'btn', ...more, onclick: (e: UiEvent) => { e.stopPropagation(); fn(); } }, label);
   // Clear of the times under the system.
   const gap = barTimesOn() ? 46 : 6;
-  pg.append(h('div', { class: 'stctx barctx', role: 'toolbar', 'aria-label': tx('Bar tools'), style: `left:calc(${c.l * 100}% + 4px);` + (below ? `top:calc(${bot * 100}% + ${gap}px)` : `bottom:calc(${(1 - top) * 100}% + 24px)`) },
+  placeStCtx(h('div', { class: 'stctx barctx', role: 'toolbar', 'aria-label': tx('Bar tools') },
     h('b', { class: 'barnum' }, x.off ? tx('Bar not counted') : tx('Bar {n}', { n: x.num })),
     btn(x.m || tx('Meter'), barSheet, { 'aria-label': tx('Meter') + (x.m ? ': ' + x.m : '') }),
     btn(x.q ? tempoText(x.q, x.u) : tx('Tempo'), barSheet, { 'aria-label': tx('Tempo') + (x.q ? ': ' + tempoText(x.q, x.u) : '') }),
     btn(tx('Not counted'), () => toggleBar(x.n, x.si, x.i), { class: 'btn tog', 'aria-pressed': String(x.off) }),
-    h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Close'), onclick: (e: UiEvent) => { e.stopPropagation(); barPick = null; renderStaves(); } }, '✕')));
+    h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Close'), onclick: (e: UiEvent) => { e.stopPropagation(); barPick = null; renderStaves(); } }, '✕')), pg, x.n, top, bot, 24, gap, (b[x.i] + b[x.i + 1]) / 2);
 }
 // Changes the picked bar's own meter or tempo; undefined takes that part off again (one step for Undo).
 function setBarMark(ch: Partial<BarMark>) {
