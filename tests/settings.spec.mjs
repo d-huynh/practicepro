@@ -72,10 +72,11 @@ test('every setting the app reads has its default in settings.js', async ({ page
   expect(await page.evaluate(l => l.filter(k => PP.ls.get(k) === undefined), [...names])).toEqual([]);
 });
 
-test('the message on top of the library changes the real settings and stays folded', async ({ page }) => {
+test('the message on top of the library changes the real settings and starts folded', async ({ page }) => {
   await start(page);
   let s2; const news = page.locator('#libNews'), body = news.locator('.news-body');
-  await expect(body).toBeVisible();
+  await expect(news.locator('summary')).toBeVisible(); await expect(body).toBeHidden();   // starts folded
+  await news.locator('summary').click();
   await expect(page.locator('#news-staffFollow')).toBeChecked(); await expect(page.locator('#news-scrollDriftFrom')).toBeHidden();
   await page.locator('#news-scrollAlong').check(); await page.locator('#news-scrollDrift').check();
   await page.locator('#news-scrollDriftFrom').fill('50');
@@ -94,10 +95,11 @@ test('the message on top of the library changes the real settings and stays fold
   s2 = await kept(page); expect(s2.scrollMsX).toBeUndefined(); expect(s2.scrollMsY).toBe('100');
   await page.locator('label[for=opt-scrollAlong]').click(); await page.locator('#sheet .sheet-head button').click();
   await expect(page.locator('#news-scrollAlong')).not.toBeChecked(); await expect(page.locator('#news-scrollDrift')).toBeChecked();
-  // Folded, also after opening the app again; a newer message unfolds.
-  await news.locator('summary').click(); await expect(body).toBeHidden();
-  await again(page); await expect(news.locator('summary')).toBeVisible(); await expect(body).toBeHidden();
-  await put(page, { newsFolded: 'older' }); await again(page); await expect(body).toBeVisible();
+  // Folded or not is remembered; a newer message starts folded.
+  await page.waitForFunction(() => history.state?.pp !== 'sheet');   // the closed sheet's step back is done
+  await again(page); await expect(body).toBeVisible();
+  await news.locator('summary').click(); await expect(body).toBeHidden(); await again(page); await expect(body).toBeHidden();
+  await put(page, { newsOpen: 'older' }); await again(page); await expect(news.locator('summary')).toBeVisible(); await expect(body).toBeHidden();
 });
 
 test('sideways and up/down scrolling keep their own speed', async ({ page }) => {

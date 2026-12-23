@@ -61,10 +61,12 @@ button { touch-action: manipulation; cursor: pointer; }
 .piece-item .pi-main { flex: 1; min-width: 0; }
 .piece-item .pi-title { font-weight: 700; font-size: 1.05rem; }
 .pi-upd { display: block; color: var(--muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
-/* What's new, on top of the library */
-.news { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 12px; }
-.news > summary { cursor: pointer; font-weight: 700; padding: 11px 14px; }
-.news-body { display: flex; flex-direction: column; gap: 12px; padding: 2px 14px 14px; }
+/* What's new, on top of the library: a line of text; unfolded, a small panel below it. No frames (Dan) */
+.news > summary { cursor: pointer; font-size: .92rem; font-weight: 600; color: var(--accent); padding: 4px 2px; width: fit-content; margin-inline: auto; text-align: center; }
+.news-body { display: flex; flex-direction: column; gap: 12px; margin-top: 6px; padding: 12px 14px; background: var(--raise); border-radius: 12px; font-size: .95rem; }
+.news-body .opt { border: 0; border-radius: 0; padding: 5px 0; }
+.news-body .field > div:not(.segctl) { padding-inline: 0 !important; }
+.news-body .segctl { background: color-mix(in srgb, var(--ink) 9%, transparent); align-self: flex-start; }
 details.adv { border-top: 1px solid var(--line); padding-top: 10px; }
 details.adv > summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
 details.adv[open] { display: flex; flex-direction: column; gap: 14px; }
