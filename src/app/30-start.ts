@@ -155,7 +155,7 @@ $('#ptSysBtn').onclick = (e: UiEvent) => {
   if (!Object.values(piece?.score?.systems || {}).some(l => l.length)) return toast(tx('No systems found yet. Detect them first: Page › Detect.'), 5000);
   // Always a menu, so one stray tap adds nothing (Dan). Every choice only fills in systems without a point at their start.
   const items = pageRanges(v, addSystemPoints, null, tx('All missing systems'));
-  toolMenu(e.currentTarget as HTMLButtonElement, pageNums().length > 1 ? items : items.slice(-1));
+  toolMenu(e.currentTarget as HTMLButtonElement, pageNums().length > 1 ? items : items.slice(-1), tx('Add a point at the start of each system that has none there. Locked pages are skipped.'));
 };
 async function addSystemPoints(every: any[]) {
   const sc = piece.score, btn = $('#ptSysBtn'), only = every.length === 1 ? every[0] : null;
@@ -217,7 +217,7 @@ function setZoom(z: number, fx?: number | null | undefined, fy?: number | null |
   const cx = main.scrollLeft + mx, cy = main.scrollTop + my, r = z / zoom;
   zoom = z; scoreEl.style.setProperty('--zoom', zoom);
   main.scrollLeft = cx * r - mx; main.scrollTop = cy * r - my;
-  lastUserScroll = Date.now(); updateZoomLbl(); wakeZoom();
+  lastUserScroll = Date.now(); dropView(main); regrip.add(main); updateZoomLbl(); wakeZoom();
   if (piece) { piece.zoom = zoom; saveVState(); }
   clearTimeout(zoomT); zoomT = setTimeout(() => { if (pdfDoc) drawPdfPages(++renderToken); }, 350);
 }
@@ -248,7 +248,7 @@ function setCompZoom(z: number, fx?: number | null | undefined, fy?: number | nu
   const cx = compMain.scrollLeft + mx, cy = compMain.scrollTop + my, r = z / compZoom;
   compZoom = z; compEl.style.setProperty('--zoom', compZoom);
   compMain.scrollLeft = cx * r - mx; compMain.scrollTop = cy * r - my;
-  compUserScroll = Date.now(); updateCompZoomLbl(); wakeCompZoom();
+  compUserScroll = Date.now(); dropView(compMain); regrip.add(compMain); updateCompZoomLbl(); wakeCompZoom();
   if (piece) { piece.compZoom = compZoom; savePiece(); }
   clearTimeout(compZoomT); compZoomT = setTimeout(() => { if (compPdf) drawCompPdf(++compToken); }, 350);
 }

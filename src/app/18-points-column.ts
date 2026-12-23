@@ -331,7 +331,7 @@ $('#ptSecBtn').onclick = (e: UiEvent) => {
   const k = selPoint; if (k == null || !points()[k]) return;
   const { lv, sv } = viewsOf(piece), md = lv ? lyricModel(lv.score) : null;
   const names = sectionNames(md, md ? sectionPlace(k, md, linkMaps(sv!, lv!.score, md)).at : 0);
-  toolMenu(e.currentTarget as HTMLButtonElement, names.map(n => [n, () => sectionFromPoint(k, n)]));
+  toolMenu(e.currentTarget as HTMLButtonElement, names.map(n => [n, () => sectionFromPoint(k, n)]), tx('Start a new section of the text at point {n}', { n: k + 1 }) + '.');
 };
 /* ---------- Bar numbers typed in the text: the line goes to the PDF point in that bar ---------- */
 // The bar each point stands in (null = not known) and the last bar known. Counting stops at the first system whose bars

@@ -163,7 +163,7 @@ function compTick(t: number, force?: boolean | undefined) {
   const pg = compEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
   if (compMarker.parentNode !== pg) pg.append(compMarker);
   compMarker.classList.toggle('oth', oi >= 0);
-  const end = phraseEnd(a, oi >= 0 ? oi : i), band: any = oi >= 0 ? null : curStaff(cur, piece.alt?.score);
+  const end = phraseEnd(a, oi >= 0 ? oi : i, piece.alt?.score), band: any = oi >= 0 ? null : curStaff(cur, piece.alt?.score);
   placeMarker(compMarker, cur, piece.alt?.score, oi >= 0 ? othBand(cur, piece.alt?.score) : band);
   showStaffHl(compStaffHlEl, pg, band);
   showLyHls(compLyHlEls, pg, lyricBands(cur, piece.alt?.score, t), cur.pt?.[0]);
