@@ -229,10 +229,12 @@ button.ttl:hover { background: var(--raise); }
 button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 /* Voice staves of the selected point (Edit › Systems): one band per staff; label drags/changes voice, bottom edge resizes. */
 /* The band itself lets taps through (they add points); its label, ✕ and grip take them. Points stay on top. */
-.staff { position: absolute; z-index: auto; pointer-events: none; box-sizing: border-box; border: 2px solid var(--men, #6f97e8); border-radius: 4px; background: rgba(111,151,232,.16); }
-.staff[data-p="S"], .staff[data-p="A"], .staff[data-p="SA"] { border-color: var(--women, #e57aa3); background: rgba(229,122,163,.16); }
-.staff[data-p="SATB"] { border-color: var(--accent); background: rgba(120,120,120,.12); }
-.staff[data-p="acc"] { border-style: dashed; border-color: #8a8a8a; background: rgba(140,140,140,.1); }
+/* The band itself is .staff::before: on a tilted scan it leans (--lean), while the label and handles stay above the text boxes. */
+.staff { position: absolute; z-index: auto; pointer-events: none; }
+.staff::before { content: ""; position: absolute; inset: 0; box-sizing: border-box; border: 2px solid var(--men, #6f97e8); border-radius: 4px; background: rgba(111,151,232,.16); transform: var(--lean, none); transform-origin: var(--at, 50% 50%); }
+.staff:is([data-p="S"], [data-p="A"], [data-p="SA"])::before { border-color: var(--women, #e57aa3); background: rgba(229,122,163,.16); }
+.staff[data-p="SATB"]::before { border-color: var(--accent); background: rgba(120,120,120,.12); }
+.staff[data-p="acc"]::before { border-style: dashed; border-color: #8a8a8a; background: rgba(140,140,140,.1); }
 /* Barlines Detect found, and the number of bars of each system. */
 .sybar { position: absolute; z-index: 1; width: 3px; margin-left: -1.5px; pointer-events: none; background: color-mix(in srgb, var(--accent) 38%, transparent); mix-blend-mode: multiply; }
 .sybars { position: absolute; z-index: 1; border: 0; font-family: inherit; cursor: pointer; padding: 1px 6px; margin-bottom: 3px; border-radius: 4px; background: rgba(255,255,255,.9); color: #333; font-size: .7rem; line-height: 1.3; white-space: nowrap; }
@@ -243,7 +245,7 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .sybars.open::before { inset: -6px 0; }
 .sybars.open.off { background: #555; color: #fff; }
 .sybaroff { position: absolute; z-index: 1; pointer-events: none; background: repeating-linear-gradient(135deg, rgba(90,90,90,.34) 0 3px, transparent 3px 8px); }
-.staff.dragging { box-shadow: 0 2px 10px rgba(0,0,0,.3); }
+.staff.dragging::before { box-shadow: 0 2px 10px rgba(0,0,0,.3); }
 .stlbl, .stdel, .stgrip, .lylbl, .lygrip { pointer-events: auto; }
 /* Lines of text found under staves (Edit › Systems): dashed boxes; the system's own (words for all staves) in the accent. */
 .lyline, .ptly { position: absolute; z-index: 2; pointer-events: none; box-sizing: border-box; border: 1px dashed #8a8a8a; border-radius: 3px; background: rgba(140,140,140,.06); }
@@ -310,8 +312,9 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .pdfbar .tab { font-variant-numeric: tabular-nums; }
 @media (max-width: 420px) { .pdfctx .btn, .pdfbar .btn { padding: 2px 7px; } .pdfctx .btn.icon, .pdfbar .btn.icon { min-width: 30px; } }
 /* Edit › Systems: a tap on a band or a dashed box picks it (handles + a small tool bar); drags on it still scroll. */
-.staff, .lyline { pointer-events: auto; cursor: pointer; }
-.staff.sel { border-width: 3px; box-shadow: 0 0 0 2px var(--surface), 0 2px 10px rgba(0,0,0,.25); }
+.staff::before, .lyline { pointer-events: auto; cursor: pointer; }
+.staff > * { pointer-events: auto; }
+.staff.sel::before { border-width: 3px; box-shadow: 0 0 0 2px var(--surface), 0 2px 10px rgba(0,0,0,.25); }
 .stlbl, .stgrip { z-index: 4; }
 .lyline.sel { border-width: 2px; border-style: solid; z-index: 4; }
 .stctx { position: absolute; z-index: 6; display: flex; flex-wrap: wrap; gap: 4px; max-width: calc(100% - 8px); padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 4px 16px rgba(0,0,0,.25); pointer-events: auto; }
@@ -320,26 +323,27 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 /* Sung by: voice toggles in the picked line's tool bar. */
 .stctx.lybar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .stctx .btn.tog { min-width: 34px; padding: 4px 8px; }
+.stctx.lybar .btn { flex: none; }
 .stctx .btn.tog[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .lydraft { position: absolute; z-index: 4; pointer-events: none; box-sizing: border-box; border: 2px dashed var(--accent); border-radius: 3px; background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .stdraw .page { touch-action: none; cursor: crosshair; }
-.stdraw .staff, .stdraw .lyline { cursor: crosshair; }
+.stdraw .staff::before, .stdraw .lyline { cursor: crosshair; }
 /* Points stay out of the way while staves are edited. */
 .stedit .pnum, .stedit .dot, .stedit .marker, .stedit .ptghost, .stedit .ptsys, .stedit .ptly { display: none; }
 /* Systems › Show: labels switched off; a picked staff or line keeps its own. */
 .sthide-clef .staff:not(.sel) .stlbl, .sthide-lyr .lyline:not(.sel) :is(.lylbl, .lyps), .sthide-bars .sybars:not(.open) { display: none; }
 .pdfbar .tmore { width: auto; min-width: 30px; padding: 2px 6px; font-size: 1rem; }
 .stplus { position: absolute; z-index: 3; width: 28px; height: 28px; margin: -14px 0 0 4px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 700 1.1rem/28px var(--f-ui); box-shadow: 0 1px 4px rgba(0,0,0,.35); cursor: pointer; pointer-events: auto; }
-.stlbl { position: absolute; left: 40px; top: 50%; transform: translateY(-50%); min-width: 24px; min-height: 0; padding: 3px 7px; border: 0; border-radius: 999px; font: 600 .7rem/1.1 var(--f-ui); background: var(--men-bg, #dbe8ff); color: var(--men-ink, #1d4aa8); opacity: .88; cursor: grab; touch-action: none; white-space: nowrap; }
+.stlbl { position: absolute; left: 40px; top: calc(50% + var(--rl, 0%)); transform: translateY(-50%); min-width: 24px; min-height: 0; padding: 3px 7px; border: 0; border-radius: 999px; font: 600 .7rem/1.1 var(--f-ui); background: var(--men-bg, #dbe8ff); color: var(--men-ink, #1d4aa8); opacity: .88; cursor: grab; touch-action: none; white-space: nowrap; }
 /* Small to look at, still easy to hit. */
 .stlbl::before { content: ''; position: absolute; inset: -7px -8px; }
 .staff.sel .stlbl { opacity: 1; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 .staff[data-p="S"] .stlbl, .staff[data-p="A"] .stlbl, .staff[data-p="SA"] .stlbl { background: var(--women-bg, #ffe1ec); color: var(--women-ink, #a3285a); }
 .staff[data-p="SATB"] .stlbl, .staff[data-p="acc"] .stlbl { background: rgba(255,255,255,.95); color: #222; }
 .stdel { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.92); color: #a33; font: 700 .8rem/26px var(--f-ui); box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: pointer; }
-.stgrip { position: absolute; left: 36px; bottom: -14px; width: 64px; height: 28px; margin-left: 0; padding: 0; border: 0; background: transparent; cursor: ns-resize; touch-action: none; }
+.stgrip { position: absolute; left: 36px; bottom: calc(-14px - var(--rl, 0%)); width: 64px; height: 28px; margin-left: 0; padding: 0; border: 0; background: transparent; cursor: ns-resize; touch-action: none; }
 .stgrip::after { content: ""; position: absolute; left: 12px; right: 12px; top: 11px; height: 6px; border-radius: 3px; background: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
-.stgrip.top { left: -6px; top: -14px; bottom: auto; width: 44px; }
+.stgrip.top { left: -6px; top: calc(-14px + var(--rl, 0%)); bottom: auto; width: 44px; }
 .stgrip.top::after { left: 10px; right: 8px; }
 /* Shared border of two touching bands: one handle in the middle moves both edges. */
 .stjoin { position: absolute; z-index: 3; width: 44px; height: 28px; margin: -14px 0 0 -22px; padding: 0; border: 0; border-radius: 999px; background: var(--accent); box-shadow: 0 1px 4px rgba(0,0,0,.35); cursor: ns-resize; touch-action: none; pointer-events: auto; }
@@ -751,6 +755,11 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .gtag .gtime.none { color: var(--muted); opacity: .6; }
 .gtag .gtime.bad { color: var(--danger); font-weight: 700; text-decoration: underline wavy; text-underline-offset: 3px; }
 .bpop { position: fixed; z-index: 16; padding: 8px 10px 10px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.18); font-family: var(--f-ui); max-height: 45vh; overflow: auto; }
+.tagbar { position: fixed; z-index: 15; padding: 8px 12px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.18); font: .9rem/1.4 var(--f-ui); max-height: 45vh; overflow: auto; }
+.tagbar p { margin: 0; }
+.tagbar b { margin-right: 2px; }
+.tagbar .tagbar-x { color: var(--muted); overflow-wrap: anywhere; }
+.tagbar .bpop-r { margin-top: 8px; }
 .bpop-h { font-size: .7rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 4px 2px; }
 .bpop-s { font-weight: 400; color: var(--muted); }
 .bpop-r { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -883,6 +892,8 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 .pl-menu { position: fixed; z-index: 60; min-width: 210px; max-height: calc(100vh - 16px); overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 6px; box-shadow: 0 8px 28px rgba(0,0,0,.22); display: flex; flex-direction: column; }
 .pl-mi { text-align: left; background: none; border: 0; border-radius: 8px; padding: 10px 12px; color: inherit; font: inherit; }
 .pl-mi:hover, .pl-mi:focus-visible { background: var(--raise); outline: none; }
+.pl-desc { flex: none; width: 0; min-width: 100%; box-sizing: border-box; margin: 0 0 4px; padding: 6px 12px 9px; border-bottom: 1px solid var(--line); font-size: .82rem; line-height: 1.35; color: var(--muted); }
+.pl-menu:has(> .pl-desc) { min-width: 250px; }
 .pl-mi.danger { color: var(--danger); }
 .pl-mi[role="menuitemradio"]::before, .pl-mi[role="menuitemcheckbox"]::before { content: ""; display: inline-block; width: 1.3em; }
 .pl-mi.on { font-weight: 700; }

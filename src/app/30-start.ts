@@ -133,11 +133,15 @@ function ptSnap(o: any) {
   const r: any = { pts: points(), sel: selPoint };
   if ('sys' in o) r.sys = piece.score!.systems || null;
   if ('an' in o) { const lv = viewsOf(piece).lv; r.links = lv?.score.links; r.an = piece.anchors; r.aa = piece.alt?.anchors; r.loose = piece.loose; }
+  if ('ly' in o) r.ly = textSnap(o.ly.score?.text ?? null);
   return JSON.stringify(r);
 }
-function ptStep(from: any[], to: any[]) { const s = from.pop(); if (!s) return; if (audio.paused) lastUserScroll = compUserScroll = Date.now();   // paused: neither view moves (to-do 76)
+function ptStep(from: any[], to: any[]) { const s = from.pop(); if (!s) return;
+  if (s.includes('"ly":') && (JSON.parse(s).ly?.now ?? null) !== (viewsOf(piece).lv?.score.text ?? null)) { updatePointCtx(); return toast(tx('The text was changed since, so this step can’t be taken back.'), 4000); } if (audio.paused) lastUserScroll = compUserScroll = Date.now();   // paused: neither view moves (to-do 76)
   const o = JSON.parse(s); to.push(ptSnap(o)); if (to.length > 100) to.shift(); piece.score!.points = o.pts; selPoint = o.sel; if ('sys' in o) { if (o.sys) piece.score!.systems = o.sys; else delete piece.score!.systems; renderStaves(); }
-  if ('an' in o) { const lv = viewsOf(piece).lv; if (lv) { if (o.links) lv.score.links = o.links; else delete lv.score.links; } piece.anchors = o.an; if (o.aa && piece.alt) piece.alt.anchors = o.aa; piece.loose = o.loose || []; forgetTimes(); vCache = null; compIdx = -2; } const byId = new Map(o.pts.map((q: any) => [q.id, q])); for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q: any = a.pid && byId.get(a.pid); if (q) { a.page = q.page; a.pt = q.pt.slice(); } } deriveLinked(); curIdx = -2; savePiece(); tick(); renderDots(); updatePointsHint(); setMode(mode, true); }
+  // A section started from a point: the text goes back too, with every track's times on its lines.
+  if ('ly' in o) { if (o.ly.score) piece.alt = { ...piece.alt!, score: o.ly.score }; else delete piece.alt; piece.split = o.ly.split; storedSets().forEach((st, i) => { if (o.ly.sets[i]) st.lyrics = o.ly.sets[i]; else delete st.lyrics; }); }
+  if ('an' in o) { const lv = viewsOf(piece).lv; if (lv) { if (o.links) lv.score.links = o.links; else delete lv.score.links; } piece.anchors = o.an; if (o.aa && piece.alt) piece.alt.anchors = o.aa; piece.loose = o.loose || []; forgetTimes(); vCache = null; compIdx = -2; } const byId = new Map(o.pts.map((q: any) => [q.id, q])); for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q: any = a.pid && byId.get(a.pid); if (q) { a.page = q.page; a.pt = q.pt.slice(); } } deriveLinked(); curIdx = -2; savePiece(); tick(); renderDots(); updatePointsHint(); setMode(mode, true); if ('ly' in o) textBesideChanged(); else if ('an' in o) redrawTextBeside(); }
 $('#ptUndoBtn').onclick = () => ptStep(pointsUndo, pointsRedo);
 $('#ptRedoBtn').onclick = () => ptStep(pointsRedo, pointsUndo);
 $('#ptDelBtn').onclick = () => { if (selPoint == null || !points().length) return; editPoints((list: any) => { list.splice(selPoint, 1); selPoint = list.length ? Math.max(0, Math.min(selPoint! - 1, list.length - 1)) : null; }); };
@@ -151,7 +155,7 @@ $('#ptSysBtn').onclick = (e: UiEvent) => {
   if (!Object.values(piece?.score?.systems || {}).some(l => l.length)) return toast(tx('No systems found yet. Detect them first: Page › Detect.'), 5000);
   // Always a menu, so one stray tap adds nothing (Dan). Every choice only fills in systems without a point at their start.
   const items = pageRanges(v, addSystemPoints, null, tx('All missing systems'));
-  toolMenu(e.currentTarget as HTMLButtonElement, pageNums().length > 1 ? items : items.slice(-1));
+  toolMenu(e.currentTarget as HTMLButtonElement, pageNums().length > 1 ? items : items.slice(-1), tx('Add a point at the start of each system that has none there. Locked pages are skipped.'));
 };
 async function addSystemPoints(every: any[]) {
   const sc = piece.score, btn = $('#ptSysBtn'), only = every.length === 1 ? every[0] : null;
@@ -171,7 +175,7 @@ async function addSystemPoints(every: any[]) {
         const d = det?.systems.find((x: any[]) => Math.min(b, x[x.length - 1].b / det.H) - Math.max(t, x[0].t / det.H) > 0);
         let x = d?.[0].cx != null ? d[0].cx / det.W : c.l + (c.r - c.l) * 0.08;
         x = Math.round(Math.min(c.r - 0.01, Math.max(c.l, x)) * 1000) / 1000;
-        if (points().some(q => q.page === n && systemAt(sc, n, q.pt[1]) === sy && q.pt[0] < x + 0.08)) continue;
+        if (points().some(q => q.page === n && systemAt(sc, n, q.pt[1], q.pt[0]) === sy && q.pt[0] < x + 0.08)) continue;
         const l = staffLines(sy.staves[0], x), y = Math.round((l[0] + l[1]) / 2 * 1000) / 1000;
         add.push({ id: 'q' + Math.random().toString(36).slice(2, 9), page: n, pt: [x, y] });
       }
@@ -179,7 +183,7 @@ async function addSystemPoints(every: any[]) {
     const skipped = locked ? ' ' + txn('{n} locked pages left as they were.', locked) : '';
     if (!add.length) return toast(tx('Every system already has a point at its start.') + skipped, 4000);
     // Reading order: page, then system (top to bottom), then x.
-    const key = (q: any) => { const i = pageSystems(sc, q.page).indexOf(systemAt(sc, q.page, q.pt[1])!); return [q.page, i < 0 ? q.pt[1] * 1000 : i, q.pt[0]]; };
+    const key = (q: any) => { const i = pageSystems(sc, q.page).indexOf(systemAt(sc, q.page, q.pt[1], q.pt[0])!); return [q.page, i < 0 ? q.pt[1] * 1000 : i, q.pt[0]]; };
     const before = (a: any, b: any) => { const A = key(a), B = key(b); for (let i = 0; i < 3; i++) if (A[i] !== B[i]) return A[i] < B[i]; return false; };
     if (audio.paused) lastUserScroll = compUserScroll = Date.now();   // the views stay where they are
     const selId = points()[selPoint!]?.id;
@@ -213,7 +217,7 @@ function setZoom(z: number, fx?: number | null | undefined, fy?: number | null |
   const cx = main.scrollLeft + mx, cy = main.scrollTop + my, r = z / zoom;
   zoom = z; scoreEl.style.setProperty('--zoom', zoom);
   main.scrollLeft = cx * r - mx; main.scrollTop = cy * r - my;
-  lastUserScroll = Date.now(); updateZoomLbl(); wakeZoom();
+  lastUserScroll = Date.now(); dropView(main); regrip.add(main); updateZoomLbl(); wakeZoom();
   if (piece) { piece.zoom = zoom; saveVState(); }
   clearTimeout(zoomT); zoomT = setTimeout(() => { if (pdfDoc) drawPdfPages(++renderToken); }, 350);
 }
@@ -244,7 +248,7 @@ function setCompZoom(z: number, fx?: number | null | undefined, fy?: number | nu
   const cx = compMain.scrollLeft + mx, cy = compMain.scrollTop + my, r = z / compZoom;
   compZoom = z; compEl.style.setProperty('--zoom', compZoom);
   compMain.scrollLeft = cx * r - mx; compMain.scrollTop = cy * r - my;
-  compUserScroll = Date.now(); updateCompZoomLbl(); wakeCompZoom();
+  compUserScroll = Date.now(); dropView(compMain); regrip.add(compMain); updateCompZoomLbl(); wakeCompZoom();
   if (piece) { piece.compZoom = compZoom; savePiece(); }
   clearTimeout(compZoomT); compZoomT = setTimeout(() => { if (compPdf) drawCompPdf(++compToken); }, 350);
 }

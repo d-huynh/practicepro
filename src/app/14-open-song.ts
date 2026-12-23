@@ -117,10 +117,16 @@ main.addEventListener('scroll', saveVState, { passive: true });
 let streamed = new Set();
 const hasOnline = () => !!(piece?.src?.files && window.PPX?.offlineSheet && piece.tracks.length);
 const remoteUrl = (id: string) => { const k = piece?.src?.files?.[id]; return k && window.PPX?.mediaUrl ? window.PPX.mediaUrl(k) : null; };
+// A file is gone under the name this device knows: the song's files may have been renamed online. True when they were.
+async function movedOnline() {
+  const p = piece, src = p?.src?.files && await window.PPX?.refreshSrc?.(p.id);
+  if (!src || piece !== p) return false;
+  p.src = src; return true;
+}
 // Parts of a password-protected playlist are encrypted on the server: fetched whole and decrypted, not streamed.
 async function sealedBlob(id: string) {
   if (!piece?.src?.k || !remoteUrl(id) || !window.PPX?.streamBlob) return null;
-  try { return await window.PPX.streamBlob(piece.src, id); }
+  try { return await window.PPX.streamBlob(piece.src, id).catch(async (e: any) => { if (await movedOnline()) return window.PPX.streamBlob(piece.src, id); throw e; }); }
   catch (e: any) { toast(navigator.onLine === false ? tx('You’re offline and this part isn’t saved on this device. Turn on “Available offline” for it next time.') : tx('Could not load this part from the server.'), 5000); return null; }
 }
 async function checkMissing() {
@@ -192,7 +198,7 @@ async function replaceTrackAudio(t: any, f: File) {
 async function duplicateTrack(t: Track | null | undefined) {
   let m = await idb.get('media', t!.id), blob = m?.blob;
   if (!blob && piece.src?.k) blob = await sealedBlob(t!.id);
-  if (!blob && remoteUrl(t!.id)) try { const r = await fetch(remoteUrl(t!.id)); if (r.ok) blob = await r.blob(); } catch {}
+  for (let go = !blob && !!remoteUrl(t!.id); go; go = !blob && await movedOnline()) try { const r = await fetch(remoteUrl(t!.id)); if (r.ok) blob = await r.blob(); } catch {}
   if (!blob) return toast(tx('The audio of this track isn’t on this device. Turn on “Available offline” for it first.'), 5000);
   const id = 'c' + uid().slice(1), type = m?.type || t!.type || blob.type;
   await idb.put('media', { id, name: t!.name, type, size: blob.size, added: Date.now(), blob: blob.type === type ? blob : new Blob([blob], { type }) });
@@ -434,7 +440,7 @@ function sysRows(P: any) {
   const out = []; let any = false;
   for (const pg of P.root.querySelectorAll('.page[data-p]')) {
     const n = +pg.dataset.p, c = pg.closest('.pclip')?.dataset, l = +(c?.cl ?? 0);
-    let rows: { top: number; bot: number; y?: number }[] = pageSystems(P.sc, n).filter((sy: StaffSystem) => sy.staves?.length).map((sy: StaffSystem) => ({ top: sysTop(sy), bot: Math.max(...sy.staves.map(s => s.y + s.h)) }));
+    let rows: { top: number; bot: number; y?: number }[] = pageSystems(P.sc, n).filter((sy: StaffSystem) => sy.staves?.length).map((sy: StaffSystem) => { const e = Math.abs(sy.staves[0].sk?.[1] || 0) / 2; return { top: sysTop(sy) - e, bot: sysBot(sy) + e }; });   // e: a tilted system reaches higher at one side and lower at the other
     if (!rows.length) {
       for (const y of (P.sc.points || []).filter((q: any) => q.page === n && q.pt).map((q: any) => q.pt[1]).sort((a: number, b: number) => a - b)) {
         const r: any = rows[rows.length - 1]; if (r && y - r.y < 0.05) r.bot = y + 0.055; else rows.push({ y, top: Math.max(0, y - 0.055), bot: y + 0.055 });

@@ -163,7 +163,7 @@ function compTick(t: number, force?: boolean | undefined) {
   const pg = compEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
   if (compMarker.parentNode !== pg) pg.append(compMarker);
   compMarker.classList.toggle('oth', oi >= 0);
-  const end = phraseEnd(a, oi >= 0 ? oi : i), band: any = oi >= 0 ? null : curStaff(cur, piece.alt?.score);
+  const end = phraseEnd(a, oi >= 0 ? oi : i, piece.alt?.score), band: any = oi >= 0 ? null : curStaff(cur, piece.alt?.score);
   placeMarker(compMarker, cur, piece.alt?.score, oi >= 0 ? othBand(cur, piece.alt?.score) : band);
   showStaffHl(compStaffHlEl, pg, band);
   showLyHls(compLyHlEls, pg, lyricBands(cur, piece.alt?.score, t), cur.pt?.[0]);
@@ -203,7 +203,27 @@ function swapPaneContent() {
   A.scrollTop = sb[0]; A.scrollLeft = sb[1]; B.scrollTop = sa[0]; B.scrollLeft = sa[1];
   [model, compModel] = [compModel!, model]; [segEls, compSegEls] = [compSegEls, segEls];
 }
-function editOtherView() {
+// What a tap on the view you don't edit was on: a numbered point, a button beside the text (time, point, voice …) or a
+// spot in the words. The same tap that brings that view to the front also selects it (Dan 2026-12-23, TEXT-8).
+type OtherPick = { point?: number; cls?: string; i?: number; node?: Node; off?: number } | null;
+function otherPick(e: UiEvent): OtherPick {
+  if (!compEl.contains(e.target)) return null;
+  if (piece.alt!.score!.kind !== 'lyrics') {
+    // The numbers don't take taps while the page is not being edited, so the nearest one is measured.
+    let best = null, bd = 24;
+    for (const el of compEl.querySelectorAll('.pnum') as NodeListOf<HTMLElement>) { const r = el.getBoundingClientRect(), d = Math.hypot(r.left + r.width / 2 - e.clientX, r.top + r.height / 2 - e.clientY); if (d <= bd) { bd = d; best = el; } }
+    return best && { point: +best.dataset.q! };
+  }
+  const b = e.target.closest<HTMLElement>('button, .stk');
+  if (b) { const cls = '.' + b.classList[0]; return { cls, i: [...compEl.querySelectorAll(cls)].indexOf(b) }; }
+  let row: Node | null = e.target; while (row && row.parentNode !== compEl) row = row.parentNode;
+  if (!row || (row as HTMLElement).classList.contains('virt') || e.target.closest('.gtag')) return null;
+  const cp = (document as any).caretPositionFromPoint?.(e.clientX, e.clientY), r = cp ? null : (document as any).caretRangeFromPoint?.(e.clientX, e.clientY);
+  const node = cp ? cp.offsetNode : r?.startContainer, off = cp ? cp.offset : r?.startOffset;
+  return node && row.contains(node) ? { node, off } : null;
+}
+let otherTok = 0;
+function editOtherView(pick: OtherPick = null) {
   if (!editSplit()) return;
   const toLyrics = piece.alt!.score!.kind === 'lyrics';
   const pdfZ = isPages() ? zoom : compPages() ? compZoom : null;
@@ -214,13 +234,26 @@ function editOtherView() {
   ls.set('splitSwap', !ls.get('splitSwap', false)); ls.set('splitPos', 1 - ls.get('splitPos', 0.5));
   switchView(true);
   swapPaneContent(); applySplitDir();
+  if (pick?.point != null) {
+    // While times are recorded, points are only picked: the Point tools stay closed.
+    if (!recording()) { ptEdit = true; staffEdit = false; }
+    selPoint = pick.point;
+  }
+  // The caret: the words were just moved here as they are, so the spot is read now and put back after each redraw.
+  const putCaret = (c: { idx: number; off: number } | null) => { if (!c || c.idx < 0 || !scoreEl.isContentEditable) return; scoreEl.focus({ preventScroll: true }); placeCaret(c.idx, c.off); edCaretEl = caretSpot()?.el || null; };
+  let caret: ReturnType<typeof caretSpot> = null;
+  if (pick?.node) { getSelection()!.collapse(pick.node, pick.off!); caret = caretSpot(); }
+  const tok = ++otherTok;
   if (pdfZ != null) { clearTimeout(vsT); compZoom = piece.compZoom = zoom = pdfZ; updateZoomLbl(); }
-  setMode(mode, true); updateLoopBtn();
+  setMode(mode, true); updateLoopBtn(); putCaret(caret);
   putSpot(main, spots.main); putSpot(compMain, spots.comp);   // toolbars came or went: the panes changed height, the content stays put
   softSpots = spots;
   (async () => {
     lastUserScroll = compUserScroll = Date.now();
-    await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); tick(); highlight(true);
+    await checkMissing();
+    if (caret) { commitLyricEdits(); caret = caretSpot() || caret; }   // typed already: the redraw keeps it
+    await renderScore(); putCaret(caret); applyVideoMode(); setMode(mode, true); renderTracks(); tick(); highlight(true);
+    if (pick?.cls && tok === otherTok) scoreEl.querySelectorAll(pick.cls)[pick.i!]?.click();
     vsOrient = orient();
     await compReady;
     lastUserScroll = compUserScroll = Date.now();
@@ -229,7 +262,7 @@ function editOtherView() {
 }
 $('#cpane').addEventListener('click', (e: UiEvent) => {
   if (!editSplit() || e.target.closest<HTMLElement>('.splitctl, .zoompill, .gplay')) return;
-  e.stopPropagation(); e.preventDefault(); editOtherView();
+  e.stopPropagation(); e.preventDefault(); editOtherView(otherPick(e));
 }, true);
 $('#editOther').addEventListener('click', (e: UiEvent) => { e.stopPropagation(); editOtherView(); });
 compEl.addEventListener('click', (e: UiEvent) => {

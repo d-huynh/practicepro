@@ -72,7 +72,7 @@ function base() {
 }
 const pretty = c => /^[a-z2-9]{10}$/.test(c) ? c.slice(0, 5) + '-' + c.slice(5) : c;
 // Readable codes: the name you choose plus a random tail, so a code can't be guessed from the name alone.
-const codeName = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+const codeName = (s, max = 40) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, max).replace(/-+$/, '');
 const TAIL = 6;
 const makeCode = name => (codeName(name) ? codeName(name) + '-' : '') + rand(TAIL);
 const appUrl = () => location.origin + location.pathname.replace(/(index|admin)\.html$/, '');
@@ -319,6 +319,120 @@ async function sweep(songs) {
   }
 }
 
+/* ---------------- File names online ----------------
+   m/<readable part>-<12 random characters>.<ext>. Whoever gets hold of a file's address can read its name, so the
+   readable part can be chosen (Dan 2026-12-23): one name per song, plus the voice part, or a name per file. An empty
+   name leaves only the random part. A chosen name is kept in the song's map (fileName), for files added later. */
+const titleName = title => codeName(title, 30);
+const VOICE_WORD = /^(?:soprano|mezzo|alto|tenor|baritone|bass|tutti|full|mix|[satb]?[12]?)$/;
+// The voice part (track name) without the words of the title, which a file name often repeats.
+const fileTail = (label, title) => { const w = new Set(codeName(title, 200).split('-')); return codeName(codeName(label, 200).split('-').filter(x => VOICE_WORD.test(x) || !w.has(x)).join('-'), 20); };
+const fileStem = (name, label, title) => [name, fileTail(label, title)].filter(Boolean).join('-');
+const mediaKey = (stem, ext) => `m/${stem ? stem + '-' : ''}${rand(12)}${ext}`;
+const keyExt = mk => (mk.match(/\.[a-z0-9]{2,5}$/i) || [''])[0];
+// The readable part of a file name online (older uploads: title-random-part, or 20 random characters only).
+function readable(mk) {
+  const w = mk.replace(/^m\//, '').replace(/\.[a-z0-9]{2,5}$/i, '').split('-'), i = w.findLastIndex(x => /^(?:[a-km-np-z2-9]{12}|[a-km-np-z2-9]{20})$/.test(x));
+  if (i >= 0) w.splice(i, 1);
+  return w.join('-');
+}
+// Every file of a piece or a piece map: { id, label: the track it belongs to ('' for the score), show: its name in lists }.
+function songFiles(m) {
+  const out = [];
+  for (const t of m.tracks || []) {
+    out.push({ id: t.id, label: P.trackLabel(t), show: trackLabelT(t) });
+    (t.more || []).forEach((x, n) => out.push({ id: x.id, label: P.trackLabel(t), show: tx('{track}, file {n}', { track: trackLabelT(t), n: n + 2 }) }));
+  }
+  for (const sc of [m.score, m.alt?.score]) {
+    if (sc?.kind === 'pdf') out.push({ id: sc.id, label: '', show: tx('Score') });
+    if (sc?.kind === 'images') sc.items.forEach((it, n) => out.push({ id: it.id, label: '', show: tx('Page {n}', { n: n + 1 }) }));
+  }
+  return out.filter((f, i) => out.findIndex(x => x.id === f.id) === i);
+}
+// Fields for the names: one for the song, and one per file (folded). files: songFiles(), with `key` when already online.
+function nameBox(id, m, files, onChange) {
+  const start = m.fileName ?? titleName(m.title);
+  const rows = files.map((f, n) => {
+    const was = f.key ? readable(f.key) : fileStem(start, f.label, m.title);
+    const inp = P.h('input', { type: 'text', id: `fn-${id}-${n}`, value: was, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: tx('random characters only') });
+    return { ...f, was, inp, own: false };
+  });
+  const main = P.h('input', { type: 'text', id: 'fn-' + id, value: start, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: tx('random characters only') });
+  const pv = P.h('span', { class: 'muted small', style: 'overflow-wrap:anywhere' });
+  const stem = r => codeName(r.inp.value, 64);
+  const paint = () => {
+    const l = rows.slice(0, 3).map(r => (stem(r) ? stem(r) + '-' : '') + '•••' + (r.key ? keyExt(r.key) : ''));
+    pv.textContent = l.join(', ') + (rows.length > 3 ? ', …' : '');
+  };
+  const typed = () => { paint(); onChange?.(); };
+  let touched = false;
+  main.oninput = () => { touched = true; for (const r of rows) if (!r.own) r.inp.value = fileStem(codeName(main.value), r.label, m.title); typed(); };
+  for (const r of rows) r.inp.oninput = () => { r.own = true; typed(); };
+  const el = P.h('div', { class: 'field' }, P.h('label', { for: 'fn-' + id }, tx('File name online')), main, pv,
+    rows.length ? P.h('details', { class: 'adv', style: 'border:0;padding:0' }, P.h('summary', { class: 'small' }, tx('Name each file')),
+      ...rows.map((r, n) => P.h('div', { class: 'field' }, P.h('label', { for: `fn-${id}-${n}`, class: 'small' }, r.show), r.inp))) : null);
+  paint();
+  return { el, base: () => touched ? codeName(main.value) : start, stems: () => Object.fromEntries(rows.map(r => [r.id, stem(r)])),
+    changed: () => rows.filter(r => r.key && stem(r) !== r.was) };
+}
+// Renames files of a song that is online. The bucket can't rename: each file is stored again under its new name, then
+// the song's map points at the new names, and only then the old ones are deleted. Content and version stay the same.
+// Singers' copies pick up the new names with the playlist, or when a file is gone under its old name (cloud.js, refreshSrc).
+async function renameFiles(s, base, stems, onProgress) {
+  const m = await getMap(s.key, s.k);
+  if (m.format === 'practicepro-sealed') throw new Error(tx('encrypted, and this playlist has no key for it'));
+  const ids = Object.keys(stems).filter(id => m.files?.[id]), old = [], files = { ...m.files };
+  try {
+    for (const [n, id] of ids.entries()) {
+      onProgress?.(n, ids.length);
+      const mk = m.files[id], nk = mediaKey(stems[id], keyExt(mk)), body = await (await s3('GET', mk)).blob();
+      const type = s.k ? 'application/octet-stream' : body.type || refOf(m, id).type || 'application/octet-stream';
+      await s3('PUT', nk, { body, type, cache: 'public, max-age=31536000, immutable' });
+      files[id] = nk; old.push(mk);
+    }
+  } catch (e) { for (const id of ids) if (files[id] !== m.files[id]) await s3('DELETE', files[id]).catch(() => {}); throw e; }
+  m.files = files;
+  if (base === titleName(m.title)) delete m.fileName; else m.fileName = base;
+  await putJSON(s.key, s.k ? await C.sealMap(s.k, m) : m);
+  seenMap.set(s.key, m);
+  for (const lp of await P.idb.all('pieces')) {
+    let hit = false;
+    if (lp.pub?.key === s.key) { lp.pub = { ...lp.pub, media: { ...(lp.pub.media || {}), ...files } }; hit = true; }
+    if (lp.src?.key === s.key) { lp.src = { ...lp.src, files: { ...files } }; hit = true; }
+    if (hit) await P.idb.put('pieces', lp);
+  }
+  let left = 0;
+  for (const mk of old) await s3('DELETE', mk).catch(() => { left++; });
+  const { sizes: _s, ...e } = await entryFromMap(m);
+  await propagate({ key: s.key, k: s.k, id: s.id, ...e, title: e.title || s.title, v: rand(6), updated: e.updated || s.updated });
+  return left;
+}
+async function renameSheet(code, s) {
+  const back = P.h('button', { class: 'linkbtn', type: 'button', onclick: () => editPl(code) }, tx('‹ Back to the playlist'));
+  P.openSheet(tx('File names online'), P.h('p', { class: 'muted' }, tx('Loading…')), back);
+  let m;
+  try { m = await getMap(s.key, s.k); if (m.format === 'practicepro-sealed') throw new Error(tx('encrypted, and this playlist has no key for it')); }
+  catch (e) { P.toast(e.message, 6000); return editPl(code); }
+  const go = P.h('button', { class: 'btn primary', type: 'button' });
+  const box = nameBox('song', m, songFiles(m).filter(f => m.files?.[f.id]).map(f => ({ ...f, key: m.files[f.id] })), () => paint());
+  const paint = () => { const n = box.changed().length; go.disabled = !n; go.textContent = n ? txn('Rename {n} files', n) : tx('Rename'); };
+  go.onclick = async () => {
+    const all = box.stems(), done = busy(go, tx('Renaming…'));
+    try {
+      const left = await renameFiles(s, box.base(), Object.fromEntries(box.changed().map(r => [r.id, all[r.id]])), (a, b) => { go.textContent = tx('File {a} of {b}…', { a: a + 1, b }); });
+      P.toast(left ? txn('Renamed, but {n} old files could not be deleted.', left) : tx('Renamed. The old file links no longer work.'), 5000); editPl(code);
+    } catch (e) { P.toast(e.message, 6000); done(); }
+  };
+  P.openSheet(tx('File names online'), P.h('p', { class: 'muted', style: 'margin:0' }, tx('“{title}”: anyone who gets a file’s link can read its name. Random characters are always added. The title singers see in the app stays the same.', { title: s.title })),
+    box.el, go,
+    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Each file is stored again under its new name, then the old one is deleted. Playlists keep working. Title and artist saved inside an MP3 don’t change.')), back);
+  paint();
+}
+// Name fields for a piece that is about to be uploaded for the first time; null when it is online already (its page has "File names…").
+const isOnline = p => /\.json$/.test(p.pub?.key || p.src?.key || '');
+const newNames = p => isOnline(p) ? null : nameBox(p.id.replace(/[^a-z0-9]/gi, ''), p, songFiles(p));
+const namesOf = box => box ? { base: box.base(), files: box.stems() } : undefined;
+
 const extOf = n => ((n || '').match(/\.[a-z0-9]{2,5}$/i)?.[0] || '').toLowerCase();
 // Upload one local piece as separate files: s/<key>.json (title, lyrics, timings, list of files) and
 // m/<random>.<ext> per audio part, PDF or page image. Files already uploaded are not sent again,
@@ -332,10 +446,10 @@ async function publishPiece(id, onProgress, opt = {}) {
   if (opt.key && old.key !== opt.key) old = fromSrc?.key === opt.key ? fromSrc : { key: opt.key, media: {}, sizes: {}, k: opt.k };
   // The last download may be newer than this device's own last upload: its file list counts too.
   if (fromSrc && fromSrc.key === old.key && old !== fromSrc) { old.media = { ...old.media, ...fromSrc.media }; old.sizes = { ...old.sizes, ...fromSrc.sizes }; old.k = old.k || fromSrc.k; }
-  // New names start with a short slug of the title (and the part, for audio) so the bucket is easy to tidy up;
-  // the random part keeps them unguessable. Pieces uploaded earlier keep their names.
-  const slug = codeName(p.title).slice(0, 30).replace(/-+$/, ''), pre = slug ? slug + '-' : '';
-  const key = /\.json$/.test(old.key || '') ? old.key : `s/${pre}${rand(12)}.json`;
+  // New names start with the chosen file name (opt.names), or else the title; the random part keeps them unguessable.
+  // Files uploaded earlier keep their names.
+  const mapName = opt.names?.base ?? titleName(p.title);
+  const key = /\.json$/.test(old.key || '') ? old.key : `s/${mapName ? mapName + '-' : ''}${rand(12)}.json`;
   // The version online right now. An upload must never replace a different version without asking,
   // so a failed check stops the upload instead of counting as "no conflict".
   let remote = null, replacing = false;
@@ -360,7 +474,8 @@ async function publishPiece(id, onProgress, opt = {}) {
     }
   }
   // Files online that this device never downloaded: reuse them, so a copy with only some parts keeps the others.
-  if (remote?.files) for (const [rid, mk] of Object.entries(remote.files)) if (!old.media[rid]) { old.media[rid] = mk; if (remote.sizes?.[rid]) old.sizes[rid] = remote.sizes[rid]; }
+  // The map online also knows the current names of files that another device renamed.
+  if (remote?.files) for (const [rid, mk] of Object.entries(remote.files)) if (old.media[rid] !== mk) { old.media[rid] = mk; if (remote.sizes?.[rid]) old.sizes[rid] = remote.sizes[rid]; }
   // Sealed (encrypted) when it already was, or when it is new in a password-protected playlist.
   // A song's own setting: it stays encrypted or plain (the switch on a protected playlist's page changes it).
   const pk = opt.seal === false ? null : old.k || (opt.seal ? C.newKey() : null);
@@ -376,6 +491,8 @@ async function publishPiece(id, onProgress, opt = {}) {
     return { blob: data, size: data.size, type: old.k ? '' : b.type };
   };
   const j = PPF.stamp(p, P.mapJSON(p)); j.files = {}; j.sizes = {};
+  const fileName = opt.names?.base ?? remote?.fileName ?? titleName(p.title);
+  if (fileName !== titleName(p.title)) j.fileName = fileName;
   const missing = [];   // files neither on this device nor online: the map lists them, but singers can't get them
   const refs = [...p.tracks, ...p.tracks.flatMap(t => t.more || []), ...[p.score, p.alt?.score].flatMap(sc => !sc ? [] : sc.kind === 'pdf' ? [sc] : sc.kind === 'images' ? sc.items : [])];
   for (const [k, ref] of refs.entries()) {
@@ -385,8 +502,7 @@ async function publishPiece(id, onProgress, opt = {}) {
       const m = await blobOf(ref.id); if (!m) { const own = p.tracks.find(t => t === ref || (t.more || []).includes(ref)); missing.push(own ? trackLabelT(own) : ref.name || ref.id); continue; }
       onProgress?.(k, refs.length);
       const own = p.tracks.find(t => t === ref || (t.more || []).includes(ref));
-      const tl = own ? codeName(P.trackLabel(own)).slice(0, 20).replace(/-+$/, '') : '';
-      const mk = `m/${pre}${rand(12)}${tl ? '-' + tl : ''}${pk ? '.enc' : extOf(ref.name || m.name)}`;
+      const mk = mediaKey(opt.names?.files?.[ref.id] ?? fileStem(fileName, own ? P.trackLabel(own) : '', p.title), pk ? '.enc' : extOf(ref.name || m.name));
       await s3('PUT', mk, { body: pk ? await C.sealBytes(pk, m.blob) : m.blob, type: pk ? 'application/octet-stream' : m.type || ref.type || 'application/octet-stream', cache: 'public, max-age=31536000, immutable' });
       media[ref.id] = mk; sizes[ref.id] = m.size;
     }
@@ -650,6 +766,7 @@ async function uploadLocalSheet(id) {
   const ids = pl.songs.filter(x => all.has(x) && !all.get(x).demo), gone = pl.songs.length - ids.length;
   const again = pl.code && plCache.some(p => p.code === pl.code) ? pl.code : null;
   const f = again ? null : codeFields(pl.title, codeName(pl.title));
+  const boxes = new Map(ids.map(x => [x, newNames(all.get(x))]));
   const go = P.h('button', { class: 'btn primary' }, txn('Upload {n} songs', ids.length));
   go.onclick = async () => {
     const title = again ? pl.title : f.title(); if (!title) { P.toast(tx('Give the playlist a name.')); return; }
@@ -662,7 +779,7 @@ async function uploadLocalSheet(id) {
         const l = ls.get('localPls', []), x = l.find(y => y.id === id); if (x) { x.code = code; x.title = title; ls.set('localPls', l); }
       }
       const ent = plCache.find(p => p.code === code);
-      await addPieces(code, ids, () => undefined, t => { go.textContent = t; });
+      await addPieces(code, ids, () => undefined, t => { go.textContent = t; }, x => namesOf(boxes.get(x)));
       // Notes for its songs become notes on the playlist's entries.
       const notes = ls.get('localPls', []).find(x => x.id === id)?.notes || {};
       for (const [pid, text] of Object.entries(notes)) {
@@ -683,7 +800,7 @@ async function uploadLocalSheet(id) {
     P.h('p', { class: 'muted', style: 'margin:0' }, tx('Made on this device. Uploading gives it a code, so singers can open it.')),
     ...(f ? f.els : [P.h('p', { style: 'margin:0' }, P.h('b', { text: pl.title }), ' · ' + tx('Code {pretty}', { pretty: pretty(again) }))]),
     P.h('span', { class: 'lbl2' }, tx('Pieces ({n})', { n: ids.length })),
-    ids.length ? P.h('div', { class: 'alist' }, ids.map((x, i) => { const p = all.get(x); return P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: (i + 1) + '. ' + (p.title || tx('Untitled')) }), p.pub ? P.h('span', { class: 'muted' }, tx('Already uploaded')) : null)); }))
+    ids.length ? P.h('div', { class: 'alist' }, ids.map((x, i) => { const p = all.get(x); return P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: (i + 1) + '. ' + (p.title || tx('Untitled')) }), p.pub ? P.h('span', { class: 'muted' }, tx('Already uploaded')) : null, boxes.get(x)?.el)); }))
       : P.h('p', { class: 'muted', style: 'margin:0' }, tx('No pieces yet.')),
     gone ? P.h('p', { class: 'muted small', style: 'margin:0' }, txn('{n} songs are no longer on this device and are left out.', gone)) : null,
     go,
@@ -948,6 +1065,7 @@ async function editPlPage(code) {
       };
       enc = P.h('label', { class: 'enc-sw', for: 'enc-' + i, title: tx('Encrypted songs download in full before they play. Plain songs stream, and anyone who knows their file address can download them.'), style: 'display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer' }, cb, lbl);
     }
+    const fn = /\.json$/.test(s.key || '') ? P.h('button', { class: 'btn', type: 'button', onclick: sub(code, () => renameSheet(code, s)) }, tx('File names…')) : null;
     const nb = P.h('button', { class: 'btn icon', type: 'button', title: tx('Note for singers'), 'aria-label': tx('Note for {title}', { title: s.title }), onclick: sub(code, () => songNoteSheet(code, s)) }, '✎');
     const js = P.h('button', { class: 'btn icon', type: 'button', title: tx('View JSON'), 'aria-label': tx('View JSON') + ': ' + s.title, onclick: sub(code, () => jsonSheet(s.title, [
       ['entry', tx('Playlist entry'), () => ({ ...s, k: s.k ? '(key)' : undefined })],
@@ -965,7 +1083,7 @@ async function editPlPage(code) {
       P.h('div', { class: 'song-info' }, P.h('b', { text: s.title }), facts ? P.h('span', { class: 'muted' }, facts) : null,
         ...status.map(([t, warn]) => P.h('span', { class: 'muted song-st' + (warn ? ' warn' : '') }, t)),
         s.note ? P.h('span', { class: 'song-note', text: s.note }) : null),
-      P.h('div', { class: 'song-acts' }, up, pick, enc, nb, js, rm)));
+      P.h('div', { class: 'song-acts' }, up, pick, enc, fn, nb, js, rm)));
   }
   const add = P.h('button', { class: 'btn primary' }, tx('Add pieces'));
   add.onclick = sub(code, () => addSheet(code));
@@ -1057,8 +1175,8 @@ function onlineRow(code, ent) {
 }
 
 // Uploads pieces from this device into a playlist (j.songs, in this order); the caller saves the playlist.
-// want(id): encrypt it (protected playlists), else undefined. label(text): progress.
-async function addPieces(code, ids, want, label) {
+// want(id): encrypt it (protected playlists), else undefined. label(text): progress. names(id): chosen file names.
+async function addPieces(code, ids, want, label, names) {
   const ent = plCache.find(p => p.code === code), j = ent.j;
   let k = 0;
   for (const id of ids) {
@@ -1075,7 +1193,7 @@ async function addPieces(code, ids, want, label) {
       if (ent.lock && !!e.k !== want(id)) await setSongEnc(code, e, want(id), prog, code);
       continue;
     }
-    const n = await publishPiece(id, prog, { seal: want(id) }); upsert(j, await propagate(n, code));
+    const n = await publishPiece(id, prog, { seal: want(id), names: names?.(id) }); upsert(j, await propagate(n, code));
   }
 }
 async function addSheet(code) {
@@ -1088,7 +1206,7 @@ async function addSheet(code) {
   for (const p of pieces) {
     const o = P.h('button', { class: 'opt', type: 'button', style: 'text-align:left;background:var(--surface);width:100%' },
       P.h('span', { class: 'check', 'aria-hidden': 'true' }), P.h('div', null, P.h('b', { text: p.title }), P.h('span', { class: 'muted' }, [p.part, p.pub ? tx('Already uploaded') : null].filter(Boolean).join(' · '))));
-    o.onclick = () => { picks.has(p.id) ? picks.delete(p.id) : picks.add(p.id); o.classList.toggle('sel', picks.has(p.id)); go.disabled = !picks.size; go.textContent = picks.size ? tx('Upload {n}', { n: picks.size }) : tx('Upload'); paintEnc(); };
+    o.onclick = () => { picks.has(p.id) ? picks.delete(p.id) : picks.add(p.id); o.classList.toggle('sel', picks.has(p.id)); go.disabled = !picks.size; go.textContent = picks.size ? tx('Upload {n}', { n: picks.size }) : tx('Upload'); paintEnc(); paintNames(); };
     box.append(o);
   }
   const go = P.h('button', { class: 'btn primary', disabled: true }, tx('Upload'));
@@ -1100,6 +1218,14 @@ async function addSheet(code) {
     encBox.hidden = !rows.length;
     encBox.replaceChildren(P.h('span', { class: 'lbl2' }, tx('Encrypt these songs')), encList(rows));
   };
+  // File names online, for the picked pieces that aren't uploaded yet.
+  const boxes = new Map(), nameList = P.h('div', { class: 'alist', hidden: true });
+  const paintNames = () => {
+    const l = pieces.filter(p => picks.has(p.id) && !isOnline(p));
+    for (const p of l) if (!boxes.has(p.id)) boxes.set(p.id, newNames(p));
+    nameList.hidden = !l.length;
+    nameList.replaceChildren(...l.map(p => P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: p.title }), boxes.get(p.id).el))));
+  };
   go.onclick = async () => {
     const want = id => ent.lock ? encRows.get(id)?.on !== false : undefined;
     // Pieces already uploaded whose setting would change in other playlists too.
@@ -1110,15 +1236,15 @@ async function addSheet(code) {
     }
     go.disabled = true;
     try {
-      await addPieces(code, [...picks], want, t => { go.textContent = t; });
+      await addPieces(code, [...picks], want, t => { go.textContent = t; }, id => namesOf(boxes.get(id)));
       await savePl(code, j);
       P.toast(tx('Added. Singers see the new pieces next time they open the playlist.')); editPl(code);
     } catch (e) { P.toast(e.message, 6000); go.disabled = false; go.textContent = tx('Try again'); await savePl(code, j).catch(() => {}); }
   };
   P.openSheet(tx('Add pieces'),
     pieces.length ? box : P.h('p', { class: 'muted' }, tx('Every piece in your library is already in this playlist. (The example piece can’t be added.)')),
-    encBox, go,
-    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Each audio part, score and the timings are uploaded as separate files with random names, so singers can download only their part.')),
+    nameList, encBox, go,
+    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Each audio part, score and the timings are uploaded as separate files, so singers can download only their part. Random characters are always added to the file names.')),
     P.h('button', { class: 'linkbtn', type: 'button', onclick: () => editPl(code) }, tx('‹ Back')));
 }
 
@@ -1168,15 +1294,14 @@ async function fillMissing(s, picks, onProgress) {
   const m = await getMap(s.key, s.k);
   if (m.format === 'practicepro-sealed') throw new Error(tx('Not uploaded: could not read the version online.'));
   m.files = m.files || {}; m.sizes = m.sizes || {};
-  const slug = codeName(m.title || s.title || '').slice(0, 30).replace(/-+$/, ''), pre = slug ? slug + '-' : '';
+  const title = m.title || s.title || '', fileName = m.fileName ?? titleName(title);
   const label = id => { for (const t of m.tracks || []) if (t.id === id || (t.more || []).some(x => x.id === id)) return trackLabelT(t); return ''; };
   const todo = [...picks].filter(([id]) => !m.files[id]);
   const linked = (await P.idb.all('pieces')).filter(lp => lp.id === s.id || lp.src?.key === s.key || lp.pub?.key === s.key);
   const hasTrack = id => linked.some(lp => (lp.tracks || []).some(t => t.id === id || (t.more || []).some(x => x.id === id)));
   for (const [n, [id, f]] of todo.entries()) {
     onProgress?.(n, todo.length);
-    const tl = codeName(label(id)).slice(0, 20).replace(/-+$/, '');
-    const mk = `m/${pre}${rand(12)}${tl ? '-' + tl : ''}${s.k ? '.enc' : extOf(f.name) || '.mp3'}`;
+    const mk = mediaKey(fileStem(fileName, label(id), title), s.k ? '.enc' : extOf(f.name) || '.mp3');
     await s3('PUT', mk, { body: s.k ? await C.sealBytes(s.k, f.blob) : f.blob, type: s.k ? 'application/octet-stream' : f.type || 'audio/mpeg', cache: 'public, max-age=31536000, immutable' });
     m.files[id] = mk; m.sizes[id] = f.size;
     // Keep the chosen file on this device too, for the copy that has this track.

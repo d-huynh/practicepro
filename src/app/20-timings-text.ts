@@ -276,6 +276,12 @@ function commitLyricEdits() {
     const n = oldToNew.get(segOf(l, oldModel)), sg = n != null ? newModel.segs[n] : null;
     return sg && !rk.has(sg.line + ':' + sg.ch) ? { point: l.point, line: sg.line, ch: sg.ch } : null;
   }).filter(Boolean);
+  // A repeat ("[Verse 2]" with no lines) that got words of its own: they start on the point its first copied line stood on.
+  for (const [sec, { lines: cp }] of oldModel.repSec) {
+    const l = (piece.score.links || []).find(x => x.line === cp[0]), ns = lm[sec]; if (!l || !(ns >= 0) || newModel.repSec.has(ns)) continue;
+    const sg = newModel.segs.find(x => x.line > ns && x.line < newModel.realCount && x.with == null);
+    if (sg && !newModel.labels.slice(ns + 1, sg.line + 1).some(Boolean) && !rk.has(sg.line + ':' + sg.ch)) eLinks.push({ point: l.point, line: sg.line, ch: sg.ch });
+  }
   piece.score = { ...piece.score, text: r.text, breaks: r.breaks, links: [...r.links, ...eLinks, ...vLinks] };
   piece.anchors = [...moved.filter((a: Anchor) => !typed.has(a.line + ':' + a.ch)), ...r.anchors].sort((a, b) => a.t - b.t);
   vCache = null;

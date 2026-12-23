@@ -245,6 +245,24 @@ async function streamBlob(src, id) {
   plain.set(key, b); while (plain.size > 6) plain.delete(plain.keys().next().value);
   return b;
 }
+// The files of a song on this device may have new names online (renamed or encrypted in Online storage) before this device
+// fetched the playlist again. Called when a file is gone under the name it knows: reads the song's small map once more.
+// Returns the updated src, or null when nothing changed there.
+async function refreshSrc(pid) {
+  const p = await P.idb.get('pieces', pid), s = p?.src;
+  if (!s?.files || !/\.json$/.test(s.key || '') || !navigator.onLine) return null;
+  const j = await fetchMap(s.key, null, s.k).catch(() => null);
+  if (!j?.files || !Object.keys(s.files).some(id => j.files[id] && j.files[id] !== s.files[id])) return null;
+  const now = await P.idb.get('pieces', pid); if (!now) return null;
+  now.src = { ...now.src, files: { ...s.files, ...j.files }, sizes: { ...s.sizes, ...j.sizes } };
+  await P.idb.put('pieces', now);
+  return now.src;
+}
+// Saves one audio file of a song on this device (p: its record, whose src is brought up to date when the file moved).
+async function fetchOwn(p, id) {
+  const get = () => fetchMedia({ files: p.src.files, tracks: p.tracks, k: p.src.k }, id);
+  try { await get(); } catch (e) { const src = await refreshSrc(p.id); if (!src) throw e; p.src = src; const cur = P.current(); if (cur?.id === p.id) cur.src = src; await get(); }
+}
 // Media files have random names and never change (a new version gets a new name), so the browser may cache them.
 async function fetchMedia(j, id) {
   if (await P.idb.get('media', id)) return;
@@ -287,7 +305,7 @@ async function offlineSheet(pid) {
     cb.onchange = async () => {
       cb.disabled = true;
       try {
-        if (cb.checked) { meta.textContent = tx('Saving…'); for (const mid of [t.id, ...(t.more || []).map(m => m.id)]) await fetchMedia({ files: p.src.files, tracks: p.tracks, k: p.src.k }, mid); }
+        if (cb.checked) { meta.textContent = tx('Saving…'); for (const mid of [t.id, ...(t.more || []).map(m => m.id)]) await fetchOwn(p, mid); }
         else for (const mid of [t.id, ...(t.more || []).map(m => m.id)]) if (!(await usedElsewhere(mid))) await P.idb.del('media', mid);
       } catch (e) { cb.checked = !cb.checked; P.toast(tx('Could not save: {message}', { message: e.message }), 5000); }
       cb.disabled = false; paint(); P.checkMissing(); if (!P.isOpen()) P.renderPieceList?.();
@@ -334,7 +352,7 @@ async function songManifest(s) {
 async function saveAudio(pid, trackIds, onProgress) {
   const p = await P.idb.get('pieces', pid); if (!p?.src?.files) return;
   const ids = p.tracks.filter(t => trackIds.has(t.id)).flatMap(t => [t.id, ...(t.more || []).map(m => m.id)]).filter(id => p.src.files[id]);
-  for (const [k, id] of ids.entries()) { onProgress?.(k, ids.length); await fetchMedia({ files: p.src.files, tracks: p.tracks, k: p.src.k }, id); }
+  for (const [k, id] of ids.entries()) { onProgress?.(k, ids.length); await fetchOwn(p, id); }
 }
 // Downloads a song (score and map when new or changed) and the chosen tracks. pick: Set of track ids, or a voice part list.
 async function getSong(s, st, pick, onProgress, opt) {
@@ -919,7 +937,7 @@ function recheck(keys) {
 
 window.PPX = {
   recheck, offlineSheet, saveAudio, addToPlaylist, songNotes, onlineMap, onlinePlaylist, isAdmin: () => isAdmin(),
-  mediaUrl: k => base() + '/' + k, streamBlob,
+  mediaUrl: k => base() + '/' + k, streamBlob, refreshSrc,
   settingsItems: () => [...(isAdmin() ? [P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Online storage')), P.h('span', { class: 'muted' }, tx('Upload pieces to your R2 bucket and share playlists by code.'))), P.h('a', { class: 'btn', href: 'admin.html', style: 'text-decoration:none' }, tx('Open')))] : []), checkCtl()],
   start() {
     P = window.PP;

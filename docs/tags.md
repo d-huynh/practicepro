@@ -25,6 +25,12 @@ What you type stays as you typed it. Names are read in English, German and Ukrai
 
 `Same`, `Last`, `Short` and `Tracks` are settings of a section. They go after its name, or on lines of their own right below it, before the words.
 
+Put the cursor in a tag and a small bar says what the tag does and how to write it.
+
+## Picking a key
+
+After `[Key:` type one `#` for every sharp or one `b` for every flat, and tap the major or minor key: `##` offers D major and B minor, `bb` offers B♭ major and G minor. A letter such as `D` offers the keys on that note. Enter takes the first of the two.
+
 ## How short forms work
 
 A short form leaves out the name, in one of two ways:

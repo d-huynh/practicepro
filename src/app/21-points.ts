@@ -20,7 +20,7 @@ function pointBar(sc: Score | null | undefined, q: Point) {
   let ok = true, cur = null;
   outer: for (const n of pages) {
     for (const sy of pageSystems(sc, n).slice().sort((a, b) => sysTop(a) - sysTop(b))) {
-      if (n === q.page && sy === systemAt(sc, n, q.pt[1])) { cur = sy; break outer; }
+      if (n === q.page && sy === systemAt(sc, n, q.pt[1], q.pt[0])) { cur = sy; break outer; }
       if (!sy.bars) ok = false;
     }
   }
@@ -67,7 +67,8 @@ function updatePointCtx() {
   setTool($('#ctxLockBtn'), (locked ? tx('Unlock') : tx('Lock')) + (many ? ' ▾' : ''), locked ? 'unlock' : 'lock', locked ? tx('Unlock') : tx('Lock'));
   $('#ctxLockBtn').title = locked ? tx('Locked: Detect leaves this page alone') : tx('Lock this page so Detect leaves it alone');
   $('#stHandlesBtn').setAttribute('aria-pressed', String(stHandles()));
-  $('#ptDelBtn').disabled = !q;
+  $('#ptDelBtn').disabled = $('#ptSecBtn').disabled = !q;
+  $('#ptSecBtn').title = q ? tx('Start a new section of the text at point {n}', { n: selPoint! + 1 }) : tx('Start a new section of the text at this point');
   $('#ptDelBtn').setAttribute('aria-label', q ? tx('Remove point {n}', { n: selPoint! + 1 }) : tx('Remove point'));
   $('#barOffBtn').setAttribute('aria-pressed', String(!!barSel));
   if (barArm && (tab !== 'bar' || (barArm.pages.length === 1 && barArm.pages[0] !== page))) disarmBars();
@@ -88,34 +89,38 @@ function setTab(which: any) {
 // counts, else the last. Without a detected system, points within 5% of the page height count as one row.
 function pointSlot(list: Point[], page: number, pt: number[]) {
   const sc = piece.score, all = list.map((q: Point, i: number) => ({ i, page: q.page, x: q.pt[0], y: q.pt[1] }));
-  const sameRow = (n: number, y1: number, y2: number) => { const a = systemAt(sc, n, y1), b = systemAt(sc, n, y2); return a || b ? a === b : Math.abs(y1 - y2) <= 0.05; };
+  const sameRow = (n: number, y1: number, y2: number, x1: number, x2: number) => { const a = systemAt(sc, n, y1, x1), b = systemAt(sc, n, y2, x2); return a || b ? a === b : Math.abs(y1 - y2) <= 0.05; };
   const after = (row: any) => {
     const x = Math.max(...row.map((q: any) => q.x)), near = row.filter((q: any) => x - q.x <= 0.01);
     return (near.find((q: any) => q.i === selPoint) || near.at(-1)).i + 1;
   };
-  const here = all.filter((q) => q.page === page), row = here.filter((q: any) => sameRow(page, q.y, pt[1])), left: any = row.filter((q: any) => q.x <= pt[0]);
+  const here = all.filter((q) => q.page === page), row = here.filter((q: any) => sameRow(page, q.y, pt[1], q.x, pt[0])), left: any = row.filter((q: any) => q.x <= pt[0]);
   if (left.length) return after(left);
   let above: any = here.filter((q: any) => !row.includes(q) && q.y < pt[1]);
   if (!above.length) { const before = all.filter((q) => q.page < page), n = Math.max(...before.map((q) => q.page)); above = before.filter((q) => q.page === n); }
   if (!above.length) return 0;
   const low = above.reduce((a: any, b: any) => b.y > a.y ? b : a);
-  return after(above.filter((q: any) => sameRow(low.page, q.y, low.y)));
+  return after(above.filter((q: any) => sameRow(low.page, q.y, low.y, q.x, low.x)));
 }
 function editPoints(fn: any) {
   const lv = viewsOf(piece).lv;
   pointsRedo = []; pointsUndo.push(JSON.stringify({ pts: points(), sel: selPoint, links: lv?.score.links, an: piece.anchors, aa: piece.alt?.anchors, loose: piece.loose })); if (pointsUndo.length > 100) pointsUndo.shift();
   if (!piece.score!.points) piece.score!.points = [];
   const ids0 = piece.score!.points.map(q => q.id);
-  fn(piece.score!.points); renumberLinks(ids0); deriveLinked(); savePiece(); renderDots(); updatePointsHint(); setMode(mode, true);
+  fn(piece.score!.points); renumberLinks(ids0); deriveLinked(); savePiece(); renderDots(); updatePointsHint(); setMode(mode, true); redrawTextBeside();
 }
+// The text beside the PDF shows each line's point: after points were added, moved or removed it is drawn again in place.
+function redrawTextBeside() { if (editSplit() && piece.alt!.score!.kind === 'lyrics') renderComp({ keep: [compMain.scrollTop, compMain.scrollLeft] }); }
 // Text links name points by number ("@3"), so after points are added or removed in the PDF they are renumbered:
 // a line linked to point 3 stays on that point. A line whose point was removed goes back to "in order", so the
 // lines after it move up. Timings of removed points are kept as loose timestamps.
 function renumberLinks(ids0: any[]) {
   const { lv, sv } = viewsOf(piece); if (!sv) return;
   const now = new Map((sv.score.points || []).map((q, i) => [q.id, i])), gone = new Set(ids0.filter((id: string) => !now.has(id)));
+  const all = sv.score.points || [], last = ids0.length ? now.get(ids0.at(-1)) : -1, end = last == null ? all.length - ids0.length : last + 1 - ids0.length;   // how far the end of the old list moved
   if (lv?.score.links) lv.score.links = lv.score.links.flatMap(l => {
     if (!(l.point >= 1)) return [l];
+    if (l.point > ids0.length) return [{ ...l, point: l.point + end }];   // waits for a point still to come (sectionFromPoint)
     const id = ids0[l.point - 1], i = id == null ? -1 : now.get(id) ?? -1;
     return i < 0 ? [] : [{ ...l, point: i + 1 }];
   });
@@ -230,9 +235,10 @@ function keepUncounted(sy: StaffSystem, bars: any, nc: any[]) {
   if (now.length) sy.nc = now;
 }
 // The system a spot on a page belongs to: the one it is in, else the nearest within 12% of the page height.
-function systemAt(sc: Score | null | undefined, n: number, y: number) {
+// On a tilted scan the systems slope: with x given, the spot is compared with where the system is at that x.
+function systemAt(sc: Score | null | undefined, n: number, y0: number, x?: number) {
   let best = null, bd = 0.12;
-  for (const sy of pageSystems(sc, n)) { const t = sysTop(sy), b = sysBot(sy), d = y < t ? t - y : y > b ? y - b : 0; if (d <= bd) { best = sy; bd = d; } }
+  for (const sy of pageSystems(sc, n)) { const y = y0 - lyRise(sy.staves[0], x ?? null), t = sysTop(sy), b = sysBot(sy), d = y < t ? t - y : y > b ? y - b : 0; if (d <= bd) { best = sy; bd = d; } }
   return best;
 }
 // To-do 66: a tap anywhere on a page in practice goes to the nearest point of the system tapped (the staves and
@@ -242,7 +248,7 @@ function nearDot(pg: HTMLElement, e: UiEvent, sc: Score | null | undefined) {
   const r = pg.getBoundingClientRect(); if (!r.width || !r.height) return null;
   const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height, n = +pg.dataset.p!;
   const at = (d: Element) => [parseFloat((d as HTMLElement).style.left) / 100, parseFloat((d as HTMLElement).style.top) / 100];
-  const sy = systemAt(sc, n, y), pool = sy ? dots.filter(d => systemAt(sc, n, at(d)[1]) === sy) : [];
+  const sy = systemAt(sc, n, y, x), pool = sy ? dots.filter(d => systemAt(sc, n, at(d)[1], at(d)[0]) === sy) : [];
   let best = null, bd = Infinity;
   if (pool.length) for (const d of pool) { const [dx, dy] = at(d), v = Math.abs(dx - x) * r.width + Math.abs(dy - y) * r.height * 0.1; if (v < bd) { bd = v; best = d; } }
   else for (const d of dots) { const [dx, dy] = at(d), v = Math.hypot((dx - x) * r.width, (dy - y) * r.height * 2); if (v < bd) { bd = v; best = d; } }

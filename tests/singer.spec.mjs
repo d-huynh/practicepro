@@ -39,6 +39,25 @@ test.describe('at home, with the audio', () => {
     await expect.poll(async () => { const t = await now(page); if (back == null && t < last - 400) back = t; last = t; return back; }, { intervals: [60], timeout: 12000 }).not.toBeNull();
     expect(back).toBeGreaterThan(1800); expect(back).toBeLessThan(2700);
   });
+  test('a zoomed-in score scrolls along the system and drifts past the next point', async ({ page }) => {
+    // The first two points sit on different staves of one system, the third on a system below.
+    const pts = [[0, 0.125, 0.38], [2500, 0.36, 0.44], [5000, 0.13, 0.57]];
+    await start(page);
+    await page.evaluate(() => { PP.ls.set('scrollAlong', true); PP.ls.set('scrollDrift', true); });
+    const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics');
+    Object.assign(sc, { points: pts.map(([, x, y], i) => ({ id: 'q' + i, page: 0, pt: [x, y] })), systems: { 0: [{ staves: [{ c: 'tr', p: 'SA', y: 0.36, h: 0.05 }, { c: 'ba', p: 'TB', y: 0.42, h: 0.05 }] }] } });
+    await openSong(page, { ...p, score: sc, alt: undefined, split: false, layoutChosen: true, vstate: undefined, zoom: 1, anchors: pts.map(([t, x, y], i) => ({ t, page: 0, pt: [x, y], pid: 'q' + i })) });
+    expect(await inApp(page, 'phraseEnd(piece.anchors, 0, piece.score)')).toBeCloseTo(0.36);
+    expect(await inApp(page, 'phraseEnd(piece.anchors, 1, piece.score)')).toBe(1);
+    await expect(page.locator('.page[data-p="0"]')).toBeVisible();
+    await inApp(page, 'setZoom(3.5)'); await page.waitForTimeout(500);
+    // Where a page position is in the view (0 = left edge, 1 = right edge), noted while it plays.
+    await inApp(page, `(window.seen = [], (function f() { const m = main.getBoundingClientRect(), g = scoreEl.querySelector('.page').getBoundingClientRect(), at = x => (g.left + x * g.width - m.left) / main.clientWidth; seen.push([nowMs(), at(0.36), at(1)]); requestAnimationFrame(f); })(), 0)`);
+    await page.locator('#playBtn').click(); await expect.poll(() => now(page), { timeout: 15000 }).toBeGreaterThan(5000);
+    const seen = await page.evaluate(() => window.seen), near = (a, b) => seen.filter(x => x[0] > a && x[0] < b);
+    expect(Math.min(...near(2300, 2500).map(x => x[1]))).toBeLessThan(0.75);   // music past the next point shows before it comes
+    expect(Math.min(...near(4600, 5000).map(x => x[2]))).toBeLessThan(1.02);   // the end of the system is reached before the next one
+  });
   test('“Tap moves only” does not start the audio', async ({ page }) => {
     await start(page); await openExample(page);
     await page.evaluate(() => PP.ls.set('tapMove', true)); await inApp(page, 'seekPlay(9000)');
@@ -97,6 +116,14 @@ test.describe('preparing a song', () => {
     const sys = await inApp(page, `pageSystems(piece.score, 0).map(s => [s.staves.length, (s.bars?.length || 1) - 1])`);
     expect(JSON.stringify(sys) + '\n').toMatchSnapshot('example-systems.json');
   });
+  test('a tilted system has leaning boxes, and a point belongs to the system it stands in at its x', async ({ page }) => {
+    await start(page); await openExample(page);
+    await page.locator('#editBtn').click();
+    await inApp(page, `(piece.score.systems = { 0: [0.3, 0.4].map(y => ({ staves: [{ c: 'tr', p: 'SATB', y, h: 0.1, sk: [0.5, 0.03] }] })) }, staffEdit = true, setMode('points', true), 1)`);
+    const lean = await page.locator('.staff').first().evaluate(e => getComputedStyle(e, '::before').transform.match(/[-\d.]+/g).map(Number)[1]);
+    expect(lean).toBeGreaterThan(0.02);
+    expect(await inApp(page, `[[0.9, 0.405], [0.1, 0.395], [0.5, 0.405]].map(([x, y]) => pageSystems(piece.score, 0).indexOf(systemAt(piece.score, 0, y, x)))`)).toEqual([0, 1, 1]);
+  });
   test('page locks and margins stay after edits', async ({ page }) => {
     await start(page); await openExample(page);
     await page.locator('#editBtn').click();
@@ -149,6 +176,14 @@ test.describe('playlists', () => {
     await expect.poll(async () => (await stored(page, 'online-song'))?.title).toBe('Online song');
     expect((await stored(page, 'online-song')).anchors.length).toBeGreaterThan(5);
     expect(o.asked.every(x => x.startsWith('GET '))).toBe(true);
+  });
+  test('the voices to download are picked with the voice picker', async ({ page }) => {
+    await start(page); await online(page);
+    await page.goto('about:blank'); await page.goto('./#pl=' + CODE + '&dl=1');
+    const b = page.locator('#sheet .vpick [data-k="B"]'); await expect(b).toBeVisible();
+    await page.evaluate(() => PP.ls.set('dlParts', [])); const was = await b.getAttribute('aria-pressed');
+    await b.click(); await expect(b).toHaveAttribute('aria-pressed', was === 'true' ? 'false' : 'true');
+    expect((await page.evaluate(() => PP.ls.get('dlParts', []))).includes('B')).toBe(was !== 'true');
   });
   test('a password-protected one asks for its password', async ({ page }) => {
     await start(page); await online(page, 'secret');
@@ -283,5 +318,16 @@ test.describe('the voice picker', () => {
     await inApp(page, `(window.got = [], openSheet('x', partsToggles('', v => got.push(v))))`);
     await k(page, 'S').click(); await k(page, 'T').click(); await k(page, 'SA').click(); await k(page, 'more').click(); await k(page, 'B').click(); await k(page, 'T').click(); await k(page, '').click();
     expect(await page.evaluate(() => window.got)).toEqual(['S', 'T', 'SA', 'SAB', '', '']);
+  });
+  test('who sings a line of words in the score', async ({ page }) => {
+    await start(page); await openExample(page);
+    await inApp(page, `(isLyrics() && switchView(), setMode('points'))`);
+    await expect.poll(() => inApp(page, `isPages() && !!document.querySelector('.page')`)).toBe(true);
+    await inApp(page, `(staffEdit = true, piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: .16, h: .06, ly: [{ y: .23, h: .015 }] }, { c: 'ba', p: 'TB', y: .25, h: .06 }] }] }, partsBar(0, 0, 0, 0))`);
+    const parts = () => inApp(page, `piece.score.systems[0][0].staves.flatMap(s => s.ly || []).concat(piece.score.systems[0][0].ly || []).map(l => l.ps ?? null)`);
+    const tap = async name => { await page.locator('.lybar .tog', { hasText: new RegExp('^' + name + '$') }).dispatchEvent('click'); };
+    await tap('S'); expect(await parts()).toEqual(['S']); await expect(page.locator('.lybar')).toHaveCount(0);
+    await inApp(page, `partsBar(0, 0, 0, 0)`); await tap('More…'); await tap('A'); await tap('T');
+    expect(await parts()).toEqual(['SAT']); await expect(page.locator('.lybar')).toHaveCount(1);
   });
 });
