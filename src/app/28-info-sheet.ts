@@ -892,12 +892,22 @@ function scrollCtl() {
   const cur = ls.get('scrollSpeed', 'normal'), seg = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': tx('Scroll speed') });
   for (const [k, l] of [['slow', tx('Slow')], ['normal', tx('Normal')], ['fast', tx('Fast')]])
     seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === cur ? 'true' : 'false', onclick: (e: UiEvent) => { ls.set('scrollSpeed', k); [...seg.children].forEach(b => b.setAttribute('aria-selected', b === e.currentTarget ? 'true' : 'false')); } }, l));
-  const opt = (k: string, title: string, sub: string) => { const c = h('input', { type: 'checkbox', id: 'opt-' + k }); c.checked = ls.get(k, false); c.onchange = () => ls.set(k, c.checked);
+  const opt = (k: string, title: string, sub: string, more?: HTMLElement) => { const c = h('input', { type: 'checkbox', id: 'opt-' + k }); c.checked = ls.get(k, false); c.onchange = () => { ls.set(k, c.checked); if (more) more.hidden = !c.checked; };
     return h('label', { class: 'opt', for: 'opt-' + k }, h('div', null, h('b', null, title), h('span', { class: 'muted' }, sub)), c); };
+  const pct = (k: string, dflt: number, min: number, max: number, label: string, val: string) => {
+    const r = h('input', { type: 'range', id: 'opt-' + k, min, max, step: 5, value: ls.get(k, dflt) }), v = h('span', { class: 'small', style: 'min-width:9.5em;text-align:right' });
+    const show = () => { v.textContent = tx(val, { n: r.value }); r.setAttribute('aria-valuetext', v.textContent!); };
+    r.oninput = () => { ls.set(k, +r.value); show(); }; show();
+    return h('div', null, h('label', { for: 'opt-' + k, class: 'small' }, label), h('div', { class: 'range-row' }, r, v));
+  };
+  const driftSet = h('div', { style: 'padding:0 12px' },
+    pct('scrollDriftFrom', DRIFT_FROM, 10, 70, tx('Start drifting'), '{n}% of the time left'),
+    pct('scrollDriftPast', DRIFT_PAST, 0, 70, tx('Drift past the next point'), '{n}% of the screen'));
+  driftSet.hidden = !ls.get('scrollDrift', false);
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Scroll speed')), seg,
     ...(!piece || isPages() || compPages() ? [h('span', { class: 'lbl2' }, tx('Zoomed-in score (trying out)')),
-      opt('scrollAlong', tx('Scroll along the system'), tx('When the music up to the next point is wider than the screen, the page moves along with it')),
-      opt('scrollDrift', tx('Drift to the next point'), tx('Moves slowly sideways shortly before the next point, then quickly the rest of the way'))] : []));
+      opt('scrollAlong', tx('Scroll along the system'), tx('When the next point or the end of the system is off the screen, the page moves along with the music')),
+      opt('scrollDrift', tx('Drift to the next point'), tx('Moves slowly sideways shortly before the next point, then quickly the rest of the way'), driftSet), driftSet] : []));
 }
 async function removeTrack(id: string) {
   const rt = piece.tracks.find(t => t.id === id); if (rt) releaseOwner(rt);
