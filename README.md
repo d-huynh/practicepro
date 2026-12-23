@@ -11,16 +11,17 @@ It's a web app designed for phones first, and it also works in the browser on a 
 
 ## Who it's for
 
-- **Singers and musicians:** follow along in the score and lyrics while the music plays, and learn your part. The app is designed for small screens like a phone, so it's practical for practicing on the way.
-- **Anyone who reads from sheet music:** use it as a digital sheet music viewer for practicing or in rehearsals, even without a recording.
-- **Anyone who helps others learn:** prepare a song once, with its timing, and share it with your choir.
+- **Singers and musicians:**
+  - **Follow along** in the score and lyrics while the music plays, and learn your part. The app is designed for small screens like a phone, so it's practical for practicing on the way.
+  - **Use it as a digital sheet music viewer** for practicing or in rehearsals, even without a recording.
+- **Anyone who helps others learn:** prepare a song once, with its timing, and share it with your friends.
 
 ## What it does
 
 - **Follows the music.** The score, the lyrics or both scroll along, and the current spot lights up.
 - **Puts your voice first.** Choose S, A, T or B to open your practice track and highlight your lines.
 - **Helps with the hard bits.** Tap a line of the lyrics or a measure in the sheet music to jump there, loop a passage, or slow the music down without changing the pitch.
-- **Uses your own material.** Add audio files or YouTube links, a PDF or photos of the score, and the lyrics.
+- **Uses your own material.** Add audio files, a PDF or photos of the score, and the lyrics. YouTube links are coming soon.
 - **Works offline** with songs saved on your device.
 
 The app is in English, German and Ukrainian.
@@ -42,7 +43,7 @@ You can use PracticePro in the browser right away. Installing gives it its own i
 
 ## Getting started
 
-**With a playlist from your choir:** tap the link you were given, or tap **Playlists** in the app and enter the code. Then pick a song and press play.
+**With a shared playlist:** tap the link you were given, or tap **Playlists** in the app and enter the code. Then pick a song and press play.
 
 **With your own song:** tap **New piece** and add your files. Then tap **Edit**, start recording with **●**, and tap **Next** at each line or spot in the score. Tap **Done** when you're finished.
 
