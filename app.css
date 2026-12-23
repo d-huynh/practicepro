@@ -745,6 +745,11 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .gtag .gtime.none { color: var(--muted); opacity: .6; }
 .gtag .gtime.bad { color: var(--danger); font-weight: 700; text-decoration: underline wavy; text-underline-offset: 3px; }
 .bpop { position: fixed; z-index: 16; padding: 8px 10px 10px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.18); font-family: var(--f-ui); max-height: 45vh; overflow: auto; }
+.tagbar { position: fixed; z-index: 15; padding: 8px 12px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.18); font: .9rem/1.4 var(--f-ui); max-height: 45vh; overflow: auto; }
+.tagbar p { margin: 0; }
+.tagbar b { margin-right: 2px; }
+.tagbar .tagbar-x { color: var(--muted); overflow-wrap: anywhere; }
+.tagbar .bpop-r { margin-top: 8px; }
 .bpop-h { font-size: .7rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 4px 2px; }
 .bpop-s { font-weight: 400; color: var(--muted); }
 .bpop-r { display: flex; flex-wrap: wrap; gap: 6px; }
