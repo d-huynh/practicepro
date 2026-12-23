@@ -20,6 +20,11 @@ const text = page => inApp(page, 'viewsOf(piece).lv?.score.text');
 // Which point each line of the text stands on: "words>point".
 const onPoints = page => inApp(page, `(() => { const { lv, sv } = viewsOf(piece), md = lyricModel(lv.score), mp = linkMaps(sv, lv.score, md); return md.segs.filter(s => !s.fin).map(s => s.text + '>' + (mp.segPt[s.index] + 1)); })()`);
 const section = async (page, k, name) => { await inApp(page, `(setPtEdit(true), selPoint = ${k - 1}, renderDots(), updatePointsHint())`); await page.locator('#ptSecBtn').click(); await page.getByRole('menuitem', { name, exact: true }).click(); };
+// Taps in the other editor and waits until the app has finished switching: vsOrient is set again once both views are redrawn.
+const switchBy = async (page, tap) => {
+  await inApp(page, 'void (vsOrient = null)'); await tap();
+  await expect.poll(() => inApp(page, '!!vsOrient')).toBe(true); await inApp(page, 'compReady.then(() => {})');
+};
 const undo = page => page.locator('#ptUndoBtn').click(), redo = page => page.locator('#ptRedoBtn').click();
 
 test.describe('a new section from a point', () => {
@@ -49,7 +54,7 @@ test.describe('a new section from a point', () => {
     await section(page, 7, 'Verse 2'); expect(await onPoints(page)).toEqual([...was, 'one>7', 'two>0', 'three>0', 'four>0']);
     await inApp(page, `editPoints(l => l.push({ id: 'n1', page: 0, pt: [0.9, 0.3] }))`); expect(await onPoints(page)).toEqual([...was, 'one>7', 'two>8', 'three>0', 'four>0']);
     await inApp(page, `editPoints(l => l.unshift({ id: 'n2', page: 0, pt: [0.1, 0.1] }))`); expect((await onPoints(page)).slice(-4)).toEqual(['one>8', 'two>9', 'three>0', 'four>0']);
-    await page.locator('#comp .sect', { hasText: 'Verse 2' }).click(); await page.waitForTimeout(600);
+    await switchBy(page, () => page.locator('#comp .sect', { hasText: 'Verse 2' }).click());
     await page.keyboard.press('End'); await page.keyboard.press('Enter'); await page.keyboard.type('new words', { delay: 30 }); await inApp(page, 'commitLyricEdits()');
     expect((await onPoints(page)).at(-1)).toBe('new words>8');
   });
@@ -81,27 +86,25 @@ test.describe('one tap in the other editor', () => {
   const words = (page, s) => page.locator('#comp .seg, #comp .w', { hasText: s }).first();
   test('puts the caret where the words were tapped', async ({ page }) => {
     await open(page);
-    await words(page, 'four').click();
+    await switchBy(page, () => words(page, 'four').click());
     await expect.poll(() => inApp(page, `isLyrics() && scoreEl.isContentEditable && !!caretSpot()`)).toBe(true);
-    await page.waitForTimeout(600);
     await page.keyboard.type('X'); await inApp(page, 'commitLyricEdits()');
     expect((await text(page)).split('\n')[3]).toMatch(/^f?o?u?r?X?/); expect((await text(page)).split('\n')[3].replace('X', '')).toBe('four'); expect(await text(page)).toContain('X');
   });
   test('opens the time or the point that was tapped', async ({ page }) => {
     await open(page);
-    await page.locator('#comp .gpt').nth(2).click(); await expect(page.locator('.ppop')).toContainText('Point 3');
-    await page.waitForTimeout(600); await expect(page.locator('.ppop')).toBeVisible();
+    await switchBy(page, () => page.locator('#comp .gpt').nth(2).click());
+    await expect(page.locator('.ppop')).toContainText('Point 3');
   });
   test('selects the PDF point that was tapped', async ({ page }) => {
-    await open(page); await words(page, 'four').click(); await expect.poll(() => inApp(page, 'isLyrics()')).toBe(true); await page.waitForTimeout(600);
+    await open(page); await switchBy(page, () => words(page, 'four').click()); expect(await inApp(page, 'isLyrics()')).toBe(true);
     const b = await page.locator('#comp .pnum[data-q="1"]').boundingBox();
-    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-    await expect(page.locator('#score .pnum.sel')).toHaveText('2'); await page.waitForTimeout(600);
+    await switchBy(page, () => page.mouse.click(b.x + b.width / 2, b.y + b.height / 2));
     await expect(page.locator('#score .pnum.sel')).toHaveText('2'); await expect(page.locator('#ptSecBtn')).toBeEnabled();
     expect(await inApp(page, 'points().length')).toBe(6);
     // a tap beside the points only switches
-    await words(page, 'four').click(); await expect.poll(() => inApp(page, 'isLyrics()')).toBe(true); await page.waitForTimeout(600);
-    const pane = await page.locator('#compMain').boundingBox(); await page.mouse.click(pane.x + pane.width / 2, pane.y + pane.height - 12);
-    await expect.poll(() => inApp(page, 'isPages()')).toBe(true); expect(await inApp(page, 'points().length')).toBe(6);
+    await switchBy(page, () => words(page, 'four').click()); expect(await inApp(page, 'isLyrics()')).toBe(true);
+    const pane = await page.locator('#compMain').boundingBox(); await switchBy(page, () => page.mouse.click(pane.x + pane.width / 2, pane.y + pane.height - 12));
+    expect(await inApp(page, 'isPages()')).toBe(true); expect(await inApp(page, 'points().length')).toBe(6);
   });
 });
