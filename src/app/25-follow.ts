@@ -111,7 +111,7 @@ function highlight(force?: boolean | undefined) {
     const end = mp ? ptPhraseEnd(manPt) : phraseEnd(a, oi >= 0 ? oi : curIdx, piece.score), band: any = oi >= 0 ? null : curStaff(cur, piece.score);
     placeMarker(markerEl, cur, piece.score, oi >= 0 ? othBand(cur, piece.score) : band);
     showStaffHl(staffHlEl, pg, band);
-    showLyHls(lyHlEls, pg, lyricBands(cur, piece.score, nowMs()), cur.pt?.[0]);
+    showLyHls(lyHlEls, pg, lyricBands(cur, piece.score, nowMs(), end), cur.pt?.[0]);
     requestAnimationFrame(() => follow(pg, true, cur!.pt!, main, end, band));
   }
 }
