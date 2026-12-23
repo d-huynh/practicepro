@@ -30,7 +30,7 @@ async function redetectIn(n: number, si: number, old: StaffSystem | undefined) {
   try {
     for (let lv = 0; lv < DETECT_LEVELS.length && !got; lv++) {
       const r = await systemsOf(n, lv); if (!r) break;
-      const list = r.systems.map((sys: any) => systemLayout(sys, r.H, r.sk, r.W)).filter(here);
+      const list = r.systems.map((sys: any) => systemLayout(sys, r.H, r.W)).filter(here);
       if (list.length) got = list;
     }
   } catch (e: any) { toast(tx('Could not read the page: {error}', { error: e.message || e }), 5000); return; }
@@ -468,12 +468,13 @@ function guessStaves(n: number) {
   return G[n] || Array.from({ length: n }, () => ['tr', '']);
 }
 // One detected system as staff bands (fractions of the page height).
-function systemLayout(sys: any, H: number, sk: any, W: number) {
-  const sy: any = staffLayout(sys, H, sk, W);
+function systemLayout(sys: any, H: number, W: number) {
+  const sy: any = staffLayout(sys, H, W);
   if (W && sys[0].edges?.length > 1) sy.bars = sys[0].edges.map((x: number) => r3(x / W));
   return sy;
 }
-function staffLayout(sys: any, H: number, sk: any, W: number) {
+function staffLayout(sys: any, H: number, W: number) {
+  const sk = sys[0].sk;   // the system's tilt: its bands and lines of text are stored level, at the page's middle, and drawn leaning
   // A line of text as stored: top and height (page height fractions), and its words' left and right edges (page width).
   // On a tilted scan the line keeps its true height and carries the tilt (sk, as on staves) instead of growing to cover it.
   const lyOut = (l: any) => ({ y: r3(l.a / H), h: r3((l.e - l.a + 1) / H), ...(W && l.w?.length && { w: l.w.map(([p, q]: number[]) => [r3(p / W), r3(q / W)]) }), ...(sk && { sk }) });
@@ -514,20 +515,44 @@ function staffLayout(sys: any, H: number, sk: any, W: number) {
   return { staves: out };
 }
 // How tilted a page is: the angle (within ±3°) at which its dark pixels pile up into the sharpest rows, i.e. at
-// which staff lines run level. Returns the page sheared level (same size; rows read along that slope) and e, how far
-// (pixels) a level line on the straight page strays up or down on the real page across the width x0..x1.
+// which staff lines run level. Returns the page sheared level (same size; rows read along that slope) and t, the slope.
 function straighten(g: any, x0: number, x1: number) {
   const { gray, w, h: H } = g, cx = (x0 + x1) / 2, xs: number[] = [], ys: number[] = [];
   for (let y = 0; y < H; y += 1) for (let x = x0; x < x1; x += 3) if (gray[y * w + x] < 150) { xs.push(x - cx); ys.push(y); }
-  if (xs.length < 500) return { g, e: 0 };
+  if (xs.length < 500) return { g, t: 0 };
   const score = (t: number) => { const rows = new Float64Array(H + 400); for (let i = 0; i < xs.length; i++) { const r = Math.round(ys[i] - xs[i] * t) + 200; if (r >= 0 && r < rows.length) rows[r]++; } let s = 0; for (const v of rows) s += v * v; return s; };
   let best = 0, bs = score(0);
   for (let d = -3; d <= 3.0001; d += 0.1) { const t = Math.tan(d * Math.PI / 180), v = score(t); if (v > bs * 1.0001) { bs = v; best = t; } }
   for (let d = -0.08; d <= 0.0801; d += 0.02) { const t = best + Math.tan(d * Math.PI / 180), v = score(t); if (v > bs * 1.0001) { bs = v; best = t; } }
-  if (Math.abs(best) < Math.tan(0.05 * Math.PI / 180)) return { g, e: 0 };
-  const out = new Uint8Array(gray.length).fill(255);
-  for (let x = 0; x < w; x++) { const dy = Math.round((x - cx) * best); for (let y = 0; y < H; y++) { const sy = y + dy; if (sy >= 0 && sy < H) out[y * w + x] = gray[sy * w + x]; } }
-  return { g: { gray: out, w, h: H, tilt: best }, e: Math.ceil(Math.abs(best) * (x1 - x0) / 2), t: best };
+  if (Math.abs(best) < Math.tan(0.05 * Math.PI / 180)) return { g, t: 0 };
+  return { g: sheared(g, cx, best), t: best };
+}
+// The page with its columns moved up or down so that lines with slope t run level; column cx stays.
+function sheared(g: any, cx: number, t: number) {
+  const { gray, w, h: H } = g, out = new Uint8Array(gray.length).fill(255);
+  for (let x = 0; x < w; x++) { const dy = Math.round((x - cx) * t); for (let y = 0; y < H; y++) { const sy = y + dy; if (sy >= 0 && sy < H) out[y * w + x] = gray[sy * w + x]; } }
+  return { gray: out, w, h: H, tilt: t };
+}
+// How much one system still leans on the straightened page (a photographed or curved page: not every system has the
+// page's tilt). The five lines of each staff are followed from the middle to both sides in short stretches; the
+// slope is the middle one of all those between stretches far apart. 0 when the lines can't be followed.
+function leftover(g: any, sys: any, x0: number, x1: number) {
+  const { gray, w, h: H } = g, slopes: number[] = [], N = 16;
+  for (const A of sys) {
+    const a = Math.max(x0, A.lx), len = (x1 - a) / N, max = Math.max(2, Math.round(A.sp * 0.4)), at: any[] = []; if (len < 10) continue;
+    const place = (i: number, near: number) => {
+      const xa = Math.round(a + i * len), xb = Math.round(a + (i + 1) * len);
+      let best: number[] = [], bs = 0;
+      for (let d = near - max; d <= near + max; d++) {
+        let c = 0; for (const r of A.rows) { const y = r + d; if (y >= 0 && y < H) for (let x = xa; x < xb; x += 2) if (gray[y * w + x] < 170) c++; }
+        if (c > bs) { bs = c; best = [d]; } else if (c === bs) best.push(d);
+      }
+      return bs > 5 * (xb - xa) / 2 * 0.6 ? (best[0] + best[best.length - 1]) / 2 : null;
+    };
+    for (const dir of [-1, 1]) for (let i = dir < 0 ? N / 2 - 1 : N / 2, near = 0; i >= 0 && i < N; i += dir) { const d = place(i, Math.round(near)); if (d != null) { near = d; at.push([(i + 0.5) * len, d]); } }
+    for (const p of at) for (const q of at) if (q[0] - p[0] >= len * N / 3) slopes.push((q[1] - p[1]) / (q[0] - p[0]));
+  }
+  return slopes.length < 10 ? 0 : slopes.sort((p, q) => p - q)[slopes.length >> 1];
 }
 const sysCache = new Map(), detectTry = new Map();
 let grayKeep: any = null;   // the last page read, for "Try again"
@@ -537,9 +562,16 @@ async function systemsOf(n: number, level = 0) {
   const g = grayKeep?.k === pk ? grayKeep.g : await pageGray(n); if (!g) return null;
   grayKeep = { k: pk, g };
   const x0 = Math.round(c.l * g.w), x1 = Math.round(c.r * g.w);
-  // A tilted scan: detect on the page straightened, then make each staff tall enough to cover its slope.
+  // A tilted scan: detect on the page straightened; each system keeps its slope (sk), so its boxes are drawn leaning.
   if (!g.straight) g.straight = straighten(g, x0, x1);
-  const sg = g.straight.g, find = (lv: any) => findSystems(sg, x0, x1, lv).map(sy => sy.map((st: any) => ({ ...st, t: Math.max(0, st.t - g.straight.e), b: Math.min(g.h - 1, st.b + g.straight.e), ...(st.low != null && { low: Math.min(g.h - 1, st.low + g.straight.e) }), ...(st.high != null && { high: Math.max(0, st.high - g.straight.e) }), ...(st.lyr && { lyr: st.lyr.map((l: any) => ({ ...l })) }) })));
+  const cx = (x0 + x1) / 2, t = g.straight.t, find = (lv: any) => findSystems(g.straight.g, x0, x1, lv).map(sy => ownTilt(sy, lv));
+  // A system that leans differently from the page by 0.1° or more is read again with the page straightened for it.
+  const lean = (sy: any, k: number) => sy.map((st: any) => ({ ...st, ...(Math.abs(k) >= 0.0009 && { sk: [r3(cx / g.w), Math.round(k * g.w / g.h * 1e4) / 1e4] }) }));
+  const ownTilt = (sy: any, lv: any) => {
+    const d = leftover(g.straight.g, sy, x0, x1); if (Math.abs(d) < 0.00175) return lean(sy, t);
+    const own = findSystems(sheared(g, cx, t + d), x0, x1, lv).find((o: any) => o.length === sy.length && o.every((st: any, i: number) => Math.abs((st.t + st.b) - (sy[i].t + sy[i].b)) < 2 * st.sp));
+    return lean(own || sy, t + d);
+  };
   // Looser tries only add: systems found with stricter settings stay, looser ones fill the gaps between them.
   let systems = find(DETECT_LEVELS[0]);
   for (let k = 1; k <= level; k++) {
@@ -547,7 +579,7 @@ async function systemsOf(n: number, level = 0) {
     const free = (sy: any) => systems.every(o => sy[sy.length - 1].b < o[0].t || sy[0].t > o[o.length - 1].b);
     systems = [...systems, ...more.filter(free)].sort((x, y) => x[0].t - y[0].t);
   }
-  const r = { systems, H: g.h, W: g.w, ...(g.straight.t && { sk: [r3((x0 + x1) / 2 / g.w), Math.round(g.straight.t * g.w / g.h * 1e4) / 1e4] }) };
+  const r = { systems, H: g.h, W: g.w };
   sysCache.set(key, r); return r;
 }
 // Detect all: every page. Each page's own button (Detect, then Try again with looser settings): that page only.
@@ -562,7 +594,7 @@ async function detectStaves(every: number[], one: boolean) {
   if (!all) detectTry.set(tk, level);
   try {
     const found = new Map();
-    for (const n of pages) { const r = await systemsOf(n, level); if (r?.systems.length) found.set(n, r.systems.map((sys: any) => systemLayout(sys, r.H, r.sk, r.W))); }
+    for (const n of pages) { const r = await systemsOf(n, level); if (r?.systems.length) found.set(n, r.systems.map((sys: any) => systemLayout(sys, r.H, r.W))); }
     const how = level ? ' ' + tx('(looser settings, try {n} of {m})', { n: level + 1, m: DETECT_LEVELS.length }) : '';
     if (!found.size) { toast((all ? tx('No staves found on the pages.') : tx('No staves found on this page.')) + how, 4000); renderStaves(); return; }
     let ns = 0, nb = 0; stSel = null;

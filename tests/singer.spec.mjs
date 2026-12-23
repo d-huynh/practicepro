@@ -136,6 +136,14 @@ test.describe('preparing a song', () => {
     expect(await inApp(page, `JSON.stringify(piece.anchors)`)).toBe(times);
     await page.locator('#doneBtn, #editBtn').first().click(); await expect(page.locator('.btime')).toHaveCount(0);
   });
+  test('a tilted system has leaning boxes, and a point belongs to the system it stands in at its x', async ({ page }) => {
+    await start(page); await openExample(page);
+    await page.locator('#editBtn').click();
+    await inApp(page, `(piece.score.systems = { 0: [0.3, 0.4].map(y => ({ staves: [{ c: 'tr', p: 'SATB', y, h: 0.1, sk: [0.5, 0.03] }] })) }, staffEdit = true, setMode('points', true), 1)`);
+    const lean = await page.locator('.staff').first().evaluate(e => getComputedStyle(e, '::before').transform.match(/[-\d.]+/g).map(Number)[1]);
+    expect(lean).toBeGreaterThan(0.02);
+    expect(await inApp(page, `[[0.9, 0.405], [0.1, 0.395], [0.5, 0.405]].map(([x, y]) => pageSystems(piece.score, 0).indexOf(systemAt(piece.score, 0, y, x)))`)).toEqual([0, 1, 1]);
+  });
   test('page locks and margins stay after edits', async ({ page }) => {
     await start(page); await openExample(page);
     await page.locator('#editBtn').click();

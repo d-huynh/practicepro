@@ -16,7 +16,7 @@ const tempoText = (q: number, u: number) => `${beatName(u)} = ${q}`;
 // one system. Returns, per system of a page, the index of the one that stands for it: the first with points.
 function sameSystems(sc: Score, n: number) {
   const list = pageSystems(sc, n), ys: number[][] = list.map(() => []), out = list.map((_, i) => i);
-  for (const q of sc.points || []) if (q.page === n) ys[list.indexOf(systemAt(sc, n, q.pt[1])!)]?.push(q.pt[1]);
+  for (const q of sc.points || []) if (q.page === n) ys[list.indexOf(systemAt(sc, n, q.pt[1], q.pt[0])!)]?.push(q.pt[1]);
   // The left edge doesn't count: an indent or a brace moves it.
   const same = (a: number[] = [], b: number[] = []) => a.length > 2 && a.length === b.length && a.every((x, i) => !i || Math.abs(x - b[i]) < 0.009);
   for (let a = 0, b; a < list.length; a = b) {
@@ -75,7 +75,7 @@ function barTimes(sc: Score, anchors: Anchor[], durMs = Infinity) {
   const byId = new Map((sc.points || []).map((q): [string, Point] => [q.id, q])), when = new Map<string, Anchor>();
   for (const a of anchors) { if (!a.pid || !byId.has(a.pid)) continue; const o = when.get(a.pid); if (!o || (o.parts && !a.parts) || (!o.parts === !a.parts && a.t < o.t)) when.set(a.pid, a); }
   const pts: BarPoint[] = [...when].map(([id, a]) => {
-    const q = byId.get(id)!, si = pageSystems(sc, q.page).indexOf(systemAt(sc, q.page, q.pt[1])!), b = pageSystems(sc, q.page)[si]?.bars;
+    const q = byId.get(id)!, si = pageSystems(sc, q.page).indexOf(systemAt(sc, q.page, q.pt[1], q.pt[0])!), b = pageSystems(sc, q.page)[si]?.bars;
     const p: BarPoint = { q, t: a.t, k: -1, f: 0, w: 0, off: 0, n: 0 };
     if (b?.length! > 1) {
       let i = 0; while (i + 2 < b!.length && q.pt[0] >= b![i + 1] - 0.15 * (b![i + 2] - b![i + 1])) i++;   // as barAtPoint
@@ -148,15 +148,15 @@ function renderBarTimes() {
       onclick: (e: UiEvent) => { e.stopPropagation(); lastUserScroll = 0; seekTo(ts[0].t); highlight(true); if (note) toast(note, 5000); } },
       (cls === 'est' ? '~' : '') + ts.slice(0, most).map(o => fmt(o.t, !small)).join(' · ') + (ts.length > most ? ' +' + (ts.length - most) : '')));
   };
-  const under = (n: number, y: number, x: number) => { const st = systemAt(sc, n, y)?.staves; return st?.length ? staffLines(st[st.length - 1], x)[1] : y + 0.012; };
+  const under = (n: number, y: number, x: number) => { const st = systemAt(sc, n, y, x)?.staves; return st?.length ? staffLines(st[st.length - 1], x)[1] : y + 0.012; };
   r.bars.forEach((b, k) => {
     const ts = r.est[k].filter(o => !o.pt); if (!ts.length) return;
     const sy = sc.systems![b.n][b.si], x = sy.bars![b.i], far = ts.some(o => o.off);
-    pill(b.n, x, under(b.n, sysTop(sy), x), 0, 'est', ts, tx('Bar {n}: estimated start', { n: b.num }), far ? tx('This estimate may be wrong: the points around it don’t fit the number of bars.') : undefined);
+    pill(b.n, x, staffLines(sy.staves[sy.staves.length - 1], x)[1], 0, 'est', ts, tx('Bar {n}: estimated start', { n: b.num }), far ? tx('This estimate may be wrong: the points around it don’t fit the number of bars.') : undefined);
   });
   // Points on the same spot (repeats) share one label.
   const spots: BarPoint[][] = [];
-  for (const p of r.pts) { const s = spots.find(([o]) => o.q.page === p.q.page && Math.abs(o.q.pt[0] - p.q.pt[0]) < 0.01 && systemAt(sc, o.q.page, o.q.pt[1]) === systemAt(sc, p.q.page, p.q.pt[1]) && Math.abs(o.q.pt[1] - p.q.pt[1]) < 0.2); if (s) s.push(p); else spots.push([p]); }
+  for (const p of r.pts) { const s = spots.find(([o]) => o.q.page === p.q.page && Math.abs(o.q.pt[0] - p.q.pt[0]) < 0.01 && systemAt(sc, o.q.page, o.q.pt[1], o.q.pt[0]) === systemAt(sc, p.q.page, p.q.pt[1], p.q.pt[0]) && Math.abs(o.q.pt[1] - p.q.pt[1]) < 0.2); if (s) s.push(p); else spots.push([p]); }
   for (const s of spots) {
     const { q } = s[0], far = s.find(p => p.off), num = (p: BarPoint) => all.indexOf(p.q) + 1;
     pill(q.page, q.pt[0], under(q.page, q.pt[1], q.pt[0]), 1, 'set', s, s.map(p => tx('Point {n}', { n: num(p) })).join(', '), far && tx(far.off > 0 ? 'Point {n} comes {s} s (about {b} bars) later than the bars suggest. A repeat, a change of tempo or meter, or a bar that wasn’t found?' : 'Point {n} comes {s} s (about {b} bars) earlier than the bars suggest. A skipped ending, a change of tempo or meter, or a barline too many?',
@@ -178,7 +178,7 @@ function pickBar(n: number, si: number, i: number) { staffTab = 'bar'; stSel = b
 function tapBar(e: UiEvent) {
   const pg = e.target.closest<HTMLElement>('.page'), was = barPick; barPick = stSel = null;
   if (pg) {
-    const r = pg.getBoundingClientRect(), n = +pg.dataset.p!, x = (e.clientX - r.left) / r.width, sy = systemAt(piece.score, n, (e.clientY - r.top) / r.height), b = sy?.bars || [];
+    const r = pg.getBoundingClientRect(), n = +pg.dataset.p!, x = (e.clientX - r.left) / r.width, sy = systemAt(piece.score, n, (e.clientY - r.top) / r.height, x), b = sy?.bars || [];
     const i = b.findIndex((v, j) => j + 1 < b.length && x >= v && x < b[j + 1]), si = pageSystems(piece.score, n).indexOf(sy!);
     if (i >= 0 && !(was && was.n === n && was.si === si && was.i === i)) return pickBar(n, si, i);
   }
