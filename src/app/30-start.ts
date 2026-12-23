@@ -60,7 +60,7 @@ function setManPt(k: number | null, t?: number | null | undefined) {
   if (t != null && (activeTrack === SILENT || viewSrc)) { try { audio.currentTime = (t + 5) / 1000; } catch {} updateTimes(); }
   highlight(true);
 }
-// Edit points: Previous / Next select point by point, timed or not (Dan). A timed one also moves the audio to its
+// Point tools: Previous / Next select point by point, timed or not (Dan). A timed one also moves the audio to its
 // time, as before; an untimed one leaves the audio alone and only scrolls into view.
 function stepSel(dir: number) {
   const pts = points(), k = selPoint == null ? (dir > 0 ? 0 : pts.length - 1) : selPoint + dir;
@@ -69,11 +69,57 @@ function stepSel(dir: number) {
   const q = pts[k], x = noAudio() ? null : ptTiming(q);
   selPoint = k; renderDots(); updatePointsHint();
   if (x) { lastUserScroll = 0; compUserScroll = 0; seekTo(x.t + 5); }
-  const pg = scoreEl.querySelector(`.page[data-p="${q.page}"]`); if (pg) follow(pg, true, q.pt);
+  bringPoint(q);
 }
+// follow() leaves a paused view alone while editing, so a point picked with the buttons is brought into view here.
+function bringPoint(q: Point) {
+  const pg = scoreEl.querySelector(`.page[data-p="${q.page}"]`); if (!pg || main.hidden) return;
+  const to = followSpot(main, pg, true, q.pt, restOf(main), null, null); glide(main, to.top, to.left);
+}
+// Edit, outside the Point tools and while not recording: Previous / Next go through every point of the PDF, or every
+// line of the text, timed or not (Dan, Dec 23). A timed one moves the audio there. An untimed one is outlined and
+// brought into view; the player pauses, because it has no place in the audio. Repeats still play in order: when the
+// next time belongs to an earlier point or line, that one comes next.
+let edSel: { k: number | null; t: number; pages: boolean } = { k: null, t: 0, pages: true };   // the last one picked, and where the audio was
+function stepEdit(dir: number) {
+  const pages = isPages(); if (!pages) commitLyricEdits();
+  const md = pages ? null : model, p = partIn(md), pts = points(), bad = md ? badTimes() : null;
+  const at = (a: Anchor) => md ? segOf(a, md) : a.pid ? pts.findIndex(q => q.id === a.pid) : -1;
+  const an = piece.anchors.filter(a => forPart(a, p, md!) && !bad?.has(a)).map(a => ({ t: a.t, k: at(a) })).filter(a => a.k >= 0 && (!md || a.k < md.fin));
+  const timed = new Set(an.map(a => a.k)), n = md ? md.fin : pts.length, now = nowMs();
+  const skipped = (k: number) => !!md && k >= 0 && k < n && (md.segs[k].with != null || (!!md.segs[k].mark && !timed.has(k)));
+  // Start from the one picked last, unless the audio has moved on since; then from the one at the current time.
+  if (pages ? selPoint !== edSel.k || !edSel.pages : edSel.pages) edSel = { k: pages ? selPoint : null, t: now, pages };
+  const picked = edSel.k != null && edSel.k < n && (!an.length || Math.abs(now - edSel.t) < 60);
+  let ci = an.findLastIndex(a => a.t <= now + 30);
+  if (picked) { const same = an.findIndex(a => a.k === edSel.k && Math.abs(a.t - now) < 60); if (same >= 0) ci = same; }
+  const base = picked ? edSel.k! : ci >= 0 ? an[ci].k : -1;
+  const go = (k: number, t?: number) => {
+    lastUserScroll = 0; compUserScroll = 0;
+    if (t == null) { if (!audio.paused) audio.pause(); followOk.clear(); }
+    if (pages) { selPoint = k; updatePointCtx(); }
+    edSel = { k, t: t == null ? nowMs() : t + 5, pages };
+    if (t != null) { seekTo(t + 5); highlight(true); }
+    clearPicks();
+    const el = pages ? scoreEl.querySelector(`.pnum[data-q="${k}"]`) : segEls[k];
+    el?.classList.add('pick');
+    if (t == null) { if (pages) bringPoint(pts[k]); else if (el) tpBring(main, el); }
+  };
+  if (dir < 0 && !picked && ci >= 0 && now - an[ci].t > 1500) return go(base, an[ci].t);   // first back to its own start
+  const near = ci < 0 || an[ci].k === base ? an[ci + dir] : null;
+  let k = base + dir; while (skipped(k)) k += dir;
+  const mine = an.filter(a => a.k === k), t = (dir > 0 ? mine.find(a => a.t >= now - 30) : mine.findLast(a => a.t <= now + 30))?.t;
+  if (near && ((near.k - base) * dir <= 0 || (mine.length && t == null))) return go(near.k, near.t);
+  if (k >= 0 && k < n) return go(k, t ?? mine[0]?.t);
+  if (dir < 0 && an.length && now > 30) return seekTo(0);
+  toast(pages ? (dir < 0 ? tx('This is the first point.') : tx('That was the last point.')) : (dir < 0 ? tx('This is the first line.') : tx('That was the last line.')));
+}
+const clearPicks = () => document.querySelectorAll<HTMLElement>('.seg.pick, .marker.pick, .pnum.pick').forEach(e => e.classList.remove('pick'));
+audio.addEventListener('play', clearPicks);
+const stepsEdit = () => mode === 'sync' && !recOn && !rerec && (isPages() ? points().length > 0 : isLyrics() && !!model && model.fin > 0 && !rawTa?.isConnected);
 const stepsSel = () => ptOn() && points().length > 0;
-const stepPrev = () => stepsSel() ? stepSel(-1) : isPages() && mode === 'practice' && points().length ? stepPoint(-1) : jumpPoint(-1);
-const stepNext = () => stepsSel() ? stepSel(1) : isPages() && mode === 'practice' && points().length ? stepPoint(1) : jumpPoint(1);
+const stepPrev = () => stepsSel() ? stepSel(-1) : stepsEdit() ? stepEdit(-1) : isPages() && mode === 'practice' && points().length ? stepPoint(-1) : jumpPoint(-1);
+const stepNext = () => stepsSel() ? stepSel(1) : stepsEdit() ? stepEdit(1) : isPages() && mode === 'practice' && points().length ? stepPoint(1) : jumpPoint(1);
 $('#prevBtn').onclick = () => navOn('skip') && navSecs.length && !stepsSel() ? navSkip(-1) : stepPrev();
 // Side by side or one above the other: follows the screen until the person picks one (remembered).
 const splitRow = () => getComputedStyle($('#scoreWrap')).flexDirection === 'row';

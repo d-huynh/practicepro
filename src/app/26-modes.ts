@@ -153,7 +153,7 @@ function tpShow(r: any, i: number) {
   tpSel = i; lastUserScroll = compUserScroll = Date.now();
   $('#tpList').querySelectorAll('.tp-row.picked').forEach((e: any) => e.classList.remove('picked'));
   $('#tpList').children[i]?.classList.add('picked');
-  document.querySelectorAll<HTMLElement>('.seg.pick, .marker.pick, .pnum.pick').forEach(e => e.classList.remove('pick'));
+  clearPicks();
   const { lv, sv } = viewsOf(piece);
   if (r.pa) {
     const pts = sv!.score.points || [], k = r.pa.pid ? pts.findIndex(q => q.id === r.pa.pid) : -1;

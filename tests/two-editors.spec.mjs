@@ -108,3 +108,40 @@ test.describe('one tap in the other editor', () => {
     expect(await inApp(page, 'isPages()')).toBe(true); expect(await inApp(page, 'points().length')).toBe(6);
   });
 });
+
+test.describe('Previous and Next in Edit', () => {
+  const next = page => page.locator('#fwdBtn').click(), prev = page => page.locator('#prevBtn').click();
+  const now = page => inApp(page, 'Math.round(nowMs() / 100) / 10'), picked = page => inApp(page, 'selPoint == null ? null : selPoint + 1');
+  const timed = (i, t) => ({ t, page: 0, pt: pt(i).pt, pid: 'q' + i });
+  test('go through every PDF point, timed or not', async ({ page }) => {
+    await open(page, { anchors: [timed(0, 2000), timed(2, 9000)] });
+    await next(page); expect([await picked(page), await now(page)]).toEqual([1, 2]);
+    await next(page); expect([await picked(page), await now(page)]).toEqual([2, 2]); await expect(page.locator('#score .pnum.pick')).toHaveText('2');
+    await next(page); expect([await picked(page), await now(page)]).toEqual([3, 9]);
+    for (const n of [4, 5, 6, 6]) { await next(page); expect([await picked(page), await now(page)]).toEqual([n, 9]); }
+    await expect(page.locator('#toast')).toContainText('last point');
+    for (const [n, t] of [[5, 9], [4, 9], [3, 9], [2, 9], [1, 2]]) { await prev(page); expect([await picked(page), await now(page)]).toEqual([n, t]); }
+    // the audio moved on: from the point at that time
+    await inApp(page, 'seekTo(12000)'); await next(page); expect(await picked(page)).toBe(4);
+  });
+  test('scroll to a point out of view, also in the Point tools and with no times', async ({ page }) => {
+    await open(page); await inApp(page, `(piece.score.points[1].pt[1] = 0.95, setZoom(3))`);
+    const seen = () => inApp(page, `(() => { const a = main.getBoundingClientRect(), b = scoreEl.querySelector('.pnum[data-q="' + selPoint + '"]').getBoundingClientRect(); return b.top >= a.top - 1 && b.bottom <= a.bottom + 1 && b.left >= a.left - 1 && b.right <= a.right + 1; })()`);
+    await next(page); expect(await picked(page)).toBe(1); await expect.poll(seen).toBe(true);
+    await next(page); expect([await picked(page), await now(page)]).toEqual([2, 0]); await expect.poll(seen).toBe(true);
+    await inApp(page, `(setTab('point'), selPoint = 0, renderDots(), updatePointsHint())`);
+    await next(page); expect(await picked(page)).toBe(2); await expect.poll(seen).toBe(true);
+    await prev(page); expect(await picked(page)).toBe(1); await expect.poll(seen).toBe(true);
+  });
+  test('keep the order of the recording where points repeat', async ({ page }) => {
+    await open(page, { anchors: [timed(0, 1000), timed(1, 3000), timed(0, 5000), timed(2, 7000)] }, 3);
+    for (const [n, t] of [[1, 1], [2, 3], [1, 5], [3, 7]]) { await next(page); expect([await picked(page), await now(page)]).toEqual([n, t]); }
+  });
+  test('go through every line of the text, timed or not', async ({ page }) => {
+    await open(page); await switchBy(page, () => page.locator('#comp .seg').first().click()); expect(await inApp(page, 'isLyrics()')).toBe(true);
+    // the first line is at 0:00 by itself, so the first press goes to the second
+    for (const w of ['two', 'three', 'four']) { await next(page); await expect(page.locator('#score .seg.pick')).toContainText(w); }
+    await prev(page); await expect(page.locator('#score .seg.pick')).toContainText('three'); expect(await now(page)).toBe(0);
+    expect(await text(page)).toBe(T);
+  });
+});
