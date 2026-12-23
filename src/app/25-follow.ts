@@ -133,8 +133,8 @@ function laterOnSystem(c: any, n: any, sc: Score | null | undefined) {
   if (!c?.pt || !n?.pt || n.page !== c.page || !(n.pt[0] > c.pt[0])) return false;
   if (Math.abs(n.pt[1] - c.pt[1]) < 0.04) return true;
   // Both have to sit on it: systemAt also takes a point well above or below, which can belong to a system not detected.
-  const sy = sc && systemAt(sc, c.page, c.pt[1]), on = (y: number) => y > sysTop(sy!) - 0.02 && y < sysBot(sy!) + 0.02;
-  return !!sy && on(c.pt[1]) && on(n.pt[1]);
+  const sy = sc && systemAt(sc, c.page, c.pt[1], c.pt[0]), on = (pt: number[]) => { const y = pt[1] - lyRise(sy!.staves[0], pt[0]); return y > sysTop(sy!) - 0.02 && y < sysBot(sy!) + 0.02; };
+  return !!sy && on(c.pt) && on(n.pt);
 }
 // Edit, paused (Dan 2026-12-22): no edit or redraw scrolls a view back to the playing position; both views stay where
 // they were scrolled. Only going somewhere (a seek, Prev/Next, a section, a view just opened) calls letFollow, which
