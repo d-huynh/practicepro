@@ -135,7 +135,10 @@ test.describe('preparing a song', () => {
     await inApp(page, `closeSheet()`);
     // They stay when the bars are found again.
     await inApp(page, `detectBars([0])`); expect(await mt()).toEqual([{ i: 1, m: '2/4', q: 104, u: 1 }]);
-    await inApp(page, `(ls.set('barTimes', true), renderDots())`);
+    await page.locator('#stShowBtn').click(); await page.getByRole('menuitemcheckbox', { name: 'Estimated bar times' }).click(); await inApp(page, 'closeToolMenu()');
+    // Above the system, right of its barline; the first bar has its number too; tenths of a second.
+    const lab = await inApp(page, `(() => { const y = e => e.getBoundingClientRect(), sy = piece.score.systems[0][0], pg = y(scoreEl.querySelector('.page')); return [...scoreEl.querySelectorAll('.btime.est, .btime.known')].slice(0, 3).map(e => [e.textContent, y(e).bottom < pg.top + staffLines(sy.staves[0], 0.3)[0] * pg.height, y(e).left > pg.left + sy.bars[0] * pg.width]); })()`);
+    for (const l of lab) { expect(l[0]).toMatch(/^~?\d+:\d\d\.\d( \+\d)?$/); expect(l.slice(1)).toEqual([true, true]); }
     expect(await page.locator('.btime.est').count()).toBeGreaterThan(10); expect(await page.locator('.btime.set').count()).toBeGreaterThan(5);
     expect(await inApp(page, `JSON.stringify(piece.anchors)`)).toBe(times);
     await page.locator('#doneBtn, #editBtn').first().click(); await expect(page.locator('.btime')).toHaveCount(0);
@@ -402,6 +405,17 @@ test.describe('the voice picker', () => {
     await tap('S'); expect(await parts()).toEqual(['S']); await expect(page.locator('.lybar')).toHaveCount(0);
     await inApp(page, `partsBar(0, 0, 0, 0)`); await tap('More…'); await tap('A'); await tap('T');
     expect(await parts()).toEqual(['SAT']); await expect(page.locator('.lybar')).toHaveCount(1);
+  });
+  test('a split opens the voices of its right part, and can be removed and undone', async ({ page }) => {
+    await start(page); await openExample(page); await page.locator('#editBtn').click();
+    await inApp(page, `(isLyrics() && switchView(), setTab('systems'))`);
+    await expect.poll(() => inApp(page, `isPages() && !!document.querySelector('.page')`)).toBe(true);
+    await inApp(page, `(piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: .16, h: .06, ly: [{ y: .23, h: .015 }] }, { c: 'ba', p: 'TB', y: .25, h: .06 }] }] }, pickSt({ n: 0, si: 0, k: 0, j: 0, tx: .6 }))`);
+    const sp = () => inApp(page, `piece.score.systems[0][0].staves.concat(piece.score.systems[0][0]).flatMap(s => s.ly || []).map(l => l.sp || null)`), btn = name => page.locator('.stctx .btn', { hasText: name });
+    await btn(/^Split$/).click(); expect(await sp()).toEqual([[{ x: .6, ps: 'SA' }]]);
+    await expect(page.locator('.lybar')).toContainText('After split 1'); await btn(/^S$/).click(); expect(await sp()).toEqual([[{ x: .6, ps: 'S' }]]);
+    await inApp(page, `pickSt({ n: 0, si: 0, k: 0, j: 0, tx: .7 })`); await btn('Remove split').click(); expect(await sp()).toEqual([null]);
+    await page.locator('#ptUndoBtn').click(); expect(await sp()).toEqual([[{ x: .6, ps: 'S' }]]);
   });
   for (const zoomed of [false, true]) test(`the tool bars on the score open at the tap${zoomed ? ', zoomed in too' : ''}`, async ({ page }) => {
     await start(page); await openExample(page);
