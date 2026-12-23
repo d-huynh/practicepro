@@ -40,7 +40,12 @@ function released(file, which) {
 }
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.zip': 'application/zip', '.webmanifest': 'application/manifest+json' };
+let G = ''; const LOG = [];
 createServer((req, res) => {
+  if (req.url.startsWith('/__set')) { G = req.url.split('=')[1] || ''; LOG.push('--- set ' + G); return res.writeHead(200).end('ok'); }
+  if (req.url.startsWith('/__log')) return res.writeHead(200).end(LOG.splice(0).join('\n'));
+  if (/sw\.js|version\.js|app\.js|\/$/.test(req.url)) LOG.push(req.url + ' cookie=' + (req.headers.cookie || '-') + ' sw=' + (req.headers['service-worker'] || '-') + ' dest=' + (req.headers['sec-fetch-dest'] || '-'));
+  if (G) req.headers.cookie = 'release=' + G;
   if (/\boffline=1\b/.test(req.headers.cookie || '')) { req.socket.destroy(); return; }   // helpers.mjs: offline()
   let p = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
   if (p.endsWith('/')) p += 'index.html';

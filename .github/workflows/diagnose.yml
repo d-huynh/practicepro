@@ -1,0 +1,21 @@
+# Only on the thread's own branch: finds out how an app update reaches Safari's engine.
+name: Diagnose
+on:
+  push:
+    branches: [claude/project-thread-ztsc1t]
+permissions:
+  contents: read
+jobs:
+  iphone-update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npx playwright install --with-deps webkit
+      - run: npx playwright test --project=iphone diag.spec.mjs
+        env:
+          IPHONE: '1'
