@@ -1135,3 +1135,4 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 .trkpick .muted { white-space: nowrap; }
 .trkoff { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 48px; min-height: 46px; padding: 0 12px; border: 0; background: none; color: var(--accent); font-size: .85rem; }
 .trkoff.saved { color: var(--muted); }
+.tv-diff { display: flex; flex-direction: column; gap: 2px; }

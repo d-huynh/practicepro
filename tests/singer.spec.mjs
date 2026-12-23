@@ -285,6 +285,8 @@ test.describe('playlists', () => {
   });
 });
 
+// Changes the downloaded song on the device. old: a copy from before versions had names.
+const changeHere = (page, old) => page.evaluate(async o => { const p = await PP.idb.get('pieces', 'online-song'); p.title = 'Mine now'; p.updated = Date.now(); if (o) delete p.sync; await PP.idb.put('pieces', p); }, !!old);
 test.describe('a newer version of a playlist song', () => {
   test.use({ serviceWorkers: 'block' });
   // The song on the device, then a new version of it online (another title), and the playlist opened again.
@@ -293,7 +295,7 @@ test.describe('a newer version of a playlist song', () => {
     await open(); await page.getByText('Online song').first().click();
     await expect.poll(async () => (await stored(page, 'online-song'))?.title).toBe('Online song');
     await expect(page.locator('#toast')).toContainText('is ready');
-    if (change) await page.evaluate(async () => { const p = await PP.idb.get('pieces', 'online-song'); p.title = 'Mine now'; p.updated = Date.now(); await PP.idb.put('pieces', p); });
+    if (change) await changeHere(page, change === 'old');
     const at = Date.now() + 60000;
     Object.assign(o.j, { title: 'Second version', rev: 'r2', updated: new Date(at).toISOString() }); Object.assign(o.pl.songs[0], { v: 'v2', updated: at });
     await open(); const sync = page.locator('.pl-row .pl-sync').first(); await expect(sync).toBeVisible();
@@ -307,8 +309,33 @@ test.describe('a newer version of a playlist song', () => {
     await expect.poll(() => titles(page)).toEqual(['Second version']);
     expect((await stored(page, 'online-song')).anchors.length).toBe(o.j.anchors.length);
   });
+  test('an older copy that was changed is not replaced without asking', async ({ page }) => {
+    await newer(page, 'old');
+    await expect(page.locator('.sheet button', { hasText: 'Keep both' })).toBeVisible();
+    expect(await titles(page)).toEqual(['Mine now']);
+    await page.locator('.sheet', { hasText: 'Two versions of' }).getByRole('button', { name: 'Close' }).click();
+    await expect(page.locator('.sheet', { hasText: 'Two versions of' })).toHaveCount(0);
+    expect(await titles(page)).toEqual(['Mine now']);
+  });
+  for (const [pick, want] of [['Keep mine', ['Mine now']], ['Use the playlist’s', ['Online song']], ['Keep both', ['Mine now', 'Online song']]]) test(`Download songs offers the versions when only the copy changed: ${pick}`, async ({ page }) => {
+    await start(page); await online(page);
+    const open = async more => { await page.goto('about:blank'); await page.goto('./#pl=' + CODE + more); await expect(page.locator('.lib-inner').first()).toContainText('Online song'); };
+    await open(''); await page.getByText('Online song').first().click(); await expect(page.locator('#toast')).toContainText('is ready');
+    await changeHere(page);
+    await open('&dl=1'); const row = page.locator('#sheet .dl-song').first();
+    await expect(row).toContainText('Changed on this device');
+    await row.getByRole('button', { name: 'Choose version…' }).click();
+    const sheet = page.locator('.sheet', { hasText: 'Two versions of' });
+    await expect(sheet).toContainText('Title: “Online song” → “Mine now”'); await expect(sheet).not.toContainText('Upload');
+    await sheet.getByRole('button', { name: pick, exact: true }).click();
+    await expect.poll(async () => (await titles(page)).map(t => t.replace(/ \(\d{4}-\d\d-\d\d \d\d:\d\d\)$/, ''))).toEqual(want);
+    if (pick === 'Keep mine') await expect(row).toContainText('Changed on this device'); else await expect(row).not.toContainText('Changed on this device');
+  });
   for (const [pick, want] of [['Keep mine', ['Mine now']], ['Keep both', ['Mine now', 'Second version']]]) test(`asks when the copy was changed: ${pick}`, async ({ page }) => {
     await newer(page, true);
+    const sheet = page.locator('.sheet', { hasText: 'Two versions of' });
+    await expect(sheet).toContainText('Title: “Second version” → “Mine now”');
+    await expect(sheet).not.toContainText('Upload');   // singers can't upload
     await page.locator('.sheet button', { hasText: pick }).first().click();
     await expect(page.locator('#sheet')).toBeHidden();
     // The own copy gets the date in its name.

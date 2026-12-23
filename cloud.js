@@ -50,13 +50,15 @@ async function syncAction(s, state, stale) {
   if (state === 'new') return null;
   const lp = await P.idb.get('pieces', s.id);
   const mine = changedHere(lp, s);
-  if (state === 'update') return mine || (lp && PPF.edited(lp, P.mapJSON(lp)) === true) ? 'conflict' : 'update';
+  if (state === 'update') return mine || (lp && PPF.edited(lp, P.mapJSON(lp)) !== false) ? 'conflict' : 'update';
   return mine || noAudioOnline(lp, s) ? (stale ? 'unknown' : 'upload') : null;
 }
 // The admin's own song lists audio with no file online (its entry gives that track no size): the sync
 // button opens Online storage, which uploads this device's audio or asks for the files.
 const noAudioOnline = (lp, s) => ownCopy(lp, s) && (s.tracks || []).some(t => t.size === 0);
 const songActions = async (songs, stale) => { const states = await Promise.all(songs.map(songState)); return { states, acts: await Promise.all(songs.map((s, i) => syncAction(s, states[i], stale))) }; };
+// This device's copy of a playlist song has changes of its own.
+const editedHere = async s => { const lp = await P.idb.get('pieces', s.id); return !!lp && PPF.edited(lp, P.mapJSON(lp)) === true; };
 // Downloads the playlist's version; for a conflict the two-versions sheet asks first (Keep mine / Use other / Keep both).
 // ask: one song at a time. On a device that can upload, the playlist's version can also be replaced with mine.
 async function pullSong(s, onProgress, ask) {
@@ -65,7 +67,7 @@ async function pullSong(s, onProgress, ask) {
   if (ask && own) {
     // An unchanged copy would just take the playlist's version: ask here (a changed one gets the Two versions sheet anyway).
     const ed = PPF.edited(lp, P.mapJSON(lp));
-    if (!(ed === true || (ed === null && lp.pub))) {
+    if (ed === false) {
       const r = await PPF.twoVersions({ title: lp.title, intro: tx('The playlist has another version of this song.'),
         mine: { title: tx('Mine, on this device'), label: tx('Upload mine, replace online'), at: lp.updated },
         other: { title: tx('The playlist’s'), label: tx('Use the playlist’s'), at: s.updated }, primary: 'other' });
@@ -74,7 +76,7 @@ async function pullSong(s, onProgress, ask) {
     }
   }
   try { await getSong(s, 'update', dlCodes(), onProgress, { offerUpload: own }); return true; }
-  catch (e) { if (e.uploadMine) { uploadMine(s, lp?.title); return false; } throw e; }
+  catch (e) { if (e.uploadMine) { uploadMine(s, lp?.title); return false; } if (e.kept) return false; throw e; }
 }
 function base() {
   const k = stored();
@@ -285,7 +287,10 @@ async function download(s, onProgress, opt) {
     for (const [k, mid] of ids.entries()) { onProgress?.(k, ids.length); await fetchMedia(j, mid); }
     const { k, ...map } = j;
     id = await P.importFile(new File([JSON.stringify(map)], 'piece.json', { type: 'application/json' }), false, true, opt);
-    const p = await P.idb.get('pieces', id); if (p) { p.src = { key: s.key, files: j.files, sizes: j.sizes, k: s.k }; await P.idb.put('pieces', p); }
+    const p = await P.idb.get('pieces', id); if (p) {
+      // A copy that was kept may still use files the new version no longer lists.
+      const was = p.src?.k === s.k ? p.src : null;
+      p.src = { key: s.key, files: { ...was?.files, ...j.files }, sizes: { ...was?.sizes, ...j.sizes }, k: s.k }; await P.idb.put('pieces', p); }
   }
   if (/\.zip$/.test(s.key)) { const p = await P.idb.get('pieces', id); if (p) { p.src = { key: s.key }; await P.idb.put('pieces', p); } }
   const v = songVers(); v[s.key] = s.v; P.ls.set('plSongs', v);
@@ -377,7 +382,7 @@ async function dlSheet(code, j, states) {
   const onDev = await Promise.all(man.map(async m => new Set(m ? (await Promise.all(m.tracks.map(async t => (await P.idb.get('media', t.id)) ? t.id : null))).filter(Boolean) : [])));
   // Per song: null = follow the voice parts; per file: Map track id -> picked by hand.
   const songPick = songs.map(() => null), filePick = songs.map(() => new Map());
-  const open = new Set();
+  const open = new Set(), edited = await Promise.all(songs.map(editedHere));
   const fileOn = (i, t) => onDev[i].has(t.id) || (filePick[i].has(t.id) ? filePick[i].get(t.id) : wants(t.codes, sel));
   const needs = i => {
     const s = songs[i], m = man[i], score = states[i] !== 'ok';
@@ -403,9 +408,10 @@ async function dlSheet(code, j, states) {
       cb.onchange = () => { songPick[i] = cb.checked; paint(); };
       const what = !m ? tx('Score and all audio') : [n.score ? tx('Score') : null, ...n.files.map(t => t.label)].filter(Boolean).join(' + ');
       const left = n.score || n.files.length;
-      const meta = [left ? what : tx('On this device'), size(n.bytes), left && states[i] === 'update' ? tx('Update') : null].filter(Boolean).join(' · ');
+      const meta = [left ? what : tx('On this device'), size(n.bytes), left && states[i] === 'update' ? tx('Update') : null, edited[i] ? tx('Changed on this device') : null].filter(Boolean).join(' · ');
       const row = P.h('div', { class: 'opt dl-song' },
         P.h('label', { for: 'dl-' + i, style: 'cursor:pointer;flex:1;min-width:0' }, P.h('b', { text: s.title || tx('Untitled') }), P.h('span', { class: 'muted' }, meta)),
+        edited[i] && !isZip(s) ? P.h('button', { class: 'linkbtn', type: 'button', disabled: busy || undefined, onclick: () => choose(i) }, tx('Choose version…')) : null,
         m?.tracks.length ? P.h('button', { class: 'linkbtn', type: 'button', 'aria-expanded': String(open.has(i)), onclick: () => { open.has(i) ? open.delete(i) : open.add(i); paint(); } }, open.has(i) ? tx('Files ▴') : tx('Files ▾')) : null, cb);
       if (!open.has(i) || !m) return row;
       const files = P.h('div', { class: 'dl-files' },
@@ -425,13 +431,22 @@ async function dlSheet(code, j, states) {
     all.disabled = busy || !allBytes;
     all.textContent = allBytes ? tx('Download all: every song and part') + (size(allBytes) ? ' · ' + size(allBytes) : '') : tx('Everything is on this device');
   };
+  // A song changed here: keep mine, use the playlist's, or keep both, also when the playlist has nothing newer.
+  const choose = async i => {
+    busy = true; paint();
+    try {
+      await getSong(songs[i], 'update', new Set(), null, { choose: true });
+      states[i] = 'ok'; edited[i] = await editedHere(songs[i]); P.renderLibrary(); P.checkMissing();
+    } catch (e) { if (!e.kept) P.toast(tx('Could not download: {message}', { message: e.message }), 5000); }
+    busy = false; paint();
+  };
   const run = async (idx, pickOf) => {
     busy = true; paint();
     let k = 0, bad = 0;
     for (const i of idx) {
       k++; go.textContent = tx('Downloading {k} of {n}…', { k, n: idx.length });
       try { await getSong(songs[i], states[i], pickOf(i), (a, b) => { go.textContent = tx('Downloading {k} of {n} (file {a} of {b})…', { k, n: idx.length, a: a + 1, b }); }); states[i] = 'ok'; }
-      catch (e) { bad++; P.toast(`“${songs[i].title}”: ${e.message}`, 5000); }
+      catch (e) { bad++; if (!e.kept) P.toast(`“${songs[i].title}”: ${e.message}`, 5000); }
     }
     busy = false; P.renderLibrary(); P.checkMissing();
     if (!bad) P.toast(idx.length > 1 ? txn('{n} songs are ready.', idx.length) : tx('“{title}” is ready.', { title: songs[idx[0]].title }));

@@ -121,20 +121,23 @@ async function importFile(f: File, demo: boolean, quiet?: undefined, opt: any = 
     // Keep the version's own last-change time, so both sides of a "two versions" question show real times.
     const at = Date.parse(j.updated) || Date.now(); p.updated = at;
     if (existing && !existing.demo) {
-      const same = !!j.rev && existing.sync?.rev === j.rev, ed = PPF.edited(existing);
-      if (quiet && !PPF.newer(existing, j)) return existing.id;   // the playlist's version is not newer than the one this copy started from
+      const same = !!j.rev && existing.sync?.rev === j.rev, ed = PPF.edited(existing), fresh = PPF.newer(existing, j);
+      const mine = mapJSON(existing), other = mapJSON(p);
+      if (quiet && !fresh && !opt.choose) return existing.id;   // the playlist's version is not newer than the one this copy started from
       if (!quiet && same && ed === false) { toast(tx('This version is already on this device.')); await openPiece(existing.id); return existing.id; }
       // From a playlist, an unchanged copy just takes the new version. A file always asks (it may be older).
-      if (!quiet || ed === true || (ed === null && existing.pub)) {
+      // A copy from before version names may have been changed here: it asks too when its content differs.
+      if (!quiet || ed === true || (ed === null && (existing.pub || PPF.fp(mine) !== PPF.fp(other)))) {
         const r = await PPF.twoVersions({ title: existing.title,
-          intro: quiet ? tx('The playlist has a newer version of this song, and the copy on this device was changed too.') : tx('This song is already on this device. Which version do you want?'),
+          changes: PPF.diff(mine, other, trackLabel),
+          intro: quiet ? (!fresh ? tx('The copy on this device was changed. The playlist still has the version it started from.') : ed ? tx('The playlist has a newer version of this song, and the copy on this device was changed too.') : tx('The playlist has another version of this song.')) : tx('This song is already on this device. Which version do you want?'),
           mine: { title: tx('Mine, on this device'), label: tx('Keep mine'), at: existing.updated, note: ed ? tx('changed here') : null },
           other: { title: quiet ? tx('The playlist’s') : tx('The file’s'), label: quiet ? tx('Use the playlist’s') : tx('Use the file’s'), at, note: quiet ? null : f.name },
-          both: tx('Keep both'), primary: quiet ? 'other' : 'mine',
+          both: tx('Keep both'), primary: quiet && fresh ? 'other' : 'mine',
           copyName: quiet ? PPF.copyName(existing.title, existing.updated) : PPF.copyName(p.title, at),
           bothNote: quiet ? tx('Mine stays as a separate copy with this name, and the playlist’s version takes its place:') : tx('The file opens as a separate copy with this name:'),
           up: quiet && opt.offerUpload ? { title: tx('Mine, for everyone'), label: tx('Upload mine, replace online'), at: existing.updated } : null });
-        if (!r) { if (quiet) throw new Error(tx('kept the copy on this device for now')); return; }
+        if (!r) { if (quiet) throw Object.assign(new Error(tx('kept the copy on this device for now')), { kept: true }); return; }
         if (r.pick === 'upload') throw Object.assign(new Error(tx('kept the copy on this device for now')), { uploadMine: true });
         if (r.pick === 'mine') {
           // Kept here only. Its version name stays the one it started from, so a later upload of it

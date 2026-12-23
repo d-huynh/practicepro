@@ -80,10 +80,35 @@ function copyName(title, ms) {
   const d = new Date(ms || Date.now()), z = n => String(n).padStart(2, '0');
   return `${String(title || '').replace(/ \(\d{4}-\d\d-\d\d \d\d:\d\d\)$/, '')} (${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())})`;
 }
+// How the copy here differs from the other version (online or in a file): short lines, other → mine. For the review before
+// an upload (Dan 2026-12-13) and the two-versions sheet (2026-12-23). lab: a track's name as shown.
+const timingCount = m => (m.anchors || []).length + (m.tracks || []).reduce((a, t) => a + (t.times?.lyrics?.length || 0) + (t.times?.sheet?.length || 0), 0) + (m.alt?.anchors?.length || 0);
+const pointCount = m => [m.score, m.alt?.score].reduce((a, sc) => a + (sc?.points?.length || 0), 0);
+function diff(mine, on, lab) {
+  const out = [];
+  if (!on) return [tx('Not online yet: everything is uploaded.')];
+  if ((mine.title || '') !== (on.title || '')) out.push(tx('Title: “{a}” → “{b}”', { a: on.title || '', b: mine.title || '' }));
+  const onT = new Map((on.tracks || []).map(t => [t.id, t])), myT = new Map((mine.tracks || []).map(t => [t.id, t]));
+  const added = [...myT.values()].filter(t => !onT.has(t.id)).map(lab), removed = [...onT.values()].filter(t => !myT.has(t.id)).map(lab);
+  const renamed = [...myT.values()].filter(t => onT.has(t.id) && lab(onT.get(t.id)) !== lab(t)).map(t => `${lab(onT.get(t.id))} → ${lab(t)}`);
+  if (added.length) out.push(tx('Tracks added: {list}', { list: added.join(', ') }));
+  if (removed.length) out.push(tx('Tracks removed: {list}', { list: removed.join(', ') }));
+  if (renamed.length) out.push(tx('Tracks renamed: {list}', { list: renamed.join(', ') }));
+  const text = sc => sc?.kind === 'lyrics' ? sc.text || '' : '';
+  if (text(mine.score) !== text(on.score) || text(mine.alt?.score) !== text(on.alt?.score)) out.push(tx('Text changed'));
+  if ((mine.score?.kind || '') !== (on.score?.kind || '') || (mine.score?.id || '') !== (on.score?.id || '')) out.push(tx('Score changed'));
+  const tm = timingCount(mine), to = timingCount(on);
+  if (tm !== to) out.push(tx('Timings: {a} → {b}', { a: to, b: tm }));
+  else if (fp({ ...mine, title: '', tracks: (mine.tracks || []).map(t => ({ ...t, label: '' })), score: null, alt: null }) !== fp({ ...on, title: '', tracks: (on.tracks || []).map(t => ({ ...t, label: '' })), score: null, alt: null })) out.push(tx('Timings or settings changed'));
+  const pm = pointCount(mine), po = pointCount(on);
+  if (pm !== po) out.push(tx('Score points: {a} → {b}', { a: po, b: pm }));
+  if (!out.length && fp(mine) !== fp(on)) out.push(tx('Small changes (score points, margins or settings)'));
+  return out;
+}
 const when = ms => ms ? PPI.date(ms) : tx('unknown');
 // "Two versions of this song": one sheet for downloads, imports and uploads.
 // o = { title, intro, mine: {label, at, note}, other: {label, at, note}, both: label or null, copyName }
-// o.up = {title, label, at, note}: optional fourth choice. Resolves to { pick: 'mine' | 'other' | 'both' | 'upload', name } or null when closed.
+// o.changes: what differs, from diff(). o.up = {title, label, at, note}: optional fourth choice. Resolves to { pick: 'mine' | 'other' | 'both' | 'upload', name } or null when closed.
 function twoVersions(o) {
   return new Promise(res => {
     const el = (tag, attrs, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) if (v != null) e.setAttribute(k, v); for (const c of kids) if (c != null) e.append(c); return e; };
@@ -93,6 +118,7 @@ function twoVersions(o) {
     const card = (v, k) => { const b = el('button', { class: 'btn' + (k === o.primary ? ' primary' : '') }, v.label); b.onclick = () => done({ pick: k }); return el('div', { class: 'opt' }, el('div', null, el('b', null, v.title), el('span', { class: 'muted' }, [tx('Last changed {when}', { when: when(v.at) }), v.note].filter(Boolean).join(' · '))), b); };
     panel.append(el('div', { class: 'sheet-head' }, el('h2', null, o.title ? tx('Two versions of “{title}”', { title: o.title }) : tx('Two versions of this song')), close));
     if (o.intro) panel.append(el('p', { class: 'muted', style: 'margin:0' }, o.intro));
+    if (o.changes?.length) panel.append(el('div', { class: 'tv-diff' }, el('b', null, tx('What is different in mine')), ...o.changes.map(c => el('span', { class: 'muted' }, '• ' + c))));
     panel.append(card(o.mine, 'mine'), card(o.other, 'other'));
     if (o.up) panel.append(card(o.up, 'upload'));   // only where this device can upload: replace the online version with mine
     if (o.both) {
@@ -182,5 +208,5 @@ const pw = {
     try { const c = await navigator.credentials.get({ password: true, mediation: 'required' }); return c && c.type === 'password' ? c : null; } catch { return null; }
   },
 };
-window.PPF = { mapJSON, fp, matches, edited, stamp, newer, copyName, when, twoVersions, crypt, pw };
+window.PPF = { mapJSON, fp, matches, edited, stamp, newer, copyName, diff, when, twoVersions, crypt, pw };
 })();

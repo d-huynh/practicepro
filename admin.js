@@ -1338,33 +1338,6 @@ function songOf(p) {
   }
   return null;
 }
-// What would change online if this copy were uploaded: short lines for the review (Dan 2026-12-13: see the
-// changes, both versions and the action before anything is uploaded).
-const timingCount = m => (m.anchors || []).length + (m.tracks || []).reduce((a, t) => a + (t.times?.lyrics?.length || 0) + (t.times?.sheet?.length || 0), 0) + (m.alt?.anchors?.length || 0);
-const pointCount = m => [m.score, m.alt?.score].reduce((a, sc) => a + (sc?.points?.length || 0), 0);
-function diffMaps(mine, on) {
-  const out = [];
-  if (!on) return [tx('Not online yet: everything is uploaded.')];
-  if ((mine.title || '') !== (on.title || '')) out.push(tx('Title: “{a}” → “{b}”', { a: on.title || '', b: mine.title || '' }));
-  const lab = trackLabelT;
-  const onT = new Map((on.tracks || []).map(t => [t.id, t])), myT = new Map((mine.tracks || []).map(t => [t.id, t]));
-  const added = [...myT.values()].filter(t => !onT.has(t.id)).map(lab), removed = [...onT.values()].filter(t => !myT.has(t.id)).map(lab);
-  const renamed = [...myT.values()].filter(t => onT.has(t.id) && lab(onT.get(t.id)) !== lab(t)).map(t => `${lab(onT.get(t.id))} → ${lab(t)}`);
-  if (added.length) out.push(tx('Tracks added: {list}', { list: added.join(', ') }));
-  if (removed.length) out.push(tx('Tracks removed: {list}', { list: removed.join(', ') }));
-  if (renamed.length) out.push(tx('Tracks renamed: {list}', { list: renamed.join(', ') }));
-  const text = sc => sc?.kind === 'lyrics' ? sc.text || '' : '';
-  if (text(mine.score) !== text(on.score) || text(mine.alt?.score) !== text(on.alt?.score)) out.push(tx('Text changed'));
-  if ((mine.score?.kind || '') !== (on.score?.kind || '') || (mine.score?.id || '') !== (on.score?.id || '')) out.push(tx('Score changed'));
-  const tm = timingCount(mine), to = timingCount(on);
-  if (tm !== to) out.push(tx('Timings: {a} → {b}', { a: to, b: tm }));
-  else if (PPF.fp({ ...mine, title: '', tracks: (mine.tracks || []).map(t => ({ ...t, label: '' })), score: null, alt: null }) !== PPF.fp({ ...on, title: '', tracks: (on.tracks || []).map(t => ({ ...t, label: '' })), score: null, alt: null })) out.push(tx('Timings or settings changed'));
-  const pm = pointCount(mine), po = pointCount(on);
-  if (pm !== po) out.push(tx('Score points: {a} → {b}', { a: po, b: pm }));
-  if (!out.length && PPF.fp(mine) !== PPF.fp(on)) out.push(tx('Small changes (score points, margins or settings)'));
-  return out;
-}
-
 // The app's sync/upload buttons open admin.html#upload=<ids>. Nothing is uploaded right away: each song shows
 // this device's version and the one online (date, version name), what would change, and the action;
 // an upload starts only on "Upload".
@@ -1394,7 +1367,7 @@ async function uploadPending() {
     // Audio this copy uses that isn't online: uploaded from here when the device has it.
     const gaps = om ? missingOnline({ ...mine, files: om.files }) : [], lacking = [];
     for (const g of gaps) if (!(await P.idb.get('media', g.id))) lacking.push(g);
-    const changes = err ? [] : diffMaps(mine, om);
+    const changes = err ? [] : PPF.diff(mine, om, trackLabelT);
     const onlyFill = om && !changes.length && gaps.length;
     const row = (label, at, rev) => P.h('span', { class: 'muted' }, `${label}: ${when(at)}${rev ? ' · ' + tx('version {v}', { v: rev.slice(-6) }) : ''}`);
     const info = P.h('div', { class: 'song-info' }, P.h('b', { text: p.title || tx('Untitled') }),
