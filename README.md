@@ -20,7 +20,7 @@ It's a web app designed for phones first, and it also works in the browser on a 
 
 - **Follows the music.** The score, the lyrics or both scroll along, and the current spot lights up.
 - **Puts your voice first.** Choose S, A, T or B to open your practice track and highlight your lines.
-- **Helps with the hard bits.** Tap a line of the lyrics or a measure in the sheet music to jump there, loop a passage, or slow the music down without changing the pitch.
+- **Practice the hard bits with easy navigation.** Tap a line of the lyrics or a measure in the sheet music to jump there, loop a passage, or slow the music down without changing the pitch.
 - **Uses your own material.** Add audio files, a PDF or photos of the score, and the lyrics. YouTube links are coming soon.
 - **Works offline** with songs saved on your device.
 
