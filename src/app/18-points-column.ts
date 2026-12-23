@@ -458,7 +458,7 @@ function hashInBox(ta: HTMLTextAreaElement) {
 }
 function lineTagSheet(li: number, g: HTMLSpanElement, lp: Parts, own: boolean) {
   let cur = lp; const inh = own ? null : lp;
-  openSheet(tx('Who sings this line?'), partsToggles(cur, (v: string) => { cur = v; }, null, true),
+  openSheet(tx('Who sings this line?'), partsToggles(cur, (v: string) => { cur = v; }),
     h('p', { class: 'muted small', style: 'margin:0' }, tx('Pick the parts that sing this line, or All. It is saved in the text as “[TB] ” at the start of the line.')),
     h('button', { class: 'btn primary', onclick: () => {
       closeSheet(); if (own && cur === lp) return;

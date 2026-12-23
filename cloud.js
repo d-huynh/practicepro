@@ -344,7 +344,7 @@ async function songManifest(s) {
     const j = await fetchMap(s.key, s.v, s.k);
     return { tracks: trackFiles(j.tracks, j.sizes), score: scoreIds(j).reduce((a, id) => a + (j.sizes?.[id] || 0), 0) };
   } catch {
-    const tracks = P.byVoice((s.tracks || []).map(t => ({ id: t.id, label: t.label ? P.trackLabel(t) : '', codes: Array.isArray(t.parts) ? P.sortParts(t.parts) : P.nameParts(t.label), ids: [t.id], bytes: t.size || 0 })), x => x.codes);
+    const tracks = P.byVoice((s.tracks || []).map(t => ({ id: t.id, label: t.label ? P.trackLabel(t) : '', codes: P.trackParts({ parts: t.parts, label: t.label, name: '' }), ids: [t.id], bytes: t.size || 0 })), x => x.codes);
     return { tracks, score: scoreBytes(s) };
   }
 }
@@ -368,7 +368,7 @@ async function getSong(s, st, pick, onProgress, opt) {
 async function dlSheet(code, j, states) {
   const songs = j.songs || [];
   let sel = dlCodes(), busy = false;
-  const chips = P.h('div', { class: 'segctl wrap parts', role: 'group', 'aria-label': tx('Voice parts to download') });
+  const chips = P.h('div');
   const list = P.h('div', { class: 'alist' }, P.h('p', { class: 'muted' }, tx('Reading the songs…')));
   const go = P.h('button', { class: 'btn primary' }), all = P.h('button', { class: 'btn' });
   P.openSheet(tx('Download songs'), P.h('div', { class: 'field' }, P.h('label', null, tx('Voice parts')), chips), list, go, all,
@@ -390,13 +390,13 @@ async function dlSheet(code, j, states) {
   const paintChips = () => {
     const have = P.sortParts(man.flatMap(m => m ? m.tracks.flatMap(t => t.codes) : []));
     const codes = have.length ? have : ['S', 'A', 'T', 'B', 'F'];
-    chips.replaceChildren(...codes.map(c => { const on = sel.includes(c); return P.h('button', { type: 'button', 'aria-pressed': String(on), 'aria-selected': String(on), title: tx(P.partName(c)), onclick: () => {
-      if (busy) return; sel = on ? sel.filter(x => x !== c) : P.sortParts([...sel, c]); P.ls.set('dlParts', sel);
-      filePick.forEach(f => f.clear()); songPick.fill(null); paint();
-    } }, c === 'F' || c === 'P' ? tx(P.partName(c)) : c); }));
+    chips.replaceChildren(P.voicePicker({ value: sel, mode: 'many', div: true, have: codes, extra: ['F', 'P'].filter(c => codes.includes(c)), label: tx('Voice parts to download'), onChange: v => {
+      if (busy) return paintChips(); sel = v; P.ls.set('dlParts', sel);
+      filePick.forEach(f => f.clear()); songPick.fill(null); paint(false);
+    } }));
   };
-  const paint = () => {
-    paintChips();
+  const paint = (withChips = true) => {
+    if (withChips) paintChips();
     list.replaceChildren(...songs.map((s, i) => {
       const m = man[i], n = needs(i), on = songOn(i);
       const cb = P.h('input', { type: 'checkbox', id: 'dl-' + i, disabled: busy || undefined }); cb.checked = on;

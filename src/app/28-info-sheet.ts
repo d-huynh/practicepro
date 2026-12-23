@@ -297,7 +297,7 @@ function editToolsSheet(isNew?: boolean | undefined) {
     if (!open) return h('div', { class: 'tr-card' + (t.id === activeTrack ? ' cur' : '') }, head);
     const lab = h('input', { type: 'text', value: trackLabel(t), 'aria-label': tx('Name of {name}', { name: t.name }), class: 'tr-lab' });
     const relabel = () => { lab.value = trackLabel(t); const ti = lab.closest<HTMLElement>('.tr-card')?.querySelector<HTMLElement>('.tr-title'); if (ti) ti.textContent = trackLabel(t); savePiece(); renderTracks(); renderTrackRow(); };
-    lab.onchange = () => { let v = lab.value.trim(); if (v === tx(PART_NAMES.P)) v = PART_NAMES.P; if (v && v !== stripExt(t.name)) t.label = v; else if (t.parts?.length) t.label = partsName(t.parts); else delete t.label; relabel(); };
+    lab.onchange = () => { let v = lab.value.trim(); if (v === tx(PART_NAMES.P)) v = PART_NAMES.P; if (v && v !== stripExt(t.name)) t.label = v; else if (t.parts?.length) t.label = partsName(trackParts(t)); else delete t.label; relabel(); };
     const picker = trackPartsPicker(t, (old: any[], now: any[]) => {
       // The name follows the parts while it is still the automatic one.
       if (!t.label || t.label === partsName(old) || nameParts(t.label).join() === old.join()) { if (now.length) t.label = partsName(now); else delete t.label; }
@@ -627,53 +627,19 @@ async function addScoreFiles(fl: any[]) {
   const add: any[] = []; for (const f of files) { const m = await addMedia(f); add.push({ id: m.id, name: m.name, type: m.type }); }
   await editScoreFiles((l: any[]) => l.push(...add));
 }
-// Voice parts of a track: any mix of S A T B, divisi (S1 … B2); or Tutti (the full mix), or Pronunciation.
+// Voice parts of a track: a voice with its divisions, a mix, Tutti (the full mix), or Pronunciation.
 function trackPartsPicker(t: Track | undefined, onChange: any) {
-  let showDiv = trackParts(t).some(c => c.length === 2);
-  const box = h('div', { class: 'partpick' });
-  const btn = (c: any, label: string) => { const on = trackParts(t).includes(c); return h('button', { type: 'button', 'aria-pressed': String(on), 'aria-selected': String(on), 'aria-label': partNameT(c), title: partNameT(c), onclick: () => {
-    const old = trackParts(t); let l = old.slice();
-    if (on) l = l.filter(x => x !== c);
-    else if (c === 'F' || c === 'P') l = [c];   // Tutti is the full mix, Pronunciation a type of its own: not together with single parts
-    else { l = l.filter(x => x !== 'F' && x !== 'P' && !(x[0] === c[0] && (x.length === 1) !== (c.length === 1))); l.push(c); }   // Tenor replaces Tenor 1/2 and back
-    t!.parts = l = sortParts(l);
-    onChange(old, l); paint();
-  } }, label); };
-  const paint = () => {
-    box.replaceChildren(h('div', { class: 'segctl wrap parts', role: 'group', 'aria-label': tx('Voice parts') }, ...'SATB'.split('').map((c: any) => btn(c, c)), btn('F', tx('Tutti')), btn('P', tx('Pronunciation'))),
-      showDiv ? h('div', { class: 'segctl wrap parts', role: 'group', 'aria-label': tx('Divisi') }, ...PART_CODES.filter(c => c.length === 2).map((c: any) => btn(c, c))) :
-        h('button', { class: 'linkbtn', type: 'button', style: 'padding:0', onclick: () => { showDiv = true; paint(); } }, tx('Divisi (S1, T2…)')));
-  };
-  paint(); return box;
+  return voicePicker({ value: trackParts(t), div: true, mixes: ['SA', 'TB'], extra: ['F', 'P'], onChange: v => { const old = trackParts(t); t!.parts = storeParts(v); onChange(old, v); } });
 }
-// "My voice part" (and divisi): in Settings and at the top of a piece's Info sheet.
+// "My voices": in Settings and at the top of a piece's Info sheet. Tapped in order, the main one first (Dan 2026-12-23).
 function myPartField(after?: any, note = true) {
-  const my = ls.get('myPart', '');
-  const ctl = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': tx('My voice part') });
-  for (const [k, l] of [['', tx('Not set')], ['S', tx('Soprano')], ['A', tx('Alto')], ['T', tx('Tenor')], ['B', tx('Bass')], ['F', tx('All parts')]])
-    ctl.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === my ? 'true' : 'false', 'aria-checked': k === my ? 'true' : 'false', onclick: async (e: UiEvent) => {
-      ls.set('myPart', k); [...ctl.children].forEach(b => { const on: any = b === e.currentTarget; b.setAttribute('aria-selected', on); b.setAttribute('aria-checked', on); });
-      paintDiv();
-      if (piece && !videoOnly() && !piece.userTrack) { const t = initialTrack(); if (t && t.id !== activeTrack) await loadTrack(t.id); }
-      if (piece) { renderTracks(); if (videoOnly()) setYtLink(ytMs, ytLabel); }
-      after?.();
-    } }, l));
-  // Divisi: a singer in Tenor 1 gets Tenor 1 tracks first, then Tenor.
-  const divBox = h('div', { class: 'row', style: 'gap:8px;align-items:center' });
-  const paintDiv = () => {
-    const p = ls.get('myPart', ''), d = ls.get('myDiv', '');
-    if (!p || p === 'F') { divBox.replaceChildren(); return; }
-    const seg = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': tx('Divisi') });
-    for (const [k, l] of [['', tx('Whole section')], ['1', p + '1'], ['2', p + '2']]) seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': String(k === d), 'aria-checked': String(k === d), onclick: async () => {
-      ls.set('myDiv', k); paintDiv();
-      if (piece && !videoOnly() && !piece.userTrack) { const t = initialTrack(); if (t && t.id !== activeTrack) await loadTrack(t.id); }
-      if (piece) renderTracks();
-      after?.();
-    } }, l));
-    divBox.replaceChildren(h('span', { class: 'muted small' }, tx('Divisi')), seg);
-  };
-  paintDiv();
-  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('My voice part')), ctl, divBox, note ? h('span', { class: 'muted small' }, tx('When a piece has a track or video named for your part (for example “Alto”, “Alt” or “A”), it opens with that one. You can still pick another from the title of the piece.')) : null);
+  const ctl = voicePicker({ value: myParts(), mode: 'order', div: true, names: true, extra: ['F'], label: tx('My voices'), onChange: async v => {
+    setMyParts(v);
+    if (piece && !videoOnly() && !piece.userTrack) { const t = initialTrack(); if (t && t.id !== activeTrack) await loadTrack(t.id); }
+    if (piece) { renderTracks(); if (videoOnly()) setYtLink(ytMs, ytLabel); applyPartDim(); if (splitOn()) applyPartDim(compEl); curIdx = -2; highlight(true); }
+    after?.();
+  } });
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('My voices')), ctl, note ? h('span', { class: 'muted small' }, tx('Tap the voices you sing in order, your main one first. A piece opens with the first one it has. You can still pick another track from the title of the piece.')) : null);
 }
 function settingsSheet() {
   const off = h('input', { type: 'range', id: 'offRange', min: 0, max: 400, step: 10, value: offsetMs });

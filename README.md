@@ -71,9 +71,11 @@ The app's program is in `src/app/*.ts` (TypeScript). The files are pieces of one
 
 `npm install` once, then `npm run build`. It checks all types and builds the site into `_site/`. Built files are never committed: there is no `app.js` or `version.js` in this repository.
 
-## Preview version (`/next/`)
+## Preview version (`/next/`, switched off)
 
-The build also makes a preview version in `_site/next/`, from the same source. It has its own storage names (see `tools/build.mjs`), because both versions share the browser's storage for the site, and it can't upload. **Copy my songs** copies the app's songs into it; nothing goes back.
+A second copy of the app, for trying risky changes with songs of its own. To publish it, set `PREVIEW: 'on'` at the top of `.github/workflows/pages.yml`; `'off'` takes it down again. While it is off, a preview installed on a phone still opens, with its songs, but gets no updates.
+
+The build always makes it, in `_site/next/`, from the same source, and the tests always run on it. It has its own storage names (see `tools/build.mjs`), because both versions share the browser's storage for the site, and it can't upload. **Copy my songs** copies the app's songs into it; nothing goes back.
 
 ## Tests
 

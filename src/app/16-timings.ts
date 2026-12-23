@@ -378,7 +378,7 @@ function placePop(pop: HTMLElement) {
 // Give one or more parts their own time on this line (a copy of this time to start with; nudge it after).
 function splitTimeSheet(seg: number, a: Anchor) {
   let cur = editFor;
-  openSheet(tx('Separate time for a part'), partsToggles(cur, (v: Parts) => { cur = v; }, null, true),
+  openSheet(tx('Separate time for a part'), partsToggles(cur, (v: Parts) => { cur = v; }),
     h('p', { class: 'muted small', style: 'margin:0' }, tx('Pick the part that comes in at a slightly different moment on this line. It gets its own copy of this time, which you can then nudge. The others keep the shared time.')),
     h('button', { class: 'btn primary', onclick: () => {
       if (!cur) return toast(tx('Pick a part, for example T+B.'));

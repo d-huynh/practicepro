@@ -16,7 +16,7 @@ async function renderLibrary() {
     const srcs = p.tracks.length ? byVoice(p.tracks).map(trackLabel) : getVideos(p).map(v => v.name || '');
     const codes = sortParts(p.tracks.length ? p.tracks.flatMap(trackParts) : getVideos(p).flatMap(v => nameParts(v.name!)));
     // Short form (Dan): "SATB", "S1 S2 A T B", "Tutti SATB"; names only when the tracks have no voice parts.
-    const sc = codes.filter(c => c !== 'F' && c !== 'P'), short = [codes.includes('F') ? tx(partName('F')) : null, sc.length ? sc.join(sc.every(c => c.length === 1) ? '' : ' ') : null].filter(Boolean).join(' ');
+    const sc = codes.filter(c => c !== 'F' && c !== 'P'), short = [codes.includes('F') ? tx(partName('F')) : null, sc.length ? sc.map(partShort).join(sc.every(c => c.length === 1) ? '' : ' ') : null].filter(Boolean).join(' ');
     const parts = codes.length ? [short, codes.includes('P') ? tx(partName('P')) : null].filter(Boolean) : srcs.length > 1 ? srcs : [];
     const meta = [p.part, dur ? fmt(dur) : null, parts.length ? parts.join(', ') : null, size ? fmtSize(size) : null, p.anchors.length ? null : tx('Not synced yet')].filter(Boolean).join(' · ');
     const more = h('button', { class: 'pl-ib pl-more', type: 'button', title: tx('Song menu'), 'aria-label': tx('Song menu'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: (e: UiEvent) => { if ($('#libMenu')) return closeLibMenu(); libMenu(e.currentTarget as HTMLButtonElement, p); } }, '⋮');

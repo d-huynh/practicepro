@@ -18,17 +18,19 @@ function migrateStaves(p: any) {
   return ch;
 }
 // Where a singer's staff is at a point (or any { page, pt }): { page, top, bottom } or null.
-// The singer's divisi ('1' / '2' / ''): from the track's part code (S1…), else Settings › My voice part.
+// The singer's division of a part ('1' '2' '3', 'M' mezzo, 'R' baritone, or ''): from the track's part code (S1…), else
+// from Settings › My voices. A track for several divisions: the singer's own one, if it has it.
 function practiceDiv(part: Parts) {
   const codes = piece ? trackParts(piece.tracks.find(x => x.id === activeTrack)) : [];
-  const c = codes.find(x => x[0] === part && /\d/.test(x)); return c ? c.slice(1) : ls.get('myPart', '') === part ? String(ls.get('myDiv', '') || '') : '';
+  const own = (l: string[]) => l.filter(x => x[0] === part && x.length > 1), tr = own(codes), my = own(myParts());
+  return (tr.length ? my.find(c => tr.includes(c)) || tr[0] : my[0] || '').slice(1);
 }
 function staffBand(q: Point, part: Parts, sc = piece?.score, div = '') {
   if (!q?.pt || q.page == null || !part) return null;
   const sy: any = systemAt(sc, q.page, q.pt[1], q.pt[0]);
   // Of the staves for the part, the one for the singer's divisi, else one for the whole part, else the first.
   // Staves whose own voices hold the part first: one that took a voice only for its words (s.px) comes after.
-  const pick = (l: any) => { const o = l.filter((x: Staff) => overlaps(ownP(x), part)), m = o.length ? o : l.filter((x: any) => x.p && overlaps(x.p, part)); return m.find((x: any) => div && x.dv === div) || m.find((x: any) => !x.dv) || m[0]; };
+  const pick = (l: any) => { const o = l.filter((x: Staff) => overlaps(ownP(x), part)), m = o.length ? o : l.filter((x: any) => x.p && overlaps(x.p, part)); return m.find((x: any) => div && staffCodes(x).includes(part + div)) || m.find((x: any) => staffCodes(x).includes(part)) || m[0]; };
   if (sy) { const s = pick(sy.staves); return s ? { page: q.page, top: r3(s.y), bottom: r3(s.y + s.h), sk: s.sk, lines: staffLines(s, q.pt[0]) } : null; }
   const s = q.staves?.find(x => x.p && overlaps(x.p, part)); if (!s) return null;
   const s2 = { ...s, y: q.pt[1] + s.y };
@@ -157,7 +159,7 @@ function showLyHl(el: HTMLElement, pg: HTMLElement, band: any, x: number | null)
 // One band per line of words being sung; els = the pane's band elements, reused.
 function showLyHls(els: HTMLElement[], pg: HTMLElement, bands: any[], x: number | undefined) {
   while (els.length < bands.length) els.push(h('div', { class: 'lyhl' }));
-  els.forEach((el: HTMLElement, i) => showLyHl(el, pg, bands[i] || null, bands[i]?.x ?? x));
+  els.forEach((el: HTMLElement, i) => showLyHl(el, pg, bands[i] || null, bands[i]?.ahead ? null : bands[i]?.x ?? x));
 }
 function showStaffHl(el: HTMLElement, pg: HTMLElement, band: any) {
   if (!band || !pg) { el.remove(); return; }
@@ -257,40 +259,55 @@ const lyPN = (p: Parts) => p === 'SATB' ? tx('All') : p ? partsLabel(p) : '?';
 // Every line of words the singer sings at the current point (Dan 2026-12-22): one per place in the system (above, between
 // or under the staves) and voices, so a line for S+A and one for S alone both light up; of several verses, the current one.
 // With the full mix, every part's lines.
-function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number) {
+// endX = where the next point sits on this system (1 = none, up to the system's end): boxes (or sections of a split box)
+// that start between the current point and that one light up too (Dan 2026-12-23), without the triangle.
+function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: number | null = null) {
   if (!cur?.pt || cur.page == null || !sc || sc.kind === 'lyrics' || mode !== 'practice') return [];
   const sy = systemAt(sc, cur.page, cur.pt[1], cur.pt[0]); if (!sy) return [];
-  const x = cur.pt[0], c = cropOf(sc, cur.page), mix = fullMix(), part = mix ? '' : practicePart(), div = practiceDiv(part), full = sysParts(sy) || 'SATB';
-  // Lines whose box reaches the point (a little slack: points sit just before the note).
-  const all = lyAll(sy), here = all.filter(o => { const [a, b] = lyReach(o.l, c); return x >= a - 0.02 && x <= b + 0.01; });
-  const pt = (o: any) => lyPartsAt(sy, o.k, o.l, Math.max(x, lySpan(o.l, c)[0]), c);
-  let mine: any[];
-  if (mix) mine = here;   // every part's words
-  else if (part) {
-    mine = here.filter(o => overlaps(pt(o), part));
-    // Old layouts: words detected under one staff only were everyone's.
-    if (!mine.length && all.every(o => o.l.ps == null && !o.l.sp) && new Set(all.map(o => o.k)).size === 1) mine = here;
-    // Of divisi staves, the singer's.
-    const dvOf = (o: any) => o.k === '' ? '' : sy.staves[o.k]?.dv || '';
-    if (mine.some(o => dvOf(o))) { const m = mine.filter(o => !dvOf(o) || dvOf(o) === div); mine = m.length ? m : mine.filter(o => dvOf(o) === dvOf(mine[0])); }
-  } else {
-    const shared = here.filter(o => [...full].every(ch => pt(o).includes(ch)));
-    mine = shared.length ? shared : new Set(here.map(o => o.k)).size === 1 ? here : [];
-  }
-  // The verse: a line numbered for it, else the unnumbered lines by order (one line = every verse).
-  const v = verseNow(t) + 1, places = new Map();
-  for (const o of mine) { const g = lyGap(sy, o.l) + pt(o); places.set(g, [...(places.get(g) || []), o]); }
-  const hits = [...places.values()].map(ls_ => {
-    const rest = ls_.filter((o: any) => !o.l.v?.length);
-    return ls_.find((o: any) => o.l.v?.includes(v)) || (rest.length === 1 && ls_.length === 1 ? rest[0] : rest[v - 1 - ls_.filter((o: any) => o.l.v?.length && Math.min(...o.l.v) < v).length]);
-  }).filter(Boolean);
-  return hits.map(hit => {
+  const x0 = cur.pt[0], c = cropOf(sc, cur.page), mix = fullMix(), part = mix ? '' : practicePart(), div = practiceDiv(part), full = sysParts(sy) || 'SATB';
+  const all = lyAll(sy);
+  // The lines sung at page x: those whose box reaches it (a little slack: points sit just before the note).
+  const linesAt = (x: number): any[] => {
+    const here = all.filter(o => { const [a, b] = lyReach(o.l, c); return x >= a - 0.02 && x <= b + 0.01; });
+    const pt = (o: any) => lyPartsAt(sy, o.k, o.l, Math.max(x, lySpan(o.l, c)[0]), c);
+    let mine: any[];
+    if (mix) mine = here;   // every part's words
+    else if (part) {
+      mine = here.filter(o => overlaps(pt(o), part));
+      // Old layouts: words detected under one staff only were everyone's.
+      if (!mine.length && all.every(o => o.l.ps == null && !o.l.sp) && new Set(all.map(o => o.k)).size === 1) mine = here;
+      // Of divisi staves, the singer's.
+      const dvOf = (o: any) => o.k === '' || !sy.staves[o.k] ? '' : staffCodes(sy.staves[o.k]).filter(c => c[0] === part && c.length > 1).map(c => c[1]).join('');
+      if (mine.some(o => dvOf(o))) { const m = mine.filter(o => !dvOf(o) || !!div && dvOf(o).includes(div)); mine = m.length ? m : mine.filter(o => dvOf(o) === dvOf(mine[0])); }
+    } else {
+      const shared = here.filter(o => [...full].every(ch => pt(o).includes(ch)));
+      mine = shared.length ? shared : new Set(here.map(o => o.k)).size === 1 ? here : [];
+    }
+    // The verse: a line numbered for it, else the unnumbered lines by order (one line = every verse).
+    const v = verseNow(t) + 1, places = new Map();
+    for (const o of mine) { const g = lyGap(sy, o.l) + pt(o); places.set(g, [...(places.get(g) || []), o]); }
+    return [...places.values()].map(ls_ => {
+      const rest = ls_.filter((o: any) => !o.l.v?.length);
+      return ls_.find((o: any) => o.l.v?.includes(v)) || (rest.length === 1 && ls_.length === 1 ? rest[0] : rest[v - 1 - ls_.filter((o: any) => o.l.v?.length && Math.min(...o.l.v) < v).length]);
+    }).filter(Boolean);
+  };
+  const band = (hit: any, x: number, ahead: boolean) => {
     const l = hit.l, sec = lySecs(sy, hit.k, l, c).find(s => x < s.b + 0.01 && overlaps(s.ps || full, part || full)) || { a: lySpan(l, c)[0], b: lySpan(l, c)[1] };
     // Generously taller than the detected line (its soft edges fade out), so tall letters and descenders sit inside.
     // The triangle points at the word the point sits over (detected words), else at the point itself.
     const near = wordAt(l.w, x), [a, b] = lySpan(l, c), part1 = l.sp?.length || l.x0 != null || l.x1 != null;
-    const pad = l.h * 0.55; return { top: l.y - pad, bottom: l.y + l.h + pad, x: near ? near[0] : null, sk: l.sk, ...(part1 && { l: Math.max(a, sec.a), r: Math.min(b, sec.b) }) };
+    const pad = l.h * 0.55; return { top: l.y - pad, bottom: l.y + l.h + pad, x: near ? near[0] : null, ahead, sk: l.sk, ...(part1 && { l: Math.max(a, sec.a), r: Math.min(b, sec.b) }) };
+  };
+  const now = linesAt(x0), out = now.map(o => band(o, x0, false));
+  if (endX == null) return out;
+  // Judged at the middle of each box, so that side by side they don't count as verses of each other. One that starts
+  // right at the next point (same slack as above) waits for it.
+  for (const o of all) lySecs(sy, o.k, o.l, c).forEach((s, i) => {
+    const a = i ? s.a : lyReach(o.l, c)[0], mid = (Math.max(a, s.a) + s.b) / 2;
+    if (a - 0.02 <= x0 || a >= endX - 0.02 || !overlaps(s.ps || full, part || full)) return;
+    if (linesAt(mid).includes(o)) out.push(band(o, mid, true));
   });
+  return out;
 }
 let staffEdit = false;
 const staffOn = () => staffEdit && (mode === 'points' || mode === 'sync') && isPages();
@@ -360,7 +377,7 @@ let ctxRaf = 0;
 main.addEventListener('scroll', () => { if (ctxRaf || !ctxOn()) return; ctxRaf = requestAnimationFrame(() => { ctxRaf = 0; if (piece) updatePointCtx(); }); }, { passive: true });
 // Systems › Show: 'clef' (staff labels), 'lyr' (labels of the lines of text), 'bars' (bar numbers); on unless switched off.
 const stShow = (k: any) => ls.get('stShow.' + k, true);
-// "Handles" on (remembered on this device): every staff shows its handles, not only the picked one.
+// Systems › Show › System handles (remembered on this device): every staff shows its handles, not only the picked one.
 const stHandles = () => ls.get('stHandles', false);
 // Pages locked against detection (Dan): Detect, Detect all and Re-detect system leave their staves alone.
 const pageLocked = (n: number) => !!piece?.score?.lockedPages?.[n];
@@ -749,9 +766,6 @@ function staffSheet(n: number, si: number, k: number) {
   const paint = () => {
     const cur = get(); if (!cur) return closeSheet();
     kindCtl.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.c === staffKind(cur))));
-    voiceCtl.querySelectorAll('button').forEach(b => { const on = String(cur.p!.includes(b.dataset.v!)); b.setAttribute('aria-pressed', on); b.setAttribute('aria-selected', on); });
-    divCtl.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.d === (cur.dv || ''))));
-    (divCtl.closest<HTMLElement>('.field') as HTMLElement).hidden = !cur.p;
   };
   const kindCtl = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': tx('Kind of staff') },
     STAFF_KINDS.map(c => h('button', { type: 'button', role: 'radio', 'data-c': c, onclick: () => { editStaff(n, si, (st: any) => {
@@ -759,12 +773,8 @@ function staffSheet(n: number, si: number, k: number) {
       if (c === 'pf' && was !== 'pf') x.h = r3(Math.min(0.3, x.h * 2.6));   // a grand staff is two staves high
       if (was === 'pf' && c !== 'pf') x.h = r3(Math.max(0.01, x.h / 2.6));
     }); paint(); } }, kindName(c))));
-  const voiceCtl = h('div', { class: 'segctl wrap parts', role: 'group', 'aria-label': tx('Voices') },
-    ['S', 'A', 'T', 'B'].map(v => h('button', { type: 'button', 'data-v': v, 'aria-pressed': 'false', 'aria-label': partNameT(v), title: partNameT(v), onclick: () => { editStaff(n, si, (st: any) => {
-      const x = st[k], set = new Set(x.p); set.has(v) ? set.delete(v) : set.add(v); x.p = 'SATB'.split('').filter(c => set.has(c)).join(''); delete x.px;
-    }); paint(); } }, v)));
-  const divCtl = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': tx('Divisi') },
-    [['', tx('Whole part')], ['1', '1'], ['2', '2']].map(([d, l]) => h('button', { type: 'button', role: 'radio', 'data-d': d, onclick: () => { editStaff(n, si, (st: any) => { if (d) st[k].dv = d; else delete st[k].dv; }); paint(); } }, l)));
+  // Dan 2026-12-23: the same picker as everywhere; no voices = accompaniment.
+  const voiceCtl = voicePicker({ value: staffCodes(get()!), div: true, all: tx('None'), mixes: ['SA', 'TB', 'SATB'], label: tx('Voices'), onChange: v => { editStaff(n, si, (st: any) => { setStaffCodes(st[k], v); delete st[k].px; }); paint(); } });
   const add = (below: boolean) => { closeSheet(); editStaff(n, si, (st: Staff[]) => { insertStaff(st, k + (below ? 1 : 0)); stSel = { n, si, k: k + (below ? 1 : 0) }; }); };
   // Detection only guesses kinds and voices: fix one system, then give every system with as many staves the same.
   const cnt = piece.score!.systems![n][si].staves.length;
@@ -773,7 +783,6 @@ function staffSheet(n: number, si: number, k: number) {
   openSheet(tx('Staff {n}', { n: k + 1 }),
     h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Kind of staff')), kindCtl),
     h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Voices')), voiceCtl, h('span', { class: 'muted small' }, tx('Who sings from this staff. None = accompaniment. Follow mode uses it to find your line.'))),
-    h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Divisi')), divCtl, h('span', { class: 'muted small' }, tx('For split parts: a staff for S1, A2… Follow mode picks the one for your divisi (My voice part).'))),
     copyBtn ? h('div', { class: 'row' }, copyBtn) : null,
     h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: () => { closeSheet(); addLyricLine(n, si, k); } }, tx('Add a line of text under this staff'))),
     h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: () => add(false) }, tx('Add staff above')), h('button', { class: 'btn', type: 'button', onclick: () => add(true) }, tx('Add staff below')),
@@ -814,7 +823,7 @@ function lyricLineSheet(n: number, si: number, k: any, j: number, sec: any = 0) 
   const secCtl = secs.length > 1 ? seg(secs.map(x => [x.i, (x.i ? tx('After split {n}', { n: x.i }) : tx('Start')) + ' · ' + lyPN(x.ps)]), sec, (v: number | undefined) => again(v), tx('Parts of the line')) : null;
   const autoBtn = sec === 0 ? h('button', { type: 'button', class: 'btn' + (S.auto ? ' primary' : ''), 'aria-pressed': String(S.auto), onclick: () => { setLyParts(n, si, k, j, 0, null); again(); } },
     k === '' ? tx('Automatic: {parts}', { parts: lyPN(auto) }) : tx('Like its staff: {parts}', { parts: lyPN(auto) })) : null;
-  const toggles = partsToggles(S.ps === 'SATB' ? '' : S.ps, (v: any) => { setLyParts(n, si, k, j, sec, v || 'SATB'); if (autoBtn) { autoBtn.classList.remove('primary'); autoBtn.setAttribute('aria-pressed', 'false'); } if (secCtl) again(); }, tx('Sung by'), true);
+  const toggles = partsToggles(S.ps === 'SATB' ? '' : S.ps, (v: any) => { setLyParts(n, si, k, j, sec, v || 'SATB'); if (autoBtn) { autoBtn.classList.remove('primary'); autoBtn.setAttribute('aria-pressed', 'false'); } if (secCtl) again(); }, tx('Sung by'));
   // Verses this line holds: by order (top line = verse 1), or picked numbers.
   const nV = Math.max(4, verses()?.vi?.count || 0, ...(line.v || [])), vs = line.v || [];
   const verseCtl = h('div', { class: 'segctl wrap', role: 'group', 'aria-label': tx('Verse') },
@@ -1097,7 +1106,7 @@ $('#stDetectBtn').onclick = (e: UiEvent) => {
   toolMenu(e.currentTarget as HTMLButtonElement, pageRanges(v, run, detectTry.has(piece.id + ':' + v.n) ? tx('This page again ({n})', { n: v.n + 1 }) : null), tx('Find systems, bars and lyrics automatically. Locked pages are skipped.'));
 };
 $('#stShowBtn').onclick = (e: UiEvent) => toolMenu(e.currentTarget as HTMLButtonElement, [['clef', tx('Staff labels')], ['lyr', tx('Lyrics labels')], ['bars', tx('Bar numbers')]]
-  .map(([k, l]) => [l, () => { ls.set('stShow.' + k, !stShow(k)); syncPdfBar(); }, stShow(k), true]), tx('Choose the labels to show on the pages.'));
+  .map(([k, l]) => [l, () => { ls.set('stShow.' + k, !stShow(k)); syncPdfBar(); }, stShow(k), true]).concat([[tx('System handles'), () => { ls.set('stHandles', !stHandles()); renderStaves(); }, stHandles(), true]]), tx('Choose what to show on the pages.'));
 // Page › the list of pages with their locks; a tap jumps there.
 function jumpPage(n: number) {
   const pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!pg) return;
@@ -1115,7 +1124,6 @@ function pageRanges(v: any, fn: any, one?: string | null | undefined, all = tx('
   return [[one || tx('This page ({n})', { n: v.n + 1 }), () => fn([v.n])],
     ...(v.n > 0 && on.length > 1 ? [[tx('From this page on'), () => fn(on)]] : []), [all, () => fn(nums)]];
 }
-$('#stHandlesBtn').onclick = () => { ls.set('stHandles', !stHandles()); renderStaves(); };
 // ⋮ menu of the score toolbar: the tools needed now and then. Those that work on the systems show them first.
 $('#ptMoreBtn').onclick = (e: UiEvent) => {
   const sys = (fn: any) => () => { if (!staffOn()) setTab('systems'); fn(); };
@@ -1149,29 +1157,31 @@ function toolMenu(btn: HTMLButtonElement, items: any[], desc = '') {
   ((m.querySelector<HTMLElement>('button.on') || m.querySelector('button')) as HTMLElement).focus({ preventScroll: true });
 }
 /* Dan 2026-12-21: who sings a line of text (or a section of a split line), set right on the page: tapping the box's
-   label (or a section's chip, or Sung by) turns its tool bar into a row of voice toggles. S A T B add or take away one
-   voice and keep the row open; All, S+A, T+B and the other mixes used in this piece close it. */
-let lyBar: any = null;   // { l: the line, sec }: kept while the line moves to another owner (band trimmed)
+   label (or a section's chip, or Sung by) turns its tool bar into the choices of the voice picker. A choice (S, S+A, All, a
+   mix used in this piece) closes it; after "More…" (2026-12-23) S A T B add or take away one voice and it stays open. */
+let lyBar: any = null;   // { l: the line, sec, more }: kept while the line moves to another owner (band trimmed)
 function partsBar(n: any, si: any, k: any, j: any, sec = 0) { stSel = { n, si, k, j }; lyBar = { l: lyLine(n, si, k, j)[1], sec }; renderStaves(); }
 // Mixes of voices used in this piece: on its lines of text (boxes) and as part tags in the text ([S+A+T] …).
 function usedMixes() {
-  const set = new Set(['SA', 'TB']);
-  for (const list of Object.values(piece.score!.systems || {})) for (const sy of list) for (const o of lyAll(sy)) for (const p of [o.l.ps, ...(o.l.sp || []).map(x => x.ps)]) if (p && p.length > 1 && p !== 'SATB') set.add(p);
+  const set = new Set(['SA', 'TB']); if (!piece) return [...set];
+  for (const list of Object.values((viewsOf(piece).sv?.score.systems || {}) as Systems)) for (const sy of list) for (const o of lyAll(sy)) for (const p of [o.l.ps, ...(o.l.sp || []).map(x => x.ps)]) if (p && p.length > 1 && p !== 'SATB') set.add(p);
   try { const lv = viewsOf(piece).lv; if (lv) for (const p of lyricModel(lv.score).lineParts || []) if (p && p.length > 1 && p !== 'SATB') set.add(normParts(p)); } catch {}
   return [...set].sort((a, b) => a.length - b.length || 'SATB'.indexOf(a[0]) - 'SATB'.indexOf(b[0]));
 }
 function partsBarItems(sy: StaffSystem, el: any, c: Crop) {
   const { n, si, k, j } = stSel, secs = lySecs(sy, k, el, c), S = secs[Math.min(lyBar.sec, secs.length - 1)], cur = S.auto ? null : S.ps || '';
+  const now = S.ps || '', pick: VoicePick = { value: now === 'SATB' && !lyBar.more ? [] : [...now], all: tx('All'), mixes: usedMixes(), onChange: () => {} }; pick.more = lyBar.more ?? (now !== 'SATB' && needsMore(pick));
   // Dan: once a voice is picked, everything open for the box closes (the box is let go too).
   const close = () => { lyBar = null; stSel = null; };
   const tg = (label: string, on: boolean, fn: any, aria?: string | undefined) => h('button', { type: 'button', class: 'btn tog', 'aria-pressed': String(!!on), ...(aria && { 'aria-label': aria, title: aria }), onclick: (e: UiEvent) => { e.stopPropagation(); fn(); } }, label);
+  const bar = voiceChoices(pick, (v, done) => { if (done) close(); setLyParts(n, si, k, j, S.i, v.length ? normParts(v) : done ? 'SATB' : ''); }).map(x => tg(x.label, x.k ? x.on : now === 'SATB' && !pick.more, x.pick, x.name));
   return [
     secs.length > 1 ? h('span', { class: 'small muted', style: 'align-self:center;padding:0 4px' }, S.i ? tx('After split {n}', { n: S.i }) : tx('Start')) : null,
     S.i === 0 ? tg(tx('Auto'), cur == null, () => { close(); setLyParts(n, si, k, j, 0, null); }, k === '' ? tx('Automatic: {parts}', { parts: lyPN(autoParts(sy, k, el)) }) : tx('Like its staff: {parts}', { parts: lyPN(autoParts(sy, k, el)) })) : null,
-    // The voices singing it now (Automatic ones too) are pressed; a tap adds or takes away one.
-    ...'SATB'.split('').map(v => tg(v, (S.ps || '').includes(v), () => { const base = S.ps || '', nx = normParts(base.includes(v) ? base.replace(v, '') : base + v); setLyParts(n, si, k, j, S.i, nx); }, partNameT(v))),
-    tg(tx('All'), cur === 'SATB', () => { close(); setLyParts(n, si, k, j, S.i, 'SATB'); }),
-    ...usedMixes().map(p => tg(lyPN(p), cur === p, () => { close(); setLyParts(n, si, k, j, S.i, p); })),
+    // The voices singing it now (Automatic ones too) are pressed.
+    ...bar.slice(0, 4),   // More… right after S A T B: on a phone the row's end is out of sight
+    tg(tx('More…'), pick.more!, () => { lyBar.more = !pick.more; renderStaves(); }, tx('Pick several voices')),
+    ...bar.slice(4),
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('All settings of this line'), title: tx('All settings of this line'), onclick: (e: UiEvent) => { e.stopPropagation(); close(); lyricLineSheet(n, si, k, j, S.i); } }, '⋯'),
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Done'), title: tx('Done'), onclick: (e: UiEvent) => { e.stopPropagation(); close(); renderStaves(); } }, '✓')].filter(Boolean);
 }

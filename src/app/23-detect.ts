@@ -1,8 +1,8 @@
 // Detection only guesses kinds and voices: fix one system, then give every system with as many staves the same.
 function copyVoices(n: number, si: number) {
   const src = piece.score!.systems?.[n]?.[si]; if (!src) return;
-  const kinds: any = src.staves.map(s => ({ c: staffKind(s), p: s.p, dv: s.dv })); let m = 0;
-  editSystems((all: any) => { for (const sy of Object.values(all as Systems).flat()) if (sy !== src && sy.staves.length === kinds.length) { sy.staves.forEach((s: any, i: string | number) => { Object.assign(s, kinds[i]); if (!s.dv) delete s.dv; }); m++; } });
+  const kinds: any = src.staves.map(s => ({ c: staffKind(s), p: s.p, dv: s.dv, vs: s.vs && [...s.vs] })); let m = 0;
+  editSystems((all: any) => { for (const sy of Object.values(all as Systems).flat()) if (sy !== src && sy.staves.length === kinds.length) { sy.staves.forEach((s: any, i: string | number) => { Object.assign(s, kinds[i]); if (!s.dv) delete s.dv; if (!s.vs) delete s.vs; else s.vs = [...s.vs]; }); m++; } });
   toast(txn('Kinds and voices copied to {n} systems.', m));
 }
 // Re-detect one system: what detection finds where it is replaces it (kinds and voices kept when the staff count
@@ -13,7 +13,7 @@ function copyVoices(n: number, si: number) {
 function keepVoices(sy: StaffSystem, o: any) {
   if (!o || o.staves.length !== sy.staves.length || sy.staves.some((s, i) => (s.c === 'pf') !== (staffKind(o.staves[i]) === 'pf'))) return false;
   if (o.staves.every((x: Staff) => !x.p && staffKind(x) === 'tr') && sy.staves.some(s => s.p)) return false;   // nothing set: the old guess for an odd count
-  sy.staves.forEach((s, i) => { s.c = staffKind(o.staves[i]); s.p = o.staves[i].p; if (o.staves[i].dv) s.dv = o.staves[i].dv; });
+  sy.staves.forEach((s, i) => { s.c = staffKind(o.staves[i]); s.p = o.staves[i].p; if (o.staves[i].dv) s.dv = o.staves[i].dv; if (o.staves[i].vs) s.vs = o.staves[i].vs; });
   return true;
 }
 async function redetectSystem(n: number, si: number) {
@@ -570,7 +570,10 @@ async function systemsOf(n: number, level = 0) {
   const ownTilt = (sy: any, lv: any) => {
     const d = leftover(g.straight.g, sy, x0, x1); if (Math.abs(d) < 0.00175) return lean(sy, t);
     const own = findSystems(sheared(g, cx, t + d), x0, x1, lv).find((o: any) => o.length === sy.length && o.every((st: any, i: number) => Math.abs((st.t + st.b) - (sy[i].t + sy[i].b)) < 2 * st.sp));
-    return lean(own || sy, t + d);
+    // Its lines may bend instead of lean: then the second reading can miss where a staff starts, and bars with it. It
+    // counts only when it finds as much as the first.
+    const asGood = own && own.every((st: any, i: number) => st.lx <= sy[i].lx + st.sp) && (own[0].edges?.length || 0) >= (sy[0].edges?.length || 0);
+    return lean(asGood ? own : sy, t + d);
   };
   // Looser tries only add: systems found with stricter settings stay, looser ones fill the gaps between them.
   let systems = find(DETECT_LEVELS[0]);

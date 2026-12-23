@@ -1,4 +1,4 @@
-# Builds the app and its preview version (tools/build.mjs) and publishes them at / and /next/. Nothing built is committed.
+# Builds the app (tools/build.mjs) and publishes it. Nothing built is committed.
 # Needs Settings › Pages › Source = "GitHub Actions". With "Deploy from a branch" the deploy job is skipped.
 # When the build fails (a type error, for example), the version that is online stays.
 name: Publish
@@ -6,6 +6,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+env:
+  # The preview version at /next/: 'on' publishes it, 'off' leaves it out. Committing the change publishes right away.
+  # While it is off, a preview installed on a phone keeps working as it is, with its songs; it only gets no updates.
+  PREVIEW: 'off'
 permissions:
   contents: read
   pages: read
@@ -34,6 +38,8 @@ jobs:
       - run: npm ci && npm run build
       - id: version
         run: echo "version=$(grep -m1 -oE "[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]{4}" _site/version.js)" | tee -a "$GITHUB_OUTPUT"
+      - if: env.PREVIEW != 'on'
+        run: rm -r _site/next
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
@@ -52,9 +58,11 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v5
       # Every file online must be the one version.js names, or phones would refuse the update.
-      - name: Both versions are online, complete
+      - name: The new version is online, complete
         run: |
-          for dir in "" next/; do
+          dirs="/"; if [ "$PREVIEW" = on ]; then dirs="/ next/"; fi
+          for dir in $dirs; do
+            dir="${dir#/}"
             base="${{ steps.deployment.outputs.page_url }}$dir"
             for try in 1 2 3 4 5 6; do
               curl -fsS --retry 5 --retry-all-errors --retry-delay 5 "${base}version.js?run=$GITHUB_RUN_ID-$try" > version.js
@@ -66,3 +74,4 @@ jobs:
               [ "$got" = "$h" ] || { echo "$dir$f is not the file of this version"; exit 1; }
             done
           done
+          echo "The preview version is $PREVIEW; /next/ answers $(curl -s -o /dev/null -w '%{http_code}' "${{ steps.deployment.outputs.page_url }}next/version.js?run=$GITHUB_RUN_ID")"
