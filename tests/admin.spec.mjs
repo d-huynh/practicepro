@@ -52,7 +52,7 @@ async function addSong(page, title, name) {
   await button(page, 'Upload 1').click(); await expect(button(page, 'Copy link')).toBeVisible();
 }
 async function newPlaylist(page) {
-  await button(page, 'New playlist').click(); await page.locator('#plTitle').fill('Choir'); await button(page, 'Create').click();
+  await button(page, 'New playlist').click(); await expect(page.locator('#plTitle')).toBeFocused(); await page.locator('#plTitle').fill('Choir'); await button(page, 'Create').click();
   await expect(button(page, 'Add pieces')).toBeVisible();
 }
 
@@ -75,7 +75,9 @@ test('a playlist made on the device asks for the names too', async ({ page }) =>
   const files = new Map(); await setUp(page, files);
   await page.evaluate(() => localStorage.setItem('pp.localPls', JSON.stringify([{ id: 'lpx', title: 'Mine', songs: ['one'], updated: 1 }])));
   await page.goto('about:blank'); await page.goto('admin.html#localpl=lpx');
+  await expect(page.locator('#plTitle')).toBeFocused();   // the page puts the cursor there just after it opens
   await page.getByLabel('File name online').fill('');   // random characters only
+  await expect(page.getByLabel('File name online')).toHaveValue('');
   await button(page, 'Upload 1 song').click(); await expect(button(page, 'Copy link')).toBeVisible();
   expect(media(files)).toEqual([expect.stringMatching(`^m/bass-${R}\\.wav$`), expect.stringMatching(`^m/soprano-${R}\\.wav$`)]);
 });
@@ -83,7 +85,7 @@ test('a playlist made on the device asks for the names too', async ({ page }) =>
 for (const protect of [false, true]) test(`renaming keeps ${protect ? 'an encrypted' : 'a'} song playing on devices that know the old names`, async ({ page }) => {
   const files = new Map(); await setUp(page, files); await newPlaylist(page); await addSong(page, 'Let It Go');
   if (protect) {
-    await button(page, 'Add password…').click(); await page.locator('#plPw1').fill('password1'); await page.locator('#plPw2').fill('password1');
+    await button(page, 'Add password…').click(); await expect(page.locator('#plPw1')).toBeFocused(); await page.locator('#plPw1').fill('password1'); await page.locator('#plPw2').fill('password1');
     await page.locator('#panel button.primary').click(); await expect(button(page, 'Copy link with password')).toBeVisible({ timeout: 20000 });
   }
   const key = [...files.keys()].find(k => k.startsWith('s/')), before = media(files);
@@ -108,7 +110,8 @@ for (const protect of [false, true]) test(`renaming keeps ${protect ? 'an encryp
     for (const id of ['one-s', 'one-b']) await PPA.idb.put('media', { id: 'gone-' + id });
     await new Promise(r => { const q = indexedDB.open('practicepro'); q.onsuccess = () => { const t = q.result.transaction('media', 'readwrite'); t.objectStore('media').delete('one-s'); t.objectStore('media').delete('one-b'); t.oncomplete = () => { q.result.close(); r(); }; }; });
   }, saved);
-  await page.goto('./'); await page.waitForFunction(() => window.PPBoot?.started());
+  // The song list: before it shows, the online part of the app hasn't started yet and nobody could open a song.
+  await page.goto('./'); await expect(page.locator('#pieceList li').first()).toBeVisible();
   await page.evaluate(() => PP.openPiece('one'));
   await expect.poll(async () => Object.values((await stored(page, 'one')).src.files).sort()).toEqual(after);
   await expect.poll(() => inApp(page, 'audio.error ? "error" : audio.fileDuration')).toBeCloseTo(1, 1);
