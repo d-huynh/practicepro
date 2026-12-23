@@ -13,7 +13,9 @@ const applySegs = () => audio.setSegments(viewSrc ? null : trackSegs());   // vi
 async function prepExtras(t: Track | null | undefined) {
   for (const u of extraURLs.values()) if (u.startsWith('blob:')) URL.revokeObjectURL(u);
   extraURLs = new Map();
-  for (const m of t?.more || []) { const b = (await idb.get('media', m.id))?.blob || await sealedBlob(m.id), u = b ? URL.createObjectURL(b) : remoteUrl(m.id); if (u) extraURLs.set(m.id, new URL(u, location.href).href); }
+  for (const m of t?.more || []) { const b = (await idb.get('media', m.id))?.blob || await sealedBlob(m.id); let u = b ? URL.createObjectURL(b) : remoteUrl(m.id);
+    if (u && !b && !(await fetch(u, { method: 'HEAD' }).then(r => r.ok, () => false)) && await movedOnline()) u = remoteUrl(m.id);
+    if (u) extraURLs.set(m.id, new URL(u, location.href).href); }
 }
 const extraIds = (p: Piece | null | undefined) => (p?.tracks || []).flatMap(t => (t.more || []).map(m => m.id));
 const main = $('#scoreMain');

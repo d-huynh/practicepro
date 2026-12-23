@@ -133,11 +133,15 @@ function ptSnap(o: any) {
   const r: any = { pts: points(), sel: selPoint };
   if ('sys' in o) r.sys = piece.score!.systems || null;
   if ('an' in o) { const lv = viewsOf(piece).lv; r.links = lv?.score.links; r.an = piece.anchors; r.aa = piece.alt?.anchors; r.loose = piece.loose; }
+  if ('ly' in o) r.ly = textSnap(o.ly.score?.text ?? null);
   return JSON.stringify(r);
 }
-function ptStep(from: any[], to: any[]) { const s = from.pop(); if (!s) return; if (audio.paused) lastUserScroll = compUserScroll = Date.now();   // paused: neither view moves (to-do 76)
+function ptStep(from: any[], to: any[]) { const s = from.pop(); if (!s) return;
+  if (s.includes('"ly":') && (JSON.parse(s).ly?.now ?? null) !== (viewsOf(piece).lv?.score.text ?? null)) { updatePointCtx(); return toast(tx('The text was changed since, so this step can’t be taken back.'), 4000); } if (audio.paused) lastUserScroll = compUserScroll = Date.now();   // paused: neither view moves (to-do 76)
   const o = JSON.parse(s); to.push(ptSnap(o)); if (to.length > 100) to.shift(); piece.score!.points = o.pts; selPoint = o.sel; if ('sys' in o) { if (o.sys) piece.score!.systems = o.sys; else delete piece.score!.systems; renderStaves(); }
-  if ('an' in o) { const lv = viewsOf(piece).lv; if (lv) { if (o.links) lv.score.links = o.links; else delete lv.score.links; } piece.anchors = o.an; if (o.aa && piece.alt) piece.alt.anchors = o.aa; piece.loose = o.loose || []; forgetTimes(); vCache = null; compIdx = -2; } const byId = new Map(o.pts.map((q: any) => [q.id, q])); for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q: any = a.pid && byId.get(a.pid); if (q) { a.page = q.page; a.pt = q.pt.slice(); } } deriveLinked(); curIdx = -2; savePiece(); tick(); renderDots(); updatePointsHint(); setMode(mode, true); }
+  // A section started from a point: the text goes back too, with every track's times on its lines.
+  if ('ly' in o) { if (o.ly.score) piece.alt = { ...piece.alt!, score: o.ly.score }; else delete piece.alt; piece.split = o.ly.split; storedSets().forEach((st, i) => { if (o.ly.sets[i]) st.lyrics = o.ly.sets[i]; else delete st.lyrics; }); }
+  if ('an' in o) { const lv = viewsOf(piece).lv; if (lv) { if (o.links) lv.score.links = o.links; else delete lv.score.links; } piece.anchors = o.an; if (o.aa && piece.alt) piece.alt.anchors = o.aa; piece.loose = o.loose || []; forgetTimes(); vCache = null; compIdx = -2; } const byId = new Map(o.pts.map((q: any) => [q.id, q])); for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q: any = a.pid && byId.get(a.pid); if (q) { a.page = q.page; a.pt = q.pt.slice(); } } deriveLinked(); curIdx = -2; savePiece(); tick(); renderDots(); updatePointsHint(); setMode(mode, true); if ('ly' in o) textBesideChanged(); else if ('an' in o) redrawTextBeside(); }
 $('#ptUndoBtn').onclick = () => ptStep(pointsUndo, pointsRedo);
 $('#ptRedoBtn').onclick = () => ptStep(pointsRedo, pointsUndo);
 $('#ptDelBtn').onclick = () => { if (selPoint == null || !points().length) return; editPoints((list: any) => { list.splice(selPoint, 1); selPoint = list.length ? Math.max(0, Math.min(selPoint! - 1, list.length - 1)) : null; }); };
@@ -151,7 +155,7 @@ $('#ptSysBtn').onclick = (e: UiEvent) => {
   if (!Object.values(piece?.score?.systems || {}).some(l => l.length)) return toast(tx('No systems found yet. Detect them first: Page › Detect.'), 5000);
   // Always a menu, so one stray tap adds nothing (Dan). Every choice only fills in systems without a point at their start.
   const items = pageRanges(v, addSystemPoints, null, tx('All missing systems'));
-  toolMenu(e.currentTarget as HTMLButtonElement, pageNums().length > 1 ? items : items.slice(-1));
+  toolMenu(e.currentTarget as HTMLButtonElement, pageNums().length > 1 ? items : items.slice(-1), tx('Add a point at the start of each system that has none there. Locked pages are skipped.'));
 };
 async function addSystemPoints(every: any[]) {
   const sc = piece.score, btn = $('#ptSysBtn'), only = every.length === 1 ? every[0] : null;
