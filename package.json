@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "playwright test",
-    "build:next": "node tools/build-next.mjs"
+    "test": "npm run build && playwright test",
+    "build": "node tools/build.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

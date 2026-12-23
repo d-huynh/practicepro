@@ -2,7 +2,7 @@
 // - the service worker also registers on http://localhost (the app asks for https);
 // - window.__pp(code) runs code inside the app's own scope, so tests can call its inner functions.
 import { createServer } from 'node:http';
-import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,8 +10,8 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const site = join(root, '.test-site'), app = join(site, 'practicepro');
 rmSync(site, { recursive: true, force: true });
-const SKIP = new Set(['.git', '.test-site', 'node_modules', 'tests', 'test-results', 'src', 'tools', 'docs']);
-for (const f of readdirSync(root)) if (!SKIP.has(f)) cpSync(join(root, f), join(app, f), { recursive: true });
+if (!existsSync(join(root, '_site/index.html'))) throw new Error('Run "npm run build" first.');
+cpSync(join(root, '_site'), app, { recursive: true });
 
 function edit(file, from, to) {
   const s = readFileSync(file, 'utf8'), i = s.lastIndexOf(from);
@@ -19,7 +19,6 @@ function edit(file, from, to) {
   writeFileSync(file, s.slice(0, i) + to + s.slice(i + from.length));
 }
 for (const dir of [app, join(app, 'next')]) {
-  if (!existsSync(join(dir, 'index.html'))) continue;
   edit(join(dir, 'index.html'), " && location.protocol === 'https:'", '');
   edit(join(dir, 'app.js'), '})();', 'window.__pp = code => eval(code);\n})();');
   // The service worker checks every file against version.js, so the changed files need their new hashes.

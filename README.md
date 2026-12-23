@@ -3,7 +3,7 @@
 Practice your part: audio, score and lyrics in sync. A static PWA served by GitHub Pages.
 Music and scores never go in this repository: shared playlists live in a Cloudflare R2 bucket under random names.
 
-- App: `index.html`, `app.css`, `app.js` (player, editor, library; joined from `src/app/`), `format.js` (piece format), `cloud.js` (playlists for singers), `sw.js` (offline), `config.js` (R2 public URL)
+- App: `index.html`, `app.css`, `src/app/` (player, editor, library; built into `app.js`), `format.js` (piece format), `cloud.js` (playlists for singers), `sw.js` (offline), `config.js` (R2 public URL)
 - Online storage (admin): `admin.html` + `admin.js`, a separate page that singers never load
 - Libraries are vendored in `vendor/` (fflate 0.8.2, PDF.js 3.11.174) so the app works offline.
 
@@ -67,18 +67,22 @@ All translations live in one file, `i18n.js`. Each entry is `'English text': { d
 
 ## Source files
 
-`app.js` is joined from the files in `src/app/`, in name order. **Edit those, never `app.js`.** They are pieces of one script and share one scope. `tools/join-app.sh` joins them; `tools/stamp-version.sh` runs it too. If `app.js` was changed by hand or by a merge, the script stops and says so.
+The app's program is in `src/app/*.ts` (TypeScript). The files are pieces of one script: they are joined in name order into `app.js` and share one scope, so there are no imports. The types they share are in `src/globals.d.ts`. Everything else (`index.html`, `app.css`, `cloud.js`, `format.js`, `i18n.js`, `sw.js` …) is used as it is.
 
-## Preview version (`next/`)
+`npm install` once, then `npm run build`. It checks all types and builds the site into `_site/`. Built files are never committed: there is no `app.js` or `version.js` in this repository.
 
-The code migration grows in a preview version, while the current app keeps running. `npm run build:next` builds it into `next/`, which is not committed: `.github/workflows/pages.yml` builds it on GitHub and publishes both versions on every push to `main` (Settings › Pages › Source is set to **GitHub Actions**). It is the current app with the TypeScript files of `src/next/app/` in place of the same-named ones in `src/app/`. The build checks all types, and stops when a TypeScript file and its `.js` file are no longer the same program, so a bug fix has to go into both.
+## Preview version (`/next/`)
 
-It has its own storage names (see `tools/build-next.mjs`), because both versions share the browser's storage for the site, and it can't upload. **Copy my songs** copies the current app's songs into it; nothing goes back.
+The build also makes a preview version in `_site/next/`, from the same source. It has its own storage names (see `tools/build.mjs`), because both versions share the browser's storage for the site, and it can't upload. **Copy my songs** copies the app's songs into it; nothing goes back.
 
 ## Tests
 
-`npm install` once, then `npm test`. The tests run the app in a real browser (Playwright). Files in `tests/expected/` hold what the timing, point and text logic returned before the code migration; a difference there means songs are read or changed differently. After each push GitHub runs them again, also in Safari's engine as an iPhone (`IPHONE=1`).
+`npm test` builds the site and runs the app in a real browser (Playwright). Files in `tests/expected/` hold what the timing, point and text logic returned before the code migration; a difference there means songs are read or changed differently. After each push GitHub runs them again, also in Safari's engine as an iPhone (`IPHONE=1`).
 
 ## Releasing
 
-Run `tools/stamp-version.sh` before each push. It updates `version.js`, which is shown at the bottom of the library and names the offline cache, so phones pick up the new files. It also stores a hash of every app file: phones switch to a new version only when all its files are downloaded and match, so stamp last, after all other edits. A new app file must be added to the list in that script.
+Push to `main`. GitHub checks the types, builds the site and publishes it (`.github/workflows/pages.yml`; Settings › Pages › Source is **GitHub Actions**). If the build fails, the version that is online stays.
+
+The build writes `version.js`: the version is the time of the last commit that changed the app, is shown at the bottom of the library and names the offline copy. It also holds a hash of every app file: phones switch to a new version only when all its files are downloaded and match. A new app file must be added to the lists in `tools/build.mjs`.
+
+To go back to an earlier state, `git revert` the commits and push. Phones take it like any update. The last version before the move to TypeScript is commit `9b1303a`.

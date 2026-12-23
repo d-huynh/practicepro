@@ -17,7 +17,7 @@
    1. Add it to LANGS below, e.g.  fr: 'Français'  (two-letter code).
    2. Add  fr: '…'  to the entries (plurals: the categories that language uses, see
       Intl.PluralRules; untranslated entries fall back to English).
-   3. Run tools/stamp-version.sh and push. The language shows up in Settings › Language.
+   3. Push. The language shows up in Settings › Language.
 
    ADD A STRING (in app.js, cloud.js, admin.js, format.js)
    - Write tx('English text') instead of 'English text', or tx('Saved {name}', { name }) with values.

@@ -1,5 +1,6 @@
-# Publishes the current app at / and the preview version at /next/. The preview version is built here, never committed.
+# Builds the app and its preview version (tools/build.mjs) and publishes them at / and /next/. Nothing built is committed.
 # Needs Settings › Pages › Source = "GitHub Actions". With "Deploy from a branch" the deploy job is skipped.
+# When the build fails (a type error, for example), the version that is online stays.
 name: Publish
 on:
   push:
@@ -17,8 +18,11 @@ jobs:
     timeout-minutes: 10
     outputs:
       source: ${{ steps.source.outputs.type }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the version comes from the history
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -27,15 +31,9 @@ jobs:
         run: echo "type=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" | tee -a "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
-      - name: The current app, exactly as committed
-        run: mkdir _site && git archive HEAD | tar -x -C _site
-      # A problem in the preview version must never hold back a fix in the current app.
-      - name: The preview version
-        id: preview
-        continue-on-error: true
-        run: npm ci && npm run build:next && cp -r next _site/next
-      - if: steps.preview.outcome == 'failure'
-        run: echo "::warning::The preview version did not build, so /next/ is missing from this release."
+      - run: npm ci && npm run build
+      - id: version
+        run: echo "version=$(grep -m1 -oE "[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]{4}" _site/version.js)" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
@@ -53,8 +51,18 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
-      - name: Both versions answer at their address
+      # Every file online must be the one version.js names, or phones would refuse the update.
+      - name: Both versions are online, complete
         run: |
-          for p in version.js next/version.js; do
-            curl -fsS --retry 5 --retry-all-errors --retry-delay 5 "${{ steps.deployment.outputs.page_url }}$p?run=$GITHUB_RUN_ID" | grep -m1 -oE "[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]{4}"
+          for dir in "" next/; do
+            base="${{ steps.deployment.outputs.page_url }}$dir"
+            for try in 1 2 3 4 5 6; do
+              curl -fsS --retry 5 --retry-all-errors --retry-delay 5 "${base}version.js?run=$GITHUB_RUN_ID-$try" > version.js
+              grep -q "'${{ needs.build.outputs.version }}'" version.js && break; sleep 10
+            done
+            grep "'${{ needs.build.outputs.version }}'" version.js
+            grep -oE "'[^']+': '[0-9a-f]{16}'" version.js | tr -d "':" | while read -r f h; do
+              got=$(curl -fsS --retry 5 --retry-all-errors "$base$f?run=$GITHUB_RUN_ID" | sha256sum | cut -c1-16)
+              [ "$got" = "$h" ] || { echo "$dir$f is not the file of this version"; exit 1; }
+            done
           done

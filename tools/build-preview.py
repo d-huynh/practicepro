@@ -3,15 +3,15 @@
 Inlines the CSS and scripts, embeds example.zip as base64, loads pdf.js from cdnjs, and drops the
 service worker, manifest and icons. Online playlists and publishing need the hosted site."""
 import base64, pathlib, re, sys
-root = pathlib.Path(__file__).resolve().parent.parent
-out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else root / 'preview.html'
+root = pathlib.Path(__file__).resolve().parent.parent / '_site'   # run `npm run build` first
+out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else root.parent / 'preview.html'
 html = (root / 'index.html').read_text()
 def css(m): return '<style>\n' + (root / m.group(1)).read_text() + '\n</style>'
 def js(m):
     src = (root / m.group(1)).read_text()
     if m.group(1) == 'app.js':
-        src = src.replace("const PDFJS = 'vendor/pdfjs/';", "const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';")
-        src = src.replace("fetch('example.zip')", "fetch(document.getElementById('demoZip') ? 'data:application/zip;base64,' + document.getElementById('demoZip').textContent.trim() : 'example.zip')")
+        src = src.replace('const PDFJS = "vendor/pdfjs/";', "const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';")
+        src = src.replace('fetch("example.zip")', "fetch(document.getElementById('demoZip') ? 'data:application/zip;base64,' + document.getElementById('demoZip').textContent.trim() : 'example.zip')")
     return '<script>\n' + src.replace('</script', '<\\/script') + '\n</script>'
 html = re.sub(r'<link rel="(manifest|icon|apple-touch-icon)"[^>]*>\n?', '', html)
 html = re.sub(r'<link rel="stylesheet" href="([\w.-]+\.css)">', css, html)

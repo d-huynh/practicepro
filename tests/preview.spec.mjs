@@ -1,9 +1,8 @@
 // The preview version (next/) shares the browser's storage with the current app, and must leave that alone.
-import { existsSync } from 'node:fs';
 import { test, expect, song } from './helpers.mjs';
 
 const LIVE = 'http://localhost:4173/practicepro/', NEXT = LIVE + 'next/';
-test.beforeEach(({}, info) => { test.skip(info.project.name !== 'live' || !existsSync('next/index.html')); });   // needs both, runs once
+test.beforeEach(({}, info) => { test.skip(info.project.name !== 'live'); });   // needs both, runs once
 const ready = page => page.waitForFunction(() => window.PPBoot?.started() && document.querySelector('#pieceList li'));
 // Everything the current app keeps on the device, read without the app itself.
 const everything = page => page.evaluate(async () => {

@@ -4,7 +4,7 @@
 // is closed). Media in R2 and YouTube are not touched.
 importScripts('version.js');
 const CACHE = 'pp-' + (self.PP_VERSION || 'dev');
-// Hash per file, written by tools/stamp-version.sh together with the version.
+// Hash per file, written by tools/build.mjs together with the version.
 const HASHES = self.PP_FILES || {};
 // Everything the app needs. Install fails (and the old version stays) if one can't be fetched or doesn't match its hash.
 const SHELL = ['./', 'version.js', ...Object.keys(HASHES).filter(f => f !== 'index.html')];
