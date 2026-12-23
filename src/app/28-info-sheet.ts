@@ -667,9 +667,9 @@ function advancedCtl() {
     h('label', { for: 'advUI', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, tx('Show advanced UI')),
     h('span', { class: 'muted small' }, tx('Adds “View JSON” to the ⋮ menus and opens this section by default.')));
 }
-// Advanced, experimental (off by default): follow the singer's own staff on PDF points that have staves.
+// Advanced, experimental (on by default): follow the singer's own staff on PDF points that have staves.
 function staffFollowCtl() {
-  const c = h('input', { type: 'checkbox', id: 'staffFollow' }); c.checked = ls.get('staffFollow', false);
+  const c = h('input', { type: 'checkbox', id: 'staffFollow' }); c.checked = ls.get('staffFollow', true);
   c.onchange = () => { ls.set('staffFollow', c.checked); if (piece) { highlight(true); compTick(nowMs(), true); } };
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Follow my staff (experimental)')),
     h('label', { for: 'staffFollow', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, tx('Scroll to my voice’s staff in the score')),

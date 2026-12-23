@@ -39,6 +39,20 @@ test.describe('at home, with the audio', () => {
     await expect.poll(async () => { const t = await now(page); if (back == null && t < last - 400) back = t; last = t; return back; }, { intervals: [60], timeout: 12000 }).not.toBeNull();
     expect(back).toBeGreaterThan(1800); expect(back).toBeLessThan(2700);
   });
+  test('the score follows the singer’s staff unless that is turned off', async ({ page }) => {
+    await start(page);
+    await page.evaluate(() => PP.ls.set('myPart', 'B'));
+    const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics');
+    Object.assign(sc, { points: [{ id: 'q0', page: 0, pt: [0.2, 0.38] }], systems: { 0: [{ staves: [{ c: 'tr', p: 'SA', y: 0.36, h: 0.05 }, { c: 'ba', p: 'TB', y: 0.42, h: 0.05 }] }] } });
+    await openSong(page, { ...p, score: sc, alt: undefined, split: false, layoutChosen: true, vstate: undefined, zoom: 1, anchors: [{ t: 0, page: 0, pt: [0.2, 0.38], pid: 'q0' }] });
+    const band = page.locator('#score .staffhl');
+    await expect(band).toBeVisible();
+    await inApp(page, '(settingsSheet(), 0)');
+    const box = page.locator('#staffFollow'); await expect(box).toBeChecked();
+    await box.evaluate(b => b.click()); await expect(band).toBeHidden();
+    await page.reload(); await page.waitForFunction(() => window.PPBoot?.started());
+    expect(await inApp(page, `ls.get('staffFollow', true)`)).toBe(false);
+  });
   test('a zoomed-in score scrolls along the system and drifts past the next point', async ({ page }) => {
     // The first two points sit on different staves of one system, the third on a system below.
     const pts = [[0, 0.125, 0.38], [4000, 0.36, 0.44], [8000, 0.13, 0.57]];

@@ -150,9 +150,9 @@ function showAllGhosts(pts: Point[]) {
     const sy = systemAt(piece.score, q.page, q.pt[1], q.pt[0]); if (sy) ghostsFor(pg, i, q.page, q.pt, sy, ' pall');
   });
 }
-// Experiment (Settings › Advanced, off by default): in practice, follow scrolls so the singer's own staff at the
+// Experiment (Settings › Advanced, on by default): in practice, follow scrolls so the singer's own staff at the
 // current point is in view and gets a thin highlight. Spots with no staves, or no staff for the part, follow as before.
-const staffFollowOn = () => ls.get('staffFollow', false) && mode === 'practice';
+const staffFollowOn = () => ls.get('staffFollow', true) && mode === 'practice';
 function curStaff(cur: Anchor, sc: Score | null | undefined) { return staffFollowOn() ? singerStaff(cur, sc) : null; }
 function singerStaff(cur: Anchor, sc: Score | null | undefined) {
   if (!cur?.pt || cur.page == null || !sc || sc.kind === 'lyrics') return null;
