@@ -92,3 +92,27 @@ test('song file format', async ({ page }) => {
   await openExample(page);
   same(await inApp(page, `(() => { const j = mapJSON(piece); delete j.updated; delete j.tapOffsetMs; return j; })()`), 'example-map');
 });
+
+test('estimated bar times: between points, meter, tempo, repeats, jumps', async ({ page }) => {
+  await start(page);
+  // Two systems of four equal bars; points by [bar 0–7, how far into it]; times in s. Returns the start of every bar in s.
+  const run = (list, over = '') => inApp(page, `(() => {
+    const sy = y => ({ staves: [{ y, h: 0.05 }], bars: [0.1, 0.3, 0.5, 0.7, 0.9] }), a = sy(0.1), b = sy(0.4); b.bars[1] = 0.33;
+    const points = ${JSON.stringify(list)}.map(([k, f], i) => { const s = k < 4 ? a : b, x = s.bars[k % 4], w = s.bars[k % 4 + 1] - x; return { id: 'q' + i, page: 0, pt: [x + 0.005 + f * w, k < 4 ? 0.12 : 0.42] }; });
+    ${over}
+    const r = barTimes({ kind: 'pdf', points, systems: { 0: [a, b] } }, ${JSON.stringify(list)}.map(([, , t], i) => ({ t: t * 1000, pid: 'q' + i })), 20000);
+    return { bars: r.est.map(l => l.map(e => (e.pt ? '=' : '') + (e.off ? '!' : '') + Math.round(e.t / 100) / 10).join(' ')), off: r.pts.filter(p => p.off).map(p => p.q.id) };
+  })()`);
+  // Shared out between the points, and on at the same pace outside them.
+  expect((await run([[1, 0, 2], [5, 0, 10]])).bars).toEqual(['0', '=2', '4', '6', '8', '=10', '12', '14']);
+  // One point and a tempo: 4/4 at 120; from bar 3 (index 2) on 3/4.
+  expect((await run([[0, 0, 1]], `a.mt = [{ i: 0, m: '4/4', q: 120, u: 1 }, { i: 2, m: '3/4' }];`)).bars).toEqual(['=1', '3', '5', '6.5', '8', '9.5', '11', '12.5']);
+  // One point alone says nothing.
+  expect((await run([[0, 0, 1]])).bars.join('')).toBe('');
+  // Back to bar 1 at 16 s: another time through.
+  expect((await run([[0, 0, 0], [4, 0, 8], [0, 0, 16]])).bars).toEqual(['=0 =16', '2 18', '4', '6', '=8', '10', '12', '14']);
+  // A point that comes far too early is marked, with the bars before it; steady ones are not.
+  expect(await run([[0, 0, 0], [2, 0, 4], [4, 0, 8], [7, 0, 9]])).toEqual({ bars: ['=0', '2', '=4', '6', '=8', '!8.3', '!8.7', '=!9'], off: ['q3'] });
+  // A split bar shares one bar's time with its rest.
+  expect((await run([[1, 0, 2], [5, 0, 8]], `a.nc = [3];`)).bars.slice(1, 6)).toEqual(['=2', '4', '5', '6', '=8']);
+});
