@@ -33,10 +33,10 @@ You can use PracticePro in the browser right away. Installing gives it its own i
 | Device | Steps |
 | --- | --- |
 | **iPhone, iPad** (Safari) | Tap **Share** (on newer iPhones, tap **⋯** first), then **Add to Home Screen**. Keep **Open as Web App** on if you see it, and tap **Add**. |
+| **Mac** (Safari, macOS Sonoma or later) | Choose **File › Add to Dock**. |
 | **Android** (Chrome) | Tap **⋮**, then **Install and create shortcut** (or **Add to Home screen**), then **Install**. |
 | **Windows, Mac, Linux** (Chrome) | Click the install icon in the address bar, or **⋮ › Cast, save, and share › Install page as app**. |
 | **Windows, Mac, Linux** (Edge) | Click **⋯ › More tools › Apps › Install this site as an app**. |
-| **Mac** (Safari, macOS Sonoma or later) | Choose **File › Add to Dock**. |
 | **Windows** (Firefox) | Click the web apps button in the address bar. |
 
 **Using Safari?** Install the app before you add songs. The installed app doesn't share songs with Safari, so open your playlist inside the app: tap **Playlists** and enter the code.
