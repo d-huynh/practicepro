@@ -56,6 +56,13 @@ async function newPlaylist(page) {
   await expect(button(page, 'Add pieces')).toBeVisible();
 }
 
+test('the review before an upload lists what changed', async ({ page }) => {
+  const files = new Map(); await setUp(page, files); await newPlaylist(page); await addSong(page, 'Big Hit');
+  await page.goto('./'); await page.waitForFunction(() => window.PPBoot?.started());
+  await page.evaluate(async () => { const p = await PP.idb.get('pieces', 'two'); p.title = 'Bigger'; p.tracks[1].label = 'Tenor'; p.updated = Date.now(); await PP.idb.put('pieces', p); });
+  await page.goto('admin.html#upload=two');
+  await expect(page.locator('.song-info')).toContainText('Title: “Big Hit” → “Bigger”'); await expect(page.locator('.song-info')).toContainText('Bass → Tenor');
+});
 test('names are chosen while uploading, and stay out of the files added later', async ({ page }) => {
   const files = new Map(); await setUp(page, files); await newPlaylist(page);
   await addSong(page, 'Let It Go', 'Winter 1');
