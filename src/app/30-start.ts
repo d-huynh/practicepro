@@ -151,7 +151,7 @@ $('#ptSysBtn').onclick = (e: UiEvent) => {
   if (!Object.values(piece?.score?.systems || {}).some(l => l.length)) return toast(tx('No systems found yet. Detect them first: Page › Detect.'), 5000);
   // Always a menu, so one stray tap adds nothing (Dan). Every choice only fills in systems without a point at their start.
   const items = pageRanges(v, addSystemPoints, null, tx('All missing systems'));
-  toolMenu(e.currentTarget as HTMLButtonElement, pageNums().length > 1 ? items : items.slice(-1));
+  toolMenu(e.currentTarget as HTMLButtonElement, pageNums().length > 1 ? items : items.slice(-1), tx('Add a point at the start of each system that has none there. Locked pages are skipped.'));
 };
 async function addSystemPoints(every: any[]) {
   const sc = piece.score, btn = $('#ptSysBtn'), only = every.length === 1 ? every[0] : null;

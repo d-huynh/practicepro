@@ -877,6 +877,8 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 .pl-menu { position: fixed; z-index: 60; min-width: 210px; max-height: calc(100vh - 16px); overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 6px; box-shadow: 0 8px 28px rgba(0,0,0,.22); display: flex; flex-direction: column; }
 .pl-mi { text-align: left; background: none; border: 0; border-radius: 8px; padding: 10px 12px; color: inherit; font: inherit; }
 .pl-mi:hover, .pl-mi:focus-visible { background: var(--raise); outline: none; }
+.pl-desc { flex: none; width: 0; min-width: 100%; box-sizing: border-box; margin: 0 0 4px; padding: 6px 12px 9px; border-bottom: 1px solid var(--line); font-size: .82rem; line-height: 1.35; color: var(--muted); }
+.pl-menu:has(> .pl-desc) { min-width: 250px; }
 .pl-mi.danger { color: var(--danger); }
 .pl-mi[role="menuitemradio"]::before, .pl-mi[role="menuitemcheckbox"]::before { content: ""; display: inline-block; width: 1.3em; }
 .pl-mi.on { font-weight: 700; }
