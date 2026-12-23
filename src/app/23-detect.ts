@@ -36,7 +36,7 @@ async function redetectIn(n: number, si: number, old: StaffSystem | undefined) {
   } catch (e: any) { toast(tx('Could not read the page: {error}', { error: e.message || e }), 5000); return; }
   if (!got) { toast(tx('No staves found here. Adjust this system by hand.'), 4000); return; }
   if (piece.score!.systems?.[n]?.[si] !== old) return;
-  for (const sy of got) { keepVoices(sy, old); keepUncounted(sy, old!.bars, old!.nc!); }
+  for (const sy of got) { keepVoices(sy, old); keepUncounted(sy, old!.bars, old!.nc!); keepBarMarks(sy, old!.bars, old!.mt); }
   stSel = null;
   // The new systems replace the picked one and any other old system they now cover (a system that was split in two,
   // or a stray staff from an earlier detection), so no old staves are left lying under the new ones.
@@ -604,8 +604,8 @@ async function detectStaves(every: number[], one: boolean) {
         for (const sy of list) {
           const t = sysTop(sy), b = sysBot(sy);
           keepVoices(sy, old.find((x: StaffSystem) => x.staves.length === sy.staves.length && Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0));
-          const same = old.find((x: StaffSystem) => x.nc && Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0.5 * Math.min(b - t, sysBot(x) - sysTop(x)));
-          if (same) keepUncounted(sy, same.bars, same.nc);
+          const same = old.find((x: StaffSystem) => (x.nc || x.mt) && Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0.5 * Math.min(b - t, sysBot(x) - sysTop(x)));
+          if (same) { keepUncounted(sy, same.bars, same.nc); keepBarMarks(sy, same.bars, same.mt); }
         }
         sys[n] = list; ns += list.length; nb += list.reduce((s: number, sy: StaffSystem) => s + Math.max(0, (sy.bars?.length || 0) - 1), 0);
       }
@@ -632,7 +632,7 @@ async function detectBars(range: number[], force?: boolean | undefined) {
         const t = sysTop(sy) * r.H, b = sysBot(sy) * r.H;
         const m = r.systems.find((sys: any) => Math.min(b, sys[sys.length - 1].b) - Math.max(t, sys[0].t) > 0.5 * Math.min(b - t, sys[sys.length - 1].b - sys[0].t));
         const bars = m?.[0].edges?.length > 1 ? m[0].edges.map((x: number) => r3(x / r.W)) : undefined;
-        if (bars) { const was = sy.bars; sy.bars = bars; keepUncounted(sy, was, sy.nc); ns++; nb += bars.length - 1; } else { delete sy.bars; delete sy.nc; }
+        if (bars) { const was = sy.bars; sy.bars = bars; keepUncounted(sy, was, sy.nc); keepBarMarks(sy, was, sy.mt); ns++; nb += bars.length - 1; } else { delete sy.bars; delete sy.nc; delete sy.mt; }
       } });
     }
     toast((ns ? txn('Found the bars of {n} systems.', ns) + ' ' + txn('{n} bars', nb) + '.' : tx('No bars found.')) + (locked ? ' ' + txn('{n} locked pages left as they were.', locked) : ''), 4000);

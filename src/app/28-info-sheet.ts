@@ -656,7 +656,7 @@ function settingsSheet() {
       advancedCtl(),
       ...(window.PPX?.settingsItems?.() || []),
       h('div', { class: 'field' }, h('label', { for: 'offRange' }, tx('Tap delay correction')), h('div', { class: 'range-row' }, off, offVal), h('span', { class: 'muted small' }, tx('Each tap or Next is saved this much earlier, to make up for reaction time.'))),
-      updatedCtl(), notesCtl(), lastCtl(), staffFollowCtl(), inspectCtl()));
+      updatedCtl(), notesCtl(), lastCtl(), staffFollowCtl(), barTimesCtl(), inspectCtl()));
 }
 // Advanced user (off by default): shows the advanced UI (View JSON in ⋮ menus) and opens Settings › Advanced.
 const advancedUI = () => !!ls.get('advancedUI', false);
@@ -674,6 +674,14 @@ function staffFollowCtl() {
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Follow my staff (experimental)')),
     h('label', { for: 'staffFollow', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, tx('Scroll to my voice’s staff in the score')),
     h('span', { class: 'muted small' }, tx('Works on score points whose staves were set in Edit. The staff of your voice part gets a thin outline. Other points follow as usual.')));
+}
+// Advanced, experimental (off by default): estimated bar times on the PDF in Edit (23a-bar-times).
+function barTimesCtl() {
+  const c = h('input', { type: 'checkbox', id: 'barTimes' }); c.checked = barTimesOn();
+  c.onchange = () => { ls.set('barTimes', c.checked); if (piece && isPages()) renderDots(); };
+  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Estimated bar times (experimental)')),
+    h('label', { for: 'barTimes', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, tx('Show bar times in the PDF editor')),
+    h('span', { class: 'muted small' }, tx('Guesses when each bar starts, from the detected bars and the times of your points. Dashed = estimate, solid = your point, red = they don’t fit. Your timings are not changed.')));
 }
 // Advanced: notes in the text ("[! Verse 2 goes up]"), shown by default.
 function notesCtl() {
