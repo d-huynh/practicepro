@@ -84,7 +84,7 @@ function ebarRow(md: TextModel, li: number, els: HTMLElement[] | null) {
 /* ---------- Play the end of a long section without words ---------- */
 // Practice: a long [Intro] or [Interlude] gets a button that plays from X s before the words start.
 // X: "[Interlude] [last 8s]" on the label line ("[last off]" hides it), else Settings › Advanced (5 s; 0 = off).
-const lastDefault = () => { const v = +ls.get('lastSec', 5); return v >= 0 && v <= 120 ? v : 5; };
+const lastDefault = () => { const v = +ls.get('lastSec'); return v >= 0 && v <= 120 ? v : 5; };
 function lastSecOf(md: TextModel, li: number) {
   return md.secSet?.[li]?.last?.sec ?? lastDefault();
 }

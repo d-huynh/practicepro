@@ -516,7 +516,7 @@ function updateTimes() {
 function seekTo(ms: number, still?: boolean) { if (!audio.src) return; if (still) followOk.clear(); else letFollow(); if (rerec?.auto) { rerec = null; updateRerecUi(); } if (viewSrc) { manSeg = -1; clearSys(); } if (manPt >= 0) { manPt = -1; highlight(true); } audio.currentTime = Math.max(0, ms) / 1000; tick(); }
 // Tapping a line, a dot or a section: go there and play, even when the player was paused, unless the singer
 // chose "Tap moves only" (to-do 65): then a tap while paused only moves the position. Practice mode only.
-const tapMovesOnly = () => viewOn() || pracLook() && ls.get('tapMove', false);
+const tapMovesOnly = () => viewOn() || pracLook() && ls.get('tapMove');
 function seekPlay(ms: number) { if (!audio.src) return; seekTo(ms); if (audio.paused && !tapMovesOnly()) audio.play().catch(() => {}); else if (audio.paused) highlight(true); }
 // Buttons that mean "play" (▶ in the gutter, Re-record) always play.
 function playFrom(ms: number) { if (!audio.src) return; seekTo(ms); if (audio.paused) audio.play().catch(() => {}); }

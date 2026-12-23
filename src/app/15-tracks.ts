@@ -128,7 +128,7 @@ function renderTracks() {
 // picker left of the transport row, transport centred, loop at the right end (Edit: record right of Play); bigger section buttons.
 function setBarSkin(skin: any) { ls.set('barSkin', skin); applyBarSkin(); }
 function applyBarSkin() {
-  const large = ls.get('barSkin', 'large') === 'large';
+  const large = ls.get('barSkin') === 'large';
   $('#dock')?.classList.toggle('skin-large', large);
   const pc = $('#progCompact'), pl = $('#progLarge'); if (!pc || !pl) return;
   pc.hidden = large; pl.hidden = !large;
@@ -155,7 +155,7 @@ function skinPreview(large: boolean) {
   return `<svg width="64" height="52" viewBox="0 0 64 52" aria-hidden="true">${body}</svg>`;
 }
 function skinCtl() {
-  const cur = ls.get('barSkin', 'large');
+  const cur = ls.get('barSkin');
   const seg = h('div', { class: 'segctl wrap skinpick', role: 'radiogroup', 'aria-label': tx('Playback control') });
   for (const [k, l] of [['large', tx('Comfortable')], ['compact', tx('Compact')]]) {
     const b = h('button', { type: 'button', role: 'radio', 'aria-selected': k === cur ? 'true' : 'false', 'aria-label': l, title: l });

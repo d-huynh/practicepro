@@ -238,7 +238,7 @@ function lyricModel(sc: any): TextModel {
     if (row != null && leadWith(line)) withOf[li] = row; else row = li;
   }); }
   // A label with no lines under it ("[Chorus]" again) repeats the earlier section of that name, shown in place.
-  const expand = ls.get('expandRepeats', true) && labels.some(Boolean);
+  const expand = ls.get('expandRepeats') && labels.some(Boolean);
   const sects: any[] = []; let cs: any = null;
   lines.forEach((line: string, li: number) => { if (labels[li]) { cs = { name: labels[li], li, body: [] }; sects.push(cs); } else if (cs) cs.body.push(li); });
   const hasText = (sc_: any) => sc_.body.some((l: string | number) => /\S/.test(lines[l]) && !marks[l]);

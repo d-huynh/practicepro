@@ -94,7 +94,7 @@ function markerY(cur: Anchor, sc: Score | null | undefined, band?: any) {
 // All staves of that system get a light highlight, so it is clear which system the point belongs to.
 // Preview › Light up the lyrics (Dan 2026-12-23, remembered on this device): the words practice lights up at the point,
 // by the same rules. Whose words: the voices of the track; the full mix, a track without voices, or no track = everyone's.
-const ptLit = () => ls.get('ptLit', true);
+const ptLit = () => ls.get('ptLit');
 function lightPtLyrics(pg: HTMLElement, i: number, page: number, pt: number[]) {
   const id = points()[i]?.id, a = piece.anchors, now = nowMs();
   let k = -1; a.forEach((x, j) => { if (x.pid === id && (k < 0 || Math.abs(x.t - now) < Math.abs(a[k].t - now))) k = j; });
@@ -109,7 +109,7 @@ function showPtGhosts(pg: any, i?: number | undefined, page?: number, pt?: numbe
   const c = cropOf(piece.score, page!);
   for (const s of sy.staves) pg.append(h('div', { class: 'ptsys', 'data-q': i, 'data-p': s.p || 'acc', 'aria-hidden': 'true', style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${s.y * 100}%;height:${s.h * 100}%` + lySkew(s, pg, c.l, c.r) }));
   if (ptOn() && ptLit()) lightPtLyrics(pg, i!, page!, pt);
-  if (!ls.get('ptPreview', true)) return;
+  if (!ls.get('ptPreview')) return;
   if (ptOn()) showPtLyrics(pg, i, sy, c);
   ghostsFor(pg, i!, page!, pt, sy, '');
 }
@@ -140,19 +140,19 @@ function ghostsFor(pg: HTMLElement, i: number, page: number, pt: number[], sy: S
   }
 }
 // Edit points, "All points" on (remembered on this device): every point shows its preview, fainter than the selected one's.
-const ptPrevAll = () => ls.get('ptPrevAll', false);
+const ptPrevAll = () => ls.get('ptPrevAll');
 function showAllGhosts(pts: Point[]) {
   scoreEl.querySelectorAll('.pall').forEach((g: any) => g.remove());
   if (!ptOn() || !ptPrevAll()) return;
   pts.forEach((q: Point, i) => {
-    if (i === selPoint && ls.get('ptPreview', true)) return;
+    if (i === selPoint && ls.get('ptPreview')) return;
     const pg = scoreEl.querySelector(`.page[data-p="${q.page}"]`); if (!pg || !q.pt) return;
     const sy = systemAt(piece.score, q.page, q.pt[1], q.pt[0]); if (sy) ghostsFor(pg, i, q.page, q.pt, sy, ' pall');
   });
 }
 // Experiment (Settings › Advanced, on by default): in practice, follow scrolls so the singer's own staff at the
 // current point is in view and gets a thin highlight. Spots with no staves, or no staff for the part, follow as before.
-const staffFollowOn = () => ls.get('staffFollow', true) && mode === 'practice';
+const staffFollowOn = () => ls.get('staffFollow') && mode === 'practice';
 function curStaff(cur: Anchor, sc: Score | null | undefined) { return staffFollowOn() ? singerStaff(cur, sc) : null; }
 function singerStaff(cur: Anchor, sc: Score | null | undefined) {
   if (!cur?.pt || cur.page == null || !sc || sc.kind === 'lyrics') return null;
@@ -402,9 +402,9 @@ function syncDetectBtn() {
 let ctxRaf = 0;
 main.addEventListener('scroll', () => { if (ctxRaf || !ctxOn()) return; ctxRaf = requestAnimationFrame(() => { ctxRaf = 0; if (piece) { updatePointCtx(); placeLySel(); } }); }, { passive: true });
 // Systems › Show: 'clef' (staff labels), 'lyr' (labels of the lines of text), 'bars' (bar numbers); on unless switched off.
-const stShow = (k: any) => ls.get('stShow.' + k, true);
+const stShow = (k: any) => !!ls.get('stShow.' + k);
 // Systems › Show › System handles (remembered on this device): every staff shows its handles, not only the picked one.
-const stHandles = () => ls.get('stHandles', false);
+const stHandles = () => ls.get('stHandles');
 // Pages locked against detection (Dan): Detect, Detect all and Re-detect system leave their staves alone.
 const pageLocked = (n: number) => !!piece?.score?.lockedPages?.[n];
 function toggleLock(n: number) {
@@ -1187,7 +1187,7 @@ $('#barOffBtn').onclick = () => { if (barSel) { barSel = null; renderStaves(); }
 // Point preview (dashed markers on each staff): of the selected point, of every point, or off; remembered on this
 // device. The system highlight stays.
 $('#ptPrevBtn').onclick = (e: UiEvent) => {
-  const all = ptPrevAll(), one = !all && ls.get('ptPreview', true);
+  const all = ptPrevAll(), one = !all && ls.get('ptPreview');
   const set = (o: any, al: any) => () => { ls.set('ptPreview', o); ls.set('ptPrevAll', al); syncPtPrev(); if (piece) renderDots(); };
   toolMenu(e.currentTarget as HTMLButtonElement, [[tx('Selected point'), set(true, false), one], [tx('All points'), set(true, true), all], [tx('Off'), set(false, false), !all && !one],
     [tx('Light up the lyrics as in practice'), () => { ls.set('ptLit', !ptLit()); if (piece) renderDots(); }, ptLit(), true]], tx('Show where a point will be highlighted on the staves and in the lyrics.'));

@@ -4,7 +4,6 @@ const ICON_PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="curre
 const ICON_PAUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg>';
 const ICON_LOOP = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4"/></svg>';
 const SPEEDS = [50, 60, 70, 75, 80, 90, 100, 110, 120];
-const SIZES = [1.15, 1.3, 1.5, 1.75, 2.05, 2.4];
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, props?: Record<string, any> | null, ...kids: any[]): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
@@ -23,7 +22,7 @@ const fmtSize = (b: number) => b > 1e6 ? (b / 1e6).toLocaleString(PPI.locale, { 
 const uid = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const stripExt = (n: string) => (n || '').replace(/\.[a-z0-9]{2,4}$/i, '');
 const slug = (s: string) => (s || 'piece').normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'piece';
-const ls = { get(k: string, d?: any): any { try { const v = localStorage.getItem('pp.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k: string, v: any) { try { localStorage.setItem('pp.' + k, JSON.stringify(v)); } catch {} } };
+const ls: { get(k: string, d?: any): any; set(k: string, v: any): void } = PPS.ls;   // settings.js: also has the defaults
 
 let toastTimer: number | undefined;
 /* Dan 2026-12-21: while a staff or text box is picked in Edit › Systems, the message sits at the top or the bottom edge of

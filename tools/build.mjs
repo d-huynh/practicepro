@@ -19,12 +19,12 @@ const read = f => readFileSync(f, 'utf8');
 const fail = m => { console.error(m); process.exit(1); };
 
 // Files the browser gets as they are. A new app file goes in here, and in SHELL when the app needs it offline.
-const PLAIN = ['index.html', 'admin.html', 'app.css', 'themes.css', 'theme.js', 'i18n.js', 'format.js', 'cloud.js', 'config.js', 'admin.js', 'sw.js', 'manifest.webmanifest', 'example.zip', 'icons', 'vendor', 'docs', '.nojekyll'];
+const PLAIN = ['index.html', 'admin.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'i18n.js', 'format.js', 'cloud.js', 'config.js', 'admin.js', 'sw.js', 'manifest.webmanifest', 'example.zip', 'icons', 'vendor', 'docs', '.nojekyll'];
 // Files of the offline copy: the service worker checks each one against its hash in version.js, so two versions never mix.
 const VENDOR = ['vendor/fflate.js', 'vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js'];
 const LAST = ['manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
-const SHELL = ['index.html', 'admin.html', 'app.css', 'themes.css', 'theme.js', 'i18n.js', 'format.js', 'app.js', 'cloud.js', 'config.js', 'admin.js', ...VENDOR, ...LAST];
-const SHELL_NEXT = ['index.html', 'app.css', 'themes.css', 'theme.js', 'i18n.js', 'format.js', 'app.js', 'cloud.js', 'preview.js', 'config.js', ...VENDOR, ...LAST];
+const SHELL = ['index.html', 'admin.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'i18n.js', 'format.js', 'app.js', 'cloud.js', 'config.js', 'admin.js', ...VENDOR, ...LAST];
+const SHELL_NEXT = ['index.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'i18n.js', 'format.js', 'app.js', 'cloud.js', 'preview.js', 'config.js', ...VENDOR, ...LAST];
 
 // 1. The program: check all types, take them away, and join the files in name order. They share one scope.
 try { execFileSync('npx', ['tsc', '-p', 'src/tsconfig.json'], { stdio: 'inherit' }); } catch { fail('Type errors, see above.'); }
@@ -66,7 +66,7 @@ function put(f, s) {
 }
 if (!/indexedDB\.open\((['"`])practicenxt\1/.test(own(app))) fail('next/app.js does not open the preview version\'s own database');
 put('app.js', app);
-for (const f of ['theme.js', 'i18n.js', 'format.js', 'cloud.js', 'sw.js']) put(f, read(f));
+for (const f of ['settings.js', 'theme.js', 'i18n.js', 'format.js', 'cloud.js', 'sw.js']) put(f, read(f));
 put('preview.js', read('src/preview.js'));
 const swap = (s, a, b) => s.includes(a) ? s.replace(a, b) : fail(`index.html: "${a}" not found, update tools/build.mjs`);
 let html = read('index.html');

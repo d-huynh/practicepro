@@ -63,7 +63,7 @@ async function openPiece(id: string) {
   main.scrollTop = 0; main.scrollLeft = 0;
   restoreVState();
   // Score and lyrics both there: let the singer choose the layout the first time (or use their saved choice).
-  if (piece.alt?.score && !piece.layoutChosen) { const d = ls.get('layoutDefault', ''); if (d) applyLayout(d); else layoutSheet(); }
+  if (piece.alt?.score && !piece.layoutChosen) { const d = ls.get('layoutDefault'); if (d) applyLayout(d); else layoutSheet(); }
 }
 const LAYOUTS = [
   ['row', tx('Side by side'), '<rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4v16" stroke="currentColor" stroke-width="2"/>'],

@@ -134,7 +134,7 @@ function barTimes(sc: Score, anchors: Anchor[], durMs = Infinity) {
 /* Shown on the pages in Edit (Dan 2026-12-23): above each system the time every bar starts at, a little to the right of its
    barline, where scores print bar numbers ("~", dashed = estimated; solid = a point stands there), and under the system
    the times of its points (dark). Red = far off. +1 = one more time through. A tap plays from there. */
-const barTimesOn = () => !!ls.get('barTimes', false);
+const barTimesOn = () => !!ls.get('barTimes');
 const liveBarTimes = () => { const sv = viewsOf(piece).sv; return sv ? barTimes(sv.score, viewAnchors(piece, sv), trackLen(piece.tracks.find(t => t.id === activeTrack)) || Infinity) : null; };
 function renderBarTimes() {
   scoreEl.querySelectorAll('.btime').forEach((e: any) => e.remove());

@@ -1,8 +1,7 @@
 /* ---------- Section navigation (experiment: each part can be turned on in the Playback sheet) ---------- */
 // Sections come from the lyric labels ([Verse 1], [Chorus] …). A jump taps the section's first line, so verses
 // sung to the same music switch the verse the same way a tap on the lyrics does.
-const NAV_DEF: any = { tabs: true, map: false, marks: true, skip: false, hold: true, align: true, lines: false };
-const navOn = (k: string) => ls.get('nav.' + k, NAV_DEF[k]);
+const navOn = (k: string) => !!ls.get('nav.' + k);
 let navSecs: any = [], navCur = -1, navHeld = 0;
 function navSrc() {
   if (piece?.score?.kind === 'lyrics' && model && !piece.noViews) return { md: model, els: segEls, an: piece.anchors, pane: main.parentNode };

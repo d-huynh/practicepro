@@ -231,7 +231,7 @@ function editOtherView(pick: OtherPick = null) {
   if (!toLyrics && mode === 'breaks') mode = 'sync';
   // Both views stay just where they are on screen: only the frame moves to the other one.
   const spots = { main: viewSpot(compMain), comp: viewSpot(main) };   // after the swap, what was in the second pane is in the main one
-  ls.set('splitSwap', !ls.get('splitSwap', false)); ls.set('splitPos', 1 - ls.get('splitPos', 0.5));
+  ls.set('splitSwap', !ls.get('splitSwap')); ls.set('splitPos', 1 - ls.get('splitPos'));
   switchView(true);
   swapPaneContent(); applySplitDir();
   if (pick?.point != null) {

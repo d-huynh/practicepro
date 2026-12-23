@@ -25,7 +25,7 @@ let viewSrc = false;   // the loaded "audio" is View only's silent stand-in
 let audioURL: string | null = null, activeTrack: string | null = null, imgURLs: string[] = [], raf = 0, seeking = false;
 let rerec: any = null; // Re-recording: { seg: line to record next, last: time just recorded, hist: steps for Undo, depth }
 let stretchFrom: Anchor | null = null, undoStack: any[] = [], takeActive = false, takeDepth = 0, loopA: number | null = null, loopB: number | null = null, lastUserScroll = 0;
-let offsetMs = ls.get('offset', 150), speed = 100, lyricRem = ls.get('lyricRem', SIZES[ls.get('lyricSize', 2)] || 1.5), zoom = 1, missing: string[] = [];
+let offsetMs = ls.get('offset'), speed = 100, lyricRem = ls.get('lyricRem'), zoom = 1, missing: string[] = [];
 let pdfDoc: any = null, renderToken = 0;
 const compMain = $('#compMain'), compEl = $('#comp');
 let compModel: TextModel | null = null, compSegEls: HTMLElement[] = [], compPdf: any = null, compToken = 0, compIdx = -2, compCs = -1, compURLs: string[] = [], compMarker: any = null, compUserScroll = 0, altMd: any = null;

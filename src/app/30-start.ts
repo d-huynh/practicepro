@@ -78,11 +78,11 @@ $('#prevBtn').onclick = () => navOn('skip') && navSecs.length && !stepsSel() ? n
 // Side by side or one above the other: follows the screen until the person picks one (remembered).
 const splitRow = () => getComputedStyle($('#scoreWrap')).flexDirection === 'row';
 function applySplitDir() {
-  const d = ls.get('splitDir', ''), w = $('#scoreWrap');
+  const d = ls.get('splitDir'), w = $('#scoreWrap');
   w.classList.toggle('dir-row', d === 'row'); w.classList.toggle('dir-col', d === 'col');
   const row = splitRow(), b = $('#splitBtn');
-  w.classList.toggle('is-row', row); w.classList.toggle('is-col', !row); w.classList.toggle('swap', !!ls.get('splitSwap', false));
-  applySplitPos(ls.get('splitPos', 0.5));
+  w.classList.toggle('is-row', row); w.classList.toggle('is-col', !row); w.classList.toggle('swap', !!ls.get('splitSwap'));
+  applySplitPos(ls.get('splitPos'));
   $('#swapBtn').setAttribute('aria-label', row ? tx('Swap left and right') : tx('Swap top and bottom'));
   $('#swapBtn').style.transform = row ? 'rotate(90deg)' : '';
   b.setAttribute('aria-label', row ? tx('Put the views one above the other') : tx('Put the views side by side'));
@@ -98,7 +98,7 @@ function applySplitPos(p: number) { const on = splitOn(); $('.pane').style.flex 
     const r = $('#scoreWrap').getBoundingClientRect(), row = splitRow();
     let v = row ? (e.clientX - r.left) / r.width : (e.clientY - r.top) / r.height;
     v = Math.max(0.15, Math.min(0.85, v));
-    return ls.get('splitSwap', false) ? 1 - v : v;
+    return ls.get('splitSwap') ? 1 - v : v;
   };
   d.addEventListener('pointerdown', (e: UiEvent) => { drag = true; d.setPointerCapture(e.pointerId); d.classList.add('drag'); e.preventDefault(); });
   d.addEventListener('pointermove', (e: UiEvent) => { if (drag && !pinch) applySplitPos(at(e)); });   // a pinch that lands on the divider zooms, it doesn't resize
@@ -111,11 +111,11 @@ function applySplitPos(p: number) { const on = splitOn(); $('.pane').style.flex 
   d.addEventListener('dblclick', () => { ls.set('splitPos', 0.5); applySplitPos(0.5); });
   d.addEventListener('keydown', (e: UiEvent) => {
     const k = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key]; if (!k) return; e.preventDefault();
-    const sw = ls.get('splitSwap', false) ? -1 : 1, p = Math.max(0.15, Math.min(0.85, ls.get('splitPos', 0.5) + k * sw * 0.05));
+    const sw = ls.get('splitSwap') ? -1 : 1, p = Math.max(0.15, Math.min(0.85, ls.get('splitPos') + k * sw * 0.05));
     ls.set('splitPos', p); applySplitPos(p);
   });
 })();
-$('#swapBtn').onclick = () => { ls.set('splitSwap', !ls.get('splitSwap', false)); applySplitDir(); };
+$('#swapBtn').onclick = () => { ls.set('splitSwap', !ls.get('splitSwap')); applySplitDir(); };
 $('#splitBtn').onclick = () => {
   ls.set('splitDir', splitRow() ? 'col' : 'row'); applySplitDir();
   clearTimeout(resizeT); resizeT = setTimeout(() => { if (pdfDoc) drawPdfPages(++renderToken); if (compPdf) drawCompPdf(++compToken); highlight(true); compTick(nowMs(), true); }, 150);

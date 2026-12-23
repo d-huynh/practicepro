@@ -153,7 +153,7 @@ function markOf(inner: string) {
 const keyName = (v: any) => v.trim().replace(/^([A-Ga-g])(?:(bb|b|♭)|(##|#|♯))(?=$|[\s\-m(,/])/, (a: Anchor, l: string, fl: string, sh: string) => l + (fl ? '♭'.repeat(fl === 'bb' ? 2 : 1) : '♯'.repeat(sh === '##' ? 2 : 1)));
 // Text without the marks: for "Next line", the timings list and other short labels.
 const stripMarks = (s: string) => s.includes('[') ? s.replace(MARK_RE, (all, inner) => markOf(inner) ? '' : all).replace(/\s{2,}/g, ' ').trim() : s;
-const showNotes = () => ls.get('showNotes', true);
+const showNotes = () => ls.get('showNotes');
 function markChip(d: any, raw: any) {
   if (d.k === 'note') return h('span', { class: 'mk mk-note', title: tx('Note') }, d.text);
   if (d.k === 'bar') return h('span', { class: 'mk mk-bar', title: tx('Bar {n}', { n: d.text }), 'aria-label': tx('Bar {n}', { n: d.text }) }, d.text);

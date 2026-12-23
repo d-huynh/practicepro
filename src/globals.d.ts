@@ -1,4 +1,4 @@
-// The shapes the timing and point logic works with, and what other files put on the page (i18n.js, format.js, cloud.js,
+// The shapes the timing and point logic works with, and what other files put on the page (settings.js, i18n.js, format.js, cloud.js,
 // version.js, vendor/). The data shapes are the saved ones: changing them changes songs people already have.
 
 /** Voice parts: any mix of the letters S, A, T and B; '' = everyone. */
@@ -159,7 +159,7 @@ declare function txn(text: string, n: number, vars?: Vars): string;
 type ClearScope = 'line' | 'section' | 'from' | 'all';
 
 /* The other scripts of the page, not in TypeScript yet. */
-declare const PPI: any, PPF: any, PPUpdate: any, fflate: any;
+declare const PPS: any, PPI: any, PPF: any, PPUpdate: any, fflate: any;
 declare let tpDirty: any;
 interface Window { [name: string]: any }
 // Handlers written for UiEvent, on the page and on elements.

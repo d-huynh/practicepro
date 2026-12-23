@@ -3,7 +3,7 @@
 Practice your part: audio, score and lyrics in sync. A static PWA served by GitHub Pages.
 Music and scores never go in this repository: shared playlists live in a Cloudflare R2 bucket under random names.
 
-- App: `index.html`, `app.css`, `src/app/` (player, editor, library; built into `app.js`), `format.js` (piece format), `cloud.js` (playlists for singers), `sw.js` (offline), `config.js` (R2 public URL)
+- App: `index.html`, `app.css`, `settings.js` (settings and their defaults), `src/app/` (player, editor, library; built into `app.js`), `format.js` (piece format), `cloud.js` (playlists for singers), `sw.js` (offline), `config.js` (R2 public URL)
 - Online storage (admin): `admin.html` + `admin.js`, a separate page that singers never load
 - Libraries are vendored in `vendor/` (fflate 0.8.2, PDF.js 3.11.174) so the app works offline.
 
@@ -64,6 +64,10 @@ All tags, their names in German and Ukrainian, and the rules: [docs/tags.md](doc
 The app and the Publishing page are in English, German and Ukrainian. Settings › Language picks one; Automatic follows the browser and falls back to English.
 
 All translations live in one file, `i18n.js`. Each entry is `'English text': { de: '…', uk: '…' }`; edit the `de` / `uk` values, keep `{placeholders}` and the voice-part letters and text-format words (`[Verse 1]`, `## Tracks` …) as they are. The comment at the top of `i18n.js` explains plurals, how to add a language, and how to mark a new string in the code (`tx('…')`, `txn('…', n)` for counts). A string with no entry stays English.
+
+## Settings and defaults
+
+All settings and their defaults are in one file, `settings.js`. Only values that differ from the default are stored, so changing a default there reaches everyone who never changed that setting. To set something back for everyone, add a step such as `{ to: 2, reset: ['staffFollow'] }` at the end of `UPDATES` in that file; every device runs it once. Singers can do it themselves under Settings › **Reset to defaults…**, for one group or for everything. Language, voices, songs, playlists and storage keys are never part of a reset.
 
 ## Source files
 

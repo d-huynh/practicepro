@@ -54,7 +54,7 @@ function verseMap(md: any, vi: any, v: number) {
 let vCache: any = null;
 function altModel() {
   const sc = piece?.alt?.score; if (sc?.kind !== 'lyrics') return null;
-  const k = sc.text + '|' + JSON.stringify(sc.breaks || []) + ls.get('expandRepeats', true);
+  const k = sc.text + '|' + JSON.stringify(sc.breaks || []) + ls.get('expandRepeats');
   if (!altMd || altMd.src !== sc || altMd.k !== k) altMd = Object.assign(lyricModel(sc), { src: sc, k });
   return altMd;
 }

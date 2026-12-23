@@ -1,0 +1,64 @@
+// The settings of the app and their defaults, all in one place. Loaded in <head> before anything that reads a setting.
+// Only a value that differs from its default is stored (localStorage, 'pp.' + name). So a new default here reaches everyone
+// who never changed that setting, and nobody else.
+//
+// To set something back for everyone, also for people who changed it: add a step at the end of UPDATES, for example
+//   { to: 2, reset: ['staffFollow'] }
+// Every device runs each step once, the first time it opens a version of the app that has it. The step can't be taken back.
+//
+// Not in here, so never reset: the singer's language and voices, songs, playlists, passwords, storage keys, View only, and what the
+// app remembers for itself (questions already asked, unfolded playlists …). A name that isn't a setting can't be reset.
+(function () {
+  'use strict';
+  var PRE = 'pp.', VERSION = 'settingsV';
+  // The groups of Settings › Reset to defaults…
+  var GROUPS = {
+    look: { scheme: 'rubric', themeMode: 'auto', shape: 'classic', hlStyle: 'deep', lyricRem: 1.5 },
+    layout: { layoutDefault: '', splitDir: '', splitSwap: false, splitPos: 0.5 },
+    scroll: { follow: 'needed', pageStop: true, scrollSpeed: 'normal', scrollAlong: false, scrollDrift: false, scrollDriftFrom: 30, scrollDriftPast: 40, staffFollow: true },
+    practice: { barSkin: 'large', tapMove: false, expandRepeats: true, showNotes: true, lastSec: 5,
+      'nav.tabs': true, 'nav.map': false, 'nav.marks': true, 'nav.skip': false, 'nav.hold': true, 'nav.align': true, 'nav.lines': false },
+    edit: { offset: 150, ptShift: true, ptLit: true, ptPreview: true, ptPrevAll: false, stHandles: false, barTimes: false, 'stShow.clef': true, 'stShow.lyr': true, 'stShow.bars': true },
+    other: { advancedUI: false, showUpdated: false, plCheck: 'auto' }
+  };
+  var UPDATES = [
+    // Text size used to be a step from 0 to 5.
+    { to: 1, run: function () {
+      var size = [1.15, 1.3, 1.5, 1.75, 2.05, 2.4][read('lyricSize')];
+      if (size && read('lyricRem') === undefined) set('lyricRem', size);
+      drop('lyricSize');
+    } }
+  ];
+
+  var DEF = {};
+  for (var g in GROUPS) Object.assign(DEF, GROUPS[g]);
+  var has = function (k) { return Object.prototype.hasOwnProperty.call(DEF, k); };
+  // undefined: nothing stored, or nothing readable.
+  function read(k) { try { var v = localStorage.getItem(PRE + k); return v == null ? undefined : JSON.parse(v); } catch (e) { return undefined; } }
+  function drop(k) { try { localStorage.removeItem(PRE + k); } catch (e) {} }
+  // d is for the names that aren't settings (playlists, voices …); a setting has its default above.
+  function get(k, d) { var v = read(k); return v !== undefined ? v : has(k) ? DEF[k] : d; }
+  function set(k, v) {
+    if (has(k) && v === DEF[k]) return drop(k);
+    try { localStorage.setItem(PRE + k, JSON.stringify(v)); } catch (e) {}
+  }
+  // The settings of a group (or of all groups) that differ from their defaults.
+  function changed(group) { return Object.keys(group ? GROUPS[group] : DEF).filter(function (k) { var v = read(k); return v !== undefined && v !== DEF[k]; }); }
+  // Puts settings back to their defaults and returns what they were, for restore().
+  function reset(keys) {
+    var was = {};
+    keys.filter(has).forEach(function (k) { var v = read(k); if (v !== undefined) was[k] = v; drop(k); });
+    return was;
+  }
+  function restore(was) { for (var k in was) set(k, was[k]); }
+  function update(steps) {
+    var at = +read(VERSION) || 0, last = steps[steps.length - 1].to;
+    if (at >= last) return;
+    steps.forEach(function (s) { if (s.to <= at) return; if (s.run) s.run(); if (s.reset) reset(s.reset); });
+    // Values stored by older versions although they are the default.
+    Object.keys(DEF).forEach(function (k) { if (read(k) === DEF[k]) drop(k); });
+    set(VERSION, last);
+  }
+  update(UPDATES);
+  window.PPS = { ls: { get: get, set: set }, groups: Object.keys(GROUPS), changed: changed, reset: reset, restore: restore, update: update };
+})();

@@ -41,7 +41,7 @@ function ptPop(seg: number) {
   // What the line would get "in order": the point after the one before it.
   let prev = -1; for (let i = seg - 1; i >= 0; i--) { const p = gptMap!.segPt[i]; if (p >= 0) { prev = p; break; } }
   const auto = prev + 1 < pts.length ? prev + 1 : -1;
-  const mv = h('input', { type: 'checkbox', checked: ls.get('ptShift', true), onchange: () => ls.set('ptShift', mv.checked) });
+  const mv = h('input', { type: 'checkbox', checked: ls.get('ptShift'), onchange: () => ls.set('ptShift', mv.checked) });
   const cur = j == null ? 'auto' : String(j < 0 ? 0 : j + 1);
   const pick = (v: string) => setPtLink(seg, v, mv.checked);
   const sel = h('select', { 'aria-label': tx('Pick a point'), onchange: () => pick(sel.value) },
@@ -399,7 +399,7 @@ function linkTypedBars(oldSc: Score | null | undefined, oldMd: TextModel, lm: an
     const p = bars.of.indexOf(n); if (p < 0) { none.push(b.n); continue; }
     set(b.seg, p); done.push([b.n, p]); changed = true;
     // "Later lines move along" off: the next line keeps its point.
-    if (!ls.get('ptShift', true)) { const nx = md.segs.find(sg => sg.index > b.seg && !sg.fin && sg.with == null && sg.line < md.realCount); if (nx && !links.has(key(nx.index)) && mp.segPt[nx.index] >= 0) set(nx.index, mp.segPt[nx.index]); }
+    if (!ls.get('ptShift')) { const nx = md.segs.find(sg => sg.index > b.seg && !sg.fin && sg.with == null && sg.line < md.realCount); if (nx && !links.has(key(nx.index)) && mp.segPt[nx.index] >= 0) set(nx.index, mp.segPt[nx.index]); }
   }
   // Other numbered lines that stood on a point in their own bar stay there.
   for (const b of nums) {

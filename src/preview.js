@@ -21,6 +21,7 @@ function filesOf(p) {
 }
 // Settings, saved playlists and their passwords come along. Not the storage keys: this version must not upload.
 function copySettings() {
+  window.PPS.reset(window.PPS.changed());   // a setting that isn't stored there is at its default
   for (const k of Object.keys(localStorage)) {
     if (!k.startsWith(LIVE_KEYS) || /^(r2.*|admin|exampleV|exampleMade)$/.test(k.slice(3))) continue;
     localStorage.setItem('pp.' + k.slice(3), localStorage.getItem(k));

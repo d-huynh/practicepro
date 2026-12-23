@@ -649,17 +649,18 @@ function settingsSheet() {
     langCtl(),
     myPartField(),
     lookCtl(), followCtl(), repeatCtl(),
-    ls.get('layoutDefault', '') ? h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Score and text layout')), h('span', { class: 'muted' }, tx('New pieces open as: {layout}.', { layout: LAYOUTS.find(l => l[0] === ls.get('layoutDefault', ''))?.[1] || '' }))),
+    ls.get('layoutDefault') ? h('div', { class: 'opt' }, h('div', null, h('b', null, tx('Score and text layout')), h('span', { class: 'muted' }, tx('New pieces open as: {layout}.', { layout: LAYOUTS.find(l => l[0] === ls.get('layoutDefault'))?.[1] || '' }))),
       h('button', { class: 'btn', onclick: (e: UiEvent) => { localStorage.removeItem('pp.layoutDefault'); (e.currentTarget as HTMLElement).closest<HTMLElement>('.opt')!.remove(); toast(tx('Pieces with a score and text will ask again.')); } }, tx('Ask again'))) : null,
     // Advanced: folded, unless "Show advanced UI" is on.
     h('details', { class: 'adv', open: advancedUI() || null }, h('summary', null, tx('Advanced')),
       advancedCtl(),
       ...(window.PPX?.settingsItems?.() || []),
       h('div', { class: 'field' }, h('label', { for: 'offRange' }, tx('Tap delay correction')), h('div', { class: 'range-row' }, off, offVal), h('span', { class: 'muted small' }, tx('Each tap or Next is saved this much earlier, to make up for reaction time.'))),
-      updatedCtl(), notesCtl(), lastCtl(), staffFollowCtl(), inspectCtl()));
+      updatedCtl(), notesCtl(), lastCtl(), staffFollowCtl(), inspectCtl()),
+    resetCtl());
 }
 // Advanced user (off by default): shows the advanced UI (View JSON in ⋮ menus) and opens Settings › Advanced.
-const advancedUI = () => !!ls.get('advancedUI', false);
+const advancedUI = () => !!ls.get('advancedUI');
 function advancedCtl() {
   const c = h('input', { type: 'checkbox', id: 'advUI' }); c.checked = advancedUI();
   c.onchange = () => { ls.set('advancedUI', c.checked); if (!piece) window.PP.renderLibrary(); };
@@ -669,7 +670,7 @@ function advancedCtl() {
 }
 // Advanced, experimental (on by default): follow the singer's own staff on PDF points that have staves.
 function staffFollowCtl() {
-  const c = h('input', { type: 'checkbox', id: 'staffFollow' }); c.checked = ls.get('staffFollow', true);
+  const c = h('input', { type: 'checkbox', id: 'staffFollow' }); c.checked = ls.get('staffFollow');
   c.onchange = () => { ls.set('staffFollow', c.checked); if (piece) { highlight(true); compTick(nowMs(), true); } };
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Follow my staff (experimental)')),
     h('label', { for: 'staffFollow', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, tx('Scroll to my voice’s staff in the score')),
@@ -766,13 +767,13 @@ async function inspectSheet(start: string) {
 }
 // Advanced: show when each piece was last changed, in the library and in playlists (off by default).
 function updatedCtl() {
-  const c = h('input', { type: 'checkbox', id: 'showUpd' }); c.checked = ls.get('showUpdated', false);
+  const c = h('input', { type: 'checkbox', id: 'showUpd' }); c.checked = ls.get('showUpdated');
   c.onchange = () => { ls.set('showUpdated', c.checked); if (!piece) window.PP.renderLibrary(); };
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Last updated')),
     h('label', { for: 'showUpd', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, tx('Show when each piece was last updated')),
     h('span', { class: 'muted small' }, tx('In the library and in playlists, under the title.')));
 }
-const updLine = (ms: number) => ms && ls.get('showUpdated', false) ? h('span', { class: 'pi-upd' }, tx('Updated {date}', { date: PPI.date(ms) })) : null;
+const updLine = (ms: number) => ms && ls.get('showUpdated') ? h('span', { class: 'pi-upd' }, tx('Updated {date}', { date: PPI.date(ms) })) : null;
 // Language (i18n.js holds the translations). Auto follows the browser; a change reloads the page so every text switches.
 function langCtl() {
   const cur = ls.get('lang', '');
@@ -787,13 +788,13 @@ function lookCtl() {
   const T = window.PPTheme; if (!T) return null;
   const grid = h('div', { class: 'schemes', role: 'radiogroup', 'aria-label': tx('Colour scheme') });
   const draw = () => {
-    const cur = T.get('scheme', 'rubric'), dk = T.isDark();
+    const cur = T.get('scheme'), dk = T.isDark();
     grid.replaceChildren(...Object.entries<any>(T.schemes).map(([k, s]) => {
       const sw = h('span', { class: 'sw', 'aria-hidden': 'true' }); for (const c of (dk ? s.swd : s.sw)) sw.append(h('i', { style: 'background:' + c }));
       return h('button', { type: 'button', class: 'schemebtn', role: 'radio', 'aria-checked': k === cur ? 'true' : 'false', onclick: () => { T.set('scheme', k); draw(); } }, sw, s.name);
     }));
   };
-  const mode = T.get('themeMode', 'auto');
+  const mode = T.get('themeMode');
   const seg = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': tx('Light or dark') });
   for (const [k, l] of [['auto', tx('Auto')], ['light', tx('Light')], ['dark', tx('Dark')]])
     seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === mode ? 'true' : 'false', 'aria-checked': k === mode ? 'true' : 'false', onclick: (e: UiEvent) => {
@@ -801,14 +802,14 @@ function lookCtl() {
     } }, l));
   // Button shapes (trying out): Classic, Soft, Ink, Petal.
   const shp = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': tx('Button shapes') });
-  const curS = T.get('shape', 'classic');
+  const curS = T.get('shape');
   for (const [k, l] of [['classic', tx('Classic')], ['soft', tx('Soft')], ['ink', tx('Ink')], ['petal', tx('Petal')]])
     shp.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === curS ? 'true' : 'false', 'aria-checked': k === curS ? 'true' : 'false', onclick: (e: UiEvent) => {
       T.set('shape', k); [...shp.children].forEach(b => { const on: any = b === e.currentTarget; b.setAttribute('aria-selected', on); b.setAttribute('aria-checked', on); });
     } }, l));
   // Score highlight colours (Dan 2026-12-19): highlighter bands (default) or a light accent tint on the staff.
   const hls = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': tx('Score highlight') });
-  const curH = T.get('hlStyle', 'deep');
+  const curH = T.get('hlStyle');
   for (const [k, l] of [['deep', tx('Highlighter')], ['tint', tx('Tinted')]])
     hls.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === curH ? 'true' : 'false', 'aria-checked': k === curH ? 'true' : 'false', onclick: (e: UiEvent) => {
       T.set('hlStyle', k); [...hls.children].forEach(b => { const on: any = b === e.currentTarget; b.setAttribute('aria-selected', on); b.setAttribute('aria-checked', on); });
@@ -819,7 +820,7 @@ function lookCtl() {
     h('span', { class: 'lbl2' }, tx('Shapes (trying out)')), shp, h('span', { class: 'muted small' }, tx('Soft: rounded and airy. Ink: hand-drawn edges. Petal: leaf-shaped corners with a serif touch.')));
 }
 function repeatCtl() {
-  const c = h('input', { type: 'checkbox', id: 'expRep' }); c.checked = ls.get('expandRepeats', true);
+  const c = h('input', { type: 'checkbox', id: 'expRep' }); c.checked = ls.get('expandRepeats');
   c.onchange = async () => { ls.set('expandRepeats', c.checked); altMd = null; vCache = null; if (piece) { await renderScore(); curIdx = -2; tick(); highlight(true); } };
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Repeated sections')),
     h('label', { for: 'expRep', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, c, tx('Show a repeated section in place')),
@@ -827,7 +828,7 @@ function repeatCtl() {
 }
 // To-do 65: what a tap on a line, a point or a section does while the music is paused (kept on this device).
 function tapCtl() {
-  const cur = ls.get('tapMove', false) ? 'move' : 'play';
+  const cur = ls.get('tapMove') ? 'move' : 'play';
   const seg = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': tx('Tapping a line or point') });
   for (const [k, l] of [['play', tx('Tap to play')], ['move', tx('Tap moves only')]])
     seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === cur ? 'true' : 'false', onclick: (e: UiEvent) => { ls.set('tapMove', k === 'move'); [...seg.children].forEach(b => b.setAttribute('aria-selected', b === e.currentTarget ? 'true' : 'false')); } }, l));
@@ -835,11 +836,11 @@ function tapCtl() {
     h('span', { class: 'muted small' }, tx('While paused, “Tap moves only” just goes there without playing. While playing, a tap always jumps and keeps playing.')));
 }
 function followCtl(compact?: boolean | undefined) {
-  const cur = ls.get('follow', 'needed');
+  const cur = ls.get('follow');
   const seg = h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': tx('Score scrolling') });
   for (const [k, l] of [['off', tx('Off')], ['needed', compact ? tx('When needed') : tx('Only when needed')], ['center', compact ? tx('Centered') : tx('Center each point')]])
     seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === cur ? 'true' : 'false', onclick: (e: UiEvent) => { ls.set('follow', k); [...seg.children].forEach(b => b.setAttribute('aria-selected', b === e.currentTarget ? 'true' : 'false')); } }, l));
-  const stop = h('input', { type: 'checkbox', id: 'pageStop' }); stop.checked = ls.get('pageStop', true);
+  const stop = h('input', { type: 'checkbox', id: 'pageStop' }); stop.checked = ls.get('pageStop');
   stop.onchange = () => ls.set('pageStop', stop.checked);
   if (compact) return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Follow the music')), seg, scrollCtl());
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Score scrolling')), seg,
@@ -848,21 +849,21 @@ function followCtl(compact?: boolean | undefined) {
 }
 // How fast the views scroll, and the two sideways-scrolling experiments for scores (they show with a score open, and in Settings).
 function scrollCtl() {
-  const cur = ls.get('scrollSpeed', 'normal'), seg = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': tx('Scroll speed') });
+  const cur = ls.get('scrollSpeed'), seg = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': tx('Scroll speed') });
   for (const [k, l] of [['slow', tx('Slow')], ['normal', tx('Normal')], ['fast', tx('Fast')]])
     seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === cur ? 'true' : 'false', onclick: (e: UiEvent) => { ls.set('scrollSpeed', k); [...seg.children].forEach(b => b.setAttribute('aria-selected', b === e.currentTarget ? 'true' : 'false')); } }, l));
-  const opt = (k: string, title: string, sub: string, more?: HTMLElement) => { const c = h('input', { type: 'checkbox', id: 'opt-' + k }); c.checked = ls.get(k, false); c.onchange = () => { ls.set(k, c.checked); if (more) more.hidden = !c.checked; };
+  const opt = (k: string, title: string, sub: string, more?: HTMLElement) => { const c = h('input', { type: 'checkbox', id: 'opt-' + k }); c.checked = ls.get(k); c.onchange = () => { ls.set(k, c.checked); if (more) more.hidden = !c.checked; };
     return h('label', { class: 'opt', for: 'opt-' + k }, h('div', null, h('b', null, title), h('span', { class: 'muted' }, sub)), c); };
-  const pct = (k: string, dflt: number, min: number, max: number, label: string, val: string) => {
-    const r = h('input', { type: 'range', id: 'opt-' + k, min, max, step: 5, value: ls.get(k, dflt) }), v = h('span', { class: 'small', style: 'min-width:9.5em;text-align:right' });
+  const pct = (k: string, min: number, max: number, label: string, val: string) => {
+    const r = h('input', { type: 'range', id: 'opt-' + k, min, max, step: 5, value: ls.get(k) }), v = h('span', { class: 'small', style: 'min-width:9.5em;text-align:right' });
     const show = () => { v.textContent = tx(val, { n: r.value }); r.setAttribute('aria-valuetext', v.textContent!); };
     r.oninput = () => { ls.set(k, +r.value); show(); }; show();
     return h('div', null, h('label', { for: 'opt-' + k, class: 'small' }, label), h('div', { class: 'range-row' }, r, v));
   };
   const driftSet = h('div', { style: 'padding:0 12px' },
-    pct('scrollDriftFrom', DRIFT_FROM, 10, 70, tx('Start drifting'), '{n}% of the time left'),
-    pct('scrollDriftPast', DRIFT_PAST, 0, 70, tx('Drift past the next point'), '{n}% of the screen'));
-  driftSet.hidden = !ls.get('scrollDrift', false);
+    pct('scrollDriftFrom', 10, 70, tx('Start drifting'), '{n}% of the time left'),
+    pct('scrollDriftPast', 0, 70, tx('Drift past the next point'), '{n}% of the screen'));
+  driftSet.hidden = !ls.get('scrollDrift');
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Scroll speed')), seg,
     ...(!piece || isPages() || compPages() ? [h('span', { class: 'lbl2' }, tx('Zoomed-in score (trying out)')),
       opt('scrollAlong', tx('Scroll along the system'), tx('When the next point or the end of the system is off the screen, the page moves along with the music')),

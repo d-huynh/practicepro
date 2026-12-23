@@ -471,7 +471,7 @@ const CHECK_AFTER = 15 * 60e3;
 //   'never' – only by hand: ↻ button (always shown) and ⋮ Check for updates. A playlist never loaded is still fetched once.
 //   'auto'  – default: every saved playlist when the app opens, then again every CHECK_AFTER while the app is
 //             open and showing (also right away when coming back to the app after that long).
-const checkMode = () => { const m = P.ls.get('plCheck', 'auto'); return m === 'never' || m === 'tap' ? 'never' : 'auto'; };
+const checkMode = () => { const m = P.ls.get('plCheck'); return m === 'never' || m === 'tap' ? 'never' : 'auto'; };
 function paintChecks() {
   const always = checkMode() === 'never';
   for (const b of document.querySelectorAll('.pl-check')) {
@@ -936,6 +936,7 @@ function recheck(keys) {
 }
 
 window.PPX = {
+  settingsChanged() { paintChecks(); autoCheck(); },
   recheck, offlineSheet, saveAudio, addToPlaylist, songNotes, onlineMap, onlinePlaylist, isAdmin: () => isAdmin(),
   mediaUrl: k => base() + '/' + k, streamBlob, refreshSrc,
   settingsItems: () => [...(isAdmin() ? [P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Online storage')), P.h('span', { class: 'muted' }, tx('Upload pieces to your R2 bucket and share playlists by code.'))), P.h('a', { class: 'btn', href: 'admin.html', style: 'text-decoration:none' }, tx('Open')))] : []), checkCtl()],

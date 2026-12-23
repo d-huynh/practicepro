@@ -20,7 +20,7 @@ function h(tag, props, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
   return el;
 }
-const ls = { get(k, d) { try { const v = localStorage.getItem('pp.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('pp.' + k, JSON.stringify(v)); } catch {} } };
+const ls = PPS.ls;
 let toastT;
 function toast(msg, ms = 3200) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
 const fmtSize = b => b > 1e6 ? (b / 1e6).toLocaleString(PPI.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
@@ -64,7 +64,7 @@ function toApp() {
   else location.href = app;
 }
 document.addEventListener('click', e => { const a = e.target.closest('a[href="./"]'); if (a && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); toApp(); } });
-const P = { $, h, ls, idb, toast, openSheet, closeSheet: () => adminSheet(), fmtSize, trackLabel, mapJSON: p => PPF.mapJSON(p, ls.get('offset', 150)), current: () => null };
+const P = { $, h, ls, idb, toast, openSheet, closeSheet: () => adminSheet(), fmtSize, trackLabel, mapJSON: p => PPF.mapJSON(p, ls.get('offset')), current: () => null };
 
 function base() {
   const k = stored();
