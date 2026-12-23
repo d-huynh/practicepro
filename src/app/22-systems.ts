@@ -377,7 +377,7 @@ let ctxRaf = 0;
 main.addEventListener('scroll', () => { if (ctxRaf || !ctxOn()) return; ctxRaf = requestAnimationFrame(() => { ctxRaf = 0; if (piece) updatePointCtx(); }); }, { passive: true });
 // Systems › Show: 'clef' (staff labels), 'lyr' (labels of the lines of text), 'bars' (bar numbers); on unless switched off.
 const stShow = (k: any) => ls.get('stShow.' + k, true);
-// "Handles" on (remembered on this device): every staff shows its handles, not only the picked one.
+// Systems › Show › System handles (remembered on this device): every staff shows its handles, not only the picked one.
 const stHandles = () => ls.get('stHandles', false);
 // Pages locked against detection (Dan): Detect, Detect all and Re-detect system leave their staves alone.
 const pageLocked = (n: number) => !!piece?.score?.lockedPages?.[n];
@@ -1106,7 +1106,7 @@ $('#stDetectBtn').onclick = (e: UiEvent) => {
   toolMenu(e.currentTarget as HTMLButtonElement, pageRanges(v, run, detectTry.has(piece.id + ':' + v.n) ? tx('This page again ({n})', { n: v.n + 1 }) : null), tx('Find systems, bars and lyrics automatically. Locked pages are skipped.'));
 };
 $('#stShowBtn').onclick = (e: UiEvent) => toolMenu(e.currentTarget as HTMLButtonElement, [['clef', tx('Staff labels')], ['lyr', tx('Lyrics labels')], ['bars', tx('Bar numbers')]]
-  .map(([k, l]) => [l, () => { ls.set('stShow.' + k, !stShow(k)); syncPdfBar(); }, stShow(k), true]), tx('Choose the labels to show on the pages.'));
+  .map(([k, l]) => [l, () => { ls.set('stShow.' + k, !stShow(k)); syncPdfBar(); }, stShow(k), true]).concat([[tx('System handles'), () => { ls.set('stHandles', !stHandles()); renderStaves(); }, stHandles(), true]]), tx('Choose what to show on the pages.'));
 // Page › the list of pages with their locks; a tap jumps there.
 function jumpPage(n: number) {
   const pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!pg) return;
@@ -1124,7 +1124,6 @@ function pageRanges(v: any, fn: any, one?: string | null | undefined, all = tx('
   return [[one || tx('This page ({n})', { n: v.n + 1 }), () => fn([v.n])],
     ...(v.n > 0 && on.length > 1 ? [[tx('From this page on'), () => fn(on)]] : []), [all, () => fn(nums)]];
 }
-$('#stHandlesBtn').onclick = () => { ls.set('stHandles', !stHandles()); renderStaves(); };
 // ⋮ menu of the score toolbar: the tools needed now and then. Those that work on the systems show them first.
 $('#ptMoreBtn').onclick = (e: UiEvent) => {
   const sys = (fn: any) => () => { if (!staffOn()) setTab('systems'); fn(); };
