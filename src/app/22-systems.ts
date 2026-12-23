@@ -159,7 +159,7 @@ function showLyHl(el: HTMLElement, pg: HTMLElement, band: any, x: number | null)
 // One band per line of words being sung; els = the pane's band elements, reused.
 function showLyHls(els: HTMLElement[], pg: HTMLElement, bands: any[], x: number | undefined) {
   while (els.length < bands.length) els.push(h('div', { class: 'lyhl' }));
-  els.forEach((el: HTMLElement, i) => showLyHl(el, pg, bands[i] || null, bands[i]?.x ?? x));
+  els.forEach((el: HTMLElement, i) => showLyHl(el, pg, bands[i] || null, bands[i]?.ahead ? null : bands[i]?.x ?? x));
 }
 function showStaffHl(el: HTMLElement, pg: HTMLElement, band: any) {
   if (!band || !pg) { el.remove(); return; }
@@ -259,40 +259,55 @@ const lyPN = (p: Parts) => p === 'SATB' ? tx('All') : p ? partsLabel(p) : '?';
 // Every line of words the singer sings at the current point (Dan 2026-12-22): one per place in the system (above, between
 // or under the staves) and voices, so a line for S+A and one for S alone both light up; of several verses, the current one.
 // With the full mix, every part's lines.
-function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number) {
+// endX = where the next point sits on this system (1 = none, up to the system's end): boxes (or sections of a split box)
+// that start between the current point and that one light up too (Dan 2026-12-23), without the triangle.
+function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: number | null = null) {
   if (!cur?.pt || cur.page == null || !sc || sc.kind === 'lyrics' || mode !== 'practice') return [];
   const sy = systemAt(sc, cur.page, cur.pt[1], cur.pt[0]); if (!sy) return [];
-  const x = cur.pt[0], c = cropOf(sc, cur.page), mix = fullMix(), part = mix ? '' : practicePart(), div = practiceDiv(part), full = sysParts(sy) || 'SATB';
-  // Lines whose box reaches the point (a little slack: points sit just before the note).
-  const all = lyAll(sy), here = all.filter(o => { const [a, b] = lyReach(o.l, c); return x >= a - 0.02 && x <= b + 0.01; });
-  const pt = (o: any) => lyPartsAt(sy, o.k, o.l, Math.max(x, lySpan(o.l, c)[0]), c);
-  let mine: any[];
-  if (mix) mine = here;   // every part's words
-  else if (part) {
-    mine = here.filter(o => overlaps(pt(o), part));
-    // Old layouts: words detected under one staff only were everyone's.
-    if (!mine.length && all.every(o => o.l.ps == null && !o.l.sp) && new Set(all.map(o => o.k)).size === 1) mine = here;
-    // Of divisi staves, the singer's.
-    const dvOf = (o: any) => o.k === '' || !sy.staves[o.k] ? '' : staffCodes(sy.staves[o.k]).filter(c => c[0] === part && c.length > 1).map(c => c[1]).join('');
-    if (mine.some(o => dvOf(o))) { const m = mine.filter(o => !dvOf(o) || !!div && dvOf(o).includes(div)); mine = m.length ? m : mine.filter(o => dvOf(o) === dvOf(mine[0])); }
-  } else {
-    const shared = here.filter(o => [...full].every(ch => pt(o).includes(ch)));
-    mine = shared.length ? shared : new Set(here.map(o => o.k)).size === 1 ? here : [];
-  }
-  // The verse: a line numbered for it, else the unnumbered lines by order (one line = every verse).
-  const v = verseNow(t) + 1, places = new Map();
-  for (const o of mine) { const g = lyGap(sy, o.l) + pt(o); places.set(g, [...(places.get(g) || []), o]); }
-  const hits = [...places.values()].map(ls_ => {
-    const rest = ls_.filter((o: any) => !o.l.v?.length);
-    return ls_.find((o: any) => o.l.v?.includes(v)) || (rest.length === 1 && ls_.length === 1 ? rest[0] : rest[v - 1 - ls_.filter((o: any) => o.l.v?.length && Math.min(...o.l.v) < v).length]);
-  }).filter(Boolean);
-  return hits.map(hit => {
+  const x0 = cur.pt[0], c = cropOf(sc, cur.page), mix = fullMix(), part = mix ? '' : practicePart(), div = practiceDiv(part), full = sysParts(sy) || 'SATB';
+  const all = lyAll(sy);
+  // The lines sung at page x: those whose box reaches it (a little slack: points sit just before the note).
+  const linesAt = (x: number): any[] => {
+    const here = all.filter(o => { const [a, b] = lyReach(o.l, c); return x >= a - 0.02 && x <= b + 0.01; });
+    const pt = (o: any) => lyPartsAt(sy, o.k, o.l, Math.max(x, lySpan(o.l, c)[0]), c);
+    let mine: any[];
+    if (mix) mine = here;   // every part's words
+    else if (part) {
+      mine = here.filter(o => overlaps(pt(o), part));
+      // Old layouts: words detected under one staff only were everyone's.
+      if (!mine.length && all.every(o => o.l.ps == null && !o.l.sp) && new Set(all.map(o => o.k)).size === 1) mine = here;
+      // Of divisi staves, the singer's.
+      const dvOf = (o: any) => o.k === '' || !sy.staves[o.k] ? '' : staffCodes(sy.staves[o.k]).filter(c => c[0] === part && c.length > 1).map(c => c[1]).join('');
+      if (mine.some(o => dvOf(o))) { const m = mine.filter(o => !dvOf(o) || !!div && dvOf(o).includes(div)); mine = m.length ? m : mine.filter(o => dvOf(o) === dvOf(mine[0])); }
+    } else {
+      const shared = here.filter(o => [...full].every(ch => pt(o).includes(ch)));
+      mine = shared.length ? shared : new Set(here.map(o => o.k)).size === 1 ? here : [];
+    }
+    // The verse: a line numbered for it, else the unnumbered lines by order (one line = every verse).
+    const v = verseNow(t) + 1, places = new Map();
+    for (const o of mine) { const g = lyGap(sy, o.l) + pt(o); places.set(g, [...(places.get(g) || []), o]); }
+    return [...places.values()].map(ls_ => {
+      const rest = ls_.filter((o: any) => !o.l.v?.length);
+      return ls_.find((o: any) => o.l.v?.includes(v)) || (rest.length === 1 && ls_.length === 1 ? rest[0] : rest[v - 1 - ls_.filter((o: any) => o.l.v?.length && Math.min(...o.l.v) < v).length]);
+    }).filter(Boolean);
+  };
+  const band = (hit: any, x: number, ahead: boolean) => {
     const l = hit.l, sec = lySecs(sy, hit.k, l, c).find(s => x < s.b + 0.01 && overlaps(s.ps || full, part || full)) || { a: lySpan(l, c)[0], b: lySpan(l, c)[1] };
     // Generously taller than the detected line (its soft edges fade out), so tall letters and descenders sit inside.
     // The triangle points at the word the point sits over (detected words), else at the point itself.
     const near = wordAt(l.w, x), [a, b] = lySpan(l, c), part1 = l.sp?.length || l.x0 != null || l.x1 != null;
-    const pad = l.h * 0.55; return { top: l.y - pad, bottom: l.y + l.h + pad, x: near ? near[0] : null, sk: l.sk, ...(part1 && { l: Math.max(a, sec.a), r: Math.min(b, sec.b) }) };
+    const pad = l.h * 0.55; return { top: l.y - pad, bottom: l.y + l.h + pad, x: near ? near[0] : null, ahead, sk: l.sk, ...(part1 && { l: Math.max(a, sec.a), r: Math.min(b, sec.b) }) };
+  };
+  const now = linesAt(x0), out = now.map(o => band(o, x0, false));
+  if (endX == null) return out;
+  // Judged at the middle of each box, so that side by side they don't count as verses of each other. One that starts
+  // right at the next point (same slack as above) waits for it.
+  for (const o of all) lySecs(sy, o.k, o.l, c).forEach((s, i) => {
+    const a = i ? s.a : lyReach(o.l, c)[0], mid = (Math.max(a, s.a) + s.b) / 2;
+    if (a - 0.02 <= x0 || a >= endX - 0.02 || !overlaps(s.ps || full, part || full)) return;
+    if (linesAt(mid).includes(o)) out.push(band(o, mid, true));
   });
+  return out;
 }
 let staffEdit = false;
 const staffOn = () => staffEdit && (mode === 'points' || mode === 'sync') && isPages();
