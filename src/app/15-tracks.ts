@@ -102,7 +102,7 @@ function renderVoiceBtn() {
   const b = $('#voiceBtn'); if (!b || !piece) return;
   const cur = sources().find(x => x.cur), vc = verses(), vn = vc ? vc.vi.count : 1;
   const pc = cur?.parts || [];
-  const name = cur ? (pc.length && pc[0] !== 'P' ? pc.map(c => c === 'F' ? tx('All') : c).join('+').slice(0, 5) : cur.label.slice(0, 4)) : '♪';
+  const name = cur ? (pc.length && pc[0] !== 'P' ? pc.map(c => c === 'F' ? tx('All') : partShort(c)).join('+').slice(0, 5) : cur.label.slice(0, 4)) : '♪';
   const tb = $('#trackBtn'), many = !videoOnly() && sources().length > 1;
   if (tb) {   // track button: one tap to the list of tracks
     tb.hidden = !many; tb.textContent = '♪ ' + (cur?.label || name);

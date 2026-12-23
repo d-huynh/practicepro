@@ -222,6 +222,14 @@ test.describe('playlists', () => {
     expect((await stored(page, 'online-song')).anchors.length).toBeGreaterThan(5);
     expect(o.asked.every(x => x.startsWith('GET '))).toBe(true);
   });
+  test('the voices to download are picked with the voice picker', async ({ page }) => {
+    await start(page); await online(page);
+    await page.goto('about:blank'); await page.goto('./#pl=' + CODE + '&dl=1');
+    const b = page.locator('#sheet .vpick [data-k="B"]'); await expect(b).toBeVisible();
+    await page.evaluate(() => PP.ls.set('dlParts', [])); const was = await b.getAttribute('aria-pressed');
+    await b.click(); await expect(b).toHaveAttribute('aria-pressed', was === 'true' ? 'false' : 'true');
+    expect((await page.evaluate(() => PP.ls.get('dlParts', []))).includes('B')).toBe(was !== 'true');
+  });
   test('a password-protected one asks for its password', async ({ page }) => {
     await start(page); await online(page, 'secret');
     await page.goto('about:blank'); await page.goto('./#pl=' + CODE);
@@ -315,5 +323,56 @@ test.describe('nothing gets lost', () => {
     await expect(page.locator('#pieceView')).toBeVisible();
     const all = await page.evaluate(async () => (await PP.idb.all('pieces')).filter(p => !p.demo).map(p => [p.id, p.title]));
     expect(all.length).toBe(count); expect(all.find(x => x[0] === 'test-song')[1]).toBe(title);
+  });
+});
+
+test.describe('the voice picker', () => {
+  const settings = page => inApp(page, 'settingsSheet()');
+  const k = (page, key) => page.locator(`#sheet .vpick [data-k="${key}"]`);
+  test('voices are tapped in order, with divisions', async ({ page }) => {
+    await start(page); await settings(page);
+    const mine = () => page.evaluate(() => [PP.ls.get('myVoices', null), PP.ls.get('myPart', ''), PP.ls.get('myDiv', '')]);
+    await k(page, 'S').click(); await k(page, 'A').click(); await k(page, 'SS2').click();
+    expect(await mine()).toEqual([['S2', 'A'], 'S', '2']);
+    await k(page, 'B').click(); await k(page, 'BBR').click(); await k(page, 'S').click();
+    expect(await mine()).toEqual([['A', 'BR'], 'A', '']);
+    // Changed in an older version, which knows one voice only: that one counts.
+    await page.evaluate(() => { PP.ls.set('myPart', 'T'); PP.ls.set('myDiv', '1'); });
+    expect(await inApp(page, 'myParts()')).toEqual(['T1']);
+    await k(page, 'F').click(); expect(await mine()).toEqual([['F'], 'F', '']);
+  });
+  test('the next voice is used when a song has nothing for the first', async ({ page }) => {
+    await start(page);
+    await page.evaluate(() => { PP.ls.set('myVoices', ['S1', 'BR', 'T']); PP.ls.set('myPart', 'S'); PP.ls.set('myDiv', '1'); });
+    expect(await inApp(page, `[['A', 'T', 'B'], ['T', 'S'], ['A', 'T'], ['A']].map(l => pickMine(l, x => [x]) ?? null)`)).toEqual(['B', 'S', 'T', null]);
+    await openSong(page, song({ score: { kind: 'lyrics', text: '[T+B] Low words\n[B] Lower words', breaks: [] }, anchors: [] }));
+    expect(await inApp(page, 'practicePart()')).toBe('B');
+    await openSong(page, song({ id: 'song-2' }));
+    expect(await inApp(page, 'practicePart()')).toBe('S');
+  });
+  test('mezzo, baritone and third voices stay readable for older versions', async ({ page }) => {
+    await start(page);
+    expect(await inApp(page, `(() => { const out = {}; for (const l of [['BR'], ['B3', 'B1'], ['AM', 'S'], ['T', 'B2']]) out[l] = [storeParts(l), readParts(storeParts(l))]; return out; })()`))
+      .toEqual({ BR: [['BR', 'B'], ['BR']], 'B3,B1': [['B', 'B1', 'B3'], ['B1', 'B3']], 'AM,S': [['S', 'AM', 'A'], ['S', 'AM']], 'T,B2': [['T', 'B2'], ['T', 'B2']] });
+    expect(await inApp(page, `['Mezzo.mp3', 'Song - Baritone.mp3', 'Bass 3', 'Mezzo + S', partsName(['S', 'AM'])].map(nameParts)`)).toEqual([['AM'], ['BR'], ['B3'], ['S', 'AM'], ['S', 'AM']]);
+    expect(await inApp(page, `[['S', 'A'], ['S1'], ['S1', 'A1'], ['BR'], ['S1', 'S2'], []].map(l => { const s = {}; setStaffCodes(s, l); return [s, staffCodes(s)]; })`)).toEqual([
+      [{ p: 'SA' }, ['S', 'A']], [{ p: 'S', dv: '1' }, ['S1']], [{ p: 'SA', dv: '1' }, ['S1', 'A1']], [{ p: 'B', vs: ['BR'] }, ['BR']], [{ p: 'S', vs: ['S1', 'S2'] }, ['S1', 'S2']], [{ p: '' }, []]]);
+  });
+  test('one tap picks a voice, More adds others', async ({ page }) => {
+    await start(page); await openSong(page, song());
+    await inApp(page, `(window.got = [], openSheet('x', partsToggles('', v => got.push(v))))`);
+    await k(page, 'S').click(); await k(page, 'T').click(); await k(page, 'SA').click(); await k(page, 'more').click(); await k(page, 'B').click(); await k(page, 'T').click(); await k(page, '').click();
+    expect(await page.evaluate(() => window.got)).toEqual(['S', 'T', 'SA', 'SAB', '', '']);
+  });
+  test('who sings a line of words in the score', async ({ page }) => {
+    await start(page); await openExample(page);
+    await inApp(page, `(isLyrics() && switchView(), setMode('points'))`);
+    await expect.poll(() => inApp(page, `isPages() && !!document.querySelector('.page')`)).toBe(true);
+    await inApp(page, `(staffEdit = true, piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: .16, h: .06, ly: [{ y: .23, h: .015 }] }, { c: 'ba', p: 'TB', y: .25, h: .06 }] }] }, partsBar(0, 0, 0, 0))`);
+    const parts = () => inApp(page, `piece.score.systems[0][0].staves.flatMap(s => s.ly || []).concat(piece.score.systems[0][0].ly || []).map(l => l.ps ?? null)`);
+    const tap = async name => { await page.locator('.lybar .tog', { hasText: new RegExp('^' + name + '$') }).dispatchEvent('click'); };
+    await tap('S'); expect(await parts()).toEqual(['S']); await expect(page.locator('.lybar')).toHaveCount(0);
+    await inApp(page, `partsBar(0, 0, 0, 0)`); await tap('More…'); await tap('A'); await tap('T');
+    expect(await parts()).toEqual(['SAT']); await expect(page.locator('.lybar')).toHaveCount(1);
   });
 });
