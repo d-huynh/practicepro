@@ -320,6 +320,16 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 @media (max-width: 420px) { .pdfbar { gap: 3px; } #tabRow { gap: 3px; } #tabRow .tab { padding: 2px 5px; gap: 3px; font-size: .78rem; } #tabRow .tab .ti { width: 16px; } #tabRow .btn.icon { padding: 2px 4px; min-width: 28px; } }
 .pdfbar .tab { font-variant-numeric: tabular-nums; }
 @media (max-width: 420px) { .pdfctx .btn, .pdfbar .btn { padding: 2px 7px; } .pdfctx .btn.icon, .pdfbar .btn.icon { min-width: 30px; } }
+/* Phones, Point tab: tighter, and Remove shows only its icon (screen readers still get its name), so Preview fits. Where
+   the words are longer (German, Ukrainian) or the phone is narrower, Section shows only its icon too. */
+@media (max-width: 420px) {
+  #ptDelBtn .tl, :root:not(:lang(en)) #ptSecBtn .tl { display: none; }
+  :root:not(:lang(en)) #ptSecBtn::after { content: "▾"; }
+  #ptCtxRow[data-tab="point"] { gap: 3px; }
+  #ptCtxRow[data-tab="point"] .btn:has(.ti) { padding: 2px 5px; gap: 3px; font-size: .78rem; }
+  #ptCtxRow[data-tab="point"] #ptDelBtn { padding: 2px 7px; }
+}
+@media (max-width: 385px) { #ptSecBtn .tl { display: none; } #ptSecBtn::after { content: "▾"; } }
 /* Edit › Systems: a tap on a band or a dashed box picks it (handles + a small tool bar); drags on it still scroll. */
 .staff::before, .lyline { pointer-events: auto; cursor: pointer; }
 .staff > * { pointer-events: auto; }
