@@ -144,6 +144,17 @@ test.describe('preparing a song', () => {
     expect(lean).toBeGreaterThan(0.02);
     expect(await inApp(page, `[[0.9, 0.405], [0.1, 0.395], [0.5, 0.405]].map(([x, y]) => pageSystems(piece.score, 0).indexOf(systemAt(piece.score, 0, y, x)))`)).toEqual([0, 1, 1]);
   });
+  test('all of the singer’s text boxes that start before the next point light up', async ({ page }) => {
+    await start(page); await page.evaluate(() => PP.ls.set('myPart', 'B')); await openExample(page);
+    // Points on this system at x 0.125, 0.377 and 0.625. The box at 0.36 starts at the second point; the second row is verse 2.
+    const box = (x0, x1, more) => ({ y: 0.45, h: 0.012, x0, x1, ps: 'TB', ...more });
+    const ly = [box(0.1, 0.2), box(0.22, 0.32), box(0.225, 0.33, { y: 0.465 }), box(0.24, 0.3, { y: 0.4, ps: 'SA' }), box(0.36, 0.5), box(0.64, 0.8), box(0.85, 0.95)];
+    await inApp(page, `(${(b => { piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: 0.35, h: 0.05 }, { c: 'ba', p: 'TB', y: 0.41, h: 0.035 }], ly: b }] }; }).toString()})(${JSON.stringify(ly)})`);
+    const lit = async ms => { await inApp(page, `(seekTo(${ms}), highlight(true))`); return page.locator('.page .lyhl').evaluateAll(els => els.map(e => [Math.round(parseFloat(e.style.left)), e.classList.contains('tri')]).sort((a, b) => a[0] - b[0])); };
+    expect(await lit(5300)).toEqual([[10, true], [22, false]]);
+    expect(await lit(7200)).toEqual([[36, true]]);
+    expect(await lit(9700)).toEqual([[64, true], [85, false]]);
+  });
   test('page locks and margins stay after edits', async ({ page }) => {
     await start(page); await openExample(page);
     await page.locator('#editBtn').click();
