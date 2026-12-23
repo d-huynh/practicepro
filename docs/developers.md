@@ -36,7 +36,7 @@ The build always makes it, in `_site/next/`, from the same source, and the tests
 
 ## Releasing
 
-Push to `main`. GitHub checks the types, builds the site and publishes it (`.github/workflows/pages.yml`; Settings › Pages › Source is **GitHub Actions**). If the build fails, the version that is online stays.
+Push to `main`. GitHub checks the types, builds the site and publishes it (`.github/workflows/pages.yml`; Settings › Pages › Source is **GitHub Actions**). If the build fails, the version that is online stays. A push that only changes documents (`*.md` files or `docs/`) runs neither this nor the tests.
 
 The build writes `version.js`: the version is the time of the last commit that changed the app, is shown at the bottom of the library and names the offline copy. It also holds a hash of every app file: phones switch to a new version only when all its files are downloaded and match. A new app file must be added to the lists in `tools/build.mjs`.
 

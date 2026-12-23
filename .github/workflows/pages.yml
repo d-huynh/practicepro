@@ -5,6 +5,7 @@ name: Publish
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'docs/**']   # documents are not part of the app
   workflow_dispatch:
 env:
   # The preview version at /next/: 'on' publishes it, 'off' leaves it out. Committing the change publishes right away.
