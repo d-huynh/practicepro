@@ -105,7 +105,7 @@ function renderVoiceBtn() {
   const name = cur ? (pc.length && pc[0] !== 'P' ? pc.map(c => c === 'F' ? tx('All') : c).join('+').slice(0, 5) : cur.label.slice(0, 4)) : '♪';
   const tb = $('#trackBtn'), many = !videoOnly() && sources().length > 1;
   if (tb) {   // track button: one tap to the list of tracks
-    tb.hidden = !many; tb.replaceChildren(h('span', { class: 'tk-full', text: '♪ ' + (cur?.label || name) }), h('span', { class: 'tk-short', text: name }));   // short (S, T+B): Edit on phones
+    tb.hidden = !many; tb.textContent = '♪ ' + (cur?.label || name);
     tb.setAttribute('aria-label', tx('Track: {track}. Change', { track: cur?.label || '' }));
   }
   // With the track button showing, the playback button shows the verse, or a settings icon.
@@ -125,7 +125,7 @@ function renderTracks() {
 // Both skins share the same buttons/select (same ids, same handlers); switching moves the real
 // nodes between the compact row (#progCompact) and the large one (#progLarge), so no state or
 // listener is duplicated. Large: speed left of the position bar, time stays right of it; track
-// picker left of the transport row, transport centred, loop at the right end (Edit: record and undo on the left); bigger section buttons.
+// picker left of the transport row, transport centred, loop at the right end (Edit: record right of Play); bigger section buttons.
 function setBarSkin(skin) { ls.set('barSkin', skin); applyBarSkin(); }
 function applyBarSkin() {
   const large = ls.get('barSkin', 'large') === 'large';
@@ -134,13 +134,13 @@ function applyBarSkin() {
   pc.hidden = large; pl.hidden = !large;
   if (large) {
     $('#seekRowL').append($('#speedSel'), $('#navMarks'), $('#seek'), $('#timesBox'), $('#undoIco'), $('#skinBtn'));
-    $('#trackGrpL').append($('#recBtn'), $('#trackBtn'), $('#voiceBtn'));
-    $('#transportL').append($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#ffBtn'), $('#fwdBtn'));
+    $('#trackGrpL').append($('#trackBtn'), $('#voiceBtn'));
+    $('#transportL').append($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#recBtn'), $('#ffBtn'), $('#fwdBtn'));
     $('#loopGrpL').append($('#loopBtn'));
   } else {
     const sr = pc.querySelector('.seekrow'), cr = pc.querySelector('.ctlrow');
     sr.prepend($('#navMarks'), $('#seek')); sr.append($('#timesBox'), $('#skinBtn'));
-    cr.prepend($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#ffBtn'), $('#fwdBtn'), $('#recBtn'), cr.querySelector('.ctlgap'));
+    cr.prepend($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#recBtn'), $('#ffBtn'), $('#fwdBtn'), cr.querySelector('.ctlgap'));
     cr.append($('#trackBtn'), $('#voiceBtn'), $('#speedSel'), $('#undoIco'), $('#loopBtn'));
   }
   if (viewOn()) $('#viewRow').append($('#skinBtn'));   // View only has its own row; the options button goes along

@@ -467,8 +467,7 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 #progLarge .trackbtn { flex: 1 1 0; text-align: left; }
 @media (max-width: 420px) { #progLarge .play { width: 56px; height: 56px; } #progLarge .jump { width: 40px; height: 46px; } #progLarge .btn.icon { min-width: 40px; } .transportL { gap: 4px; } }
 @media (max-width: 360px) { #progLarge .play { width: 52px; height: 52px; } #progLarge .jump { width: 34px; } .transportL { gap: 2px; } }
-/* Record times (Edit): a ring with a red dot; filled red while on. Large skin: at the left end, so Play stays centred
-   and the right end stays empty. */
+/* Record times (Edit): a ring with a red dot right of Play; filled red while on. */
 .recbtn[hidden], #undoIco[hidden] { display: none !important; }
 .recdot { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--danger); display: grid; place-items: center; box-sizing: border-box; }
 .recdot::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--danger); }
@@ -476,15 +475,14 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .recbtn[aria-pressed="true"] .recdot::before { background: #fff; }
 #progLarge .recdot { width: 42px; height: 42px; }
 #progLarge .recdot::before { width: 18px; height: 18px; }
-.tk-short { display: none; }
 #progLarge #undoIco { min-width: 32px; min-height: 40px; margin-block: -10px; padding: 0; }
 #undoIco { border: 0; background: transparent; box-shadow: none; transform: none; }
-#progLarge .trackgrpL:has(#recBtn:not([hidden])) .trackbtn { flex: 0 1 auto; }
-/* Phones, Comfortable skin: in Edit the track button shares the left end with Record, so it shows the voice's short name. */
+/* Edit: the left end is wider by the record button and its gap, which keeps Play in the exact centre. */
+.ctlrowL { --recw: 64px; }
+.ctlrowL:has(#recBtn:not([hidden])) .trackgrpL { flex-basis: var(--recw); }
 @media (max-width: 420px) { .ctlrow .recbtn { width: 36px; } .recdot { width: 30px; height: 30px; } #progLarge .recbtn { width: 38px; } #progLarge .recdot { width: 36px; height: 36px; }
-  .ctlrowL:has(#recBtn:not([hidden])) .jump:not(.recbtn) { width: 36px; } .ctlrowL:has(#recBtn:not([hidden])) .transportL { gap: 2px; }
-  .trackgrpL:has(#recBtn:not([hidden])) #voiceBtn { display: none; } .trackgrpL:has(#recBtn:not([hidden])) .tk-full { display: none; } .trackgrpL:has(#recBtn:not([hidden])) .tk-short { display: inline; }
-  #progLarge .trackgrpL:has(#recBtn:not([hidden])) #trackBtn { flex: 1 1 0; padding: 0 1px; min-width: 32px; font-size: .84rem; text-align: center; } }
+  .ctlrowL:has(#recBtn:not([hidden])) { --recw: 40px; } .ctlrowL:has(#recBtn:not([hidden])) .jump:not(.recbtn) { width: 36px; } .ctlrowL:has(#recBtn:not([hidden])) .transportL { gap: 2px; } }
+@media (max-width: 370px) { .ctlrowL:has(#recBtn:not([hidden])) .jump:not(.recbtn) { width: 33px; } }
 /* Playback control picker (Settings sheet): a small drawing of each skin instead of a text label. */
 .skinpick button { flex: 1; display: flex; align-items: center; justify-content: center; padding: 8px 10px; }
 .skinpick svg { color: var(--muted); }
