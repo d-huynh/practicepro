@@ -173,6 +173,30 @@ test.describe('preparing a song', () => {
     expect(await lit(7200)).toEqual([[36, true]]);
     expect(await lit(9700)).toEqual([[64, true], [85, false]]);
   });
+  test('words for other voices light up from the point where they start', async ({ page }) => {
+    await start(page); await page.evaluate(() => PP.ls.set('myPart', 'S')); await openExample(page);
+    // Points at x 0.125, 0.377 and 0.625: the words for S+A+T start just after the second one.
+    const box = (x0, x1, ps, more) => ({ y: 0.45, h: 0.012, x0, x1, ps, ...more });
+    const put = ly => inApp(page, `(${(b => { piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: 0.35, h: 0.05 }, { c: 'ba', p: 'TB', y: 0.41, h: 0.035 }], ly: b }] }; }).toString()})(${JSON.stringify(ly)})`);
+    const lit = async ms => { await inApp(page, `(seekTo(${ms}), highlight(true))`); return page.locator('.page .lyhl').evaluateAll(els => els.map(e => parseFloat(e.style.left)).sort((a, b) => a - b)); };
+    for (const parts of [['S'], ['F']]) {
+      await inApp(page, `(piece.tracks.find(t => t.id === activeTrack).parts = ${JSON.stringify(parts)}, 1)`);
+      expect(await inApp(page, 'fullMix()')).toBe(parts[0] === 'F');
+      const tb = parts[0] === 'F' ? [10] : [];
+      for (const [ly, first] of [
+        [[box(0.1, 0.8, 'S', { sp: [{ x: 0.385, ps: 'SAT' }] })], [10]],
+        [[box(0.1, 0.8, 'TB', { sp: [{ x: 0.385, ps: 'SAT' }] })], tb],
+        [[box(0.1, 0.38, 'S'), box(0.385, 0.8, 'SAT')], [10]],
+        [[box(0.1, 0.38, 'SAT'), box(0.385, 0.8, 'SAT')], [10]],
+      ]) {
+        await put(ly);
+        expect(await lit(5300)).toEqual(first); expect(await lit(7200)).toEqual([38.5]); expect(await lit(9700)).toEqual([38.5]);
+      }
+      // A section that is not the singer's leaves the one before it lit.
+      await put([box(0.1, 0.8, 'S', { sp: [{ x: 0.385, ps: 'TB' }] })]);
+      expect(await lit(7200)).toEqual(parts[0] === 'F' ? [38.5] : [10]);
+    }
+  });
   test('page locks and margins stay after edits', async ({ page }) => {
     await start(page); await openExample(page);
     await page.locator('#editBtn').click();

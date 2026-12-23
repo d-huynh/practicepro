@@ -253,7 +253,6 @@ function lySecs(sy: StaffSystem, k: any, l: any, c: Crop) {
   (l.sp || []).forEach((s: any, i: any) => { if (s.x <= a || s.x >= b) return; out[out.length - 1].b = s.x; out.push({ i: i + 1, a: s.x, b, ps: s.ps || '', auto: false }); });
   return out;
 }
-const lyPartsAt = (sy: StaffSystem, k: LineOwner, l: WordLine, x: number, c: Crop) => { const ss = lySecs(sy, k, l, c); return (ss.find(s => x < s.b) || ss[ss.length - 1]).ps; };
 const lyAll = (sy: StaffSystem) => [...(sy.ly || []).map((l: WordLine, j: number) => ({ l, k: '', j })), ...sy.staves.flatMap((s: Staff, k: LineOwner) => (s.ly || []).map((l: WordLine, j: number) => ({ l, k, j })))].sort((a, b) => a.l.y - b.l.y);
 const lyPN = (p: Parts) => p === 'SATB' ? tx('All') : p ? partsLabel(p) : '?';
 // Every line of words the singer sings at the current point (Dan 2026-12-22): one per place in the system (above, between
@@ -265,11 +264,22 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
   if (!cur?.pt || cur.page == null || !sc || sc.kind === 'lyrics' || mode !== 'practice') return [];
   const sy = systemAt(sc, cur.page, cur.pt[1], cur.pt[0]); if (!sy) return [];
   const x0 = cur.pt[0], c = cropOf(sc, cur.page), mix = fullMix(), part = mix ? '' : practicePart(), div = practiceDiv(part), full = sysParts(sy) || 'SATB';
-  const all = lyAll(sy);
+  const all = lyAll(sy), sings = (ps: Parts) => overlaps(ps || full, part || full);
+  // The section of a line sung at page x. One that starts right after a point has begun there, like a box (points sit
+  // just before the note), unless only the section before it is the singer's. slack = 0: exactly at x.
+  const secAt = (o: any, x: number, slack: number) => {
+    const ss = lySecs(sy, o.k, o.l, c), i = ss.findIndex(s => x < s.b), s = ss[i < 0 ? ss.length - 1 : i], n = i < 0 ? null : ss[i + 1];
+    return n && n.a - x <= slack && (sings(n.ps) || !sings(s.ps)) ? n : s;
+  };
+  // Box o is over at x: its words have ended and box q, further right in the same row, has begun.
+  const over = (o: any, q: any, x: number) => {
+    const a = lySpan(q.l, c)[0], [oa, ob] = lySpan(o.l, c);
+    return a > oa && a >= ob - 0.01 && x >= a - 0.02 && Math.abs(lyMid(o.l) + lyRise(o.l, a) - lyMid(q.l) - lyRise(q.l, a)) < Math.min(o.l.h, q.l.h) / 2;
+  };
   // The lines sung at page x: those whose box reaches it (a little slack: points sit just before the note).
-  const linesAt = (x: number): any[] => {
+  const linesAt = (x: number, slack = 0.02): any[] => {
     const here = all.filter(o => { const [a, b] = lyReach(o.l, c); return x >= a - 0.02 && x <= b + 0.01; });
-    const pt = (o: any) => lyPartsAt(sy, o.k, o.l, Math.max(x, lySpan(o.l, c)[0]), c);
+    const pt = (o: any) => secAt(o, x, slack).ps;
     let mine: any[];
     if (mix) mine = here;   // every part's words
     else if (part) {
@@ -283,6 +293,7 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
       const shared = here.filter(o => [...full].every(ch => pt(o).includes(ch)));
       mine = shared.length ? shared : new Set(here.map(o => o.k)).size === 1 ? here : [];
     }
+    mine = mine.filter(o => !mine.some(q => q !== o && over(o, q, x)));
     // The verse: a line numbered for it, else the unnumbered lines by order (one line = every verse).
     const v = verseNow(t) + 1, places = new Map();
     for (const o of mine) { const g = lyGap(sy, o.l) + pt(o); places.set(g, [...(places.get(g) || []), o]); }
@@ -292,7 +303,7 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
     }).filter(Boolean);
   };
   const band = (hit: any, x: number, ahead: boolean) => {
-    const l = hit.l, sec = lySecs(sy, hit.k, l, c).find(s => x < s.b + 0.01 && overlaps(s.ps || full, part || full)) || { a: lySpan(l, c)[0], b: lySpan(l, c)[1] };
+    const l = hit.l, at = secAt(hit, x, ahead ? 0 : 0.02), sec = sings(at.ps) ? at : { a: lySpan(l, c)[0], b: lySpan(l, c)[1] };
     // Generously taller than the detected line (its soft edges fade out), so tall letters and descenders sit inside.
     // The triangle points at the word the point sits over (detected words), else at the point itself.
     const near = wordAt(l.w, x), [a, b] = lySpan(l, c), part1 = l.sp?.length || l.x0 != null || l.x1 != null;
@@ -304,8 +315,8 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
   // right at the next point (same slack as above) waits for it.
   for (const o of all) lySecs(sy, o.k, o.l, c).forEach((s, i) => {
     const a = i ? s.a : lyReach(o.l, c)[0], mid = (Math.max(a, s.a) + s.b) / 2;
-    if (a - 0.02 <= x0 || a >= endX - 0.02 || !overlaps(s.ps || full, part || full)) return;
-    if (linesAt(mid).includes(o)) out.push(band(o, mid, true));
+    if (a - 0.02 <= x0 || a >= endX - 0.02 || !sings(s.ps)) return;
+    if (linesAt(mid, 0).includes(o)) out.push(band(o, mid, true));
   });
   return out;
 }
