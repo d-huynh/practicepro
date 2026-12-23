@@ -456,9 +456,9 @@ test.describe('the voice picker', () => {
     await expect.poll(() => inApp(page, `isPages() && !!document.querySelector('.page')`)).toBe(true);
     await inApp(page, `(piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: .16, h: .06 }], ly: [{ y: .24, h: .015 }] }] }, setZoom(2.5), pickSt({ n: 0, si: 0, k: '', j: 0 }), 1)`);
     for (const at of [0, 0.4, 1]) {
-      await inApp(page, `(main.scrollLeft = ${at} * (main.scrollWidth - main.clientWidth), main.scrollTop = scoreEl.querySelector('.lyline').offsetTop - 120, 1)`); await page.waitForTimeout(150);
-      const off = await inApp(page, `(() => { const v = visibleBox(scoreEl.querySelector('.page')); return [...scoreEl.querySelectorAll('.lylbl, .lygrip:not(.side)')].filter(e => { const r = e.getBoundingClientRect(); return r.left < v.left || r.right > v.right || r.top < v.top || r.bottom > v.bottom; }).map(e => e.className); })()`);
-      expect(off).toEqual([]);
+      await inApp(page, `(main.scrollLeft = ${at} * (main.scrollWidth - main.clientWidth), main.scrollTop = scoreEl.querySelector('.lyline').offsetTop - 120, 1)`);
+      // They follow with the next scroll event, which takes GitHub's iPhone machine a moment.
+      await expect.poll(() => inApp(page, `(() => { const v = visibleBox(scoreEl.querySelector('.page')); return [...scoreEl.querySelectorAll('.lylbl, .lygrip:not(.side)')].filter(e => { const r = e.getBoundingClientRect(); return r.left < v.left || r.right > v.right || r.top < v.top || r.bottom > v.bottom; }).map(e => e.className); })()`)).toEqual([]);
     }
   });
   test('a selected point lights up the words of the track’s voices', async ({ page }) => {
