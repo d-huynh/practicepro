@@ -20,18 +20,19 @@ function copyItems() {
    that file on its own. A trim row's bar shows the kept part with two handles; drag them, or play and tap
    "Start here" / "End here". Times are kept to the millisecond. */
 const pv: any = { el: null, id: null, url: null, stopAt: null, raf: 0, views: new Set() };
-async function pvLoad(id: string) {
+async function pvLoad(id: string, again = false): Promise<boolean> {
   if (pv.id === id && pv.el) return true;
   pvStop();
-  const m = await idb.get('media', id); let u = null;
+  const m = await idb.get('media', id); let u = null, online = false;
   if (m?.blob) u = URL.createObjectURL(m.blob);
   else if (piece?.src?.k) { const b = await sealedBlob(id); if (b) u = URL.createObjectURL(b); }
-  else u = remoteUrl(id);
+  else { u = remoteUrl(id); online = !!u; }
   if (!u) { toast(tx('This audio isn’t on this device.')); return false; }
   const el = new Audio(); el.preload = 'auto'; el.src = u;
   pv.el = el; pv.url = u; pv.id = id; pv.stopAt = null;
   for (const ev of ['play', 'pause', 'ended', 'loadedmetadata', 'seeked']) el.addEventListener(ev, pvPaint);
   if (el.readyState < 1) await new Promise(r => { el.addEventListener('loadedmetadata', r, { once: true }); el.addEventListener('error', r, { once: true }); setTimeout(r, 8000); });
+  if (online && el.error && !again && await movedOnline()) { pvStop(); return pvLoad(id, true); }
   return true;
 }
 function pvStop() {
