@@ -20,7 +20,7 @@ function pointBar(sc: Score | null | undefined, q: Point) {
   let ok = true, cur = null;
   outer: for (const n of pages) {
     for (const sy of pageSystems(sc, n).slice().sort((a, b) => sysTop(a) - sysTop(b))) {
-      if (n === q.page && sy === systemAt(sc, n, q.pt[1])) { cur = sy; break outer; }
+      if (n === q.page && sy === systemAt(sc, n, q.pt[1], q.pt[0])) { cur = sy; break outer; }
       if (!sy.bars) ok = false;
     }
   }
@@ -88,18 +88,18 @@ function setTab(which: any) {
 // counts, else the last. Without a detected system, points within 5% of the page height count as one row.
 function pointSlot(list: Point[], page: number, pt: number[]) {
   const sc = piece.score, all = list.map((q: Point, i: number) => ({ i, page: q.page, x: q.pt[0], y: q.pt[1] }));
-  const sameRow = (n: number, y1: number, y2: number) => { const a = systemAt(sc, n, y1), b = systemAt(sc, n, y2); return a || b ? a === b : Math.abs(y1 - y2) <= 0.05; };
+  const sameRow = (n: number, y1: number, y2: number, x1: number, x2: number) => { const a = systemAt(sc, n, y1, x1), b = systemAt(sc, n, y2, x2); return a || b ? a === b : Math.abs(y1 - y2) <= 0.05; };
   const after = (row: any) => {
     const x = Math.max(...row.map((q: any) => q.x)), near = row.filter((q: any) => x - q.x <= 0.01);
     return (near.find((q: any) => q.i === selPoint) || near.at(-1)).i + 1;
   };
-  const here = all.filter((q) => q.page === page), row = here.filter((q: any) => sameRow(page, q.y, pt[1])), left: any = row.filter((q: any) => q.x <= pt[0]);
+  const here = all.filter((q) => q.page === page), row = here.filter((q: any) => sameRow(page, q.y, pt[1], q.x, pt[0])), left: any = row.filter((q: any) => q.x <= pt[0]);
   if (left.length) return after(left);
   let above: any = here.filter((q: any) => !row.includes(q) && q.y < pt[1]);
   if (!above.length) { const before = all.filter((q) => q.page < page), n = Math.max(...before.map((q) => q.page)); above = before.filter((q) => q.page === n); }
   if (!above.length) return 0;
   const low = above.reduce((a: any, b: any) => b.y > a.y ? b : a);
-  return after(above.filter((q: any) => sameRow(low.page, q.y, low.y)));
+  return after(above.filter((q: any) => sameRow(low.page, q.y, low.y, q.x, low.x)));
 }
 function editPoints(fn: any) {
   const lv = viewsOf(piece).lv;
@@ -223,9 +223,10 @@ function keepUncounted(sy: StaffSystem, bars: any, nc: any[]) {
   if (now.length) sy.nc = now;
 }
 // The system a spot on a page belongs to: the one it is in, else the nearest within 12% of the page height.
-function systemAt(sc: Score | null | undefined, n: number, y: number) {
+// On a tilted scan the systems slope: with x given, the spot is compared with where the system is at that x.
+function systemAt(sc: Score | null | undefined, n: number, y0: number, x?: number) {
   let best = null, bd = 0.12;
-  for (const sy of pageSystems(sc, n)) { const t = sysTop(sy), b = sysBot(sy), d = y < t ? t - y : y > b ? y - b : 0; if (d <= bd) { best = sy; bd = d; } }
+  for (const sy of pageSystems(sc, n)) { const y = y0 - lyRise(sy.staves[0], x ?? null), t = sysTop(sy), b = sysBot(sy), d = y < t ? t - y : y > b ? y - b : 0; if (d <= bd) { best = sy; bd = d; } }
   return best;
 }
 // To-do 66: a tap anywhere on a page in practice goes to the nearest point of the system tapped (the staves and
@@ -235,7 +236,7 @@ function nearDot(pg: HTMLElement, e: UiEvent, sc: Score | null | undefined) {
   const r = pg.getBoundingClientRect(); if (!r.width || !r.height) return null;
   const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height, n = +pg.dataset.p!;
   const at = (d: Element) => [parseFloat((d as HTMLElement).style.left) / 100, parseFloat((d as HTMLElement).style.top) / 100];
-  const sy = systemAt(sc, n, y), pool = sy ? dots.filter(d => systemAt(sc, n, at(d)[1]) === sy) : [];
+  const sy = systemAt(sc, n, y, x), pool = sy ? dots.filter(d => systemAt(sc, n, at(d)[1], at(d)[0]) === sy) : [];
   let best = null, bd = Infinity;
   if (pool.length) for (const d of pool) { const [dx, dy] = at(d), v = Math.abs(dx - x) * r.width + Math.abs(dy - y) * r.height * 0.1; if (v < bd) { bd = v; best = d; } }
   else for (const d of dots) { const [dx, dy] = at(d), v = Math.hypot((dx - x) * r.width, (dy - y) * r.height * 2); if (v < bd) { bd = v; best = d; } }

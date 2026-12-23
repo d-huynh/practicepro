@@ -171,7 +171,7 @@ async function addSystemPoints(every: any[]) {
         const d = det?.systems.find((x: any[]) => Math.min(b, x[x.length - 1].b / det.H) - Math.max(t, x[0].t / det.H) > 0);
         let x = d?.[0].cx != null ? d[0].cx / det.W : c.l + (c.r - c.l) * 0.08;
         x = Math.round(Math.min(c.r - 0.01, Math.max(c.l, x)) * 1000) / 1000;
-        if (points().some(q => q.page === n && systemAt(sc, n, q.pt[1]) === sy && q.pt[0] < x + 0.08)) continue;
+        if (points().some(q => q.page === n && systemAt(sc, n, q.pt[1], q.pt[0]) === sy && q.pt[0] < x + 0.08)) continue;
         const l = staffLines(sy.staves[0], x), y = Math.round((l[0] + l[1]) / 2 * 1000) / 1000;
         add.push({ id: 'q' + Math.random().toString(36).slice(2, 9), page: n, pt: [x, y] });
       }
@@ -179,7 +179,7 @@ async function addSystemPoints(every: any[]) {
     const skipped = locked ? ' ' + txn('{n} locked pages left as they were.', locked) : '';
     if (!add.length) return toast(tx('Every system already has a point at its start.') + skipped, 4000);
     // Reading order: page, then system (top to bottom), then x.
-    const key = (q: any) => { const i = pageSystems(sc, q.page).indexOf(systemAt(sc, q.page, q.pt[1])!); return [q.page, i < 0 ? q.pt[1] * 1000 : i, q.pt[0]]; };
+    const key = (q: any) => { const i = pageSystems(sc, q.page).indexOf(systemAt(sc, q.page, q.pt[1], q.pt[0])!); return [q.page, i < 0 ? q.pt[1] * 1000 : i, q.pt[0]]; };
     const before = (a: any, b: any) => { const A = key(a), B = key(b); for (let i = 0; i < 3; i++) if (A[i] !== B[i]) return A[i] < B[i]; return false; };
     if (audio.paused) lastUserScroll = compUserScroll = Date.now();   // the views stay where they are
     const selId = points()[selPoint!]?.id;

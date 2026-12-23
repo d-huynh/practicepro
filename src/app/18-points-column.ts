@@ -148,7 +148,7 @@ function sectionBarNum(li: number) {
 // The bar of the score a point stands in, from the bars found in Edit › Systems, counted across the whole piece.
 // A point just left of a barline counts to the bar after it. Null when the bars of its system are not known.
 function barAtPoint(sc: Score | null | undefined, q: Point) {
-  const sy = systemAt(sc, q.page, q.pt[1]), b = sy?.bars; if (!(b?.length! > 1)) return null;
+  const sy = systemAt(sc, q.page, q.pt[1], q.pt[0]), b = sy?.bars; if (!(b?.length! > 1)) return null;
   let i = 0; while (i + 2 < b!.length && q.pt[0] >= b![i + 1] - 0.15 * (b![i + 2] - b![i + 1])) i++;
   return barNums(sc).get(sy)[i];
 }
@@ -239,7 +239,7 @@ function scoreBars(sc: Score | null | undefined) {
     for (const sy of sys) { if (!(sy.bars?.length! > 1)) all = false; if (!all) break; good.add(sy); max = nums.get(sy).at(-1); }
     if (!all) break;
   }
-  return { of: pts.map((q: Point) => good.has(systemAt(sc, q.page, q.pt[1])) ? barAtPoint(sc, q) : null), max, all };
+  return { of: pts.map((q: Point) => good.has(systemAt(sc, q.page, q.pt[1], q.pt[0])) ? barAtPoint(sc, q) : null), max, all };
 }
 // The bar numbers that name where a line starts: {n, li: the line the number is written on, seg}. "[#17] words", "[#17]" on
 // its own line, or on a section's label ("[Verse 1] [#17]": its first line). Numbers after the first words don't count.
