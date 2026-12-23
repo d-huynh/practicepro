@@ -1053,7 +1053,7 @@ $('#ctxLockBtn').onclick = (e: UiEvent) => {
     [tx(on ? 'Lock all pages' : 'Unlock all pages'), () => lockFrom(0, on)]];
   // The other way round for all pages too, when some of them are in that state.
   const on = !pageLocked(v.n), other = all.some(n => pageLocked(n) === on) ? [set(!on).at(-1)] : [];
-  toolMenu(e.currentTarget as HTMLButtonElement, [...set(on), ...other]);
+  toolMenu(e.currentTarget as HTMLButtonElement, [...set(on), ...other], tx('Lock a page to protect its systems, bars and lyrics lines from changes.'));
 };
 // Finding bar numbers changes little (staves, voices and text lines stay), so a locked page only asks for a second tap.
 let barArm: any = null;   // { pages, timer } while waiting for it
@@ -1069,7 +1069,7 @@ $('#barDetectBtn').onclick = (e: UiEvent) => {
   if (barArm) { const { pages } = barArm; disarmBars(); return detectBars(pages, true); }
   const v = pageInView(); if (!v) return;
   if (pageNums().length < 2) return runBars([v.n]);
-  toolMenu(e.currentTarget as HTMLButtonElement, pageRanges(v, runBars));
+  toolMenu(e.currentTarget as HTMLButtonElement, pageRanges(v, runBars), tx('Find the bars and their numbers in the systems.'));
 };
 $('#barOffBtn').onclick = () => { if (barSel) { barSel = null; renderStaves(); } else uncountedBars(); };
 // Point preview (dashed markers on each staff): of the selected point, of every point, or off; remembered on this
@@ -1077,7 +1077,7 @@ $('#barOffBtn').onclick = () => { if (barSel) { barSel = null; renderStaves(); }
 $('#ptPrevBtn').onclick = (e: UiEvent) => {
   const all = ptPrevAll(), one = !all && ls.get('ptPreview', true);
   const set = (o: any, al: any) => () => { ls.set('ptPreview', o); ls.set('ptPrevAll', al); syncPtPrev(); if (piece) renderDots(); };
-  toolMenu(e.currentTarget as HTMLButtonElement, [[tx('Selected point'), set(true, false), one], [tx('All points'), set(true, true), all], [tx('Off'), set(false, false), !all && !one]]);
+  toolMenu(e.currentTarget as HTMLButtonElement, [[tx('Selected point'), set(true, false), one], [tx('All points'), set(true, true), all], [tx('Off'), set(false, false), !all && !one]], tx('Show where a point will be highlighted on the staves and in the lyrics.'));
 };
 function syncPtPrev() {
   setTool($('#ptPrevBtn'), tx('Preview') + ' ▾');
@@ -1089,10 +1089,10 @@ $('#stDetectBtn').onclick = (e: UiEvent) => {
   const v = pageInView(); if (!v) return;
   const run = (every: any[]) => detectStaves(every, every.length === 1);
   if (pageNums().length < 2) return run([v.n]);
-  toolMenu(e.currentTarget as HTMLButtonElement, pageRanges(v, run, detectTry.has(piece.id + ':' + v.n) ? tx('This page again ({n})', { n: v.n + 1 }) : null));
+  toolMenu(e.currentTarget as HTMLButtonElement, pageRanges(v, run, detectTry.has(piece.id + ':' + v.n) ? tx('This page again ({n})', { n: v.n + 1 }) : null), tx('Find systems, bars and lyrics automatically. Locked pages are skipped.'));
 };
 $('#stShowBtn').onclick = (e: UiEvent) => toolMenu(e.currentTarget as HTMLButtonElement, [['clef', tx('Staff labels')], ['lyr', tx('Lyrics labels')], ['bars', tx('Bar numbers')]]
-  .map(([k, l]) => [l, () => { ls.set('stShow.' + k, !stShow(k)); syncPdfBar(); }, stShow(k), true]));
+  .map(([k, l]) => [l, () => { ls.set('stShow.' + k, !stShow(k)); syncPdfBar(); }, stShow(k), true]), tx('Choose the labels to show on the pages.'));
 // Page › the list of pages with their locks; a tap jumps there.
 function jumpPage(n: number) {
   const pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!pg) return;
@@ -1102,7 +1102,7 @@ $('#ctxPagesBtn').onclick = (e: UiEvent) => {
   const v = pageInView(); if (!v) return;
   const nums = pageNums(), free = nums.filter(n => !pageLocked(n) && n !== v.n), next = free.find(n => n > v.n) ?? free[0];
   const row = (n: number) => { const s = h('span', { class: 'pgrow' + (pageLocked(n) ? ' lk' : '') }); s.innerHTML = `<svg class="ti" aria-hidden="true"><use href="#i-${pageLocked(n) ? 'lock' : 'unlock'}"/></svg>`; s.append(tx('Page {n}', { n: n + 1 }), h('small', {}, pageLocked(n) ? tx('locked') : tx('unlocked'))); return s; };
-  toolMenu(e.currentTarget as HTMLButtonElement, [...(next != null ? [[tx('Next unlocked: page {n}', { n: next + 1 }), () => jumpPage(next)]] : []), ...nums.map(n => [row(n), () => jumpPage(n), n === v.n])]);
+  toolMenu(e.currentTarget as HTMLButtonElement, [...(next != null ? [[tx('Next unlocked: page {n}', { n: next + 1 }), () => jumpPage(next)]] : []), ...nums.map(n => [row(n), () => jumpPage(n), n === v.n])], tx('Tap a page to go to it.'));
 };
 // This page / From this page on / All pages, for tools that can work on a range: fn(pages).
 function pageRanges(v: any, fn: any, one?: string | null | undefined, all = tx('All pages')) {
@@ -1126,11 +1126,13 @@ $('#ptMoreBtn').onclick = (e: UiEvent) => {
   items.push([tx('Margins'), () => { staffEdit = false; setMode('margins'); }]);
   toolMenu(e.currentTarget as HTMLButtonElement, items);
 };
-function toolMenu(btn: HTMLButtonElement, items: any[]) {
+// desc: one or two sentences above the choices that say what the tool does (Dan).
+function toolMenu(btn: HTMLButtonElement, items: any[], desc = '') {
   if ($('#toolMenu')) return closeToolMenu();
-  const m = h('div', { class: 'pl-menu', role: 'menu', id: 'toolMenu' },
+  const m = h('div', { class: 'pl-menu', role: 'menu', id: 'toolMenu', ...(desc && { 'aria-describedby': 'toolDesc' }) },
+    desc ? h('p', { class: 'pl-desc', id: 'toolDesc' }, desc) : null,
     // [label, fn, on, multi]: on true/false = a choice of several (ticked when on); multi = each ticked by itself, the menu stays open.
-    items.map(([label, fn, on, multi]) => h('button', { class: 'pl-mi' + (on ? ' on' : ''), role: on == null ? 'menuitem' : multi ? 'menuitemcheckbox' : 'menuitemradio', ...(on != null && { 'aria-checked': String(!!on) }),
+    ...items.map(([label, fn, on, multi]) => h('button', { class: 'pl-mi' + (on ? ' on' : ''), role: on == null ? 'menuitem' : multi ? 'menuitemcheckbox' : 'menuitemradio', ...(on != null && { 'aria-checked': String(!!on) }),
       onclick: (e: UiEvent) => { if (multi) { const b = e.currentTarget; (b as HTMLElement).setAttribute('aria-checked', String((b as HTMLElement).classList.toggle('on'))); } else closeToolMenu(); fn(); } }, label)));
   if (items.length > 8) m.style.maxHeight = '60vh';
   document.body.append(m);

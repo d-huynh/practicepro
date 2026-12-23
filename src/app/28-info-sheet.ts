@@ -20,18 +20,19 @@ function copyItems() {
    that file on its own. A trim row's bar shows the kept part with two handles; drag them, or play and tap
    "Start here" / "End here". Times are kept to the millisecond. */
 const pv: any = { el: null, id: null, url: null, stopAt: null, raf: 0, views: new Set() };
-async function pvLoad(id: string) {
+async function pvLoad(id: string, again = false): Promise<boolean> {
   if (pv.id === id && pv.el) return true;
   pvStop();
-  const m = await idb.get('media', id); let u = null;
+  const m = await idb.get('media', id); let u = null, online = false;
   if (m?.blob) u = URL.createObjectURL(m.blob);
   else if (piece?.src?.k) { const b = await sealedBlob(id); if (b) u = URL.createObjectURL(b); }
-  else u = remoteUrl(id);
+  else { u = remoteUrl(id); online = !!u; }
   if (!u) { toast(tx('This audio isn’t on this device.')); return false; }
   const el = new Audio(); el.preload = 'auto'; el.src = u;
   pv.el = el; pv.url = u; pv.id = id; pv.stopAt = null;
   for (const ev of ['play', 'pause', 'ended', 'loadedmetadata', 'seeked']) el.addEventListener(ev, pvPaint);
   if (el.readyState < 1) await new Promise(r => { el.addEventListener('loadedmetadata', r, { once: true }); el.addEventListener('error', r, { once: true }); setTimeout(r, 8000); });
+  if (online && el.error && !again && await movedOnline()) { pvStop(); return pvLoad(id, true); }
   return true;
 }
 function pvStop() {
@@ -884,12 +885,22 @@ function scrollCtl() {
   const cur = ls.get('scrollSpeed', 'normal'), seg = h('div', { class: 'segctl', role: 'radiogroup', 'aria-label': tx('Scroll speed') });
   for (const [k, l] of [['slow', tx('Slow')], ['normal', tx('Normal')], ['fast', tx('Fast')]])
     seg.append(h('button', { type: 'button', role: 'radio', 'aria-selected': k === cur ? 'true' : 'false', onclick: (e: UiEvent) => { ls.set('scrollSpeed', k); [...seg.children].forEach(b => b.setAttribute('aria-selected', b === e.currentTarget ? 'true' : 'false')); } }, l));
-  const opt = (k: string, title: string, sub: string) => { const c = h('input', { type: 'checkbox', id: 'opt-' + k }); c.checked = ls.get(k, false); c.onchange = () => ls.set(k, c.checked);
+  const opt = (k: string, title: string, sub: string, more?: HTMLElement) => { const c = h('input', { type: 'checkbox', id: 'opt-' + k }); c.checked = ls.get(k, false); c.onchange = () => { ls.set(k, c.checked); if (more) more.hidden = !c.checked; };
     return h('label', { class: 'opt', for: 'opt-' + k }, h('div', null, h('b', null, title), h('span', { class: 'muted' }, sub)), c); };
+  const pct = (k: string, dflt: number, min: number, max: number, label: string, val: string) => {
+    const r = h('input', { type: 'range', id: 'opt-' + k, min, max, step: 5, value: ls.get(k, dflt) }), v = h('span', { class: 'small', style: 'min-width:9.5em;text-align:right' });
+    const show = () => { v.textContent = tx(val, { n: r.value }); r.setAttribute('aria-valuetext', v.textContent!); };
+    r.oninput = () => { ls.set(k, +r.value); show(); }; show();
+    return h('div', null, h('label', { for: 'opt-' + k, class: 'small' }, label), h('div', { class: 'range-row' }, r, v));
+  };
+  const driftSet = h('div', { style: 'padding:0 12px' },
+    pct('scrollDriftFrom', DRIFT_FROM, 10, 70, tx('Start drifting'), '{n}% of the time left'),
+    pct('scrollDriftPast', DRIFT_PAST, 0, 70, tx('Drift past the next point'), '{n}% of the screen'));
+  driftSet.hidden = !ls.get('scrollDrift', false);
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Scroll speed')), seg,
     ...(!piece || isPages() || compPages() ? [h('span', { class: 'lbl2' }, tx('Zoomed-in score (trying out)')),
-      opt('scrollAlong', tx('Scroll along the system'), tx('When the music up to the next point is wider than the screen, the page moves along with it')),
-      opt('scrollDrift', tx('Drift to the next point'), tx('Moves slowly sideways shortly before the next point, then quickly the rest of the way'))] : []));
+      opt('scrollAlong', tx('Scroll along the system'), tx('When the next point or the end of the system is off the screen, the page moves along with the music')),
+      opt('scrollDrift', tx('Drift to the next point'), tx('Moves slowly sideways shortly before the next point, then quickly the rest of the way'), driftSet), driftSet] : []));
 }
 async function removeTrack(id: string) {
   const rt = piece.tracks.find(t => t.id === id); if (rt) releaseOwner(rt);
