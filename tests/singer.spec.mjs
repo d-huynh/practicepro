@@ -2,6 +2,8 @@
 import { test, expect, start, inApp, openSong, openExample, stored, song, EXAMPLE } from './helpers.mjs';
 
 const now = page => inApp(page, 'nowMs()');
+// One tap on the step button; the next one comes after the jump is done (Safari still gives the old time until then).
+const step = (page, dir) => inApp(page, `new Promise(ok => { const done = () => setTimeout(ok, 50); audio.addEventListener('seeked', done, { once: true }); setTimeout(done, 1000); viewStep(${dir}); })`);
 
 test.describe('at home, with the audio', () => {
   test('a singer’s own part opens', async ({ page }) => {
@@ -54,9 +56,9 @@ test.describe('in rehearsal, without sound', () => {
     await expect(page.locator('#viewRow')).toBeVisible(); await expect(page.locator('#playBtn')).toBeHidden();
     expect(await inApp(page, 'viewSrc')).toBe(true);
     const seen = [await now(page)];
-    for (let i = 0; i < 4; i++) { await inApp(page, 'viewStep(1)'); seen.push(await now(page)); }
+    for (let i = 0; i < 4; i++) { await step(page, 1); seen.push(await now(page)); }
     expect(seen).toEqual([...new Set(seen)].sort((a, b) => a - b));
-    await inApp(page, 'viewStep(-1)'); expect(await now(page)).toBeLessThan(seen[4]);
+    await step(page, -1); expect(await now(page)).toBeLessThan(seen[4]);
     await inApp(page, 'setViewOnly(false)'); await expect(page.locator('#playBtn')).toBeVisible();
   });
   test('view only works when the audio is not on the device', async ({ page }) => {
@@ -64,7 +66,7 @@ test.describe('in rehearsal, without sound', () => {
     await page.evaluate(async id => { const p = await PP.idb.get('pieces', id); for (const t of p.tracks) await PP.idb.del('media', t.id); PP.ls.set('viewOnly', true); }, EXAMPLE);
     await openExample(page);
     await expect(page.locator('.page canvas').first()).toBeVisible();
-    const a = await now(page); await inApp(page, 'viewStep(1)'); expect(await now(page)).toBeGreaterThan(a);
+    const a = await now(page); await step(page, 1); expect(await now(page)).toBeGreaterThan(a);
   });
 });
 
