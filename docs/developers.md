@@ -1,0 +1,43 @@
+# Notes for developers
+
+PracticePro is a static PWA served by GitHub Pages. Music and scores never go in this repository: shared playlists live in a Cloudflare R2 bucket under random names (see [online-storage.md](online-storage.md)).
+
+## What is where
+
+- App: `index.html`, `app.css`, `settings.js` (settings and their defaults), `src/app/` (player, editor, library; built into `app.js`), `format.js` (piece format), `cloud.js` (playlists for singers), `sw.js` (offline), `config.js` (R2 public URL)
+- Online storage (admin): `admin.html` + `admin.js`, a separate page that singers never load
+- Libraries are vendored in `vendor/` (fflate 0.8.2, PDF.js 3.11.174) so the app works offline.
+
+## Languages
+
+The app and the Publishing page are in English, German and Ukrainian. Settings › Language picks one; Automatic follows the browser and falls back to English.
+
+All translations live in one file, `i18n.js`. Each entry is `'English text': { de: '…', uk: '…' }`; edit the `de` / `uk` values, keep `{placeholders}` and the voice-part letters and text-format words (`[Verse 1]`, `## Tracks` …) as they are. The comment at the top of `i18n.js` explains plurals, how to add a language, and how to mark a new string in the code (`tx('…')`, `txn('…', n)` for counts). A string with no entry stays English.
+
+## Settings and defaults
+
+All settings and their defaults are in one file, `settings.js`. Only values that differ from the default are stored, so changing a default there reaches everyone who never changed that setting. To set something back for everyone, add a step such as `{ to: 2, reset: ['staffFollow'] }` at the end of `UPDATES` in that file; every device runs it once. Singers can do it themselves under Settings › **Reset to defaults…**, for one group or for everything. Language, voices, songs, playlists and storage keys are never part of a reset.
+
+## Source files
+
+The app's program is in `src/app/*.ts` (TypeScript). The files are pieces of one script: they are joined in name order into `app.js` and share one scope, so there are no imports. The types they share are in `src/globals.d.ts`. Everything else (`index.html`, `app.css`, `cloud.js`, `format.js`, `i18n.js`, `sw.js` …) is used as it is.
+
+`npm install` once, then `npm run build`. It checks all types and builds the site into `_site/`. Built files are never committed: there is no `app.js` or `version.js` in this repository.
+
+## Preview version (`/next/`, switched off)
+
+A second copy of the app, for trying risky changes with songs of its own. To publish it, set `PREVIEW: 'on'` at the top of `.github/workflows/pages.yml`; `'off'` takes it down again. While it is off, a preview installed on a phone still opens, with its songs, but gets no updates.
+
+The build always makes it, in `_site/next/`, from the same source, and the tests always run on it. It has its own storage names (see `tools/build.mjs`), because both versions share the browser's storage for the site, and it can't upload. **Copy my songs** copies the app's songs into it; nothing goes back.
+
+## Tests
+
+`npm test` builds the site and runs the app in a real browser (Playwright). Files in `tests/expected/` hold what the timing, point and text logic returned before the code migration; a difference there means songs are read or changed differently. After each push GitHub runs them again, also in Safari's engine as an iPhone (`IPHONE=1`).
+
+## Releasing
+
+Push to `main`. GitHub checks the types, builds the site and publishes it (`.github/workflows/pages.yml`; Settings › Pages › Source is **GitHub Actions**). If the build fails, the version that is online stays.
+
+The build writes `version.js`: the version is the time of the last commit that changed the app, is shown at the bottom of the library and names the offline copy. It also holds a hash of every app file: phones switch to a new version only when all its files are downloaded and match. A new app file must be added to the lists in `tools/build.mjs`.
+
+To go back to an earlier state, `git revert` the commits and push. Phones take it like any update. The last version before the move to TypeScript is commit `9b1303a`.
