@@ -570,7 +570,10 @@ async function systemsOf(n: number, level = 0) {
   const ownTilt = (sy: any, lv: any) => {
     const d = leftover(g.straight.g, sy, x0, x1); if (Math.abs(d) < 0.00175) return lean(sy, t);
     const own = findSystems(sheared(g, cx, t + d), x0, x1, lv).find((o: any) => o.length === sy.length && o.every((st: any, i: number) => Math.abs((st.t + st.b) - (sy[i].t + sy[i].b)) < 2 * st.sp));
-    return lean(own || sy, t + d);
+    // Its lines may bend instead of lean: then the second reading can miss where a staff starts, and bars with it. It
+    // counts only when it finds as much as the first.
+    const asGood = own && own.every((st: any, i: number) => st.lx <= sy[i].lx + st.sp) && (own[0].edges?.length || 0) >= (sy[0].edges?.length || 0);
+    return lean(asGood ? own : sy, t + d);
   };
   // Looser tries only add: systems found with stricter settings stay, looser ones fill the gaps between them.
   let systems = find(DETECT_LEVELS[0]);

@@ -136,6 +136,20 @@ test.describe('preparing a song', () => {
     expect(await inApp(page, `JSON.stringify(piece.anchors)`)).toBe(times);
     await page.locator('#doneBtn, #editBtn').first().click(); await expect(page.locator('.btime')).toHaveCount(0);
   });
+  test('the same bars are found when the page is drawn a little lighter, darker or softer', async ({ page }) => {
+    // Browsers draw a PDF page slightly differently; Safari's engine once lost a bar this way.
+    await start(page); await openExample(page);
+    await page.locator('#editBtn').click();
+    const found = await inApp(page, `(async () => {
+      const g0 = await pageGray(0), { w, h, gray } = g0, c = cropOf(piece.score, 0), out = [];
+      for (const f of [i => gray[i] + 12, i => gray[i] - 12, i => (gray[i] + gray[Math.min(gray.length - 1, i + w)]) / 2]) {
+        sysCache.clear(); grayKeep = { k: piece.id + ':0:' + c.l + ':' + c.r, g: { w, h, gray: Uint8Array.from(gray, (_, i) => Math.max(0, Math.min(255, f(i)))) } };
+        out.push(JSON.stringify((await systemsOf(0)).systems.map(s => [s.length, s[0].edges.length - 1])));
+      }
+      return out;
+    })()`);
+    for (const f of found) expect(f + '\n').toMatchSnapshot('example-systems.json');
+  });
   test('a tilted system has leaning boxes, and a point belongs to the system it stands in at its x', async ({ page }) => {
     await start(page); await openExample(page);
     await page.locator('#editBtn').click();
