@@ -1816,6 +1816,7 @@ const S = {
   'Another name': { de: 'Anderer Name', uk: 'Інша назва' },
   'e.g. C2 or Solo': { de: 'z. B. C2 oder Solo', uk: 'напр. C2 або Solo' },
   'It gets a button above the player. A letter, such as B, is a rehearsal letter.': { de: 'Er bekommt eine Taste über dem Player. Ein Buchstabe wie B ist ein Übungsbuchstabe.', uk: 'Він отримає кнопку над програвачем. Літера, як-от B, — це репетиційна літера.' },
+  'No timed point stands in this bar, so the button starts at its estimated time, about {t}.': { de: 'In diesem Takt steht kein Punkt mit Zeit. Die Taste startet deshalb bei seiner geschätzten Zeit, etwa {t}.', uk: 'У цьому такті немає точки з часом, тому кнопка починає з його приблизного часу, близько {t}.' },
   'No timed point stands in this bar yet, so the button plays from the point before it.': { de: 'In diesem Takt steht noch kein Punkt mit Zeit. Die Taste spielt deshalb ab dem Punkt davor.', uk: 'У цьому такті ще немає точки з часом, тому кнопка грає від точки перед ним.' },
   'Sharps or flats': { de: 'Vorzeichen', uk: 'Знаки' },
   'Major or minor': { de: 'Dur oder Moll', uk: 'Мажор чи мінор' },

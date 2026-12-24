@@ -28,13 +28,14 @@ function navBuild() {
 }
 // The sections marked on bars of the score (23a-bar-times), put among those of the text by time. One that the text has too, by
 // name, is left out; one that starts together with a section of the text shares its button ("Chorus · B").
-// near: no point stands in the bar, so a tap plays from the point before it.
+// near: no point stands in the bar and its time can't be estimated, so a tap plays from the point before it. An estimated
+// start (est) counts as together with a section of the text up to 0.7 s from it.
 function navBars() {
   const { sv } = viewsOf(piece); if (!sv || piece.noViews) return;
   const names = new Set(navSecs.map((x: any) => x.name.toLowerCase())), text = navSecs.slice();
   for (const b of barSectionTimes(sv, curPart())) {
     const { disp: name, short } = secInfo(b.s); if (names.has(name.toLowerCase())) continue;
-    const twin = b.t == null ? null : text.find((x: any) => x.t != null && Math.abs(x.t - b.t!) < 60);
+    const twin = b.t == null ? null : text.find((x: any) => x.t != null && Math.abs(x.t - b.t!) < (b.est ? 700 : 60));
     if (twin) { twin.name += ' · ' + name; twin.short += '·' + short; twin.both = true; continue; }
     const from = b.t ?? b.near ?? -1, k = navSecs.findIndex((x: any) => x.t != null && x.t > from);
     navSecs.splice(k < 0 ? navSecs.length : k, 0, { name, short, raw: b.s, lines: [], segs: [], bar: b, t: b.t, near: b.near });

@@ -4,7 +4,8 @@
    later bar has its own. s: a section or rehearsal letter starts at the bar ("Verse 2", "#B"), see barSections.
 
    Estimated times (Bar or Systems › Show, off by default; Dan 2026-12-23) are worked out from the bars Detect found and
-   the points that have a time. They are only shown in Edit: never stored, never used as timings. */
+   the points that have a time. They are shown in Edit, and a section marked on a bar without a point starts at one (Dan
+   2026-12-25): never stored, never used as timings of points or lines. */
 const METERS = ['2/4', '3/4', '4/4', '2/2', '6/8', '9/8', '12/8'], BEATS = [0.5, 1, 1.5, 2];
 const parseMeter = (s: unknown) => { const m = /^\s*(\d{1,2})\s*\/\s*(1|2|4|8|16)\s*$/.exec(String(s ?? '')); return m && +m[1] > 0 ? { n: +m[1], d: +m[2], q: +m[1] * 4 / +m[2] } : null; };
 // The note a tempo usually counts in: the dotted quarter in 6/8, the half in 2/2, else the quarter (the eighth in 3/8).
@@ -259,7 +260,8 @@ function barSections(sc: Score | null | undefined): BarSection[] {
   return out;
 }
 // When they start in the recording: at the first timed point in the bar, once for each time through. Without a point there
-// t stays empty and near is the time of the last point before the bar (the estimated bar times are never used as timings).
+// it is the bar's estimated time (est; Dan 2026-12-25). Without that either (a single point and no tempo, say) t stays empty
+// and near is the time of the last point before the bar.
 function barSectionTimes(sv: View, part: Parts) {
   const sc = sv.score, secs = barSections(sc); if (!secs.length) return [];
   const same = new Map<number, number[]>(), pos = (x: { n: number; si: number; i: number }) => x.n * 1e6 + x.si * 1e3 + x.i;
@@ -270,9 +272,13 @@ function barSectionTimes(sv: View, part: Parts) {
     let i = 0; while (i + 2 < b!.length && a.pt[0] >= b![i + 1] - 0.15 * (b![i + 2] - b![i + 1])) i++;   // as barAtPoint
     return [{ t: a.t, x: a.pt[0], p: pos({ n, si: same.get(n)![pageSystems(sc, n).indexOf(sy!)], i }) }];
   }).sort((a, b) => a.t - b.t);
-  return secs.flatMap((s): (BarSection & { t?: number; near?: number })[] => {
+  let bt: ReturnType<typeof barTimes> | null = null;
+  return secs.flatMap((s): (BarSection & { t?: number; est?: boolean; near?: number })[] => {
     const p = pos(s), t = at.filter((a, k) => { const o = at[k - 1]; return a.p === p && !(o?.p === p && (a.x > o.x + 0.005 || a.t - o.t < 2000)); }).map(a => a.t);
     if (t.length) return t.map(t => ({ ...s, t }));
+    bt ??= barTimes(sc, viewAnchors(piece, sv).filter(a => forPart(a, part, null)), trackLen(piece.tracks.find(x => x.id === activeTrack)) || Infinity);
+    const est = bt.est[bt.bars.findIndex(o => o.n === s.n && o.si === s.si && o.i === s.i)] || [];
+    if (est.length) return est.map(e => ({ ...s, t: e.t, est: true }));
     const before = at.reduce<typeof at[0] | null>((m, a) => a.p < p && (!m || a.p > m.p || (a.p === m.p && a.x > m.x)) ? a : m, null);
     return [{ ...s, near: before?.t }];
   });

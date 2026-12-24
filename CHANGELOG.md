@@ -10,7 +10,7 @@ The newest changes are on top.
 - To try out: the score can fade to the next system instead of scrolling there. Choose **Fade** or **Fade sideways** in Settings, under Scrolling.
 - For editors: **Crop** on the **Page** tab hides the ugly edges of scanned pages. **Align pages** does it for you and lines up the staves, so the music has the same place and size on every page. Your file stays as it is.
 - Tap the version at the bottom of the library to see what's new.
-- For editors: tap a bar on the score to say that a section or a rehearsal letter starts there. It gets a button above the player, also in songs without text. You can set the key of a bar too.
+- For editors: tap a bar on the score to say that a section or a rehearsal letter starts there. It gets a button above the player, also in songs without text; without a point in that bar, it starts at an estimated time. You can set the key of a bar too.
 
 **Changed**
 

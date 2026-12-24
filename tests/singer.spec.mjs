@@ -204,7 +204,9 @@ test.describe('preparing a song', () => {
     await page.locator('#doneBtn, #editBtn').first().click();
     await expect(page.locator('#navTabs .navtab', { hasText: 'Solo' })).toBeVisible();
     const secs = await inApp(page, `navSecs.map(x => [x.name, x.t ?? null, x.near ?? null])`), at = n => secs.find(s => s[0] === n);
-    expect(at('A')[1]).toBe(first.t); expect(at('B')[1]).toBe(later.t); expect(at('Solo')[1]).toBeNull(); expect(at('Solo')[2]).toBeGreaterThanOrEqual(first.t); expect(at('Solo')[2]).toBeLessThanOrEqual(later.t);
+    expect(at('A')[1]).toBe(first.t); expect(at('B')[1]).toBe(later.t); expect(at('Solo')[1]).toBeGreaterThan(first.t); expect(at('Solo')[1]).toBeLessThan(later.t); expect(at('Solo')[2]).toBeNull();
+    // The estimate is for the button only: nothing is stored.
+    expect(await inApp(page, `JSON.stringify(PPF.mapJSON(piece)).includes('"est"')`)).toBe(false);
     await page.locator('#navTabs .navtab', { hasText: 'B' }).first().click();
     await expect.poll(() => inApp(page, 'nowMs()')).toBeGreaterThanOrEqual(later.t);
   });
@@ -216,8 +218,12 @@ test.describe('preparing a song', () => {
       piece.score = { ...pdf, points: [.12, .55, .75].map((x, i) => ({ id: 'q' + i, page: 0, pt: [x, .15] })), systems: { 0: ${JSON.stringify(sys)} } };
       piece.anchors = [0, 10000, 15000].map((t, i) => ({ t, page: 0, pt: [[.12, .55, .75][i], .15], pid: 'q' + i }));
       piece.alt = { score: { kind: 'lyrics', text: '[Verse 1]\\none\\n\\n[Chorus]\\ntwo', breaks: [] }, anchors: [{ t: 0, line: 1, ch: 0 }, { t: 10000, line: 4, ch: 0 }] };
-      piece.split = false; vCache = null; altMd = null; navBuild(); return navSecs.map(x => [x.name, x.short, x.t ?? null, x.near ?? null]); })()`);
-    expect(got).toEqual([['Verse 1', 'V1', 0, null], ['A', 'A', null, 0], ['Chorus · B', 'C·B', 10000, null]]);
+      piece.split = false; vCache = null; altMd = null; const list = () => { navBuild(); return navSecs.map(x => [x.name, x.short, x.t ?? null, x.near ?? null]); }, all = list();
+      piece.anchors = piece.anchors.slice(0, 1); return [all, list().find(x => x[0] === 'A')]; })()`);
+    const [all, alone] = got, a = all[1][2];
+    expect(all).toEqual([['Verse 1', 'V1', 0, null], ['A', 'A', a, null], ['Chorus · B', 'C·B', 10000, null]]);
+    // Bar 2 has no point: its estimated time, between the points around it. One point and no tempo: no estimate.
+    expect(a).toBeGreaterThan(3000); expect(a).toBeLessThan(7000); expect(alone).toEqual(['A', 'A', null, 0]);
   });
   test('the same bars are found when the page is drawn a little lighter, darker or softer', async ({ page }) => {
     // Browsers draw a PDF page slightly differently; Safari's engine once lost a bar this way.

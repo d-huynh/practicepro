@@ -18,7 +18,7 @@
   const other = $derived(x.m && !METERS.includes(x.m) ? x.m : '');
   let bpm = $state<HTMLInputElement>()!;
   // Section: a pick closes the sheet.
-  const names = barSectionNames(last), hasTime = $derived(now(() => barSectionTimes(viewsOf(piece).sv!, '').some(o => o.n === x.n && o.si === x.home && o.i === x.i && o.t != null)));
+  const names = barSectionNames(last), start = $derived(now(() => barSectionTimes(viewsOf(piece).sv!, '').find(o => o.n === x.n && o.si === x.home && o.i === x.i)));
   const setSec = (s: string | undefined) => { if (s) s = barSectionName(s); setBarMark({ s: s || undefined }); closeSheet(); };
   // Key: read off the score by its number of sharps or flats.
   const pair = $derived(KEY_TABLE.find(p => p.some(k => k.en === x.key))), minor = $derived(!!pair && pair[1].en === x.key);
@@ -40,7 +40,7 @@
 <div class="field"><span class="lbl2">{tx('A section starts at this bar')}</span>
   <Segment class="wrap" label={tx('Section')} items={names.map((s: string): [string, string] => [s, labelDisp(s)])} value={x.sec} onpick={setSec} />
   <label class="small" for="barSec" style="display:flex;gap:8px;align-items:center">{tx('Another name')}<input type="text" id="barSec" maxlength="40" placeholder={tx('e.g. C2 or Solo')} value={x.sec && !names.includes(x.sec) ? labelDisp(x.sec) : ''} autocomplete="off" style="flex:1;min-width:0" onchange={e => { if (e.currentTarget.value.trim()) setSec(e.currentTarget.value); }}></label></div>
-<span class="muted small">{tx('It gets a button above the player. A letter, such as B, is a rehearsal letter.')}{#if x.sec && !hasTime}{' ' + tx('No timed point stands in this bar yet, so the button plays from the point before it.')}{/if}</span>
+<span class="muted small">{tx('It gets a button above the player. A letter, such as B, is a rehearsal letter.')}{#if start?.est}{' ' + tx('No timed point stands in this bar, so the button starts at its estimated time, about {t}.', { t: fmt(start.t!, true) })}{:else if start && start.t == null}{' ' + tx('No timed point stands in this bar yet, so the button plays from the point before it.')}{/if}</span>
 {#if x.sec}<button type="button" class="btn" onclick={() => setSec(undefined)}>{tx('Remove from this bar')}</button>{/if}
 {:else if what === 'key'}
 <div class="field"><span class="lbl2">{tx('Sharps or flats')}</span>
