@@ -20,6 +20,7 @@ export { default as NewPlaylist } from './NewPlaylist.svelte';
 export { default as Offline } from './Offline.svelte';
 export { default as OpenPlaylist } from './OpenPlaylist.svelte';
 export { default as Password } from './Password.svelte';
+export { default as PartsToggles } from './PartsToggles.svelte';
 export { default as PickParts } from './PickParts.svelte';
 export { default as Playback } from './Playback.svelte';
 export { default as PlaylistNote } from './PlaylistNote.svelte';

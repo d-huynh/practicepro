@@ -503,7 +503,7 @@ test.describe('the voice picker', () => {
   });
   test('one tap picks a voice, More adds others', async ({ page }) => {
     await start(page); await openSong(page, song());
-    await inApp(page, `(window.got = [], showSheet('x', UI.PartsToggles, { value: '', onchange: v => got.push(v) }))`);
+    await inApp(page, `(window.got = [], showSheet('x', UI.PartsToggles, { value: '', onChange: v => got.push(v) }))`);
     await k(page, 'S').click(); await k(page, 'T').click(); await k(page, 'SA').click(); await k(page, 'more').click(); await k(page, 'B').click(); await k(page, 'T').click(); await k(page, '').click();
     expect(await page.evaluate(() => window.got)).toEqual(['S', 'T', 'SA', 'SAB', '', '']);
   });
