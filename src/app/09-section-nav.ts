@@ -27,7 +27,7 @@ function navBuild() {
   // Start time of each section in what is playing now (this verse, this voice part).
   const vc = verses(), fwd = vc && vc.md === md && vc.v > 0 ? vc.map.fwd : null;
   const an = src.an, r = routeSegs(an, md, fwd), p = textPart(), secOf = new Map();
-  navSecs.forEach((x: any, k: any) => x.segs.forEach((i: any) => secOf.set(i, k)));
+  navSecs.forEach((x: any, k: any) => x.segs.forEach((i: number) => secOf.set(i, k)));
   an.forEach((a, k) => { const sk = secOf.get(r[k]); if (sk == null || !forPart(a, p, md)) return; const x = navSecs[sk]; if (x.t == null || a.t < x.t) x.t = a.t; });
   // "[Chorus = Ch]" once: every later [Chorus] gets the same short name.
   const own = new Map(); for (const l of md.labels) if (l && /=/.test(l)) { const si = secInfo(l); own.set(si.disp.toLowerCase(), si.short); }
@@ -105,7 +105,7 @@ function navLayout() {
   const sum = (a: any[]) => a.reduce((x: any, y: any) => x + y, 0);
   // A plain row over the full width: buttons as wide as their stretch of the bar (`len`) when that fits on screen;
   // otherwise room goes to full names first, then to the sections by how long they last.
-  const plainRow = (len?: number[] | undefined) => {
+  const plainRow = (len?: number[]) => {
     const gaps = 2 + 6 * (bs.length - 1), least = short.map(v => Math.max(NAV_MIN, v)), long = least.map((v, i) => Math.max(v, len?.[i] || 0));
     const w = [...(sum(long) + gaps <= tabs.clientWidth ? long : least)]; let left = tabs.clientWidth - gaps - sum(w);
     bs.map((_, i) => i).sort((a, b) => (full[a] - w[a]) - (full[b] - w[b])).forEach(i => { const need = full[i] - w[i]; if (need > 0 && need <= left) { w[i] = full[i]; left -= need; } });
@@ -117,22 +117,22 @@ function navLayout() {
   if (tabs.hidden || !navOn('align') || !d || !seek.offsetWidth || !bs.length) { if (!tabs.hidden && bs.length) plainRow(); return; }
   const W = seek.offsetWidth - 16, off = seek.getBoundingClientRect().left - tabs.getBoundingClientRect().left + 8;
   const n = bs.length, slot = (a: any[]) => a.map((v: number) => Math.max(NAV_MIN, v + NAV_GAP)), roomy = sum(slot(full)) <= W, min = slot(roomy ? full : short), at = navSecs.map((x: any) => x.t != null && x.t < d ? x.t / d * W : null);
-  const timed = at.flatMap((v: any, i: any) => v == null ? [] : [i]); if (!timed.length) return plainRow();
+  const timed = at.flatMap((v: any, i: number) => v == null ? [] : [i]); if (!timed.length) return plainRow();
   // Comfortable: its position bar is short (speed and time sit beside it), so when the full names don't all fit above
   // it the buttons become a plain row over the full width instead of starting halfway and drifting off their marks. Longer
   // sections still get the wider buttons.
   if (dock.classList.contains('skin-large') && !roomy) {
-    const len = bs.map(() => 0); timed.forEach((i: any, q: any) => { len[i] = Math.max(0, (at[timed[q + 1]] ?? W) - at[i]!); });
+    const len = bs.map(() => 0); timed.forEach((i: number, q: any) => { len[i] = Math.max(0, (at[timed[q + 1]] ?? W) - at[i]!); });
     return plainRow(len);
   }
   const room = (i: number, j: number) => { let r = 0; for (let k = i; k < j; k++) r += min[k]; return r; };   // full-size buttons i … j-1
   const first = timed[0], last = timed[timed.length - 1], x = new Array(n), w = [...min];
-  timed.forEach((i: any, q: any) => { x[i] = q ? Math.max(at[i]!, x[timed[q - 1]] + room(timed[q - 1], i)) : at[i]; });
+  timed.forEach((i: number, q: any) => { x[i] = q ? Math.max(at[i]!, x[timed[q - 1]] + room(timed[q - 1], i)) : at[i]; });
   // Short sections at the end of the song: move back inside the bar when all timed sections fit in it.
   if (room(first, last + 1) <= W) for (let q = timed.length - 1, end = W; q >= 0; q--) {
     const i = timed[q]; x[i] = Math.min(x[i], end - (q === timed.length - 1 ? min[i] : room(i, timed[q + 1]))); end = x[i];
   }
-  timed.forEach((i: any, q: any) => {
+  timed.forEach((i: number, q: any) => {
     const next = timed[q + 1] ?? n, end = next < n ? x[next] : W;
     w[i] = Math.max(min[i], end - x[i] - room(i + 1, next));
     for (let k = i + 1; k < next; k++) x[k] = x[k - 1] + w[k - 1];
@@ -201,7 +201,7 @@ function navSnap(ms: number) {
 }
 function navTick(t: number) {
   if (!navSecs.length || manualOn()) return;
-  let k = -1, bt = -1; navSecs.forEach((x: any, i: any) => { if (x.t != null && x.t <= t + 50 && x.t >= bt) { bt = x.t; k = i; } });
+  let k = -1, bt = -1; navSecs.forEach((x: any, i: number) => { if (x.t != null && x.t <= t + 50 && x.t >= bt) { bt = x.t; k = i; } });
   if (k === navCur) return; navCur = k;
   document.querySelectorAll<HTMLElement>('.navtab, .navmap-b, svg.navlines path').forEach(b => b.classList.toggle('on', +(b as HTMLElement).dataset.k! === k));
   const cur = document.querySelector<HTMLElement>('.navtab.on'); if (cur) { const p = $('#navTabs'), l = cur.getBoundingClientRect().left - p.getBoundingClientRect().left + p.scrollLeft; if (l < p.scrollLeft || l + (cur as HTMLElement).offsetWidth > p.scrollLeft + p.clientWidth) p.scrollTo({ left: p.classList.contains('aligned') && l >= navBase && l + (cur as HTMLElement).offsetWidth <= navBase + p.clientWidth ? navBase : l - 40, behavior: 'smooth' }); }

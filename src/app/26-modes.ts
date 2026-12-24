@@ -39,7 +39,7 @@ function syncRecUi() {
 }
 // With the recording row hidden, Undo for time changes sits in the player bar once there is something to undo.
 function syncUndoIco() { $('#undoIco').hidden = !canRec() || recOn || !undoStack.length; }
-function setMode(m: string, silent?: boolean | undefined) {
+function setMode(m: string, silent?: boolean) {
   if (m === 'sync') autoTidy(renameOldPartTags);
   if (m !== 'sync') commitLyricEdits(); else if (rawTa?.isConnected) applyRaw();
   if (m === 'breaks' && piece.score?.kind !== 'lyrics') m = 'practice';
@@ -89,7 +89,7 @@ $('#editBtn').addEventListener('click', () => {
 });
 // Timings panel (Edit mode): every timing with nudges; tap the time to hear it.
 let tpOpen = false, tpT = 0;
-function tpLabel(a: any) {
+function tpLabel(a: Anchor) {
   if (a.page != null) { const pts = points(), k = a.pid ? pts.findIndex(q => q.id === a.pid) : -1; return k >= 0 ? tx('Point {n} · page {page}', { n: k + 1, page: a.page + 1 }) : tx('Page {page} spot', { page: a.page + 1 }); }
   return anchorLabel(a);
 }
@@ -171,7 +171,7 @@ function tpShow(r: any, i: number) {
   }
   if (!r.pa && !r.la) toast(tx('This timestamp is not linked yet. Use 🔗 to link it.'));
 }
-function tpEdit(r: any, op: string, v?: string | undefined) {
+function tpEdit(r: any, op: string, v?: string) {
   const { lv, sv, lmd } = tpRows(), pts = sv?.score.points || [];
   const lList = lv ? viewAnchors(piece, lv) : null, pList = sv ? viewAnchors(piece, sv) : null;
   piece.loose = piece.loose || [];
@@ -220,7 +220,7 @@ function tpAdd() {
   const row = [...$('#tpList').children].find(x => +x.dataset.t === t); row?.scrollIntoView({ block: 'nearest' }); row?.querySelector('.lnk')?.removeAttribute('hidden');
   toast(tx('Added a timestamp at {time}. Link it to a line or point with 🔗.', { time: fmt(t, 1) }));
 }
-function tpFollow(force?: boolean | undefined) {
+function tpFollow(force?: boolean) {
   if (!tpOpen || $('#tpanel').hidden) return;
   const list = $('#tpList'), t = nowMs(); let cur = null;
   for (const r of list.children) if (r.dataset.t != null && +r.dataset.t <= t + 30) cur = r;

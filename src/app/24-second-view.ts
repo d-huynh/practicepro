@@ -134,7 +134,7 @@ async function drawCompPdf(tok: number) {
   await drawPages(compPdf, Math.max(240, compMain.clientWidth - 32) * compZoom * (+compEl.style.getPropertyValue('--fit') || 1), () => tok === compToken && !!compPdf, () => compTick(nowMs(), true));
 }
 function compAnchors() { const a = piece.alt!.anchors || []; for (let i = 1; i < a.length; i++) if (a[i].t < a[i - 1].t) { a.sort((x, y) => x.t - y.t); break; } return a; }
-function compTick(t: number, force?: boolean | undefined) {
+function compTick(t: number, force?: boolean) {
   if (piece && videoShown() && Math.floor(t / 1000) !== Math.floor(ytMs / 1000)) setYtLink(t, tx('Same spot as the track. Embedded playback needs the hosted app.'));
   if (!splitOn() || compMain.hidden) return;
   const a = compAnchors(); let lo = 0, hi = a.length - 1, i = -1;
@@ -218,7 +218,7 @@ function otherPick(e: UiEvent): OtherPick {
   if (b) { const cls = '.' + b.classList[0]; return { cls, i: [...compEl.querySelectorAll(cls)].indexOf(b) }; }
   let row: Node | null = e.target; while (row && row.parentNode !== compEl) row = row.parentNode;
   if (!row || (row as HTMLElement).classList.contains('virt') || e.target.closest('.gtag')) return null;
-  const cp = (document as any).caretPositionFromPoint?.(e.clientX, e.clientY), r = cp ? null : (document as any).caretRangeFromPoint?.(e.clientX, e.clientY);
+  const cp = document.caretPositionFromPoint?.(e.clientX, e.clientY), r = cp ? null : document.caretRangeFromPoint?.(e.clientX, e.clientY);
   const node = cp ? cp.offsetNode : r?.startContainer, off = cp ? cp.offset : r?.startOffset;
   return node && row.contains(node) ? { node, off } : null;
 }

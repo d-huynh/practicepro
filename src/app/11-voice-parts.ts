@@ -27,7 +27,7 @@ const partsName = (l: any[]) => { l = sortParts(l); return l.length === 1 ? part
 // Versions before 2026-12-23 don't know S3 … B3, mezzo and baritone and drop them. They are stored with their part beside
 // them (['BR', 'B']), so an older version still sees a bass track; read back, the extra letter goes again.
 const newCode = (c: string) => /^.[3MR]$/.test(c);
-const readParts = (l: any[]) => sortParts(l).filter((c: string, _: any, all: any[]) => c.length > 1 || !all.some(x => newCode(x) && x[0] === c));
+const readParts = (l: any[]) => sortParts(l).filter((c: string, _, all: any[]) => c.length > 1 || !all.some(x => newCode(x) && x[0] === c));
 const storeParts = (l: any[]) => sortParts([...l, ...l.filter(newCode).map(c => c[0])]);
 // Divisi in a name: "Tenor 1", "T2", "Bass II", "Sopran1" give T1, T2, B2, S1; "Mezzo" and "Baritone" AM and BR.
 function divOf(name: string) {
@@ -45,7 +45,7 @@ function divOf(name: string) {
 // Voice parts named by a track or video name; "T + B" or "S1 + Tutti" (as the app writes them) give several.
 function nameParts(name: string) {
   const n = String(name || '').trim();
-  if (/^(?:tutti|mezzo|baritone|[satb][123]?)(?:\s*\+\s*(?:tutti|mezzo|baritone|[satb][123]?))+$/i.test(n)) return sortParts(n.split('+').map(x => { x = x.trim().toUpperCase(); return ({ TUTTI: 'F', MEZZO: 'AM', BARITONE: 'BR' } as any)[x] || x; }));
+  if (/^(?:tutti|mezzo|baritone|[satb][123]?)(?:\s*\+\s*(?:tutti|mezzo|baritone|[satb][123]?))+$/i.test(n)) return sortParts(n.split('+').map(x => { x = x.trim().toUpperCase(); return ({ TUTTI: 'F', MEZZO: 'AM', BARITONE: 'BR' })[x] || x; }));
   const k = partOf(n); return k ? [divOf(n) || k] : [];
 }
 // A track's voice parts: chosen in Info › Tracks (an empty list = none), else read from its name.
@@ -54,7 +54,7 @@ const trackParts = (t: Track | undefined) => Array.isArray(t?.parts) ? readParts
 // The stored order (piece.tracks) is not changed.
 const VOICE_ORDER = ['F', ...PART_CODES.filter(c => c !== 'F' && c !== 'P')];
 const voiceRank = (codes: any[]) => { if ((codes || []).includes('P')) return VOICE_ORDER.length + 1; const r = (codes || []).map((c: string) => VOICE_ORDER.indexOf(c)).filter((i: number) => i >= 0); return r.length ? Math.min(...r) : VOICE_ORDER.length; };
-const byVoice = (list: Track[], partsOf = trackParts) => (list || []).map((x: any, i: any) => ({ x, i, r: voiceRank(partsOf(x)) })).sort((a: any, b: any) => a.r - b.r || a.i - b.i).map((o: any) => o.x);
+const byVoice = (list: Track[], partsOf = trackParts) => (list || []).map((x, i) => ({ x, i, r: voiceRank(partsOf(x)) })).sort((a: any, b: any) => a.r - b.r || a.i - b.i).map((o: any) => o.x);
 // The voices the singer picked in Settings, in their order (Dan 2026-12-23): the first is the main one, the next ones are
 // for songs that have nothing for it. ['F'] = all parts. myPart and myDiv hold the first one as versions before
 // 2026-12-23 read it; when they say something else (changed in such a version), they win.
@@ -76,7 +76,7 @@ const trackName = (t: Track) => t.label || stripExt(t.name!);   // as stored: fo
 // For display: the name "Pronunciation" (stored in English) shows in the app's language.
 const trackLabel = (t: Track | undefined) => t!.label === PART_NAMES.P ? tx(PART_NAMES.P) : trackName(t!);
 const isPron = (t: any) => trackParts(t).includes('P');
-const firstTrack = (p: any) => p.tracks.find((t: any) => !isPron(t)) || p.tracks[0];
+const firstTrack = (p: Piece) => p.tracks.find((t: any) => !isPron(t)) || p.tracks[0];
 // Split a file name like "Ave Verum - Bass.mp3" into its voice part (B) and the title without it ("Ave Verum").
 // Only a part word at the very start or end is taken off; plain spaces count as a separator only for S/A/T/B words,
 // so a title such as "O Come All" keeps its last word.

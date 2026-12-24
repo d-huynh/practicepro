@@ -14,7 +14,7 @@ function markSoon(root: any, a: any, k: number, sc: Score | null | undefined) {
 function lightRow(el: HTMLElement, whole: boolean) {
   if (!el) return; el.classList.add('cur');
   const row = el.closest<HTMLElement>('.line'); if (!row) return;
-  row.querySelectorAll<HTMLElement>('.seg.jl, .seg.jr').forEach((sg: any) => sg.classList.remove('jl', 'jr'));
+  row.querySelectorAll<HTMLElement>('.seg.jl, .seg.jr').forEach((sg) => sg.classList.remove('jl', 'jr'));
   if (!whole) return;
   const lit = [...row.querySelectorAll<HTMLElement>('.seg')].filter(sg => !sg.closest<HTMLElement>('.jpart.other'));
   lit.forEach((sg, i) => { sg.classList.add('cur'); if (i) sg.classList.add('jl'); if (i < lit.length - 1) sg.classList.add('jr'); });   // square inner corners: one band
@@ -27,7 +27,7 @@ const TOGETHER = 1000;
 // Every part at once (the full mix, or no voice picked): parts also come in one after the other ("[S+A] …", then
 // "[T+B] …" three seconds later). A line then stays lit until one of its own voices starts another line, or until
 // any voice has started two more lines (its singers are simply resting by then).
-function litWith(a: any, i: number, md: TextModel, r: any) {
+function litWith(a: Anchor[], i: number, md: TextModel, r: any) {
   const out: number[] = [], lead = md.segs[r[i]]; if (!lead || lead.fin) return out;
   const p = textPart(), off = offTrackLines(md), tag = (x: Anchor) => { const v = anchorParts(x, md); return v === 'SATB' ? '' : v; };
   const last = new Map([[tag(a[i]), a[i].t]]);   // per voice tag, only its latest line counts
@@ -50,7 +50,7 @@ function litTop(els: any, cs: number, also: any[], box: HTMLElement) {
   const near = also.filter((k: any) => { const d = y0 - y(k); return d > 0 && d < box.clientHeight * 0.4; });
   return els[near.length ? Math.min(cs, ...near) : cs];
 }
-function highlight(force?: boolean | undefined) {
+function highlight(force?: boolean) {
   if (!piece || !piece.score) return;
   const a = piece.anchors; let cur = curIdx >= 0 ? a[curIdx] : null;
   if (piece.score.kind === 'lyrics') {
@@ -129,7 +129,7 @@ function ptPhraseEnd(i: number) {
 }
 // Whether point n comes later on the same system as c. With the staves known, the two may sit on different staves of
 // it (one tapped on the soprano, the next on the bass); without them, only about the same height counts.
-function laterOnSystem(c: any, n: any, sc: Score | null | undefined) {
+function laterOnSystem(c: Point, n: Point, sc: Score | null | undefined) {
   if (!c?.pt || !n?.pt || n.page !== c.page || !(n.pt[0] > c.pt[0])) return false;
   if (Math.abs(n.pt[1] - c.pt[1]) < 0.04) return true;
   // Both have to sit on it: systemAt also takes a point well above or below, which can belong to a system not detected.
@@ -142,7 +142,7 @@ function laterOnSystem(c: any, n: any, sc: Score | null | undefined) {
 const followOk = new Map();
 function letFollow(...boxes: undefined[]) { for (const b of boxes.length ? boxes : [main, compMain, $('#tpList')]) followOk.set(b, Date.now() + 400); }
 const viewHeld = (box = main) => !!piece && mode !== 'practice' && audio.paused && Date.now() > (followOk.get(box) || 0);
-function follow(el: HTMLElement, horiz?: boolean | undefined, pt?: any, box = main, endX = null, band: Band | null = null) {
+function follow(el: HTMLElement, horiz?: boolean, pt?: number[] | null, box = main, endX = null, band: Band | null = null) {
   if (ls.get('follow') === 'off' || viewHeld(box)) return;
   if (box === main && scoreEl.isContentEditable && scoreEl.contains(document.activeElement)) return;
   // Editing the page itself (Staves, Margins, Edit points): while paused the view stays where the editor put it

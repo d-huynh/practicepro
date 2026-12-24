@@ -7,7 +7,7 @@ function sources() {
   if (videoOnly()) return byVoice(getVideos(piece), v => nameParts(v!.name!)).map(v => ({ id: v.id, label: v.name, parts: nameParts(v.name), cur: v.id === curVideo().id }));
   return byVoice(piece.tracks.filter(t => viewOn() || !missing.includes(t.id))).map(t => ({ id: t.id, label: trackLabel(t), parts: trackParts(t), cur: t.id === activeTrack, offline: !!piece.src && !streamed.has(t.id), own: ownerOf(t) !== null }));
 }
-function switchView(noRender?: boolean | undefined) {
+function switchView(noRender?: boolean) {
   commitLyricEdits();
   if (!piece.alt?.score) return;
   prevOn = false;
@@ -54,7 +54,7 @@ function renderTracks() {
 // nodes between the compact row (#progCompact) and the large one (#progLarge), so no state or
 // listener is duplicated. Large: speed left of the position bar, time stays right of it; track
 // picker left of the transport row, transport centred, loop at the right end (Edit: record right of Play); bigger section buttons.
-function setBarSkin(skin: any) { ls.set('barSkin', skin); applyBarSkin(); }
+function setBarSkin(skin: string) { ls.set('barSkin', skin); applyBarSkin(); }
 function applyBarSkin() {
   const large = ls.get('barSkin') === 'large';
   $('#dock')?.classList.toggle('skin-large', large);
@@ -75,8 +75,8 @@ function applyBarSkin() {
   navMarks(); navSoon();   // the section buttons have another size and another bar to line up with
 }
 function skinPreview(large: boolean) {
-  const g = (x: number, y: number, w: number, h2: number, r: any, op?: number | undefined) => `<rect x="${x}" y="${y}" width="${w}" height="${h2}" rx="${r}" fill="currentColor"${op ? ` opacity="${op}"` : ''}/>`;
-  const circ = (cx: number, cy: number, r: any) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="currentColor"/>`;
+  const g = (x: number, y: number, w: number, h2: number, r: number, op?: number) => `<rect x="${x}" y="${y}" width="${w}" height="${h2}" rx="${r}" fill="currentColor"${op ? ` opacity="${op}"` : ''}/>`;
+  const circ = (cx: number, cy: number, r: number) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="currentColor"/>`;
   const body = large
     ? g(2, 8, 7, 5, 2) + g(13, 8.5, 36, 4, 2, .3) + g(53, 8, 9, 5, 2, .5) + g(1, 30, 7, 5, 2, .5) + circ(16, 32.5, 4.5) + circ(32, 32.5, 9) + circ(48, 32.5, 4.5) + g(56, 30, 7, 5, 2, .5)
     : g(4, 6, 56, 4, 2, .3) + g(4, 20, 6, 6, 2) + g(13, 20, 6, 6, 2) + circ(26, 23, 6) + g(33, 20, 6, 6, 2) + g(42, 20, 6, 6, 2) + g(50, 21, 10, 4, 2, .5);

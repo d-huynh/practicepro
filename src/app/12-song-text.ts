@@ -71,14 +71,14 @@ function parseLyricLines(lyr: any[]) {
     return joined && s ? s + ' |' : s;
   });
   r.text = lines.join('\n');
-  r.anchors.sort((a: any, b: any) => a.t - b.t);
+  r.anchors.sort((a: Anchor, b: any) => a.t - b.t);
   return r;
 }
 // In written text a section without words has a line "—" that carries its time and point: "[Intro]" then "0:05 —"
 // (or its first bar or key line does: "0:05 [#1]"). The app keeps them on the section's own line, so they go there before
 // the text is read: "0:05 [Intro]". old: the model of the text before the change. In a section that had no words then,
 // what stands before the first words typed also goes to the label; applyRawText moves it on to those words.
-function foldDashes(rows: any[], old?: any) {
+function foldDashes(rows: any[], old?: TextModel) {
   const CODES_RE = new RegExp(String.raw`^\s*(?:(?:(?:[SATB](?:\+?[SATB]){0,3}=)?` + TS + String.raw`|@(?:\d{1,3}|-))(?=\s|$)\s*)*`);
   const cut = (x: any) => { const c = x.match(CODES_RE)[0]; return [c.trim(), x.slice(c.length).trim()]; };
   const p = rows.map(cut), kind = (i: number) => lineKind(p[i][1])?.type, out = rows.slice(), drop = new Set(), nth = new Map(), was = new Map();
@@ -102,7 +102,7 @@ function foldDashes(rows: any[], old?: any) {
     if (!c && !has) { const j = word >= 0 ? word : mark; if (j >= 0 && p[j][0] && (j === word || [...p[j][1].matchAll(MARK_RE)].some(x => ['bar', 'key'].includes(markOf(x[1])?.k!)))) { c = p[j][0]; out[j] = p[j][1]; } }
     if (c && !has) out[i] = c + ' ' + t;
   }
-  return out.filter((_: any, i: any) => !drop.has(i));
+  return out.filter((_: any, i) => !drop.has(i));
 }
 function fmtTs(ms: number) {
   const ds = Math.round(ms / 100), s = Math.floor(ds / 10), dec = ds % 10;
@@ -124,7 +124,7 @@ function parsePower(src: string) {
   const addVideo = (t: string) => {
     const um = t.match(/((?:https?:\/\/)?(?:www\.|m\.)?(?:youtu\.be|youtube\.com)\/\S+)/i), id = um && youtubeId(um[1]);
     if (!id) { r.bad.push(t); return; }
-    if (r.videos.some((v: any) => v.id === id)) return;
+    if (r.videos.some((v: Video) => v.id === id)) return;
     const name = t.replace(um[1], '').replace(/^[\s\-*•]+/, '').replace(/[\s:–—\-|]+$/, '').trim();
     r.videos.push({ kind: 'youtube', id, url: /^https?:/i.test(um[1]) ? um[1] : 'https://' + um[1], name: name || 'Video ' + (r.videos.length + 1) });
   };
@@ -183,7 +183,7 @@ function pieceToPower(p: Piece) {
     if (!lv.score!.links && isLinked(p)) for (const [k, i] of linkMaps(viewsOf(p).sv!, lv.score!, md).jumps) linkAt.set(k, i + 1);   // older songs keep the link on the point
     for (const a of ownOnly(lv.anchors).sort(byT)) { const k = segOf(a, md); if (k >= 0 && !(a.auto && a.t === 0)) own.set(k, (own.get(k) || '') + (a.parts ? a.parts.split('').join('+') + '=' : '') + fmtTs(a.t) + ' '); }
     // Each line's own times ("T+B=0:12" for some parts), then "@N" / "@-". A line that follows its point has neither: see “## Timings”.
-    const codesOf = (k: any) => (own.get(k) || '') + (linkAt.has(k) ? (linkAt.get(k) ? '@' + linkAt.get(k) : '@-') + ' ' : '');
+    const codesOf = (k: number) => (own.get(k) || '') + (linkAt.has(k) ? (linkAt.get(k) ? '@' + linkAt.get(k) : '@-') + ' ' : '');
     const LEADX = new RegExp(String.raw`^\s*[\[(]?` + TS + String.raw`[\])]?\s*`);
     md.lines.forEach((line, li) => {
       if (li >= md.realCount) return;
@@ -196,7 +196,7 @@ function pieceToPower(p: Piece) {
       const segs = md.lineSegs[li];
       if (!segs.length) { out.push(''); return; }
       let s = line.slice(0, segs[0].ch);
-      segs.forEach((seg: any, k: any) => {
+      segs.forEach((seg, k) => {
         let txt = line.slice(seg.ch, seg.end).replace(/\s+$/, '').replace(LEADX, '');
         if (segs.length === 1) { const e = txt.match(TS_END); if (e) txt = txt.slice(0, e.index); }
         s += (k ? ' | ' : '') + codesOf(seg.index) + txt;
@@ -323,7 +323,7 @@ function typedMs(v: string) {
 function tsToMs(s: string) { const p = s.split(':').map(Number); let sec = 0; for (const n of p) sec = sec * 60 + n; return sec * 1000; }
 function parseTimestamps(text: string | undefined) {
   const out: any[] = [];
-  (text || '').replace(/\r\n?/g, '\n').split('\n').forEach((line: string, i: any) => {
+  (text || '').replace(/\r\n?/g, '\n').split('\n').forEach((line: string, i) => {
     const m = line.match(TS_START) || line.match(TS_END);
     if (!m) return;
     const parts = m[1].split(':'); if (parts.slice(1).some(x => +x >= 60)) return;
@@ -341,7 +341,7 @@ const ytUrl = (id: string, ms?: number) => `https://www.youtube.com/watch?v=${id
 const getVideos = (p: Piece) => p ? (p.videos || (p.video ? [p.video] : [])) : [];
 const videoOnly = () => !!(piece && getVideos(piece).length && !piece.tracks.length);
 function curVideo() { const v = getVideos(piece), tv = !videoOnly() && v.find(x => x.track && x.track === activeTrack); if (tv) return tv; return v.find(x => x.id === piece.activeVideo) || pickMine(v, (x: any) => nameParts(x.name)) || v.find(x => !nameParts(x.name!).includes('P')) || v[0]; }
-function videosToText(vs: any[]) { return vs.map((v: any) => (v.name ? v.name + ' ' : '') + (v.url || ytUrl(v.id))).join('\n'); }
+function videosToText(vs: any[]) { return vs.map((v: Video) => (v.name ? v.name + ' ' : '') + (v.url || ytUrl(v.id))).join('\n'); }
 function parseVideoLines(text: any) {
   const out: any[] = [], bad = [];
   for (const raw of (text || '').split('\n')) {

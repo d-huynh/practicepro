@@ -2,7 +2,7 @@
 function copyVoices(n: number, si: number) {
   const src = piece.score!.systems?.[n]?.[si]; if (!src) return;
   const kinds: any = src.staves.map(s => ({ c: staffKind(s), p: s.p, dv: s.dv, vs: s.vs && [...s.vs] })); let m = 0;
-  editSystems((all: any) => { for (const sy of Object.values(all as Systems).flat()) if (sy !== src && sy.staves.length === kinds.length) { sy.staves.forEach((s: any, i: string | number) => { Object.assign(s, kinds[i]); if (!s.dv) delete s.dv; if (!s.vs) delete s.vs; else s.vs = [...s.vs]; }); m++; } });
+  editSystems((all: Systems) => { for (const sy of Object.values(all).flat()) if (sy !== src && sy.staves.length === kinds.length) { sy.staves.forEach((s, i: number) => { Object.assign(s, kinds[i]); if (!s.dv) delete s.dv; if (!s.vs) delete s.vs; else s.vs = [...s.vs]; }); m++; } });
   toast(txn('Kinds and voices copied to {n} systems.', m));
 }
 // Re-detect one system: what detection finds where it is replaces it (kinds and voices kept when the staff count
@@ -10,7 +10,7 @@ function copyVoices(n: number, si: number) {
 // Re-detecting keeps the kinds and voices a system had (set by hand, or copied), but only from a system laid out
 // the same way: as many bands, piano bands in the same places. An old wrong detection (five staves read as five
 // trebles) must not pass its labels on to the right one (S A T B + piano, also five bands).
-function keepVoices(sy: StaffSystem, o: any) {
+function keepVoices(sy: StaffSystem, o: StaffSystem | undefined) {
   if (!o || o.staves.length !== sy.staves.length || sy.staves.some((s, i) => (s.c === 'pf') !== (staffKind(o.staves[i]) === 'pf'))) return false;
   if (o.staves.every((x: Staff) => !x.p && staffKind(x) === 'tr') && sy.staves.some(s => s.p)) return false;   // nothing set: the old guess for an odd count
   sy.staves.forEach((s, i) => { s.c = staffKind(o.staves[i]); s.p = o.staves[i].p; if (o.staves[i].dv) s.dv = o.staves[i].dv; if (o.staves[i].vs) s.vs = o.staves[i].vs; });
@@ -182,7 +182,7 @@ function findBars(sys: any, dark: any, w: number, H: number, x0: number, x1: num
   // where the line through x (at the system's middle) is at row y.
   const X = (x: number, y: number) => Math.round(x - (y - my) * tilt);
   const ink = (x: number, y: number) => x >= 0 && x < w && y >= 0 && y < H && dark[y * w + x];
-  const near = (x: number, y: any) => ink(x, y) || ink(x - 1, y) || ink(x + 1, y);
+  const near = (x: number, y: number) => ink(x, y) || ink(x - 1, y) || ink(x + 1, y);
   // How much of the way from row a to row b is inked along x.
   const cover = (x: number, a: number, b: number) => { let c = 0, m = 0; for (let y = a; y <= b; y++, m++) if (near(X(x, y), y)) c++; return m ? c / m : 1; };
   const marks: any[] = [];
@@ -231,7 +231,7 @@ function findBars(sys: any, dark: any, w: number, H: number, x0: number, x1: num
   const lines5 = (A: any, x: any) => A.rows.filter((r: any) => ink(x, r) || ink(x, r - 1) || ink(x, r + 1)).length;
   const end = (A: any) => { let z = A.lx; for (let x = A.lx; x < x1 && x - z < sp * 3; x++) if (lines5(A, x) >= 4) z = x; return z; };   // specks past the staff's end don't count
   const begin = (A: any) => { let z = A.lx; for (let x = A.lx; x >= x0 && z - x < sp * 1.5; x--) if (lines5(A, x) >= 3) z = x; return A.lx - z > sp * 3 ? z : A.lx; };   // faint line ends
-  const left = mid(sys.map(begin)), right: any = mid(sys.map(end));
+  const left = mid(sys.map(begin)), right = mid(sys.map(end));
   // Lines close together are one: a double bar, a repeat sign, the final bar.
   const merged = [];
   for (const g of bars) {
@@ -332,7 +332,7 @@ function lyricCuts(systems: any, dark: any, w: number, H: number, x0: number, x1
   // Lines of words in rows a..e: rows whose ink spreads over at least half the width (the letters' middle part;
   // notes, stems, beams and hairpins cover far less), joined into runs and grown by the parts of the letters that
   // reach up and down. Returns [{ a, e }] top to bottom (rows of the page as read).
-  const textLines = (a: number, e: any, sp: number, lx: number, staffBelow: boolean, near?: any, nearCov = 0.3) => {
+  const textLines = (a: number, e: number, sp: number, lx: number, staffBelow: boolean, near?: any, nearCov = 0.3) => {
     const n = e - a + 1; if (n < 3) return [];
     const thru: any = new Uint8Array(x1 - x0);
     for (let x = x0; x < x1; x++) { let c = 0; for (let y = a; y <= e; y++) c += dark[y * w + x]; thru[x - x0] = c > n * 0.6; }
@@ -431,7 +431,7 @@ function lyricCuts(systems: any, dark: any, w: number, H: number, x0: number, x1
       const cand = sys.map((A: any, i: number) => { const B = sys[i + 1]; return B && !pfGap(i) ? textLines(A.b + 1, B.t - 1, A.sp, Math.max(A.lx, B.lx), true, 'any', 0.2) : []; });
       const offs = cand.flatMap((ly: any[], i: string | number) => ly.length ? [ly[0].a - sys[i].b] : []).sort((p: number, q: any) => p - q), mid = offs[offs.length >> 1];
       const ok = (i: string | number) => cand[i].length && Math.abs(cand[i][0].a - sys[i].b - mid) <= sys[i].sp;
-      if (cand.filter((_: any, i: any) => ok(i)).length >= 2) sys.forEach((A: any, i: number) => { if (ok(i)) setLy(A, sys[i + 1], cand[i]); });
+      if (cand.filter((_: any, i: number) => ok(i)).length >= 2) sys.forEach((A: any, i: number) => { if (ok(i)) setLy(A, sys[i + 1], cand[i]); });
     }
     // A staff with no words found while others of the system have some: look again, less strictly, where theirs are
     // (a voice whose line stops early, "year! ___  Oo ___", or a system whose words start after some bars' rest).
@@ -444,7 +444,7 @@ function lyricCuts(systems: any, dark: any, w: number, H: number, x0: number, x1
     });
     const L = sys[sys.length - 1], N = systems[si + 1]?.[0];
     // Lyrics under a system's last staff: text lines that follow on from it (each within 5 spaces of the one above).
-    const lastLy = (lim: any, stop: number, staffBelow?: boolean | undefined) => { const ly = []; let end = L.b; for (const t of textLines(L.b + 1, lim, L.sp, L.lx, staffBelow!)) { if (t.a - end > L.sp * 5 || t.e >= stop) break; ly.push(t); end = t.e; } if (ly.length) { L.lyr = ly; L.lyrBelow = true; } return end; };
+    const lastLy = (lim: number, stop: number, staffBelow?: boolean) => { const ly = []; let end = L.b; for (const t of textLines(L.b + 1, lim, L.sp, L.lx, staffBelow!)) { if (t.a - end > L.sp * 5 || t.e >= stop) break; ly.push(t); end = t.e; } if (ly.length) { L.lyr = ly; L.lyrBelow = true; } return end; };
     if (N) {
       const g = gapCut(dark, w, x0, x1, L, N);
       L.down = g.cut; N.up = g.cut;
@@ -453,7 +453,7 @@ function lyricCuts(systems: any, dark: any, w: number, H: number, x0: number, x1
       lastLy(N.t - 1, g.cut, true);
       return;
     }
-    const lim: any = Math.min(H - 1, L.b + L.sp * 12);
+    const lim = Math.min(H - 1, L.b + L.sp * 12);
     let low = L.b;
     for (const b of blocks(L.b + 1, lim, L.sp)) {
       if (touch(b, low, L.sp) || (b.text && b.a - low <= L.sp * 4)) low = b.e; else break;
@@ -621,7 +621,7 @@ async function detectStaves(every: number[], one: boolean) {
 // Detect bars only (Dan, 2026-12-21): re-reads the page(s) and updates each existing system's bars, without
 // touching its staff layout, kinds or voices (Detect / Re-detect system do that, and find bars too in passing).
 // Useful after a staff was moved or resized by hand, or on pieces detected before bars existed.
-async function detectBars(range: number[], force?: boolean | undefined) {
+async function detectBars(range: number[], force?: boolean) {
   const sc = piece.score, all = range.length > 1, page = range[0], every = range.filter((n: number) => pageSystems(sc, n).length);
   const pages = every.filter((n: number) => force || !pageLocked(n)), locked = every.length - pages.length;
   if (!pages.length) return toast((locked ? (all ? tx('Every page is locked.') : tx('Page {n} is locked. Tap Page › Unlock first.', { n: page + 1 })) : tx('No systems found yet. Detect them first.')), 4000);

@@ -82,7 +82,7 @@ function makeSegAudio(el0: any) {
     fire(ty);
   }
   for (const el of els) for (const ty of ['play', 'playing', 'pause', 'ended', 'seeking', 'seeked', 'timeupdate', 'durationchange', 'loadedmetadata', 'error', 'canplay', 'waiting', 'ratechange']) el.addEventListener(ty, () => onEv(el, ty));
-  const both = (k: string, v: any) => { for (const el of els) try { el[k] = v; } catch {} };
+  const both = (k: string, v: boolean) => { for (const el of els) try { el[k] = v; } catch {} };
   // The idle element may only start later without a tap once it has played (muted) during one.
   function unlock() {
     if (unlocked || !A().src) return;
