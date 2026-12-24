@@ -312,7 +312,7 @@ function applyVideoMode() {
 // "clock" stands in for the audio, so Edit can still record timings (press play, then Next at each line) and
 // practice can then follow those timings on its own.
 const SILENT = 'silent';
-let manSeg = -1, manPt: any = -1, clockURL: string | null = null, clockLen = 0;
+let manSeg = -1, manPt: any = -1, clockURL: string | null = null, clockLen = 0, clockLoad: Promise<void> | null = null;
 const noAudio = () => !!piece && !piece.tracks.length && !videoOnly();
 const manualOn = () => (noAudio() || viewOn()) && mode === 'practice' && manSeg >= 0 && audio.paused;
 function silentWav(sec: number) {
@@ -324,17 +324,21 @@ function silentWav(sec: number) {
   return new Blob([b], { type: 'audio/wav' });
 }
 // Long enough to record in Edit; in practice just past the last timing, so the bar shows the song's length.
+// One clock loads at a time: Safari's engine can freeze the page when a file is swapped while it still loads (Edit, Done tapped quickly).
 async function ensureClock() {
   if (!piece) return;
   if (!noAudio()) { if (activeTrack === SILENT) activeTrack = null; return; }
   const last = piece.anchors.reduce((m, a) => Math.max(m, a.t), 0);
   const sec = mode === 'practice' && last ? Math.ceil(last / 1000) + 10 : Math.max(600, Math.ceil(last / 1000) + 300);
   if (activeTrack === SILENT && clockLen === sec && audio.src) return renderStepRow();
-  const pos = activeTrack === SILENT ? audio.currentTime || 0 : 0;
-  if (clockURL) URL.revokeObjectURL(clockURL);
+  if (clockLoad) { await clockLoad; return ensureClock(); }
+  const pos = activeTrack === SILENT ? audio.currentTime || 0 : 0, old = clockURL;
   clockURL = URL.createObjectURL(silentWav(sec)); clockLen = sec; activeTrack = SILENT;
   audio.src = clockURL;
-  await new Promise<void>(r => { const done = () => { audio.removeEventListener('loadedmetadata', done); audio.removeEventListener('error', done); r(); }; audio.addEventListener('loadedmetadata', done); audio.addEventListener('error', done); });
+  clockLoad = new Promise<void>(r => { const done = () => { audio.removeEventListener('loadedmetadata', done); audio.removeEventListener('error', done); clearTimeout(late); r(); }, late = setTimeout(done, 3000); audio.addEventListener('loadedmetadata', done); audio.addEventListener('error', done); });
+  await clockLoad; clockLoad = null;
+  if (old) URL.revokeObjectURL(old);
+  if (activeTrack !== SILENT) return;
   applySpeed();
   if (pos) try { audio.currentTime = Math.min(pos, sec - 1); } catch {}
   updateTimes(); renderStepRow(); navSoon();
