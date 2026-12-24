@@ -1053,6 +1053,7 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 
 /* Library footer: storage note, storage size, cloud link and version, centred (version last). */
 .libfoot { text-align: center; }
+#verInfo a { color: inherit; }
 /* Cloud link + R2 key state (only when this browser has stored keys): lock icon and key name, opens Online storage. */
 .cloudfoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; }
 .keybtn { color: var(--ink); display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; font-size: .85rem; text-decoration: none; max-width: 100%; }
