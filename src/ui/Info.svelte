@@ -6,6 +6,7 @@
   import Copies from './Copies.svelte';
   import Files from './Files.svelte';
   import Follow from './Follow.svelte';
+  import Group from './Group.svelte';
   import LinkRow from './LinkRow.svelte';
   import MyNote from './MyNote.svelte';
   import MyVoices from './MyVoices.svelte';
@@ -57,7 +58,7 @@
 {#if light}
   <Notes own /><MyNote /><MyVoices note={false} /><TrackList />
   {#if vn > 1}<Verses {vn} label={tx('Verses')} mine />{/if}
-  {#if now(() => piece.score)}<Follow compact />{/if}
+  {#if now(() => piece.score)}<Group title={tx('View')}><Follow compact /></Group>{/if}
   <SectionNav />
   <Section title={tx('Edit details')} note={tx('Title, tracks, files, share')} fold="#edit" outside>{@render details()}</Section>
 {:else}{@render details()}{/if}

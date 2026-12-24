@@ -1,5 +1,6 @@
 <!-- What the section navigation shows (09-section-nav.ts), for songs with sections. -->
 <script lang="ts">
+  import Group from './Group.svelte';
   import OptCheck from './OptCheck.svelte';
   import { now, refresh } from './state.svelte';
   const opts = [
@@ -12,6 +13,6 @@
     ['hold', tx('Hold a section to loop it'), tx('Hold a section button until it buzzes')]];
 </script>
 {#if now(() => navSecs.length)}
-  <div class="field"><span class="lbl2">{tx('Navigation (trying out)')}</span>
-    {#each opts as [k, title, sub] (k)}<OptCheck id={'nav-' + k} {title} {sub} checked={now(() => navOn(k))} onchange={on => { ls.set('nav.' + k, on); navRender(); refresh(); }} />{/each}</div>
+  <Group title={tx('Navigation (trying out)')}>
+    {#each opts as [k, title, sub] (k)}<OptCheck id={'nav-' + k} {title} {sub} checked={now(() => navOn(k))} onchange={on => { ls.set('nav.' + k, on); navRender(); refresh(); }} />{/each}</Group>
 {/if}

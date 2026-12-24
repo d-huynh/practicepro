@@ -77,7 +77,8 @@ test('the message on top of the library changes the real settings and starts fol
   let s2; const news = page.locator('#libNews'), body = news.locator('.news-body');
   await expect(news.locator('summary')).toBeVisible(); await expect(body).toBeHidden();   // starts folded
   await news.locator('summary').click();
-  await expect(page.locator('#news-staffFollow')).toBeChecked(); await expect(page.locator('#news-scrollDriftFrom')).toBeHidden();
+  await expect(page.locator('#news-staffFollow')).toHaveCount(0);   // no experiment any more
+  await expect(page.locator('#news-scrollDriftFrom')).toBeHidden();
   await page.locator('#news-scrollAlong').check(); await page.locator('#news-scrollDrift').check();
   await page.locator('#news-scrollDriftFrom').fill('50');
   await body.getByRole('radio', { name: 'Fast' }).click();
