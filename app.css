@@ -191,6 +191,7 @@ button.ttl:hover { background: var(--raise); }
 /* Page wrapper: carries the page's margins (data-cl/cr/ct/cb) for follow-along; the whole page always shows. */
 .pclip { position: relative; overflow: hidden; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18); border-radius: 2px; flex: none; }
 .pclip > .page { box-shadow: none; border-radius: 0; }
+.page.turning > * { translate: var(--turn, 0) 0; }   /* the music slides to the next system, the paper stays */
 .pclip > .lbl, .page .lbl { position: absolute; right: 6px; bottom: 4px; font-size: .75rem; color: #555; background: rgba(255,255,255,.85); padding: 0 5px; border-radius: 4px; }
 .mode-sync .page { cursor: default; }
 .lyrics.editing { outline: none; caret-color: var(--accent); }

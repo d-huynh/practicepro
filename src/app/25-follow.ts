@@ -152,8 +152,10 @@ function follow(el: HTMLElement, horiz?: boolean, pt?: number[] | null, box = ma
   const v = restOf(box), to = followSpot(box, el, horiz!, pt!, v, endX, band), pk = pt ? spotKey(el.dataset.p, pt) : null;
   const same = pk != null && v.pk === pk, moved = Math.abs(to.top - v.top) > 4 || Math.abs(to.left - v.left) > 4;
   if (same && !moved) return;   // redrawn at the same point: a scroll on its way there, or ahead of it, goes on
-  const ahead = v.ahead; regrip.delete(box); v.pk = pk; v.ahead = false; rests.set(box, v);
+  const ahead = v.ahead, turn = pt && moved && ls.get('newSystem') !== 'scroll' && mode === 'practice' && newSystem(box, el, pt, v, to); regrip.delete(box); v.pk = pk; v.ahead = false; rests.set(box, v);
   if (!moved && !ahead) return;
+  if (moved && v.out) { v.top = to.top; v.left = to.left; return; }   // still fading out: it fades in at the newer point
+  if (turn) return turnTo(box, to.top, to.left);
   glide(box, to.top, to.left, ahead ? 0.6 : 1);
 }
 // Where follow-along puts a view for a point (or a text line), starting from where it rests now.
@@ -207,7 +209,8 @@ const rests = new Map(), SCROLL_MS: any = { slow: 700, normal: 380, fast: 200 };
 const stillMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const spotKey = (page: string | undefined, pt: number[]) => page + ':' + pt.join();
 const ownView = (box: HTMLElement, v: any) => Math.abs(box.scrollTop - v.y) <= 2 && Math.abs(box.scrollLeft - v.x) <= 2;
-function dropView(box: HTMLElement) { const v = rests.get(box); if (v?.anim) cancelAnimationFrame(v.anim); rests.delete(box); }
+function stopView(v: any) { if (v?.anim) cancelAnimationFrame(v.anim); if (v) { v.anim = 0; v.out = false; v.show?.(); v.show = null; } }
+function dropView(box: HTMLElement) { stopView(rests.get(box)); rests.delete(box); }
 function restOf(box: HTMLElement) {
   const v = rests.get(box); if (v && ownView(box, v)) return v;
   dropView(box);
@@ -215,7 +218,7 @@ function restOf(box: HTMLElement) {
 }
 function putView(box: HTMLElement, v: any, y: number, x: number) { box.scrollTop = v.y = y; box.scrollLeft = v.x = x; }
 function glide(box: HTMLElement, top: number, left: number, k = 1) {
-  const v = restOf(box); if (v.anim) cancelAnimationFrame(v.anim); v.anim = 0;
+  const v = restOf(box); stopView(v);
   v.top = Math.max(0, Math.min(top, box.scrollHeight - box.clientHeight)); v.left = Math.max(0, Math.min(left, box.scrollWidth - box.clientWidth));
   rests.set(box, v);
   const y0 = box.scrollTop, x0 = box.scrollLeft, dy = v.top - y0, dx = v.left - x0;
@@ -232,6 +235,44 @@ function glide(box: HTMLElement, top: number, left: number, k = 1) {
     const t = now - t0;
     putView(box, v, y0 + dy * ease(Math.min(1, t / msY)), x0 + dx * ease(Math.min(1, t / msX)));
     if (t < ms) v.anim = requestAnimationFrame(step);
+  };
+  v.anim = requestAnimationFrame(step);
+}
+
+/* ---------- Fading to the next system (experimental, Dan 2026-12-24) ---------- */
+// newSystem: 'scroll' (default), 'fade' or 'slide'. In practice, when follow-along goes to another system, the music fades
+// out, the view jumps there and the music fades in; 'slide' also moves it a little sideways. The page is the normal one,
+// so scrolling by hand and zooming stay as they are. It takes as long as a vertical scroll (scrollMsY).
+// A move within a system stays a scroll, unless it is a long one up, down or back (after scrolling by hand).
+function newSystem(box: HTMLElement, el: HTMLElement, pt: number[], v: any, to: { top: number; left: number }) {
+  if (Math.abs(to.top - v.top) > box.clientHeight * 0.25 || v.left - to.left > box.clientWidth * 0.25) return true;
+  if (v.pk == null) return false;
+  const [page, at] = v.pk.split(':'), was: any = { page: +page, pt: at.split(',').map(Number) }, now: any = { page: +el.dataset.p!, pt };
+  const sc = box === main ? piece.score : piece.alt?.score;
+  return !(was.pt[0] < pt[0] ? laterOnSystem(was, now, sc) : laterOnSystem(now, was, sc)) && !(was.page === now.page && Math.abs(was.pt[1] - pt[1]) < 0.04);
+}
+function turnTo(box: HTMLElement, top: number, left: number) {
+  const v = restOf(box); stopView(v); v.top = top; v.left = left; rests.set(box, v);
+  if (document.hidden) return putView(box, v, top, left);
+  const way = (top < box.scrollTop - 4 ? -1 : 1) * (ls.get('newSystem') === 'slide' && !stillMotion() ? Math.min(90, box.clientWidth * 0.12) : 0);
+  const ms = ls.get('scrollMsY'), msOut = ms * 0.4, msIn = ms * 0.6;
+  let pages: HTMLElement[] = [], t0 = 0;
+  // Only the pages in view: each fades on its white .pclip, so the paper itself doesn't flash.
+  const inView = () => { const m = box.getBoundingClientRect(); return [...box.querySelectorAll<HTMLElement>('.page')].filter(p => { const r = p.getBoundingClientRect(); return r.bottom > m.top && r.top < m.bottom; }); };
+  const look = (o: number, x: number) => pages.forEach(p => { p.classList.toggle('turning', !!way); p.style.opacity = String(o); p.style.setProperty('--turn', x + 'px'); });
+  v.show = () => { pages.forEach(p => { p.classList.remove('turning'); p.style.opacity = ''; p.style.removeProperty('--turn'); }); pages = []; };
+  pages = inView(); v.out = true;
+  const step = (now: number) => {
+    v.anim = 0; if (rests.get(box) !== v) return;
+    if (!ownView(box, v)) return dropView(box);
+    if (!t0) t0 = now;
+    const p = Math.min(1, (now - t0) / (v.out ? msOut : msIn));
+    if (v.out) {
+      look(1 - p, -way * p * p);
+      if (p === 1) { v.show(); putView(box, v, v.top, v.left); pages = inView(); v.out = false; t0 = now; look(0, way); }
+    } else if (p === 1) return stopView(v);
+    else look(p, way * (1 - p) ** 2);
+    v.anim = requestAnimationFrame(step);
   };
   v.anim = requestAnimationFrame(step);
 }

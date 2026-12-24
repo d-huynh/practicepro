@@ -76,6 +76,25 @@ test.describe('at home, with the audio', () => {
     expect(last(0)[1]).toBeLessThan(0.75);   // music past the next point shows before it comes
     expect(last(1)[2]).toBeLessThan(1.1);   // the end of the system is reached before the next one
   });
+  for (const how of ['fade', 'slide']) test(`the score can ${how} to the next system instead of scrolling`, async ({ page }) => {
+    // Two points on the first system, the third on one far below.
+    const pts = [[0, 0.125, 0.1], [1000, 0.5, 0.1], [2500, 0.13, 0.8]];
+    await start(page); await page.evaluate(h => PP.ls.set('newSystem', h), how);
+    const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics');
+    Object.assign(sc, { points: pts.map(([, x, y], i) => ({ id: 'q' + i, page: 0, pt: [x, y] })), systems: undefined });
+    await openSong(page, { ...p, score: sc, alt: undefined, split: false, layoutChosen: true, vstate: undefined, zoom: 1, anchors: pts.map(([t, x, y], i) => ({ t, page: 0, pt: [x, y], pid: 'q' + i })) });
+    await expect.poll(() => page.locator('.page[data-p="0"] canvas').evaluate(c => c.dataset.done), { timeout: 15000 }).toBe('1');
+    await inApp(page, `(setZoom(2), window.seen = [], (function f() { const g = scoreEl.querySelector('.page'); seen.push([curIdx, Math.round(main.scrollTop), +(g.style.opacity || 1), g.style.getPropertyValue('--turn')]); requestAnimationFrame(f); })(), 0)`);
+    await page.locator('#playBtn').click(); await expect.poll(() => now(page), { timeout: 20000 }).toBeGreaterThan(4000);
+    const seen = (await page.evaluate(() => window.seen)).filter(x => x[0] >= 1), tops = [...new Set(seen.map(x => x[1]))];
+    expect(tops).toHaveLength(2);   // one jump, nothing in between
+    expect(seen.some(x => x[2] < 1)).toBe(true); expect(seen.filter(x => x[0] === 1).every(x => x[2] === 1)).toBe(true);
+    expect(seen.some(x => parseFloat(x[3]))).toBe(how === 'slide');
+    expect(seen.at(-1).slice(2)).toEqual([1, '']);   // nothing of the fade is left
+    // By hand it scrolls as always, also while fading.
+    await inApp(page, `(turnTo(main, 0, 0), main.dispatchEvent(new Event('touchmove')), 0)`);
+    expect(await inApp(page, `[scoreEl.querySelector('.page').style.opacity, main.scrollTop]`)).toEqual(['', tops[1]]);
+  });
   test('“Tap moves only” does not start the audio', async ({ page }) => {
     await start(page); await openExample(page);
     await page.evaluate(() => PP.ls.set('tapMove', true)); await inApp(page, 'seekPlay(9000)');

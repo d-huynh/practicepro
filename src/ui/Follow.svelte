@@ -3,6 +3,7 @@
   import type { Snippet } from 'svelte';
   import Segment from './Segment.svelte';
   import Speed from './Speed.svelte';
+  import NextSystem from './NextSystem.svelte';
   import Sideways from './Sideways.svelte';
   import { now, refresh } from './state.svelte';
   let { compact, children }: { compact?: boolean; children?: Snippet } = $props();
@@ -14,6 +15,7 @@
 {@render children?.()}
 <!-- For scores: with one open, and in Settings. -->
 {#if now(() => !piece || isPages() || compPages())}
+  <NextSystem />
   <Speed />
   <div class="field sideways"><span class="lbl2">{tx('Zoomed-in score (trying out)')}</span><Sideways /></div>
 {/if}
