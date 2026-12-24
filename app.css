@@ -191,7 +191,7 @@ button.ttl:hover { background: var(--raise); }
 /* Page wrapper: carries the page's margins (data-cl/cr/ct/cb) for follow-along; the whole page always shows. */
 .pclip { position: relative; overflow: hidden; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18); border-radius: 2px; flex: none; }
 .pclip > .page { box-shadow: none; border-radius: 0; }
-.page.turning > * { translate: var(--turn, 0) 0; }   /* the music slides to the next system, the paper stays */
+.page.turning > * { translate: var(--turn, 0) var(--turn-y, 0); }   /* the music moves to the next system, the paper stays */
 /* A cropped page (sc.cut): it sits behind a window with the width all aligned pages share; only its picture is cut, so labels
    may stand in the free space beside it. --vt/--vr/--vb: how much is hidden at the top, right and bottom. */
 .pclip.cut > .page { position: absolute; overflow: visible; background: none; }

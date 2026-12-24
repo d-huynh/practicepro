@@ -175,9 +175,17 @@ function followSpot(box: HTMLElement, el: HTMLElement, horiz: boolean, pt: numbe
     const all = wholeScore(el), aT = all.top + dy - mr.top, aB = all.bottom + dy - mr.top;
     if (aB - aT <= box.clientHeight) {   // all of the score fits: nothing to scroll up or down for (Dan 2026-12-24)
       if (aT < -1 || aB > box.clientHeight + 1) top = rest.top + aT - Math.min(6, (box.clientHeight - aB + aT) / 2);
-    } else if (fm !== 'needed' || yT < mr.height * 0.12 || yB > mr.height * 0.82) {
-      top = rest.top + yM - mr.height * (fm === 'center' ? 0.5 : 0.3);
-      if (stop) { const pTop = rest.top + cr.top - mr.top, pBot = rest.top + cr.bottom - mr.top; top = Math.max(Math.min(top, pBot - mr.height + 6), pTop - 6); }
+    } else {
+      // The whole system in view when it fits; otherwise the singer's part with as much of the rest as fits (Dan 2026-12-24).
+      const H = box.clientHeight, span = systemSpan(box, el, pt), sT = span ? r.top + span[0] * r.height - mr.top : yT, sB = span ? r.top + span[1] * r.height - mr.top : yB;
+      const pad = sB - sT <= H ? Math.min(8, (H - sB + sT) / 2) : 8, seen = Math.min(sB, H) - Math.max(sT, 0);
+      const fine = !span ? yT >= mr.height * 0.12 && yB <= mr.height * 0.82 : sB - sT <= H ? sT >= -1 && sB <= H + 1 : yT >= 0 && yB <= H && seen >= H * 0.9;
+      if (fm !== 'needed' || !fine) {
+        let at = yM - H * (fm === 'center' ? 0.5 : liking(box));   // how far the view moves
+        if (span) { const a = sT - pad, b = sB - H + pad; at = Math.max(Math.min(a, b), Math.min(at, Math.max(a, b))); }
+        top = rest.top + at;
+        if (stop) { const pTop = rest.top + cr.top - mr.top, pBot = rest.top + cr.bottom - mr.top; top = Math.max(Math.min(top, pBot - mr.height + 6), pTop - 6); }
+      }
     }
     if (box.scrollWidth > box.clientWidth + 4) {
       const x = r.left + pt[0] * r.width - mr.left;
@@ -195,6 +203,27 @@ function followSpot(box: HTMLElement, el: HTMLElement, horiz: boolean, pt: numbe
   top = Math.max(0, Math.min(top, box.scrollHeight - box.clientHeight));
   left = Math.max(0, Math.min(left, box.scrollWidth - box.clientWidth));
   return { top, left };
+}
+// The system a point sits on, from its top to the bottom of the words under it (fractions of the page); null when the
+// systems aren't known or the point isn't on one.
+function systemSpan(box: HTMLElement, el: HTMLElement, pt: number[]) {
+  const sc = box === main ? piece?.score : piece?.alt?.score, sy = isSheet(sc) ? systemAt(sc, +el.dataset.p!, pt[1], pt[0]) : null; if (!sy) return null;
+  const lean = lyRise(sy.staves[0], pt[0]), a = sysTop(sy) + lean, b = Math.max(sysBot(sy), ...(sy.ly || []).map((l: any) => l.y + l.h)) + lean;
+  return pt[1] > a - 0.03 && pt[1] < b + 0.03 ? [a, b] : null;
+}
+// Where singers stop zooming (and moving the page after it) is where they like their part: its height in the view (0 = top)
+// is kept for the next systems, as far as the system allows (Dan 2026-12-24). Per view, until another song opens.
+const liked = new Map<HTMLElement, { id: string; at: number }>(), likeT = new Map<HTMLElement, number>();
+const liking = (box: HTMLElement) => { const l = liked.get(box); return l && l.id === piece?.id ? l.at : 0.3; };
+function zoomedByHand(box: HTMLElement) { clearTimeout(likeT.get(box)); likeT.set(box, window.setTimeout(() => noteLiking(box), 700)); }
+function noteLiking(box: HTMLElement) {
+  if (!piece || mode !== 'practice') return;
+  const inMain = box === main; if (Date.now() - (inMain ? lastUserScroll : compUserScroll) < 600) return zoomedByHand(box);   // still moving
+  const a = inMain ? piece.anchors : compAnchors(), c = a[inMain ? curIdx : compIdx], sc = inMain ? piece.score : piece.alt?.score;
+  const pg = c?.pt && isSheet(sc) && (inMain ? scoreEl : compEl).querySelector(`.page[data-p="${c.page}"]`); if (!pg) return;
+  const band = curStaff(c, sc), lean = band ? lyRise(band as any, c.pt![0]) : 0, b = pg.getBoundingClientRect(), y = band ? (band.top + band.bottom) / 2 + lean : c.pt![1];
+  const at = (b.top + y * b.height - box.getBoundingClientRect().top) / box.clientHeight;
+  if (at > 0.05 && at < 0.95) liked.set(box, { id: piece.id, at });
 }
 // From the top of the first page to the bottom of the last one, inside their margins.
 function wholeScore(el: HTMLElement) {
@@ -249,7 +278,8 @@ function glide(box: HTMLElement, top: number, left: number, k = 1) {
 
 /* ---------- Fading to the next system (experimental, Dan 2026-12-24) ---------- */
 // newSystem: 'scroll' (default), 'fade' or 'slide'. In practice, when follow-along goes to another system, the music fades
-// out, the view jumps there and the music fades in; 'slide' also moves it a little sideways. The page is the normal one,
+// out, the view jumps there and the music fades in; with 'slide' the old system moves up and out while it fades, and the
+// new one comes in from the left, where it starts. The page is the normal one,
 // so scrolling by hand and zooming stay as they are. It takes as long as a vertical scroll (scrollMsY).
 // A move within a system stays a scroll, unless it is a long one up, down or back (after scrolling by hand).
 function newSystem(box: HTMLElement, el: HTMLElement, pt: number[], v: any, to: { top: number; left: number }) {
@@ -262,13 +292,14 @@ function newSystem(box: HTMLElement, el: HTMLElement, pt: number[], v: any, to: 
 function turnTo(box: HTMLElement, top: number, left: number) {
   const v = restOf(box); stopView(v); v.top = top; v.left = left; rests.set(box, v);
   if (document.hidden) return putView(box, v, top, left);
-  const way = (top < box.scrollTop - 4 ? -1 : 1) * (ls.get('newSystem') === 'slide' && !stillMotion() ? Math.min(90, box.clientWidth * 0.12) : 0);
+  const way = ls.get('newSystem') === 'slide' && !stillMotion(), dx = way ? -Math.min(90, box.clientWidth * 0.12) : 0;
+  const dy = way ? (top < box.scrollTop - 4 ? 1 : -1) * Math.min(160, box.clientHeight * 0.2) : 0;   // going back: down and out
   const ms = ls.get('scrollMsY'), msOut = ms * 0.4, msIn = ms * 0.6;
   let pages: HTMLElement[] = [], t0 = 0;
   // Only the pages in view: each fades on its white .pclip, so the paper itself doesn't flash.
   const inView = () => { const m = box.getBoundingClientRect(); return [...box.querySelectorAll<HTMLElement>('.page')].filter(p => { const r = p.getBoundingClientRect(); return r.bottom > m.top && r.top < m.bottom; }); };
-  const look = (o: number, x: number) => pages.forEach(p => { p.classList.toggle('turning', !!way); p.style.opacity = String(o); p.style.setProperty('--turn', x + 'px'); });
-  v.show = () => { pages.forEach(p => { p.classList.remove('turning'); p.style.opacity = ''; p.style.removeProperty('--turn'); }); pages = []; };
+  const look = (o: number, x: number, y: number) => pages.forEach(p => { p.classList.toggle('turning', way); p.style.opacity = String(o); p.style.setProperty('--turn', x + 'px'); p.style.setProperty('--turn-y', y + 'px'); });
+  v.show = () => { pages.forEach(p => { p.classList.remove('turning'); p.style.opacity = ''; p.style.removeProperty('--turn'); p.style.removeProperty('--turn-y'); }); pages = []; };
   pages = inView(); v.out = true;
   const step = (now: number) => {
     v.anim = 0; if (rests.get(box) !== v) return;
@@ -276,10 +307,10 @@ function turnTo(box: HTMLElement, top: number, left: number) {
     if (!t0) t0 = now;
     const p = Math.min(1, (now - t0) / (v.out ? msOut : msIn));
     if (v.out) {
-      look(1 - p, -way * p * p);
-      if (p === 1) { v.show(); putView(box, v, v.top, v.left); pages = inView(); v.out = false; t0 = now; look(0, way); }
+      look(1 - p, 0, dy * p * p);
+      if (p === 1) { v.show(); putView(box, v, v.top, v.left); pages = inView(); v.out = false; t0 = now; look(0, dx, 0); }
     } else if (p === 1) return stopView(v);
-    else look(p, way * (1 - p) ** 2);
+    else look(p, dx * (1 - p) ** 2, 0);
     v.anim = requestAnimationFrame(step);
   };
   v.anim = requestAnimationFrame(step);

@@ -118,6 +118,30 @@ test.describe('at home, with the audio', () => {
     // Larger than the screen: it follows again.
     await inApp(page, `(setZoom(2), main.scrollTop = 0, 0)`); expect((await tops())[1]).toBeGreaterThan(100);
   });
+  test('the whole system is in view when it fits, otherwise the singer’s part where they like it', async ({ page }) => {
+    // Two systems of four staves; the singer is the bass, on the lowest staff.
+    const sys = y => ({ staves: ['S', 'A', 'T', 'B'].map((p, i) => ({ c: i > 1 ? 'ba' : 'tr', p, y: y + i * 0.1, h: 0.09 })) });
+    await start(page); await page.evaluate(() => PP.ls.set('myPart', 'B'));
+    const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics');
+    Object.assign(sc, { points: [{ id: 'q0', page: 0, pt: [0.15, 0.12] }, { id: 'q1', page: 0, pt: [0.15, 0.62] }], systems: { 0: [sys(0.05), sys(0.55)] } });
+    await openSong(page, { ...p, score: sc, alt: undefined, split: false, layoutChosen: true, vstate: undefined, zoom: 1, anchors: [{ t: 0, page: 0, pt: [0.15, 0.12], pid: 'q0' }, { t: 3000, page: 0, pt: [0.15, 0.62], pid: 'q1' }] });
+    await expect.poll(() => page.locator('.page[data-p="0"] canvas').evaluate(c => c.dataset.done), { timeout: 15000 }).toBe('1');
+    // Page 1 made k times as high as the view, then: where the second system (0 = top of the view, 1 = bottom) and the bass go.
+    const at = k => inApp(page, `(setZoom(Math.min(4, zoom * ${k} * main.clientHeight / scoreEl.querySelector('.page').offsetHeight)), main.scrollTop = 0, (() => {
+      const pg = scoreEl.querySelector('.page'), y0 = pg.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop, a = piece.anchors[1];
+      const top = followSpot(main, pg, true, a.pt, restOf(main), null, curStaff(a, piece.score)).top, y = f => (y0 + f * pg.offsetHeight - top) / main.clientHeight;
+      return { sys: [y(0.55), y(0.94)], bass: [y(0.85), y(0.94)], H: pg.offsetHeight / main.clientHeight }; })())`);
+    const fits = await at(2);
+    expect(fits.sys[0]).toBeGreaterThanOrEqual(0); expect(fits.sys[1]).toBeLessThanOrEqual(1);
+    // Too large for the view: the bass is in view, and the rest of the view shows its system.
+    const big = await at(5.5); expect(big.H * 0.39).toBeGreaterThan(1);
+    expect(big.bass[0]).toBeGreaterThan(0); expect(big.bass[1]).toBeLessThanOrEqual(1); expect(big.sys[1]).toBeGreaterThan(0.97);
+    // The place where the bass was left after zooming counts at the next system.
+    await inApp(page, `(liked.clear(), curIdx = 0, setZoom(0.7), main.scrollTop = 0, 0)`);
+    await expect.poll(() => inApp(page, `liked.has(main)`)).toBe(true);
+    const [want, got] = await inApp(page, `(() => { const g = scoreEl.querySelector('.page').getBoundingClientRect(), m = main.getBoundingClientRect(); return [(g.top + 0.395 * g.height - m.top) / main.clientHeight, liking(main)]; })()`);
+    expect(got).toBeCloseTo(want, 1);
+  });
   test('“Tap moves only” does not start the audio', async ({ page }) => {
     await start(page); await openExample(page);
     await page.evaluate(() => PP.ls.set('tapMove', true)); await inApp(page, 'seekPlay(9000)');
