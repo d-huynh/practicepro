@@ -4,6 +4,10 @@ The newest changes are on top.
 
 ## December 24, 2026
 
+**Added**
+
+- Where the recording plays the key or the starting note, tap it in the text or use its button above the player to hear it again. For editors: give a `[Key: G]` or `[Pitch: D4]` line a time.
+
 **Changed**
 
 - In practice, the words light up more softly than the notes, so your eye stays on the music.
