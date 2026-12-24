@@ -215,7 +215,9 @@ function lyricModel(sc: any): TextModel {
   // A line with only a bar number is a line of the section's own (shown as a dash), so the section repeats nothing, unless
   // it says "[=]" (Dan 2026-12-22).
   const isBarRow = (l: string | number) => !!marks[l] && [...lines[l].matchAll(MARK_RE)].some(x => markOf(x[1])?.k === 'bar');
-  const ownRows = (me: any) => !sameOf(me.li) && me.body.some(isBarRow);
+  // Nor does a starting note: "[Pitch: E]" is not a repeat of "[Pitch: D]".
+  const isPitch = (li: number) => secInfo(labels[li]).id === 'pitch';
+  const ownRows = (me: any) => !sameOf(me.li) && (isPitch(me.li) || me.body.some(isBarRow));
   const srcFor = (me: any) => ownRows(me) ? null : repeatOf(me);
   const repeatOf = (me: any) => { const prev = sects.filter(x => x.li < me.li && hasText(x)), nm = secInfo(me.name);
     const sm = sameOf(me.li);
@@ -263,6 +265,9 @@ function lyricModel(sc: any): TextModel {
     if (ebarOf.has(li)) { const k = byKey.get(ebarOf.get(li) + ':0'); if (k != null) byKey.set(li + ':0', k); return; }   // on the dash row
     // A line of marks only ("[m.17]", "[mf]", "[#B]") can take a time too: one seg, no point in order. Notes alone don't.
     if (marks[li] && !virt.has(li) && [...line.matchAll(MARK_RE)].some(x => { const d = markOf(x[1]); return d && d.k !== 'note' && !unseen(d.k); })) { const seg: Seg = { index: segs.length, line: li, ch: 0, end: 0, brk: false, empty: true, mark: true, text: line.trim() }; segs.push(seg); byKey.set(li + ':0', seg.index); lineSegs[li].push(seg); return; }
+    // "[Pitch: D]" right above words: the note has a time of its own, apart from the words. Like a line of marks, it is
+    // skipped while it has none.
+    if (labels[li] && !virt.has(li) && isPitch(li)) { const seg: Seg = { index: segs.length, line: li, ch: 0, end: 0, brk: false, empty: true, mark: true, text: line.trim() }; segs.push(seg); byKey.set(li + ':0', seg.index); lineSegs[li].push(seg); return; }
     if (labels[li] || partLbl[li] != null || marks[li]) return;
     const first = prefixEnd[li] || line.search(/\S/); if (first < 0) return;
     const lend = joinEnd(line) ?? line.length;

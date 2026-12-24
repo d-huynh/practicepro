@@ -233,8 +233,8 @@ function powerPreview(text: string) {
     md.order.forEach(li => {
       if (md.labels[li]) { box.append(h('div', { class: 'psect' }, ...sectBody(md, li)));
         const es = md.lineSegs[li][0]; if (!es) return;
-        const t: any = at.get(li + ':0'); if (t != null) nTimed++;
-        box.append(h('div', { class: 'pl' }, h('span', { class: 'ps' }, t != null ? h('span', { class: 'pt', text: fmtTs(t) }) : null, h('span', { class: 'eline', 'aria-label': tx('No words') }, '—'))));
+        const t: any = at.get(li + ':0'); if (t != null) nTimed++; else if (es.mark) return;
+        box.append(h('div', { class: 'pl' }, h('span', { class: 'ps' }, t != null ? h('span', { class: 'pt', text: fmtTs(t) }) : null, es.mark ? null : h('span', { class: 'eline', 'aria-label': tx('No words') }, '—'))));
         return; }
       if (md.marks[li]) { const r = markRow(md.lines[li], false, md.virt.has(li), null, null, false, noteOffAt(md, li)); if (r) box.append(r); return; }
       const segs = md.lineSegs[li];

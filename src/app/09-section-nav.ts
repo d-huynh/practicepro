@@ -14,14 +14,35 @@ function navSrc() {
   return null;
 }
 function navShort(n: string) { return secInfo(n).short; }
+// The key named on a line of tags ("[Key: G]"), and its name for a narrow button: "G", "B♭", "F♯m".
+const keyOf = (line: string): any => { for (const m of line.matchAll(MARK_RE)) { const d = markOf(m[1]); if (d?.k === 'key') return d; } return null; };
+function keyShort(v: string) {
+  const m = v.match(/^([A-H](?:is|es|s(?![a-z])|♭+|♯+)?)(.*)$/i); if (!m) return v.length <= 4 ? v : v.slice(0, 3) + '…';
+  return m[1] + (/^\s*-?\s*(?:m(?![a-z])|min|moll|мін)/i.test(m[2]) ? 'm' : '');
+}
 function navBuild() {
   navSecs = []; const src = navSrc(); if (!src || mode !== 'practice' || videoOnly()) return;
   const { md } = src; let cur: any = null; const off = offTrackLines(md);
-  for (const li of md.order) {
-    if (off.has(li)) { if (md.labels[li]) cur = null; continue; }
-    if (md.labels[li]) { cur = { name: labelDisp(md.labels[li]), raw: md.labels[li], lines: [], segs: [] }; navSecs.push(cur); }
+  const timed = new Set(src.an.map((a: Anchor) => a.line)), hasWords = (li: number) => !!md.lineSegs[li]?.some((x: Seg) => !x.empty);
+  let words = false;   // has the section had words yet?
+  md.order.forEach((li: number, oi: number) => {
+    if (off.has(li)) { if (md.labels[li]) cur = null; return; }
+    if (md.labels[li]) { cur = { name: labelDisp(md.labels[li]), raw: md.labels[li], lines: [], segs: [] }; navSecs.push(cur); words = false; }
+    if (md.lineSegs[li]?.[0]?.mark && !timed.has(li)) return;   // a tag without a time takes part in nothing
+    const key = md.marks[li] && timed.has(li) ? keyOf(md.lines[li]) : null;
+    if (key && !md.ebarOf.has(li)) {
+      // The recording gives the key here: a stop of its own, before or after the words of the section it is written in.
+      // Between the words it stays part of the section, which would else be cut in two.
+      let more = false; for (let j = oi + 1; j < md.order.length && !md.labels[md.order[j]]; j++) if (hasWords(md.order[j])) { more = true; break; }
+      if (!words || !more) {
+        const x = { name: key.text, raw: '', short: '♪' + keyShort(key.key), lines: [li], segs: [md.lineSegs[li][0].index] };
+        if (cur && !words && more) navSecs.splice(navSecs.indexOf(cur), 0, x); else navSecs.push(x);
+        return;
+      }
+    }
+    if (hasWords(li)) words = true;
     if (cur && md.lineSegs[li]?.length) { cur.lines.push(li); cur.segs.push(...md.lineSegs[li].map((x: any) => x.index)); }
-  }
+  });
   navSecs = navSecs.filter((x: any) => x.segs.length);
   if (navSecs.length < 2) { navSecs = []; return; }
   // Start time of each section in what is playing now (this verse, this voice part).
@@ -31,7 +52,7 @@ function navBuild() {
   an.forEach((a, k) => { const sk = secOf.get(r[k]); if (sk == null || !forPart(a, p, md)) return; const x = navSecs[sk]; if (x.t == null || a.t < x.t) x.t = a.t; });
   // "[Chorus = Ch]" once: every later [Chorus] gets the same short name.
   const own = new Map(); for (const l of md.labels) if (l && /=/.test(l)) { const si = secInfo(l); own.set(si.disp.toLowerCase(), si.short); }
-  navSecs.forEach((x: any) => { x.short = /=/.test(x.raw) ? navShort(x.raw) : own.get(x.name.toLowerCase()) ?? navShort(x.raw); });
+  navSecs.forEach((x: any) => { x.short ??= /=/.test(x.raw) ? navShort(x.raw) : own.get(x.name.toLowerCase()) ?? navShort(x.raw); });
 }
 function navJump(k: string | number) {
   const x = navSecs[k], src = navSrc(); if (!x || !src) return;
