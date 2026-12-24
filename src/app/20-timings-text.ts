@@ -122,7 +122,7 @@ function applyRawText(val: string, base: string, endA: any[]) {
   const oldMd = md0, newMd = lyricModel({ text: newT.join('\n'), breaks });
   // Words typed into a section that had none: what was on its dash goes to the first of them.
   const toWords = (x: any) => {
-    if (x.line == null || x.line < 0 || !newMd.labels[x.line] || newMd.emptySec.has(x.line)) return x;
+    if (x.line == null || x.line < 0 || !newMd.labels[x.line] || newMd.lineSegs[x.line]?.length) return x;
     const sg = newMd.segs.find(q => q.line > x.line && q.line < newMd.realCount && !q.empty); if (!sg || newMd.labels.slice(x.line + 1, sg.line).some(Boolean)) return x;
     return { ...x, line: sg.line, ch: sg.ch };
   };
@@ -247,8 +247,9 @@ function commitLyricEdits() {
     let mk = null; for (const m of L.marks) if (m.pos <= off) mk = m; if (!mk && k === 0) mk = L.marks[0];
     if (mk && !oldToNew.has(mk.old) && typedSegs[n]) oldToNew.set(mk.old, typedSegs[n].index);
   });
-  // A line of words that became a line of marks ("[#5" to "[#56]") keeps its time too.
-  lines.forEach((L, i) => { const ns = newModel.lineSegs[i]?.[0], mk = L.marks[0]; if (ns?.mark && mk && !oldToNew.has(mk.old) && ![...oldToNew.values()].includes(ns.index)) oldToNew.set(mk.old, ns.index); });
+  // A line of words that became a line of marks ("[#5" to "[#56]") keeps its time too, and so does "[Pitch: D]" when the
+  // words below it are deleted.
+  lines.forEach((L, i) => { const ns = newModel.lineSegs[i]?.[0], mk = L.marks[0]; if (ns?.empty && mk && !oldToNew.has(mk.old) && ![...oldToNew.values()].includes(ns.index)) oldToNew.set(mk.old, ns.index); });
   // A section with no words keeps its time; once words are typed into it, the time goes to its first line.
   const taken = new Set(oldToNew.values());
   lines.forEach((L, i) => {

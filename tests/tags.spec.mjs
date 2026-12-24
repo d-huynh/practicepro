@@ -70,3 +70,56 @@ test('knows every key', async ({ page }) => {
   expect(await at('Eb')).toBe('Eb major,Eb minor'); expect(await at('D')).toBe('D major,D minor,Db major,D# minor');
   expect(await at('D major')).toBe(''); expect(await at('########')).toBe('');
 });
+
+// A key or a starting note that the recording plays: a time of its own, a tap to go there, a button among the sections.
+const KEYS = '[Key: G]\n[Pitch: D4]\nNote below\n[Verse 1]\n[Key: Bb minor]\nGloria in excelsis\n[Key: C]\nEt in terra\n[Key: A]\n[Chorus]\nBonae voluntatis';
+const at = (t, line) => ({ t, line, ch: 0 });
+const practice = async (page, anchors, text = KEYS) => { await start(page); await openSong(page, song({ score: { kind: 'lyrics', text, breaks: [] }, anchors })); };
+const tabs = page => page.locator('#navTabs .navtab').evaluateAll(l => l.map(b => b.title));
+
+test('a timed key or pitch is a stop of its own in practice', async ({ page }) => {
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  await practice(page, [at(1000, 0), at(2000, 1), at(3000, 2), at(4000, 4), at(5000, 5), at(6000, 6), at(7000, 7), at(8000, 8), at(9000, 10)]);
+  await expect.poll(() => tabs(page)).toEqual(['Key: G', 'Pitch: D4', 'Key: B♭ minor', 'Verse 1', 'Key: A', 'Chorus']);
+  expect(await inApp(page, 'navSecs.map(x => [x.short, x.t])')).toEqual([['♪G', 1000], ['♪D4', 2000], ['♪B♭m', 4000], ['V1', 5000], ['♪A', 8000], ['C', 9000]]);
+  for (const [what, ms] of [['Pitch D4', 2000], ['Key: G', 1000], ['Key: C', 6000]]) {
+    const el = page.locator('#score .mseg', { hasText: what }); await el.click();
+    await expect(el).toHaveClass(/\bcur\b/);
+    expect(await inApp(page, 'piece.anchors[manSeg >= 0 ? piece.anchors.findIndex(a => segOf(a) === manSeg) : curIdx].t')).toBe(ms);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('a key or pitch without a time stays as it was', async ({ page }) => {
+  await practice(page, [at(3000, 2), at(5000, 5), at(9000, 10)]);
+  await expect.poll(() => tabs(page)).toEqual(['Pitch: D4', 'Verse 1', 'Chorus']);
+  await expect(page.locator('#score .mseg')).toHaveCount(0);
+  await expect(page.locator('#score .sect', { hasText: 'Pitch' })).toHaveCount(1);
+});
+
+test('the time of a pitch above words survives edits, also in the raw text', async ({ page }) => {
+  await edit(page, KEYS);
+  await inApp(page, 'piece.anchors.push({ t: 2000, line: 1, ch: 0 }, { t: 3000, line: 2, ch: 0 }), savePiece(), renderLyrics()');
+  await expect(page.locator('#score .mline.tmark', { hasText: 'Pitch' }).locator('.gtimes')).toContainText('0:02');
+  const times = async () => (await stored(page, 'test-song')).anchors.filter(a => !a.auto).map(a => [a.t, a.line]);
+  await caret(page, 'Note below'); await type(page, ' it'); await inApp(page, 'commitLyricEdits()');
+  await expect.poll(times).toEqual([[2000, 1], [3000, 2]]);
+  await page.locator('#rawBtn').click();
+  const ta = page.locator('.rawta'); await expect(ta).toHaveValue(/0:02 \[Pitch: D4\]\n0:03 Note below it/);
+  await ta.evaluate(t => { t.value = t.value.replace('0:02 [Pitch: D4]', '0:01.5 [Pitch: E4]'); t.dispatchEvent(new Event('input')); });
+  await page.locator('#rawBtn').click();
+  await expect.poll(times).toEqual([[1500, 1], [3000, 2]]);
+  // The words go: the note keeps its time on the dash of its section.
+  await inApp(page, "(() => { const l = [...scoreEl.children].find(x => x.textContent.includes('Note below')); l.remove(); lyrDirty = true; return commitLyricEdits(); })()");
+  await expect.poll(times).toEqual([[1500, 1]]);
+  // And words typed there again leave the time with the note.
+  await inApp(page, "(() => { const r = scoreEl.querySelector('.erow'); r.lastChild.data += 'New words'; lyrDirty = true; return commitLyricEdits(); })()");
+  await expect.poll(async () => (await stored(page, 'test-song')).score.text).toContain('[Pitch: E4]\nNew words');
+  await expect.poll(times).toEqual([[1500, 1]]);
+});
+
+test('a second pitch does not repeat the words under the first', async ({ page }) => {
+  await practice(page, [at(1000, 0), at(3000, 2)], '[Pitch: D]\nNote below\n[Pitch: E]\n\n[Verse 1]\nGloria');
+  await expect(page.locator('#score')).toHaveText(/Note below(?!.*Note below)/s);
+  await expect.poll(() => tabs(page)).toEqual(['Pitch: D', 'Pitch: E', 'Verse 1']);
+});

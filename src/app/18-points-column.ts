@@ -353,7 +353,7 @@ function lineBarNums(md: TextModel) {
   const lead = (s: string) => { for (const x of s.matchAll(MARK_RE)) { if (s.slice(0, x.index).replace(MARK_RE, '').trim()) return null; const d = markOf(x[1]); if (d?.k === 'bar') return parseInt(d.text, 10); } return null; };
   for (let li = 0; li < md.realCount; li++) {
     const line = md.lines[li];
-    if (md.labels[li]) { const n = lead(md.lblMarks[li] || ''); lab = n == null ? null : { n, li }; if (lab && md.lineSegs[li]?.[0]) { out.push({ ...lab, seg: md.lineSegs[li][0].index }); lab = null; } continue; }
+    if (md.labels[li]) { const n = lead(md.lblMarks[li] || ''); lab = n == null ? null : { n, li }; if (lab && md.lineSegs[li]?.[0] && !md.lineSegs[li][0].mark) { out.push({ ...lab, seg: md.lineSegs[li][0].index }); lab = null; } continue; }
     if (md.marks[li]) { const n = lead(line), k = md.byKey.get(li + ':0'); if (n != null && k != null) { out.push({ n, li, seg: k }); lab = null; } continue; }
     (md.lineSegs[li] || []).forEach((sg: Seg, i) => { if (sg.with != null) return; const n = lead(line.slice(sg.ch, sg.end)); if (n != null) out.push({ n, li, seg: sg.index }); else if (i === 0 && lab) out.push({ ...lab, seg: sg.index }); lab = null; });
   }
@@ -492,10 +492,11 @@ function renderLyrics() {
     const line = model.lines[li], vl = model.virt.has(li);
     if (model.labels[li]) {
       prevLp = model.secVoice[li] != null ? model.secVoice[li] + model.voiceLbl[li] : null;
-      if (!ed) { scoreEl.append(marginBars(h('div', { class: 'sect' }, ...sectBody(model, li), model.secTracks[li] ? h('span', { class: 'sectfor' }, model.secTracks[li].join(', ')) : null))); const er = model.ebar.has(li) ? null : emptyRow(model, li, false, segEls); if (er) scoreEl.append(er); return; }
-      const d = h('div', { class: 'sect' + (vl ? ' virt' : '') }); fillText(d, line.trim(), true, li, 0, false);
+      if (!ed) { scoreEl.append(...sectRows(model, li, segEls, piece.anchors)); return; }
+      const own = model.lineSegs[li]?.[0]?.mark ? model.lineSegs[li][0] : null;   // "[Pitch: D]" above words: a time of its own
+      const d = own ? markRow(line, true, vl, own, segEls)! : h('div', { class: 'sect' + (vl ? ' virt' : '') }); if (!own) fillText(d, line.trim(), true, li, 0, false);
       if (!vl && (many || model.secTracks[li])) d.append(h('span', { class: 'stk', contenteditable: 'false', role: 'button', tabindex: '0', title: tx('Which tracks have this section'), 'data-li': li, 'data-raw': line.trim() }, model.secTracks[li] ? '♪ ' + model.secTracks[li].join(', ') : tx('♪ All tracks')));
-      scoreEl.append(d); const er = model.ebar.has(li) ? null : emptyRow(model, li, true, segEls); if (er) scoreEl.append(er); return;
+      scoreEl.append(d); const er = own || model.ebar.has(li) ? null : emptyRow(model, li, true, segEls); if (er) scoreEl.append(er); return;
     }
     if (model.marks[li]) { const r = ed ? (model.ebarOf.has(li) ? ebarRow(model, li, segEls) : markRow(line, ed, vl, model.lineSegs[li]?.[0], segEls)) : practiceMarkLine(model, li, oi, segEls, piece.anchors); if (r) scoreEl.append(r); return; }
     if (model.partLbl[li] != null) { const pl = model.partLbl[li]; prevLp = pl + (model.voiceLbl[li] || ''); const d = h('div', { class: 'sect plabel' + (vl ? ' virt' : ''), 'data-p': pl || 'all' }); if (!ed) { scoreEl.append(partHead(model, li)); return; } d.textContent = line.trim(); if (vl) d.contentEditable = 'false'; scoreEl.append(d); return; }
@@ -618,7 +619,7 @@ function dropFilledDashes() {
   lines.forEach((L, i) => {
     if (L.emark == null) return;
     let k = i; while (k >= 0 && !md.labels[k]) k--;
-    if (!(k >= 0 && md.lineSegs[k]?.[0]?.empty)) full.add(L.emark);
+    const s0 = k >= 0 ? md.lineSegs[k]?.[0] : null; if (!s0?.empty || s0.mark) full.add(L.emark);
   });
   rows.forEach((r: any) => { const own = rowWords(r); r.classList.toggle('typed', own); r.classList.toggle('filled', !own && !r.classList.contains('dashed') && full.has(+r.dataset.seg)); });
 }

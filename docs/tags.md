@@ -12,8 +12,8 @@ What you type stays as you typed it. Names are read in English, German and Ukrai
 | `[Voice: T+B]` | `[T+B]`, `[TB]`, `[A]`, `[Tenor]`, `[All]` | Who sings | Stimme | Партія |
 | `[Bar: 17]` | `[#17]` | Bar number, shown in the left margin | Takt | Такт |
 | `[Mark: B]` | `[#B]` | Rehearsal letter. On its own line it starts a section. | Marke | Мітка |
-| `[Key: G]` | none | Key, or a key change | Tonart | Тональність |
-| `[Pitch: D]` | none | Starting note. On its own line it starts a section. | Ton | Тон |
+| `[Key: G]` | none | Key, or a key change. On its own line it can take a time (see below). | Tonart | Тональність |
+| `[Pitch: D]` | none | Starting note. On its own line it starts a section and can take a time (see below). | Ton | Тон |
 | `[Dynamic: mf]` | `[mf]` | Dynamics: `ppp` to `fff`, `mp`, `mf`, `sf`, `sfz`, `fp`, `sfp`, `rfz` | Dynamik | Динаміка |
 | `[Direction: softly]` | `[~ softly]`, `[rit.]`, `[a tempo]`, `[↑]` | A direction, in italics | Vortrag | Вказівка |
 | `[Note: Goes up a tone]` | `[! Goes up a tone]` | A note to the singers | Notiz | Примітка |
@@ -30,6 +30,24 @@ Put the cursor in a tag and a small bar says what the tag does and how to write 
 ## Picking a key
 
 After `[Key:` type one `#` for every sharp or one `b` for every flat, and tap the major or minor key: `##` offers D major and B minor, `bb` offers B♭ major and G minor. A letter such as `D` offers the keys on that note. Enter takes the first of the two.
+
+## Where the recording plays the key or the starting note
+
+Write `[Key: G]` or `[Pitch: D4]` on a line of its own and give it a time in the editor, like any other line:
+
+```
+0:02 [Key: G]
+0:05 [Pitch: D4]
+[Verse 1]
+0:09 Gloria in excelsis
+```
+
+In practice, tapping the tag plays the recording from there, and it gets a button in the section buttons (`♪G`, `♪D4`).
+
+- Without a time a `[Key: …]` line is only information: it can't be tapped, has no button, and Next skips it.
+- `[Pitch: …]` starts a section, so write it above the section name it belongs to. With words right below it, the note and the words have separate times. A second `[Pitch: …]` never repeats the words of the first.
+- A key between the words of a section can take a time and be tapped, but gets no button, so the section stays in one piece.
+- In front of words (`[Key: G] Gloria`) or after a section name, the tag has no time of its own.
 
 ## How short forms work
 

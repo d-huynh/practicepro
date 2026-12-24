@@ -43,6 +43,15 @@ function sectBody(md: TextModel, li: number) {
   if (tr) { const sp = h('span', { class: 'strail' }); fillText(sp, tr, false, li, 0, false, null, noteOffAt(md, li)); if (sp.childNodes.length) out.push(' ', sp); }
   return out;
 }
+// Practice: the header of a section, with its dash row when it has no words. A starting note above words ("[Pitch: D]") that
+// has a time lights up and can be tapped itself.
+function sectRows(md: TextModel, li: number, els: HTMLElement[], anchors: Anchor[]) {
+  const sg = md.lineSegs[li]?.[0], own = sg?.mark && anchors.some(a => a.line === li), body = sectBody(md, li);
+  const box = own ? h('span', { class: 'seg mseg', 'data-i': sg.index }, ...body) : null; if (box) els[sg.index] = box;
+  const hd = marginBars(h('div', { class: 'sect' }, ...(box ? [box] : body), md.secTracks[li] ? h('span', { class: 'sectfor' }, md.secTracks[li].join(', ')) : null));
+  const er = md.ebar.has(li) || sg?.mark ? null : emptyRow(md, li, false, els);
+  return er ? [hd, er] : [hd];
+}
 const secStem = (l: string) => secInfo(l).stem;
 // Practice: a voice label on its own line, with the marks written beside it.
 function partHead(md: TextModel, li: number) {

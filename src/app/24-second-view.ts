@@ -62,7 +62,7 @@ async function renderComp(soft?: any) {
       if (off.has(li)) return;
       if (!compModel!.joinPrev[li]) row = null;
       const line = compModel!.lines[li];
-      if (compModel!.labels[li]) { compEl.append(marginBars(h('div', { class: 'sect' }, ...sectBody(compModel!, li), compModel!.secTracks[li] ? h('span', { class: 'sectfor' }, compModel!.secTracks[li].join(', ')) : null))); const er = compModel!.ebar.has(li) ? null : emptyRow(compModel!, li, false, compSegEls); if (er) compEl.append(er); return; }
+      if (compModel!.labels[li]) { compEl.append(...sectRows(compModel!, li, compSegEls, compAnchors())); return; }
       if (compModel!.marks[li]) { const r = practiceMarkLine(compModel!, li, oi, compSegEls, compAnchors()); if (r) compEl.append(r); return; }
       if (compModel!.partLbl[li] != null) { compEl.append(partHead(compModel!, li)); return; }
       const segs = compModel!.lineSegs[li];
