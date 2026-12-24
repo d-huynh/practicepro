@@ -1,8 +1,8 @@
-/* Vector detection (experimental, Dan 2026-12-24): most scores are exported by notation programs, so their PDF holds the
+/* Vector detection (Dan 2026-12-24): most scores are exported by notation programs, so their PDF holds the
    staff lines, barlines and words themselves, with exact places. This reads them from the PDF instead of from a picture of
    the page and returns the same systems as findSystems (pixels of a page 1600 wide, same fields), so systemLayout and
    everything after it work on either. A scanned page has none of this: no systems, and the image detection is needed.
-   Only the comparison (23c-detect-compare) uses it so far; Detect itself still reads the picture. */
+   Detect uses both together (systemsOf); 23c-detect-compare shows each by itself. */
 interface VBox { l: number; r: number; t: number; b: number; }
 /** A straight level or upright line: along from a to b, at `at` across, `th` thick. */
 interface VLine { at: number; a: number; b: number; th: number }
@@ -318,6 +318,17 @@ function vectorBars(sys: any[], vs: VLine[], heads: VBox[]) {
   });
   const mid = (l: number[]) => l.sort((p, q) => p - q)[l.length >> 1];
   return barEdges(bars.map(g => g.x), mid(sys.map(A => A.lx)), mid(sys.map(A => A.rx)), sp, Math.min(...sys.map(A => A.cx)));
+}
+// What a page's own data gives, inside its margins; picture = the page is (mostly) a scan or photo.
+interface VectorFound { systems: any[][]; words: VWord[]; picture: boolean; pdf: boolean }
+const vecCache = new Map<string, VectorFound>();
+async function vectorOf(n: number): Promise<VectorFound> {
+  const e = pdfDoc?.find((t: any) => +t.pg.dataset.p === n); if (!e) return { systems: [], words: [], picture: true, pdf: false };
+  const c = cropOf(piece.score, n), k = [piece.id, e.key, n, c.l, c.r].join(':'), old = vecCache.get(k); if (old) return old;
+  let v: VectorFound = { systems: [], words: [], picture: false, pdf: true };
+  // A PDF whose drawing can't be read still has its picture.
+  try { const p = await readVectors(await e.doc.getPage(e.n)); v = { ...vectorSystems(p, c.l * p.W, c.r * p.W), picture: p.picture > 0.5, pdf: true }; } catch (err) { console.warn('vector detection', err); }
+  vecCache.set(k, v); return v;
 }
 /* One result out of both: the PDF's own data first, the picture for what it lacks (Dan 2026-12-24). Per system:
    - drawn staves win: their places are exact;

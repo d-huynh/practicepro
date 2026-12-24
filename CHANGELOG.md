@@ -1,0 +1,155 @@
+# What's new in PracticePro
+
+The newest changes are on top.
+
+## December 24, 2026
+
+**Changed**
+
+- In practice, the words light up more softly than the notes, so your eye stays on the music.
+- The app finds staves, bars and lyrics more reliably on scores that weren't scanned.
+- Menus and settings update right away when you change something.
+- Your own choices for a song, such as the verses, track, layout and zoom, stay as they are when the song gets an update.
+
+**Fixed**
+
+- Songs without a recording no longer freeze the app in Safari.
+
+## December 23, 2026
+
+**Added**
+
+- Pick your voices in order: your main voice first, then the ones to use when a song has no track for it. You can choose mezzo, baritone and up to three divisions of a voice.
+- Set how fast the score scrolls, separately for up and down and for sideways.
+- **Reset to defaults** in Settings.
+- When you have changed a song from a playlist, you see what differs and choose: keep yours, take the playlist's, or keep both.
+- For editors: a **Lyrics** tab for the lines of words on the score, meter and tempo for each bar, and estimated times for the bars.
+- For editors: help for the tag you are typing, and a key picker that goes by the number of sharps or flats.
+
+**Changed**
+
+- The score follows your voice's staff by default.
+- Highlights lean along with scores that were scanned at an angle.
+- For editors: with score and text side by side, one tap switches to the other side and selects what you tapped.
+- For editors: **Previous** and **Next** stop at every point and line, even those without a time.
+
+**Fixed**
+
+- Words that other voices sing light up on the score as soon as they start.
+
+## December 22, 2026
+
+**Added**
+
+- **View only:** use the app as a sheet music viewer, without a recording.
+- Bigger playback buttons, which are easier to reach with your thumb. You can switch back in the playback settings.
+- Choose the speed of the scrolling. When you zoom in, the score can also scroll sideways along the staff.
+- Tracks for pronunciation, listed after the voices.
+- For editors: a record button, a preview of the text as singers see it, and one timing for several lines with `[+]`.
+- For editors: type a bar number, such as `#17`, to link a line to that bar in the score.
+
+**Changed**
+
+- All lines your voice sings at the moment light up. With the full mix, the lines of all voices do.
+- Scrolling is smooth in every browser.
+- For editors: new, simpler menus for the score.
+
+**Fixed**
+
+- The app opens properly on a slow connection.
+- Messages no longer cover the playback buttons.
+- For editors: a line of text and its point in the score share one time, so they no longer overwrite each other.
+
+## December 21, 2026
+
+**Added**
+
+- **Tap moves only:** look around in a song without starting the music.
+- Tap anywhere on the score to jump there.
+- Move through the score with **Previous** and **Next**, even when a song has no timing yet.
+- Tap the app's name in the library to get the newest version.
+- For editors: the app finds the bars in a score, and shows bar numbers.
+- For editors: choose which voices sing each line of words on the score.
+- For editors: **Redo**, and full screen for working on the score.
+
+**Fixed**
+
+- The score and text stay where they are while you edit.
+
+## December 19 and 20, 2026
+
+**Added**
+
+- The words you are singing light up on the score, for the right verse.
+- A small triangle shows where you are in the words.
+- Notes for a song, and for a song in a playlist.
+
+**Changed**
+
+- The score fills the width of the screen, without the empty page margins.
+
+**Fixed**
+
+- After a pause, the score scrolls back to where you are.
+
+## December 14 to 16, 2026
+
+**Added**
+
+- Make playlists on your own device.
+- Show the key of a song, and where it changes.
+- Listen to a recording and trim it.
+
+**Changed**
+
+- Songs and playlists are together in one list, with the ones you used last on top.
+- The next spot in the score follows your voice.
+- The section buttons line up with the marks on the position bar.
+
+**Fixed**
+
+- Tapping a line that another voice sings first moves the score there too.
+
+## December 10 to 13, 2026
+
+**Added**
+
+- The app looks for playlist updates every 15 minutes, or only when you ask. It never downloads songs by itself.
+- During a long part without singing, jump to its last seconds.
+- A countdown shows when the singing starts again.
+- Follow your voice's staff in the score.
+
+**Changed**
+
+- Tap a song's title to see its details and settings.
+- Tracks are listed by voice: Tutti, S, A, T, B.
+- The back button goes back one step at a time.
+
+## December 3 to 7, 2026
+
+**Added**
+
+- The app speaks English, German and Ukrainian.
+- Playlists can be protected with a password.
+- Download the songs of a playlist with just the tracks for your voice.
+- Go back or forward 5 seconds.
+- Practice songs that have only text, without a recording.
+- Mark dynamics, bar numbers and rehearsal letters in the text.
+
+**Changed**
+
+- When you zoom in, the score also scrolls sideways to keep up with the music.
+- Playlists unfold in the library.
+
+**Fixed**
+
+- Loops keep playing while the app is in the background.
+- The app no longer asks for recordings of other voices when you already have your own.
+- The installed app opens without internet.
+
+## December 1, 2026
+
+**Added**
+
+- PracticePro is online.
+- Four color schemes to choose from in Settings.

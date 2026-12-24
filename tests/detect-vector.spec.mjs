@@ -46,6 +46,15 @@ for (const boxes of [false, true]) test(`staves, bars and words come from the PD
   expect(r.image.map(s => s.staves)).toEqual([2, 2]);
   expect(r.final).toEqual(r.vector); expect(r.from).toEqual(Array(2).fill({ staves: 'vector', bars: 'vector', words: 'vector' }));
 });
+test('Detect takes the staves, bars and words from the PDF\'s own data', async ({ page }) => {
+  await open(page, pdf()); await inApp(page, 'detectStaves([0])');
+  const sys = () => inApp(page, 'piece.score.systems[0].map(sy => ({ staves: sy.staves.map(s => s.p), bars: sy.bars, words: lyAll(sy).map(o => o.l.w.length) }))');
+  const r = await sys(); expect(r.map(s => [s.staves, s.words])).toEqual(Array(2).fill([['SA', 'TB'], [WORDS.length]]));
+  r.forEach((s, k) => s.bars.forEach((x, i) => expect(Math.abs(x - BARS[k][i] / 612)).toBeLessThan(0.0016)));
+  // Again, only the bars, and one system: the same
+  await inApp(page, 'detectStaves([0], true)'); await inApp(page, 'detectBars([0])'); await inApp(page, 'redetectSystem(0, 1)');
+  expect(await sys()).toEqual(r);
+});
 test('words drawn as shapes come from the picture of the page', async ({ page }) => {
   await open(page, pdf({ outlines: true }));
   const r = await found(page);

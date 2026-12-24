@@ -567,8 +567,15 @@ function leftover(g: any, sys: any, x0: number, x1: number) {
   return slopes.length < 10 ? 0 : slopes.sort((p, q) => p - q)[slopes.length >> 1];
 }
 const sysCache = new Map(), detectTry = new Map();
-let grayKeep: any = null;   // the last page read, for "Try again"
+// What Detect uses (Dan 2026-12-24): the PDF's own data first (23b-detect-vector), the picture of the page for what that
+// lacks. Same shape as imageSystemsOf; a photo or a scan has only the picture.
 async function systemsOf(n: number, level = 0) {
+  const r = await imageSystemsOf(n, level); if (!r) return null;
+  const V = await vectorOf(n);
+  return V.systems.length ? { ...r, systems: combineSystems(V, r.systems).map(f => f.sys) } : r;
+}
+let grayKeep: any = null;   // the last page read, for "Try again"
+async function imageSystemsOf(n: number, level = 0) {
   const c = cropOf(piece.score, n), pk = piece.id + ':' + n + ':' + c.l + ':' + c.r, key = pk + ':' + level;
   if (sysCache.has(key)) return sysCache.get(key);
   const g = grayKeep?.k === pk ? grayKeep.g : await pageGray(n); if (!g) return null;

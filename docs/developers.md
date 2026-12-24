@@ -49,6 +49,8 @@ The build always makes it, in `_site/next/`, from the same source, and the tests
 
 Push to `main`. GitHub checks the types, builds the site and publishes it (`.github/workflows/pages.yml`; Settings › Pages › Source is **GitHub Actions**). If the build fails, the version that is online stays. A push that only changes documents (`*.md` files or `docs/`) runs neither this nor the tests.
 
+When users will notice a change, add it to [CHANGELOG.md](../CHANGELOG.md) in the same push: newest day on top, under Added, Changed or Fixed, in plain words, without technical terms or version numbers.
+
 The build writes `version.js`: the version is the time of the last commit that changed the app, is shown at the bottom of the library and names the offline copy. It also holds a hash of every app file: phones switch to a new version only when all its files are downloaded and match. A new app file must be added to the lists in `tools/build.mjs`.
 
 To go back to an earlier state, `git revert` the commits and push. Phones take it like any update. The last version before the move to TypeScript is commit `9b1303a`.
