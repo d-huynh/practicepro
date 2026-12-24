@@ -1,0 +1,38 @@
+<!-- Meter and tempo of the picked bar. They hold until a later bar has its own. -->
+<script lang="ts">
+  import Segment from './Segment.svelte';
+  import { now, refresh } from './state.svelte';
+  const read = () => pickedBar()!;
+  let last = read();
+  const x = $derived(now(() => last = read() || last)), own = $derived(now(() => piece.score!.systems?.[x.n]?.[x.home]?.mt?.find(o => o.i === x.i)));
+  let unit = $derived(x.q ? x.u : beatOf(x.m));
+  // What the points say about the tempo here (part of the estimates).
+  const got = $derived(now(() => {
+    const live = barTimesOn() ? liveBarTimes() : null, at = live && live.est[live.bars.findIndex(o => o.n === x.n && o.si === x.home && o.i === x.i)]?.find(o => !o.off);
+    return at && live!.pts.filter(p => p.k >= 0).length > 1 ? Math.round(60000 / at.mq / unit) : 0;
+  }));
+  const set = (ch: Partial<BarMark>) => { setBarMark(ch); refresh(); };
+  const beatLabel = (b: number) => b === 0.5 ? tx('Eighth note') : b === 1 ? tx('Quarter note') : b === 1.5 ? tx('Dotted quarter note') : tx('Half note');
+  const other = $derived(x.m && !METERS.includes(x.m) ? x.m : '');
+  let bpm: HTMLInputElement;
+  function typeMeter(el: HTMLInputElement) {
+    const m = parseMeter(el.value); if (!m) { if (el.value.trim()) toast(tx('Write the meter like 5/4.')); return; }
+    set({ m: `${m.n}/${m.d}` }); el.value = other;
+  }
+  function saveTempo() {
+    if (!bpm.value) { if (own?.q) set({ q: undefined }); }
+    else {
+      const q = Math.round(+bpm.value * 10) / 10;
+      if (q >= 20 && q <= 400) set({ q, u: unit }); else toast(tx('The tempo must be between 20 and 400.'));
+    }
+    bpm.value = String(x.q || '');
+  }
+</script>
+<div class="field"><span class="lbl2">{tx('Meter')}</span>
+  <Segment class="wrap" label={tx('Meter')} items={METERS.map((m: string): [string, string] => [m, m])} value={x.m || ''} onpick={m => set({ m })} />
+  <label class="small" for="barMeter" style="display:flex;gap:8px;align-items:center">{tx('Another meter')}<input type="text" id="barMeter" placeholder="5/4" value={other} autocomplete="off" style="width:5em" onchange={e => typeMeter(e.currentTarget)}></label></div>
+<div class="field"><label class="lbl2" for="barTempo">{tx('Tempo')}</label>
+  <div class="segctl notes" role="radiogroup" aria-label={tx('Note the tempo counts')}>{#each BEATS as b (b)}<button type="button" role="radio" aria-checked={b === unit} aria-selected={b === unit} aria-label={beatLabel(b)} onclick={() => { unit = b; if (bpm.value) saveTempo(); }}>{beatName(b)}</button>{/each}</div>
+  <div class="small" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">=<input type="number" id="barTempo" min="20" max="400" step="any" inputmode="decimal" value={x.q || ''} style="width:6em" bind:this={bpm} onchange={saveTempo}>{tx('per minute')}{#if got >= 20 && got <= 400}<button type="button" class="btn" onclick={() => set({ q: got, u: unit })}>{tx('From the points: {n}', { n: got })}</button>{/if}</div></div>
+<span class="muted small">{tx('Meter and tempo hold from this bar on, until a later bar has its own.')}</span>
+{#if own}<button type="button" class="btn" onclick={() => { setBarMark({ m: undefined, q: undefined }); closeSheet(); }}>{tx('Remove from this bar')}</button>{/if}

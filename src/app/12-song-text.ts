@@ -207,151 +207,105 @@ function pieceToPower(p: Piece) {
   if (p === piece) { const t = timingsText(); if (t) out.push('', T_HEAD, t); }
   return out.join('\n');
 }
-function powerSheet(existing: Piece | null, lyricsOnly?: undefined) {
-  const ta = h('textarea', { id: 'pwText', class: 'pw-ta', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', placeholder: lyricsOnly ? '[Verse 1]\n0:12 First line\nSecond line' : PW_EXAMPLE });
-  // Lyrics only: the rest of the piece's text stays as it is, hidden.
-  const full = existing ? pieceToPower(existing) : '', cut = full.indexOf('\n## Lyrics\n');
-  const src0 = (v: string) => lyricsOnly ? head + '\n\n## Lyrics\n' + v : v;
-  const head = !lyricsOnly ? '' : cut >= 0 ? full.slice(0, cut) : full.replace(/\s+$/, '');
-  ta.value = !lyricsOnly ? full : cut >= 0 ? full.slice(cut + '\n## Lyrics\n'.length) : '';
-  const full0 = splitTimings(ta.value), r0 = parsePower(src0(ta.value));
-  const src = () => lyricsOnly ? head + '\n\n## Lyrics\n' + ta.value : ta.value;
-  const prev = h('div', { class: 'pw-prev', 'aria-live': 'polite' });
-  const err = h('p', { class: 'small', style: 'color:var(--danger);margin:0' });
-  const draw = () => {
-    const r = parsePower(src()); prev.textContent = '';
-    if (!ta.value.trim()) { prev.append(h('span', { class: 'muted small' }, tx('A preview of the piece appears here as you type.'))); return r; }
-    prev.append(h('h3', { text: r.title || tx('No title yet') }));
-    if (!r.title) prev.append(h('span', { class: 'warn' }, tx('Start with a title line, like “# Ave verum corpus”.')));
-    if (r.part) prev.append(h('span', { class: 'muted small', text: tx('Subtitle: {part}', { part: r.part }) }));
-    if (r.videos.length) prev.append(h('div', { class: 'pw-vids' }, r.videos.map((v: Video) => h('span', { class: 'pw-vid', text: '▶ ' + v.name }))));
-    for (const b of r.bad) prev.append(h('span', { class: 'warn', text: tx('Not a YouTube video link: {b}', { b }) }));
-    if (r.tracks.length) prev.append(h('div', { class: 'pw-vids' }, r.tracks.map((t: any) => { const ok = !existing || existing.tracks.some((x: any) => x.name === t.file || stripExt(x.name) === stripExt(t.file)); return h('span', { class: ok ? 'pw-vid' : 'pw-vid warn', text: (ok ? '♪ ' : '⚠ ') + (t.label || t.file) + (ok ? '' : ' · ' + tx('file not in this piece')) }); })));
-    const exSv = existing && viewsOf(existing).sv, nPts = (exSv?.score.points || []).length;
-    if (r.links.some((l: any) => l.point > 0) && !nPts) prev.append(h('span', { class: 'warn', text: tx('Lines marked @N link to score points, but this piece has no numbered points yet.') }));
-    if (r.text.trim()) {
-      const md = lyricModel({ text: r.text, breaks: r.breaks }), at = new Map(r.anchors.map((a: Anchor) => [a.line + ':' + a.ch, a.t]));
-      // times that lines get from the score (in order, @N jumps)
-      let viaPt = null;
-      if (nPts && existing!.linked !== false) {
-        const mp = linkMaps(exSv!, { links: r.links }, md), pts = exSv!.score.points, sAn = (exSv!.active ? existing!.anchors : existing!.alt?.anchors) || [];
-        const tOf = new Map(); for (const a of sAn) if (a.pid && !tOf.has(a.pid)) tOf.set(a.pid, a.t);
-        viaPt = md.segs.map((sg, k) => { const i = mp.segPt[k]; return i >= 0 && sg.with == null ? { n: i + 1, t: mp.isStart(k) ? tOf.get(pts![i].id) : null, jump: mp.jumps.has(k), start: mp.isStart(k) } : null; });
-      }
-      const box = h('div', { class: 'pw-lines' }); let nTimed = 0;
-      md.order.forEach(li => {
-        if (md.labels[li]) { box.append(h('div', { class: 'psect' }, ...sectBody(md, li)));
-          const es = md.lineSegs[li][0]; if (!es) return;
-          const t: any = at.get(li + ':0'); if (t != null) nTimed++; else if (es.mark) return;
-          box.append(h('div', { class: 'pl' }, h('span', { class: 'ps' }, t != null ? h('span', { class: 'pt', text: fmtTs(t) }) : null, es.mark ? null : h('span', { class: 'eline', 'aria-label': tx('No words') }, '—'))));
-          return; }
-        if (md.marks[li]) { const r = markRow(md.lines[li], false, md.virt.has(li), null, null, false, noteOffAt(md, li)); if (r) box.append(r); return; }
-        const segs = md.lineSegs[li];
-        if (!segs.length) { box.append(h('div', { class: 'gapl' })); return; }
-        box.append(h('div', { class: 'pl' + (md.virt.has(li) ? ' virt' : '') }, segs.map((sg: Seg) => {
-          const t: any = at.get(li + ':' + sg.ch), v = viaPt?.[sg.index];
-          let chip = null;
-          if (v?.start) { chip = h('span', { class: 'pt' + (v.jump ? '' : ' auto'), text: `@${v.n}` + (v.t != null ? ' · ' + fmtTs(v.t) : '') }); if (v.t != null) nTimed++; }
-          else if (t != null) { chip = h('span', { class: 'pt', text: fmtTs(t) }); nTimed++; }
-          else if (sg.with != null) chip = null;
-          else if (v) chip = h('span', { class: 'pt auto', text: tx('on @{n}', { n: v.n }) });
-          else if (viaPt) chip = h('span', { class: 'pt auto', text: '@-' });
-          return h('span', { class: 'ps' }, chip, sg.text);
-        })));
-      });
-      prev.append(h('span', { class: 'muted small', text: txn('{n} lyric lines and parts, {nTimed} with a time', md.segs.filter(x => !x.empty).length, { nTimed }) + (viaPt ? ' ' + tx('(from the score points)') : '') }), box);
-    } else prev.append(h('span', { class: 'muted small' }, tx('No lyrics yet.')));
-    return r;
-  };
-  hashInBox(ta);
-  let tmr: number | undefined; ta.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(draw, 150); });
-  draw();
-  const save = h('button', { class: 'btn primary', onclick: async () => {
-    const r: any = parsePower(src());
-    if (!r.title) { err.textContent = tx('Add a title line at the top, like “# Ave verum corpus”.'); return; }
-    if (r.bad.length) { err.textContent = tx('Fix or remove the lines marked as not a YouTube link.'); return; }
-    const score = r.text.trim() ? { kind: 'lyrics', text: r.text, breaks: r.breaks, links: r.links } : null;
-    if (!existing) {
-      const p: any = { id: uid(), title: r.title, part: r.part, created: Date.now(), updated: Date.now(), tracks: [], score, anchors: r.anchors, mapTrack: null };
-      if (r.videos.length) p.videos = r.videos;
-      await idb.put('pieces', p); closeSheet(); await openPiece(p.id);
-      toast(r.anchors.length ? txn('Created “{title}” with {n} timings.', r.anchors.length, { title: p.title }) : tx('Created “{title}”.', { title: p.title }));
-      return;
+function powerSheet() { showSheet(tx('Edit as text'), UI.PowerText); }
+/** What a piece written as text will look like. */
+function powerPreview(text: string) {
+  const prev: (Node | string)[] = [], r = parsePower(text), existing = piece;
+  if (!text.trim()) return [h('span', { class: 'muted small' }, tx('A preview of the piece appears here as you type.'))];
+  prev.push(h('h3', { text: r.title || tx('No title yet') }));
+  if (!r.title) prev.push(h('span', { class: 'warn' }, tx('Start with a title line, like “# Ave verum corpus”.')));
+  if (r.part) prev.push(h('span', { class: 'muted small', text: tx('Subtitle: {part}', { part: r.part }) }));
+  if (r.videos.length) prev.push(h('div', { class: 'pw-vids' }, r.videos.map((v: any) => h('span', { class: 'pw-vid', text: '▶ ' + v.name }))));
+  for (const b of r.bad) prev.push(h('span', { class: 'warn', text: tx('Not a YouTube video link: {b}', { b }) }));
+  if (r.tracks.length) prev.push(h('div', { class: 'pw-vids' }, r.tracks.map((t: any) => { const ok = existing.tracks.some((x: any) => x.name === t.file || stripExt(x.name) === stripExt(t.file)); return h('span', { class: ok ? 'pw-vid' : 'pw-vid warn', text: (ok ? '♪ ' : '⚠ ') + (t.label || t.file) + (ok ? '' : ' · ' + tx('file not in this piece')) }); })));
+  const exSv = viewsOf(existing).sv, nPts = (exSv?.score.points || []).length;
+  if (r.links.some((l: any) => l.point > 0) && !nPts) prev.push(h('span', { class: 'warn', text: tx('Lines marked @N link to score points, but this piece has no numbered points yet.') }));
+  if (r.text.trim()) {
+    const md = lyricModel({ text: r.text, breaks: r.breaks }), at = new Map(r.anchors.map((a: any) => [a.line + ':' + a.ch, a.t]));
+    // times that lines get from the score (in order, @N jumps)
+    let viaPt = null;
+    if (nPts && existing.linked !== false) {
+      const mp = linkMaps(exSv!, { links: r.links }, md), pts = exSv!.score.points, sAn = (exSv!.active ? existing.anchors : existing.alt?.anchors) || [];
+      const tOf = new Map(); for (const a of sAn) if (a.pid && !tOf.has(a.pid)) tOf.set(a.pid, a.t);
+      viaPt = md.segs.map((sg, k) => { const i = mp.segPt[k]; return i >= 0 && sg.with == null ? { n: i + 1, t: mp.isStart(k) ? tOf.get(pts![i].id) : null, jump: mp.jumps.has(k), start: mp.isStart(k) } : null; });
     }
-    pushUndo();
-    piece.title = r.title; piece.part = r.part;
-    const oldV = getVideos(piece);
-    for (const t of r.tracks) { const x = piece.tracks.find(y => y.name === t.file || stripExt(y.name!) === stripExt(t.file)); if (x) { t.x = x; if (t.label && t.label !== stripExt(x.name!)) x.label = t.label; else delete x.label; if (t.oneVerse) x.oneVerse = true; else delete x.oneVerse; } }
-    if (r.tracksSec) for (const x of piece.tracks) {
-      const l = r.tracks.find((t: any) => t.x === x)?.segments || r.segments;
-      // A play order with appended files isn't written in the text: it stays as set in the track.
-      if (realSegs(l)) x.segments = l; else if (!hasFileRows(x)) delete x.segments;
-    }
-    // A video keeps its track; a new one goes with the track of the same voice part.
-    for (const v of r.videos) { const o = oldV.find(y => y.id === v.id), tr = piece.tracks.find(t => trackName(t).toLowerCase() === (v.name || '').toLowerCase()); if (tr) v.track = tr.id; else if (o?.track && piece.tracks.some(t => t.id === o.track)) v.track = o.track; }
-    if (r.videos.length) piece.videos = r.videos; else delete piece.videos;
-    applySegs();
-    { const nt = splitTimings(ta.value); if (nt.rows && nt.rows.join('\n') !== (full0.rows || []).join('\n') && applyTimings(nt.rows)) undoStack.pop(); }
-    const lv = lyricsView(piece);
-    const svv = viewsOf(piece).sv;
-    if (svv && !(lv && !lv.score!.links)) for (const q of svv.score.points || []) delete q.seg;
-    if (r.links.length) piece.linked = true;
-    const sameText = lv && JSON.stringify([r.text, r.breaks, r.links, r.anchors]) === JSON.stringify([r0.text, r0.breaks, r0.links, r0.anchors]);
-    if (sameText) { /* only other parts of the song were edited: the text, its times and links stay exactly as they are */ }
-    else if (score) {
-      if (lv) {
-        const oldReal = lyricModel(lv.score!).realCount, newReal = lyricModel(score).realCount;
-        const keepV = (lv.anchors || []).filter((a: any) => !a.via && (a.line >= oldReal || a.line === END_LINE)).map((a: any) => a.line === END_LINE ? a : { ...a, line: a.line - oldReal + newReal }), text0 = lv.score!.text;
-        lv.score!.text = score.text; lv.score!.breaks = score.breaks; lv.score!.links = score.links;
-        // A time that still reads the same keeps its exact milliseconds (and stays the same timestamp).
-        const lmap = lineMap(text0!.split('\n'), score.text.split('\n')), from = new Map(); lmap.forEach((j, i) => { if (j >= 0) from.set(j, i); });
-        const exact = r.anchors.map((a: Anchor) => { const o = ownOnly(lv.anchors).find(x => x.line === from.get(a.line) && (x.parts || '') === (a.parts || '') && fmtTs(x.t) === fmtTs(a.t)); return o ? { ...a, t: o.t, id: o.id } : a; });
-        const an = [...exact, ...keepV].sort((a, b) => a.t - b.t);
-        if (lv === piece.alt) piece.alt.anchors = an; else piece.anchors = an;
-      }
-      else if (!piece.score) { piece.score = score; piece.anchors = r.anchors; }
-      else piece.alt = { score, anchors: r.anchors };
-    } else if (lv && lv.score === piece.score) { if (piece.alt) switchView(true); else { piece.score = null; piece.anchors = []; } }
-    else if (lv) delete piece.alt;
-    if (!sameText && isLinked(piece)) {
-      const v2 = viewsOf(piece), md2 = lyricModel(v2.lv!.score), was = new Set(r0.links.map((l: any) => l.line + ':' + l.ch + ':' + l.point));
-      syncTimes({ from: r.anchors.length ? 'lyrics' : 'sheet', relink: new Set(r.links.filter((l: any) => !was.has(l.line + ':' + l.ch + ':' + l.point)).map((l: any) => segOf(l, md2)).filter((k: any) => k >= 0)) });
-    }
-    vCache = null;
-    await savePiece(true); closeSheet();
-    $('#pTitle').textContent = piece.title;
-    await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode); renderTracks(); curIdx = -2; tick(); highlight(true);
-    toast(tx('Saved. Undo in Sync undoes timing changes.')); dropLateVerseTimings();
-  } }, existing ? tx('Save changes') : tx('Create piece'));
-  openSheet(lyricsOnly ? tx('Edit lyrics') : existing ? tx('Edit as text') : tx('New piece from text'),
-    h('details', { class: 'pw-help' }, h('summary', null, tx('How the format works')),
-      h('pre', { text: PW_EXAMPLE }),
-      h('ul', { class: 'small', style: 'margin:0;padding-left:1.2em' },
-        h('li', null, tx('“# ” is the title. “subtitle:” adds a line under it (optional).')),
-        h('li', null, tx('“## Tracks”: the audio files of the piece, with the voice part before each (“Alto: alto.mp3”). “Play order: 0:00–2:10 ×2, 0:00–1:05” under a track repeats parts of its audio one after another (above all the tracks: every track the same way); timings follow that joined order.')),
-        h('li', null, tx('“## Videos”: one YouTube link per line, with the voice part before it. A link named like a track goes with that track.')),
-        h('li', null, tx('“## Lyrics”: the words. Empty lines only add space. “[Verse 2]” or “[Chorus]” on its own line names a section.')),
-        h('li', null, tx('A section name with no words under it (“[Chorus]” again) repeats the words of the one before. Give its first line a time and the other lines take the same gaps. “[Chorus] [=]” keeps the same times, so Next skips its lines; “[Chorus] [= Chorus 1]” says which one it repeats.')),
-        h('li', null, tx('Section names show in each singer’s language: [Verse 2], [Strophe 2] and [Куплет 2] are the same. “[Gloria = G]” gives a section its own short name on the section tabs.')),
-        h('li', null, tx('“[#A]” on its own line is a rehearsal section A (a boxed letter, “A” on the tabs). “[Pitch: D]” (or [Ton: D], [Тон: D]) gives the starting note or chord; add “| Bass, Tenor” for some tracks only.')),
-        h('li', null, tx('“[Key: G]” (or [Tonart: G], [Тональність: G]) shows the key; a later one marks a key change, on its own line, after a section name (“[Verse 3] [Key: A]”) or inside a line.')),
-        h('li', null, tx('Every tag is “[name: value]”: [Section: Gloria], [Voice: T+B], [Bar: 17], [Mark: B], [Key: G], [Pitch: D], [Dynamic: mf], [Direction: softly], [Note: …], [Same: Chorus 1], [Last: 8s], [Short: Gl], [Tracks: Bass]. The short forms below mean the same. Tags at the start of a line can stand in any order.')),
-        h('li', null, tx('Notes in several languages: “[! Softer] [!de Leiser]” (or “[Note.de: Leiser]”). Each singer sees the note in the app’s language, else the one without a language.')),
-        h('li', null, tx('A section line can carry marks after the name: “[Verse 2] [! Goes up a tone] [m.33] [#B]”.')),
-        h('li', null, tx('“[Interlude] [last 8s]”: in practice, the section without words gets a button that plays its last 8 seconds (Settings › Advanced sets the default, 5 s). “[last off]” hides the button.')),
-        h('li', null, tx('Marks change no timing: [#17] or [m.17] bar number (shown in the left margin; typing #17 and a space writes it), [mf] [p] dynamics, [cresc.] [rit.] [a tempo], [↑] [↓], [~ any direction] in italics. Words like [hum] or [slower] work inside a line.')),
-        h('li', null, tx('“[! Verse 2 goes up]” (or “[Note: …]”) shows a note to the singers. On its own line it is a note box; inside a line a small note.')),
-        h('li', null, tx('“[Starting pitches | Bass, Tenor]”: a section only for those tracks (track names or voice parts). Singers on other tracks don’t see it. In Edit, the ♪ chip next to a section picks the tracks.')),
-        h('li', null, tx('A time like 0:12 or [1:02:10] at the start of a line sets when it starts. Times are taken out of the text when you save and kept as the piece’s timings.')),
-        h('li', null, tx('“|” splits a long line into two highlighted parts. A time after it times the second part.')),
-        h('li', null, tx('With a score: each lyric line takes the next score point in order. “@5” at the start of a line jumps to point 5; lines after it continue from there. “@-” marks a line with no point of its own: it keeps its own timing and the score stays on the point before.')),
-        h('li', null, tx('Voice parts: “[T+B] And the waters rise” marks one line for tenors and basses. “[S+A]” (or [T], [Alto]…) on its own line marks the lines below it, until “[All]”, an empty line or a new section. Only those singers follow the timings of those lines.')),
-        h('li', null, tx('A labelled verse with no timings left reuses the timings of the verse before it, so one recorded verse can be practised with every verse’s words.')))),
-    h('div', { class: 'field' }, h('label', { for: 'pwText' }, tx('Piece as text')), ta),
-    h('span', { class: 'lbl2' }, tx('Preview')), prev,
-    existing?.tracks.length ? h('p', { class: 'muted small', style: 'margin:0' }, tx('Audio files stay as they are. Add or remove them from the ⋯ menu.')) : null,
-    err, h('div', { class: 'actions' }, save));
+    const box = h('div', { class: 'pw-lines' }); let nTimed = 0;
+    md.order.forEach(li => {
+      if (md.labels[li]) { box.append(h('div', { class: 'psect' }, ...sectBody(md, li)));
+        const es = md.lineSegs[li][0]; if (!es) return;
+        const t: any = at.get(li + ':0'); if (t != null) nTimed++; else if (es.mark) return;
+        box.append(h('div', { class: 'pl' }, h('span', { class: 'ps' }, t != null ? h('span', { class: 'pt', text: fmtTs(t) }) : null, es.mark ? null : h('span', { class: 'eline', 'aria-label': tx('No words') }, '—'))));
+        return; }
+      if (md.marks[li]) { const r = markRow(md.lines[li], false, md.virt.has(li), null, null, false, noteOffAt(md, li)); if (r) box.append(r); return; }
+      const segs = md.lineSegs[li];
+      if (!segs.length) { box.append(h('div', { class: 'gapl' })); return; }
+      box.append(h('div', { class: 'pl' + (md.virt.has(li) ? ' virt' : '') }, segs.map((sg: Seg) => {
+        const t: any = at.get(li + ':' + sg.ch), v = viaPt?.[sg.index];
+        let chip = null;
+        if (v?.start) { chip = h('span', { class: 'pt' + (v.jump ? '' : ' auto'), text: `@${v.n}` + (v.t != null ? ' · ' + fmtTs(v.t) : '') }); if (v.t != null) nTimed++; }
+        else if (t != null) { chip = h('span', { class: 'pt', text: fmtTs(t) }); nTimed++; }
+        else if (sg.with != null) chip = null;
+        else if (v) chip = h('span', { class: 'pt auto', text: tx('on @{n}', { n: v.n }) });
+        else if (viaPt) chip = h('span', { class: 'pt auto', text: '@-' });
+        return h('span', { class: 'ps' }, chip, sg.text);
+      })));
+    });
+    prev.push(h('span', { class: 'muted small', text: txn('{n} lyric lines and parts, {nTimed} with a time', md.segs.filter(x => !x.empty).length, { nTimed }) + (viaPt ? ' ' + tx('(from the score points)') : '') }), box);
+  } else prev.push(h('span', { class: 'muted small' }, tx('No lyrics yet.')));
+  return prev;
 }
+/** Saves the edited text of a piece whose text was `start`. Gives what is wrong with it, or nothing. */
+const powerSave = (start: string) => async (text: string): Promise<string | undefined> => {
+  const full0 = splitTimings(start), r0 = parsePower(start);
+  const r: any = parsePower(text);
+  if (!r.title) return tx('Add a title line at the top, like “# Ave verum corpus”.');
+  if (r.bad.length) return tx('Fix or remove the lines marked as not a YouTube link.');
+  const score = r.text.trim() ? { kind: 'lyrics', text: r.text, breaks: r.breaks, links: r.links } : null;
+  pushUndo();
+  piece.title = r.title; piece.part = r.part;
+  const oldV = getVideos(piece);
+  for (const t of r.tracks) { const x = piece.tracks.find(y => y.name === t.file || stripExt(y.name!) === stripExt(t.file)); if (x) { t.x = x; if (t.label && t.label !== stripExt(x.name!)) x.label = t.label; else delete x.label; if (t.oneVerse) x.oneVerse = true; else delete x.oneVerse; } }
+  if (r.tracksSec) for (const x of piece.tracks) {
+    const l = r.tracks.find((t: any) => t.x === x)?.segments || r.segments;
+    // A play order with appended files isn't written in the text: it stays as set in the track.
+    if (realSegs(l)) x.segments = l; else if (!hasFileRows(x)) delete x.segments;
+  }
+  // A video keeps its track; a new one goes with the track of the same voice part.
+  for (const v of r.videos) { const o = oldV.find(y => y.id === v.id), tr = piece.tracks.find(t => trackName(t).toLowerCase() === (v.name || '').toLowerCase()); if (tr) v.track = tr.id; else if (o?.track && piece.tracks.some(t => t.id === o.track)) v.track = o.track; }
+  if (r.videos.length) piece.videos = r.videos; else delete piece.videos;
+  applySegs();
+  { const nt = splitTimings(text); if (nt.rows && nt.rows.join('\n') !== (full0.rows || []).join('\n') && applyTimings(nt.rows)) undoStack.pop(); }
+  const lv = lyricsView(piece);
+  const svv = viewsOf(piece).sv;
+  if (svv && !(lv && !lv.score!.links)) for (const q of svv.score.points || []) delete q.seg;
+  if (r.links.length) piece.linked = true;
+  const sameText = lv && JSON.stringify([r.text, r.breaks, r.links, r.anchors]) === JSON.stringify([r0.text, r0.breaks, r0.links, r0.anchors]);
+  if (sameText) { /* only other parts of the song were edited: the text, its times and links stay exactly as they are */ }
+  else if (score) {
+    if (lv) {
+      const oldReal = lyricModel(lv.score!).realCount, newReal = lyricModel(score).realCount;
+      const keepV = (lv.anchors || []).filter((a: any) => !a.via && (a.line >= oldReal || a.line === END_LINE)).map((a: any) => a.line === END_LINE ? a : { ...a, line: a.line - oldReal + newReal }), text0 = lv.score!.text;
+      lv.score!.text = score.text; lv.score!.breaks = score.breaks; lv.score!.links = score.links;
+      // A time that still reads the same keeps its exact milliseconds (and stays the same timestamp).
+      const lmap = lineMap(text0!.split('\n'), score.text.split('\n')), from = new Map(); lmap.forEach((j, i) => { if (j >= 0) from.set(j, i); });
+      const exact = r.anchors.map((a: any) => { const o = ownOnly(lv.anchors).find(x => x.line === from.get(a.line) && (x.parts || '') === (a.parts || '') && fmtTs(x.t) === fmtTs(a.t)); return o ? { ...a, t: o.t, id: o.id } : a; });
+      const an = [...exact, ...keepV].sort((a, b) => a.t - b.t);
+      if (lv === piece.alt) piece.alt.anchors = an; else piece.anchors = an;
+    }
+    else if (!piece.score) { piece.score = score; piece.anchors = r.anchors; }
+    else piece.alt = { score, anchors: r.anchors };
+  } else if (lv && lv.score === piece.score) { if (piece.alt) switchView(true); else { piece.score = null; piece.anchors = []; } }
+  else if (lv) delete piece.alt;
+  if (!sameText && isLinked(piece)) {
+    const v2 = viewsOf(piece), md2 = lyricModel(v2.lv!.score), was = new Set(r0.links.map((l: any) => l.line + ':' + l.ch + ':' + l.point));
+    syncTimes({ from: r.anchors.length ? 'lyrics' : 'sheet', relink: new Set(r.links.filter((l: any) => !was.has(l.line + ':' + l.ch + ':' + l.point)).map((l: any) => segOf(l, md2)).filter((k: any) => k >= 0)) });
+  }
+  vCache = null;
+  await savePiece(true); closeSheet();
+  $('#pTitle').textContent = piece.title;
+  await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode); renderTracks(); curIdx = -2; tick(); highlight(true);
+  toast(tx('Saved. Undo in Sync undoes timing changes.')); dropLateVerseTimings();
+};
 
 /* ---------- Pasted timestamps (YouTube comment style) and YouTube links ---------- */
 const TS = String.raw`((?:\d{1,2}:)?\d{1,2}:\d{2}(?:\.\d{1,3})?)`;

@@ -17,11 +17,6 @@ async function restoreOld(id: string) {
   delete c.pub; delete c.sync; delete c.demo; delete c.fresh; c.created = c.updated = Date.now();
   await idb.put('pieces', c); return c;
 }
-function oldVersionBtn() {
-  const id = piece.id, b = h('button', { class: 'btn', hidden: true, onclick: async () => { const c = await restoreOld(id); if (!c) return; closeSheet(); toast(tx('Made “{title}”.', { title: c.title })); goLibrary(); await openPiece(c.id); } }, tx('Copy of the earlier version (before 22 Dec)'));
-  idb.get('media', oldId(id)).then(m => { b.hidden = !m?.record; }).catch(() => {});
-  return b;
-}
 
 /* ---------- Opening a piece ---------- */
 // Times given to a section's copied lines while it still counted as a repeat (see ownRows): kept as unlinked times,
@@ -79,16 +74,7 @@ async function applyLayout(k: string) {
   savePiece(); applySplitDir();
   await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); main.scrollTop = 0; letFollow(); tick(); highlight(true);
 }
-function layoutSheet() {
-  const keep = h('input', { type: 'checkbox', id: 'layKeep' });
-  const grid = h('div', { class: 'laygrid' }, LAYOUTS.map(([k, label, svg]) => {
-    const b = h('button', { type: 'button', class: 'laybtn', onclick: () => { if (keep.checked) ls.set('layoutDefault', k); closeSheet(); applyLayout(k); } });
-    b.innerHTML = `<svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>`; b.append(h('span', null, label)); return b;
-  }));
-  openSheet(tx('How do you want to see it?'), grid,
-    h('label', { for: 'layKeep', class: 'small', style: 'display:flex;gap:8px;align-items:center' }, keep, tx('Use this for every piece')),
-    h('p', { class: 'muted small', style: 'margin:0' }, tx('This piece has a score and lyrics. You can change the view any time with the buttons at the top, or in the Playback sheet.')));
-}
+function layoutSheet() { showSheet(tx('How do you want to see it?'), UI.Layout); }
 // Zoom and scroll position of the score, remembered per song, separately for portrait and landscape.
 const orient = () => innerWidth > innerHeight ? 'land' : 'port';
 let vsT: number | undefined, vsOrient: any = null, vsRestoring = false;

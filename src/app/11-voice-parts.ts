@@ -150,24 +150,3 @@ function divChoices(o: VoicePick, b: string, set: (v: string[]) => void): VoiceC
       const left = mine.filter(x => x !== c); if (c[0] !== b) return set(v.filter(x => x !== c)); put(left.length ? left : [b]);
     } }; })];
 }
-function voicePicker(o: VoicePick) {
-  o = { ...o, value: o.mode === 'order' ? [...o.value] : sortParts(o.value) }; o.more = o.mode !== 'many' && o.mode !== 'order' && needsMore(o);
-  const box = h('div', { class: 'vpick' });
-  const btn = (c: VoiceChoice) => h('button', { type: 'button', 'data-k': c.k, 'aria-pressed': String(c.on), 'aria-selected': String(c.on), ...(c.name && { title: c.name, 'aria-label': c.no ? tx('{name}, choice {n}', { name: c.name, n: c.no }) : c.name }), onclick: () => { c.pick(); paint(c.k); } },
-    c.label, c.no ? h('span', { class: 'vno', 'aria-hidden': 'true' }, String(c.no)) : null);
-  const set = (v: string[]) => { o.value = v; o.onChange([...v]); };
-  const paint = (focus?: string) => {
-    const mix = (o.mixes || []).length > 0 && (o.mode || 'one') === 'one';
-    box.replaceChildren(h('div', { class: 'segctl wrap parts', role: 'group', 'aria-label': o.label || tx('Voice parts') }, ...voiceChoices(o, set).map(btn),
-      mix ? h('button', { type: 'button', class: 'vmore', 'data-k': 'more', 'aria-pressed': String(!!o.more), 'aria-selected': String(!!o.more), title: tx('Pick several voices'), 'aria-label': tx('Pick several voices'), onclick: () => { o.more = !o.more; paint('more'); } }, tx('More…')) : null),
-      mix && o.more ? h('span', { class: 'muted small' }, tx('Tap S, A, T and B to add or take away voices.')) : '',
-      ...(o.div ? partBases(o.value) : []).map(b => { const l = divChoices(o, b, set); return l.length ? h('div', { class: 'vdiv' }, h('span', { class: 'muted small' }, tx(PART_NAMES[b])), h('div', { class: 'segctl wrap parts', role: 'group', 'aria-label': tx('Divisi') + ': ' + tx(PART_NAMES[b]) }, ...l.map(btn))) : ''; }));
-    if (focus != null) box.querySelector<HTMLElement>(`[data-k="${focus}"]`)?.focus({ preventScroll: true });
-  };
-  paint(); return box;
-}
-// The picker for the letters S A T B of a line, a time or words in the score: '' = All.
-// Mixes: S+A, T+B and the others this song uses.
-function partsToggles(cur: Parts, onChange: (p: Parts) => void, label?: string | null) {
-  return voicePicker({ value: [...cur], label: label || undefined, all: tx('All'), mixes: usedMixes(), onChange: v => onChange(v.length === 4 ? '' : v.join('')) });
-}

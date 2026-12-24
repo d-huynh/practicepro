@@ -7,7 +7,7 @@ $('#importBtn').onclick = () => pickFile('.zip,.ppro,.json,application/zip,appli
 $('#ttlBtn').onclick = () => { openTr.delete('#edit'); editToolsSheet(); };   // Edit details starts folded each time
 $('#voiceBtn').onclick = () => sourceSheet(true);
 $('#skinBtn').onclick = () => sourceSheet(true);
-$('#trackBtn').onclick = () => sourceSheet('track');
+$('#trackBtn').onclick = () => trackSheet();
 $('#rwBtn').onclick = () => skip(-5);
 $('#ffBtn').onclick = () => skip(5);
 $('#settingsBtn').onclick = settingsSheet;
@@ -447,13 +447,7 @@ function showKeyState() {
 }
 function voicePrompt() {
   if (ls.get('myPart', '') || ls.get('partAsked', false)) return;
-  const box = h('div', { class: 'note voiceask', role: 'region', 'aria-label': tx('Your voice part') });
-  const done = (msg: string) => { ls.set('partAsked', true); box.textContent = ''; box.append(h('span', null, msg)); setTimeout(() => box.remove(), 3500); };
-  const end = h('button', { class: 'linkbtn', type: 'button', onclick: () => { const [m] = myParts(); done(m ? tx('Pieces will open with the {part} part when there is one. You can change it any time in Settings.', { part: partNameT(m) }) : tx('No problem. You can pick your part later in Settings.')); } }, tx('Skip'));
-  const pick = voicePicker({ value: [], mode: 'order', div: true, names: true, label: tx('My voices'), onChange: v => { setMyParts(v); end.textContent = v.length ? tx('Done') : tx('Skip'); end.classList.toggle('set', !!v.length); } });
-  box.append(h('div', { class: 'voiceask-head' }, h('b', null, tx('Which part do you sing?')), end),
-    pick, h('span', { class: 'muted small' }, tx('Sing more than one? Tap them in order, your main one first. You can change it later in Settings (top right).')));
-  $('.lib-inner').prepend(box);
+  const box = $('.lib-inner'), c = UI.mount(UI.VoiceAsk, { target: box, anchor: box.firstChild || undefined, props: { gone: () => UI.unmount(c) } });
 }
 
 (async () => {
@@ -469,4 +463,4 @@ function voicePrompt() {
   window.PPX?.start?.();
 })();
 // Internals shared with cloud.js (playlists and publishing).
-window.PP = { voicePicker, updLine, advancedUI, inspectSheet, mapJSON, staffBand, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, byVoice, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async (id: string) => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, libIcon, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
+window.PP = { UI, showSheet, sheetShows, updText, advancedUI, inspectSheet, mapJSON, staffBand, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, byVoice, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async (id: string) => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
