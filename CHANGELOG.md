@@ -13,6 +13,7 @@ The newest changes are on top.
 
 - In practice, the words light up more softly than the notes, so your eye stays on the music.
 - The app finds staves, bars and lyrics more reliably on scores that weren't scanned.
+- Settings and Viewing options are easier to read: clear groups and more room between the settings. The ones you rarely need moved to Advanced.
 - Menus and settings update right away when you change something.
 - Your own choices for a song, such as the verses, track, layout and zoom, stay as they are when the song gets an update.
 
