@@ -422,6 +422,19 @@ function lyricCuts(systems: any, dark: any, w: number, H: number, x0: number, x1
         for (let y = l.a; y <= l.e; y++) for (let x = x0 + p; x <= x0 + q; x++) if (dark[y * w + x]) { if (y < top) top = y; if (y > bot) bot = y; break; }
         return bot - top + 1 > lh * 0.3;
       }).map(([p, q]) => [x0 + p, x0 + q]);
+      if (!l.w.length) continue;
+      // Lines of held notes beside the words (heldLines): level, thin, at the foot of the letters, nothing just above them.
+      const held: VLine[] = [], min = Math.round(sp * 1.2), up = Math.round(sp * 0.35), on = (x: number, y: number) => dark[y * w + x] || dark[(y - 1) * w + x] || dark[(y + 1) * w + x];
+      for (let y = l.a + Math.round(lh * 0.45); y <= Math.min(e, l.e + Math.round(sp * 0.3)); y++) for (const [from, to] of [[xs, l.w[0][0]], [l.w[l.w.length - 1][1] + 1, x1]]) {
+        for (let x = from, s = -1, miss = 0; x <= to; x++) {
+          if (x < to && on(x, y)) { if (s < 0) s = x; miss = 0; continue; }
+          if (s < 0 || (x < to && ++miss <= 2)) continue;
+          const z = x - miss; let clear = 0; for (let k = s; k < z; k++) { let c = 0; for (let j = up; j <= up * 2; j++) c += dark[(y - j) * w + k]; if (!c) clear++; }
+          if (z - s >= min && clear > (z - s) * 0.85) held.push({ at: y, a: s, b: z, th: 1 });
+          s = -1; miss = 0;
+        }
+      }
+      l.ext = heldLines(l.w[0][0], l.w[l.w.length - 1][1], held, sp, xs) || undefined;
     }
     // Syllables are a few spaces wide; a row of beamed notes reads as "words" ten spaces wide. Drop such lines.
     return out.filter(l => { const ws = l.w.map(([p, q]: number[]) => q - p).sort((p: number, q: any) => p - q); return ws.length < 3 || ws[ws.length >> 1] <= sp * 7; });
@@ -489,7 +502,7 @@ function staffLayout(sys: any, H: number, W: number) {
   const sk = sys[0].sk;   // the system's tilt: its bands and lines of text are stored level, at the page's middle, and drawn leaning
   // A line of text as stored: top and height (page height fractions), and its words' left and right edges (page width).
   // On a tilted scan the line keeps its true height and carries the tilt (sk, as on staves) instead of growing to cover it.
-  const lyOut = (l: any) => ({ y: r3(l.a / H), h: r3((l.e - l.a + 1) / H), ...(W && l.w?.length && { w: l.w.map(([p, q]: number[]) => [r3(p / W), r3(q / W)]) }), ...(sk && { sk }) });
+  const lyOut = (l: any) => ({ y: r3(l.a / H), h: r3((l.e - l.a + 1) / H), ...(W && l.w?.length && { w: l.w.map(([p, q]: number[]) => [r3(p / W), r3(q / W)]) }), ...(W && l.ext && { ext: l.ext.map((x: number) => r3(x / W)) }), ...(sk && { sk }) });
   // Two staves with no words under either: a piano part (grand staff), not S+A and T+B.
   const kinds = sys.length === 2 && !sys.some((x: any) => x.lyr?.length) ? [['pf', '']] : guessStaves(sys.length), out = [];
   let i = 0;
@@ -508,12 +521,18 @@ function staffLayout(sys: any, H: number, W: number) {
     const ly = parts.flatMap((x: any) => x.lyrBelow ? [] : x.lyr || []).map(lyOut);
     out.push({ c, p, y: r3(y), h: r3((Math.min(H, b) - Math.max(0, t)) / H), l: [r3(A.t / H - y), r3((B.b - A.t) / H)], ...(sk && { sk }), ...(ly.length && { ly }) });
   }
-  // Lines between staves belong to the staff above them. Lines under the system, with no staff below them before
-  // the next system, are the whole system's (Dan), and so are lines in a system's only gap with words. Practice falls back to the system's lines, or to the one staff
+  // Lines between staves belong to the staff above them, and lines under the last staff to that one when other staves
+  // have words too: its band reaches down over them, as on the other staves (Dan 2026-12-24). When they are the
+  // system's only words they are the whole system's (Dan), and so are lines in a system's only gap with words. Practice falls back to the system's lines, or to the one staff
   // that has lines, for a singer whose staff has none.
   const L = sys[sys.length - 1];
   const below = L.lyrBelow ? L.lyr.map(lyOut) : [];
-  if (below.length) { const Z = out[out.length - 1], top = r3(below[0].y - 0.002); if (Z.y + Z.h > top && top > Z.y + 0.01) Z.h = r3(top - Z.y); return { staves: out, ly: below }; }
+  const Z = out[out.length - 1];
+  if (below.length && Z.c !== 'pf' && (out.length === 1 || out.some(s => s.ly))) {
+    const last = below[below.length - 1]; Z.ly = below; Z.h = r3(Math.min(1, Math.max(Z.y + Z.h, last.y + last.h + 0.002)) - Z.y);
+    return { staves: out };
+  }
+  if (below.length) { const top = r3(below[0].y - 0.002); if (Z.y + Z.h > top && top > Z.y + 0.01) Z.h = r3(top - Z.y); return { staves: out, ly: below }; }
   // Words in one gap only (a hymn: verses between the treble and bass staff) are everyone's too.
   const withLy = out.filter(s => s.ly);
   if (withLy.length === 1 && out.length === 2) {

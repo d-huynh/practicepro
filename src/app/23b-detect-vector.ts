@@ -219,17 +219,27 @@ function vectorSystems(p: VPage, x0: number, x1: number) {
     for (const b of near) { if (b.l > st.lx + st.sp * 18) break; if (b.l - end >= st.sp * 0.7) { st.cx = Math.max(end, b.l - st.sp * 0.8); break; } end = Math.max(end, b.r); }
     st.bars = [];
   }
-  vectorLyrics(systems, words, p);
+  vectorLyrics(systems, words, p, hs.filter(l => !used.has(l)));
   const plain = words.filter(w => !systems.some(sy => sy.some(st => st.lyr?.some((l: any) => l.words.includes(w)))));
   vectorCuts(systems, [...ink, ...plain]);
   for (const sys of systems) sys[0].edges = vectorBars(sys, vs, [...p.boxes, ...music]);
   return { systems, words };
 }
+// Where the lines of held notes beside a row of words (l to r) end: [left, right], or null without any. After the last word
+// one starts close by; before the first word it comes from the system above, so it starts where the music does, or is
+// longer than a ledger line.
+function heldLines(l: number, r: number, lines: VLine[], sp: number, cx: number) {
+  let a = l, b = r;
+  for (const v of [...lines].sort((p, q) => p.a - q.a)) if (v.a >= r - sp * 0.5 && v.a <= b + sp * 3) b = Math.max(b, v.b);
+  for (const v of lines) if (v.b <= l + sp * 0.5 && (v.a <= cx + sp * 3 || v.b - v.a > sp * 2.2)) a = Math.min(a, v.a);
+  return a < l || b > r ? [a, b] : null;
+}
 /* The lines of words. A lyric line is a row of words on one baseline below a staff, in the lettering (font and size) most
    of the words between the staves have; that keeps out dynamics, tempo marks, chord symbols, page numbers and the like,
    and finds a lone "Yes!" as surely as a full line. Belonging as in lyricCuts: to the staff above; under a system's last
    staff to that system. */
-function vectorLyrics(systems: any[][], words: VWord[], p: VPage) {
+// level: the page's level lines that are no staff lines; one at the foot of the words is a held note's.
+function vectorLyrics(systems: any[][], words: VWord[], p: VPage, level: VLine[]) {
   const letters = (s: string) => /\p{L}/u.test(s), chord = /^[A-H](#|b|♯|♭)?(maj|min|m|M|dim|aug|sus|add)?[0-9]*([#b♯♭][0-9]+)?(\/[A-H][#b♯♭]?)?$/;
   const gaps: { A: any; a: number; e: number; below: boolean; sys: any[] }[] = [];
   systems.forEach((sys, si) => sys.forEach((A, i) => {
@@ -258,7 +268,11 @@ function vectorLyrics(systems: any[][], words: VWord[], p: VPage) {
       if (g.below && t - end > sp * 6) break;   // what follows further down (copyright, page number) is not sung
       end = b;
       const w = main1.filter(o => /[\p{L}\p{N}]/u.test(o.s));
-      if (w.length) out.push({ a: t, e: b, w: w.map(o => [o.l, o.r]), text: w.map(o => o.s), words: main1 });
+      const ext = w.length ? heldLines(w[0].l, w[w.length - 1].r, [
+        ...level.filter(v => v.at >= w[0].y - size * 0.12 && v.at <= w[0].y + size * 0.35),
+        ...main1.filter(o => /^_+$/.test(o.s)).map(o => ({ at: o.y, a: o.l, b: o.r, th: 1 }))
+      ].filter(v => v.b - v.a >= sp && v.b > g.A.lx && v.a < g.A.rx), sp, g.A.cx) : null;
+      if (w.length) out.push({ a: t, e: b, ...(ext && { ext }), w: w.map(o => [o.l, o.r]), text: w.map(o => o.s), words: main1 });
     }
     // The same little room around each line as in the image detection, short of its neighbours.
     out.forEach((l, i) => { l.a = Math.max(g.a + 1, out[i - 1] ? out[i - 1].e : 0, l.a - sp * 0.25); l.e = Math.min(g.e - 1, out[i + 1] ? (l.e + out[i + 1].a) / 2 : l.e + sp * 0.25, l.e + sp * 0.25); });

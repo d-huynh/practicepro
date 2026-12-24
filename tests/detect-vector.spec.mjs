@@ -4,7 +4,7 @@ import { test, expect, start, inApp } from './helpers.mjs';
 
 const BARS = [[60, 180, 300, 420, 550], [60, 200, 310, 430, 550]], WORDS = ['Sing', 'a', 'new', 'song', 'to', 'day', 'my', 'friends'];
 // boxes: the lines are thin filled boxes instead of strokes, as some programs draw them. outlines: the words are shapes, not text.
-function pdf({ boxes = false, outlines = false, copyright = true } = {}) {
+function pdf({ boxes = false, outlines = false, copyright = true, both = false, held = false } = {}) {
   const out = ['0 g 0 G 0.7 w'], line = (x0, y0, x1, y1) => out.push(boxes ? `${x0 - (x0 === x1 ? 0.35 : 0)} ${y0 - (y0 === y1 ? 0.35 : 0)} ${x1 - x0 || 0.7} ${y1 - y0 || 0.7} re f` : `${x0} ${y0} m ${x1} ${y1} l S`);
   const text = (x, y, size, s) => outlines ? [...s].forEach((c, i) => out.push(`${x + i * size * 0.5} ${y} ${size * 0.4} ${size * 0.5} re ${x + i * size * 0.5 + 1} ${y + 1} ${size * 0.4 - 2} ${size * 0.5 - 2} re f*`)) : out.push(`BT /F1 ${size} Tf ${x} ${y} Td (${s}) Tj ET`);
   BARS.forEach((bars, k) => {
@@ -14,7 +14,10 @@ function pdf({ boxes = false, outlines = false, copyright = true } = {}) {
     for (const x of bars.slice(1)) for (const y of [top, low]) line(x, y - 24, x, y);
     // a note in the staff whose stem is as long as the staff is high
     out.push(`${bars[1] + 40} ${top - 27} 7 5 re f`); line(bars[1] + 47, top - 24, bars[1] + 47, top);
-    WORDS.forEach((w, i) => text(85 + i * 57, top - 48, 11, w));
+    WORDS.forEach((w, i) => text(85 + i * 57 + (held && k && !i ? 30 : 0), top - 48, 11, w));
+    if (both) WORDS.slice(0, 4).forEach((w, i) => text(85 + i * 57, low - 48, 11, w));
+    // held notes: a line after the last word, and one before the first, held from the system above
+    if (held) { line(85 + 3 * 57 + 28, low - 49, 400, low - 49); if (k) line(84, top - 49, 100, top - 49); }
     out.push(`BT /F2 11 Tf 100 ${top + 12} Td (mf) Tj ET`);
   });
   if (copyright && !outlines) text(150, 330, 11, 'Copyright 2026 by the makers of this test');
@@ -54,6 +57,15 @@ test('Detect takes the staves, bars and words from the PDF\'s own data', async (
   // Again, only the bars, and one system: the same
   await inApp(page, 'detectStaves([0], true)'); await inApp(page, 'detectBars([0])'); await inApp(page, 'redetectSystem(0, 1)');
   expect(await sys()).toEqual(r);
+});
+for (const outlines of [false, true]) test(`the last staff holds its words, and boxes reach along the lines of held notes (${outlines ? 'from the picture' : 'from the PDF'})`, async ({ page }) => {
+  await open(page, pdf({ both: true, held: true, outlines, copyright: false })); await inApp(page, 'detectStaves([0])');
+  const r = await inApp(page, `piece.score.systems[0].map(sy => ({ shared: (sy.ly || []).length, staves: sy.staves.map(s => ({ end: s.y + s.h, ly: (s.ly || []).map(l => ({ end: l.y + l.h, box: lySpan(l, cropOf(piece.score, 0)) })) })) }))`);
+  for (const sy of r) {
+    expect(sy.shared).toBe(0); expect(sy.staves.map(s => s.ly.length)).toEqual([1, 1]);
+    const bass = sy.staves[1]; expect(bass.end).toBeGreaterThanOrEqual(bass.ly[0].end); expect(Math.abs(bass.ly[0].box[1] - 400 / 612)).toBeLessThan(0.015);
+  }
+  expect(Math.abs(r[1].staves[0].ly[0].box[0] - 84 / 612)).toBeLessThan(0.015); expect(r[0].staves[0].ly[0].box[1]).toBeGreaterThan(0.8);
 });
 test('words drawn as shapes come from the picture of the page', async ({ page }) => {
   await open(page, pdf({ outlines: true }));

@@ -267,7 +267,8 @@ const lyBase = (sy: StaffSystem, k: LineOwner, l: any) => l.ps != null ? l.ps : 
 // actual text), else the margins. lyReach: how far a point may sit and still use the line: only ends set by hand
 // limit it (a melisma often runs past the last syllable).
 const LY_PAD = 0.008;
-const lySpan = (l: any, c: Crop) => [l.x0 ?? (l.w?.length ? Math.max(c.l, l.w[0][0] - LY_PAD) : c.l), l.x1 ?? (l.w?.length ? Math.min(c.r, l.w[l.w.length - 1][1] + LY_PAD) : c.r)];
+// A held note's line after the last word, or before the first (held from the system above), is part of the box (l.ext).
+const lySpan = (l: any, c: Crop) => [l.x0 ?? (l.w?.length ? Math.max(c.l, Math.min(l.w[0][0], l.ext?.[0] ?? 1) - LY_PAD) : c.l), l.x1 ?? (l.w?.length ? Math.min(c.r, Math.max(l.w[l.w.length - 1][1], l.ext?.[1] ?? 0) + LY_PAD) : c.r)];
 const lyReach = (l: WordLine, c: Crop) => [l.x0 ?? c.l, l.x1 ?? c.r];
 // The line's sections, left to right: { i, a, b, ps, auto } (i 0 = from the start of the box; i ≥ 1 = l.sp[i - 1]).
 function lySecs(sy: StaffSystem, k: any, l: WordLine, c: Crop) {
@@ -666,7 +667,7 @@ async function suggestWords() {
 function applySug(sg: any) {
   if (!sg.w) return false;
   for (const [key, list] of Object.entries(piece.score!.systems || {})) for (const [si, sy] of list.entries()) if (lyAll(sy).some(o => o.l === sg.l)) {
-    editStaff(+key, si, () => { const l = sg.l; l.w = sg.w; if (l.x0 != null) l.x0 = sg.a; if (l.x1 != null) l.x1 = sg.b; });
+    editStaff(+key, si, () => { const l = sg.l; l.w = sg.w; delete l.ext; if (l.x0 != null) l.x0 = sg.a; if (l.x1 != null) l.x1 = sg.b; });
     return true;
   }
   return false;
@@ -993,7 +994,7 @@ const stDrop = (e: UiEvent) => {
         const list = d.k === '' ? sy.ly : st[d.k]?.ly; if (!list?.[d.j]) return;
         const nl = { ...list[d.j], y: d.s.y, h: d.s.h };
         if (d.dx) { nl.x0 = r3(d.span[0] + d.dx); nl.x1 = r3(d.span[1] + d.dx); if (nl.sp) nl.sp = nl.sp.map(s => ({ ...s, x: r3(s.x + d.dx) })); }
-        if (Math.abs(d.dx) > 0.01 || Math.abs(d.s.y + d.s.h / 2 - d.s0.y - d.s0.h / 2) > d.s0.h * 0.4) delete nl.w;   // moved to other words
+        if (Math.abs(d.dx) > 0.01 || Math.abs(d.s.y + d.s.h / 2 - d.s0.y - d.s0.h / 2) > d.s0.h * 0.4) { delete nl.w; delete nl.ext; }   // moved to other words
         list[d.j] = nl; list.sort((a, b) => a.y - b.y); stSel = { n: d.n, si: d.si, k: d.k, j: list.indexOf(nl) };
       });
       suggestWords();

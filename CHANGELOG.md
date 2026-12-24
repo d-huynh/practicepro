@@ -19,6 +19,7 @@ The newest changes are on top.
 - For editors: under **Point**, taps on the page add points only while **Add** is on.
 - In practice, the words light up more softly than the notes, so your eye stays on the music.
 - The app finds staves, bars and lyrics more reliably on scores that weren't scanned.
+- The lowest staff's box now includes the lyrics below it, and lyrics boxes reach along the lines of held notes. Use **Detect** again on songs you already have.
 - Settings and Viewing options are easier to read: clear groups and more room between the settings. The ones you rarely need moved to Advanced.
 - Menus and settings update right away when you change something.
 - Your own choices for a song, such as the verses, track, layout and zoom, stay as they are when the song gets an update.

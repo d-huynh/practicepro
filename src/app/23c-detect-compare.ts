@@ -80,7 +80,7 @@ function compareLayer(r: PageCompare, view: CompareView) {
     const t = sys[0].t, b = sys[sys.length - 1].b, lean = sk ? sk[1] * r.H / r.W * (b - t) / 2 : 0;
     for (const x of sys[0].edges || []) { const dy = sk ? (x / r.W - sk[0]) * sk[1] * r.H : 0; svg.append(el('line', { class: 'bar ' + from.bars, x1: x + lean, x2: x - lean, y1: t + dy - 6, y2: b + dy + 6 })); }
     for (const s of sys) for (const l of s.lyr || []) {
-      if (l.w?.length) put('ly ' + from.words, { x: l.w[0][0] - 6, width: l.w[l.w.length - 1][1] - l.w[0][0] + 12, y: l.a, height: l.e - l.a + 1 }, sk);
+      if (l.w?.length) { const p = Math.min(l.w[0][0], l.ext?.[0] ?? Infinity), q = Math.max(l.w[l.w.length - 1][1], l.ext?.[1] ?? 0); put('ly ' + from.words, { x: p - 6, width: q - p + 12, y: l.a, height: l.e - l.a + 1 }, sk); }
       for (const [p, q] of l.w || []) put('word ' + from.words, { x: p, width: q - p, y: l.a + 2, height: l.e - l.a - 3 }, sk);
     }
   }

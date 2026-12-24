@@ -51,6 +51,8 @@ interface WordLine {
   y: number; h: number; sk?: Slant;
   /** The words, as [left, right]. */
   w?: number[][];
+  /** Where the lines of held notes beside the words begin and end (left, right): the box covers them too. */
+  ext?: number[];
   /** Ends set by hand; absent = around the words. */
   x0?: number; x1?: number;
   /** Who sings it; absent = by its place. sp: from x on, other voices. */
