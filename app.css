@@ -192,6 +192,10 @@ button.ttl:hover { background: var(--raise); }
 .pclip { position: relative; overflow: hidden; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18); border-radius: 2px; flex: none; }
 .pclip > .page { box-shadow: none; border-radius: 0; }
 .page.turning > * { translate: var(--turn, 0) 0; }   /* the music slides to the next system, the paper stays */
+/* A cropped page (sc.cut): it sits behind a window with the width all aligned pages share; only its picture is cut, so labels
+   may stand in the free space beside it. --vt/--vr/--vb: how much is hidden at the top, right and bottom. */
+.pclip.cut > .page { position: absolute; overflow: visible; background: none; }
+.pclip.cut > .page > :is(canvas, img) { clip-path: var(--cp); }
 .pclip > .lbl, .page .lbl { position: absolute; right: 6px; bottom: 4px; font-size: .75rem; color: #555; background: rgba(255,255,255,.85); padding: 0 5px; border-radius: 4px; }
 .mode-sync .page { cursor: default; }
 .lyrics.editing { outline: none; caret-color: var(--accent); }
@@ -210,6 +214,7 @@ button.ttl:hover { background: var(--raise); }
 .pnum.timed { background: var(--pt-bg, #dfe4ff); }
 .ptedit .pnum { touch-action: none; cursor: grab; }
 .ptedit .page { cursor: default; }
+.ptadd .page { cursor: crosshair; }
 .ptedit .pnum::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
 .pnum.dragging { cursor: grabbing; transform: scale(1.35); z-index: 4; box-shadow: 0 4px 12px rgba(0,0,0,.35); }
 .pnum.sel { background: var(--accent); color: var(--accent-ink); }
@@ -237,6 +242,9 @@ button.ttl:hover { background: var(--raise); }
 .mhandle[data-side="t"].dragging::before, .mhandle[data-side="b"].dragging::before { width: auto; height: 3px; }
 .mtag { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); z-index: 3; font: 600 .75rem/1.2 var(--f-ui); padding: 4px 10px; border-radius: 999px; border: 0; background: rgba(255,255,255,.92); color: #222; box-shadow: 0 1px 3px rgba(0,0,0,.25); white-space: nowrap; }
 button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
+/* Crop: a dashed line where the staves start and end, with a grip near the top, clear of the crop's own handles. */
+.cguide { position: absolute; top: 0; bottom: 0; width: 0; padding: 0; border: 0; border-left: 2px dashed var(--accent); margin-left: -1px; background: none; touch-action: none; cursor: ew-resize; z-index: 4; pointer-events: none; }
+.cguide::after { content: ""; position: absolute; top: 20%; left: -17px; width: 32px; height: 32px; box-sizing: border-box; border: 9px solid transparent; border-radius: 50%; background: var(--accent) padding-box; pointer-events: auto; }
 /* Voice staves of the selected point (Edit › Systems): one band per staff; label drags/changes voice, bottom edge resizes. */
 /* The band itself lets taps through (they add points); its label, ✕ and grip take them. Points stay on top. */
 /* The band itself is .staff::before: on a tilted scan it leans (--lean), while the label and handles stay above the text boxes. */
@@ -346,17 +354,17 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 /* Phones: Systems and Lyrics are spelled out only while open. */
 @media (max-width: 420px) { #tabRow .tab:is(#ctxSysBtn, #ctxLyrBtn):not([aria-pressed="true"]) .tl { display: none; } }
 .pdfbar .tab { font-variant-numeric: tabular-nums; }
-@media (max-width: 420px) { .pdfctx .btn, .pdfbar .btn { padding: 2px 7px; } .pdfctx .btn.icon, .pdfbar .btn.icon { min-width: 30px; } }
-/* Phones, Point tab: tighter, and Remove shows only its icon (screen readers still get its name), so Preview fits. Where
-   the words are longer (German, Ukrainian) or the phone is narrower, Section shows only its icon too. */
+@media (max-width: 420px) { #ctxCropBtn .tl { display: none; } .pdfctx .btn, .pdfbar .btn { padding: 2px 7px; } .pdfctx .btn.icon, .pdfbar .btn.icon { min-width: 30px; } }
+/* Phones, Point tab: tighter, and Add, Remove and Section show only their icon (screen readers still get the name), so Preview
+   fits. Where the words are longer (German, Ukrainian) or the phone is narrower, Starts shows only its icon too. */
 @media (max-width: 420px) {
-  #ptDelBtn .tl, :root:not(:lang(en)) #ptSecBtn .tl { display: none; }
-  :root:not(:lang(en)) #ptSecBtn::after { content: "▾"; }
+  #ptAddBtn .tl, #ptDelBtn .tl, #ptSecBtn .tl, :root:not(:lang(en)) #ptSysBtn .tl { display: none; }
+  #ptSecBtn::after, :root:not(:lang(en)) #ptSysBtn::after { content: "▾"; }
   #ptCtxRow[data-tab="point"] { gap: 3px; }
   #ptCtxRow[data-tab="point"] .btn:has(.ti) { padding: 2px 5px; gap: 3px; font-size: .78rem; }
-  #ptCtxRow[data-tab="point"] #ptDelBtn { padding: 2px 7px; }
+  #ptCtxRow[data-tab="point"] :is(#ptAddBtn, #ptDelBtn) { padding: 2px 7px; }
 }
-@media (max-width: 385px) { #ptSecBtn .tl { display: none; } #ptSecBtn::after { content: "▾"; } }
+@media (max-width: 385px) { #ptSysBtn .tl { display: none; } #ptSysBtn::after { content: "▾"; } }
 /* Edit › Systems: a tap on a band or a dashed box picks it (handles + a small tool bar); drags on it still scroll. */
 .staff::before, .lyline { pointer-events: auto; cursor: pointer; }
 .staff > * { pointer-events: auto; }
@@ -1122,8 +1130,8 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 .lyrics .mline .mseg { padding: .1em .2em; }
 .lyrics .barm.mseg.cur { color: var(--hl-ink); border-color: var(--hl); }
 /* Edit › Systems: each page's lock (keeps it out of detection), top right. */
-.stlock { position: absolute; z-index: 5; top: 6px; right: 6px; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 2px 10px 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink, inherit); font: 600 .8rem/1 var(--f-ui); box-shadow: 0 1px 4px rgba(0,0,0,.25); cursor: pointer; pointer-events: auto; opacity: .85; white-space: nowrap; }
-.stlock.bot { top: auto; bottom: 6px; }
+.stlock { position: absolute; z-index: 5; top: calc(var(--vt, 0%) + 6px); right: calc(var(--vr, 0%) + 6px); display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 2px 10px 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink, inherit); font: 600 .8rem/1 var(--f-ui); box-shadow: 0 1px 4px rgba(0,0,0,.25); cursor: pointer; pointer-events: auto; opacity: .85; white-space: nowrap; }
+.stlock.bot { top: auto; bottom: calc(var(--vb, 0%) + 6px); }
 .stlock .stlk-ic { font-size: .95rem; }
 .stlock.on { opacity: 1; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 

@@ -1,13 +1,16 @@
 const isPages = () => !!piece?.score && piece.score.kind !== 'lyrics';
 const points = () => (isPages() && piece.score!.points) || [];
 let selPoint: number | null = null, pointsUndo: string[] = [], pointsRedo: any = [];
-// Point editing (Edit › score toolbar › Point, like Margins and Systems): only while it is on do taps on the
-// page add points and numbers drag; outside it taps never place points. Video-only pieces' Points mode is always on.
-let ptEdit = false;
+// Point editing (Edit › score toolbar › Point, like Margins and Systems): numbers can be picked and dragged. Taps on the
+// page place points only while its Add button is on (Dan 2026-12-24); it goes off with the tab. Video-only pieces' Points
+// mode is always on, and starts with Add on.
+let ptEdit = false, ptAdd = false;
+const adding = () => ptOn() && ptAdd;
 const ptOn = () => isPages() && !staffOn() && (mode === 'points' || (mode === 'sync' && ptEdit));
 function updatePointsHint() {
   const n = points().length;
-  if (ptOn()) $('#hint').textContent = n
+  if (ptOn() && !ptAdd) $('#hint').textContent = n ? tx('Tap a number to select it, drag it to move it. To add points, tap Add.') : tx('To add points, tap Add.');
+  else if (ptOn()) $('#hint').textContent = n
     ? tx('Tap the page to add a point. It is numbered after the closest point to its left. Tap a number to select it, drag it to move it.')
     : tx('Tap the page to add points');
   updatePointCtx();
@@ -67,6 +70,7 @@ function updatePointCtx() {
   setTool($('#ctxPagesBtn'), (open ? tx('{n} unlocked', { n: open }) : tx('All locked')) + ' ▾', null, txn('{n} of {m} pages unlocked. Show the list of pages.', open, { m: nums.length }));
   setTool($('#ctxLockBtn'), (locked ? tx('Unlock') : tx('Lock')) + (many ? ' ▾' : ''), locked ? 'unlock' : 'lock', locked ? tx('Unlock') : tx('Lock'));
   $('#ctxLockBtn').title = locked ? tx('Locked: Detect leaves this page alone') : tx('Lock this page so Detect leaves it alone');
+  $('#ptAddBtn').setAttribute('aria-pressed', String(adding())); main.classList.toggle('ptadd', adding());
   $('#ptDelBtn').disabled = $('#ptSecBtn').disabled = !q;
   $('#ptSecBtn').title = q ? tx('Start a new section of the text at point {n}', { n: selPoint! + 1 }) : tx('Start a new section of the text at this point');
   $('#ptDelBtn').setAttribute('aria-label', q ? tx('Remove point {n}', { n: selPoint! + 1 }) : tx('Remove point'));
@@ -138,14 +142,15 @@ function renderMargins() {
   const sc = piece?.score; if (!isSheet(sc)) return;
   scoreEl.querySelectorAll('.pclip').forEach((clip: HTMLDivElement) => { const pg = clip.querySelector<HTMLElement>('.page'); if (pg) setClip(clip, cropOf(sc, +(pg as HTMLElement).dataset.p!)); });
   if (scoreEl.classList.contains('pages')) {
-    const comp = scoreEl === compEl, ft = fitOf(sc);
-    if (applyFit(scoreEl, comp ? compMain : main, mode === 'margins' ? 1 : ft.f, ft.l, comp ? compZoom : zoom)) {
-      if (comp) { if (compPdf) drawCompPdf(++compToken); } else if (pdfDoc) drawPdfPages(++renderToken);
-    }
+    const comp = scoreEl === compEl, box = comp ? compMain : main, ft = fitOf(sc); let cut = false, fit = false;
+    keepPageSpot(box, scoreEl, () => cut = applyCut(scoreEl, sc, cutMode()));
+    fit = applyFit(scoreEl, box, cutMode() ? 1 : ft.f, ft.l, comp ? compZoom : zoom);
+    if (cut || fit) { if (comp) { if (compPdf) drawCompPdf(++compToken); } else if (pdfDoc) drawPdfPages(++renderToken); }
   }
+  if (mode === 'crop' && !cropShow) scoreEl.querySelectorAll('.page').forEach((pg: HTMLElement) => renderCropPage(pg, +pg.dataset.p!));
   if (mode !== 'margins') return;
   scoreEl.querySelectorAll('.page').forEach((pg: HTMLElement) => {
-    const n = +pg.dataset.p!, c = cropOf(sc, n), own = n > 0 && !!cleanCrop(sc!.pageCrop?.[n]);
+    const n = +pg.dataset.p!, c = marginOf(sc, n), own = n > 0 && !!cleanCrop(sc!.pageCrop?.[n]);
     const names: any = { l: tx('Left margin'), r: tx('Right margin'), t: tx('Top margin'), b: tx('Bottom margin') };
     const sides = ['l', 'r', 't', 'b'];
     sides.forEach(sd => pg.append(h('div', { class: 'mg mshade ' + sd, style: shadeCss(sd, c) })));
@@ -166,9 +171,9 @@ function setPageCrop(n: number, c: boolean | Crop | null | undefined) {
 }
 let mgDrag: any = null;
 scoreEl.addEventListener('pointerdown', (e: UiEvent) => {
-  const hd = e.target.closest<HTMLElement>('.mhandle'); if (mode !== 'margins' || !hd || e.button > 0) return;
+  const hd = e.target.closest<HTMLElement>('.mhandle, .cguide'); if (!cutMode() || !hd || e.button > 0) return;
   const pg = hd.closest<HTMLElement>('.page'), n = +(pg as HTMLElement).dataset.p!;
-  mgDrag = { hd, pg, n, side: (hd as HTMLElement).dataset.side, c: { ...cropOf(piece.score, n) }, id: e.pointerId };
+  mgDrag = { hd, pg, n, side: (hd as HTMLElement).dataset.side, c: { ...(mode === 'crop' ? { ...NO_CUT, ...structuredClone(cutOf(piece.score, n)) } : marginOf(piece.score, n)) }, id: e.pointerId };
   hd.classList.add('dragging'); e.preventDefault();
   try { hd.setPointerCapture(e.pointerId); } catch {}
 });
@@ -178,8 +183,12 @@ scoreEl.addEventListener('pointermove', (e: UiEvent) => {
   const r = d.pg.getBoundingClientRect(), fr = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
   const x = fr((e.clientX - r.left) / r.width), y = fr((e.clientY - r.top) / r.height), sd = d.side;
   if (sd === 'l') d.c.l = Math.min(x, d.c.r - 0.1); else if (sd === 'r') d.c.r = Math.max(x, d.c.l + 0.1);
-  else if (sd === 't') d.c.t = Math.min(y, d.c.b - 0.1); else d.c.b = Math.max(y, d.c.t + 0.1);
+  else if (sd === 't') d.c.t = Math.min(y, d.c.b - 0.1); else if (sd === 'b') d.c.b = Math.max(y, d.c.t + 0.1);
   d.moved = true;
+  if (sd === 's0' || sd === 's1') {   // Crop: where the staves start or end; a page with only short systems moves as a whole
+    const s = d.c.s; if (sd === 's1') s[1] = Math.max(x, s[0] + 0.1); else if (s[2]) { s[1] = r3(s[1] + x - s[0]); s[0] = x; } else s[0] = Math.min(x, s[1] - 0.1);
+    d.hd.style.left = s[+sd[1]] * 100 + '%'; return;
+  }
   d.hd.style.cssText = handleCss(sd, d.c);
   // Left / right also move the ends of the top and bottom shades and handles.
   for (const s of ['l', 'r', 't', 'b']) { const sh = d.pg.querySelector('.mshade.' + s); if (sh) sh.style.cssText = shadeCss(s, d.c); }
@@ -187,7 +196,7 @@ scoreEl.addEventListener('pointermove', (e: UiEvent) => {
 const mgDrop = (e: UiEvent) => {
   const d = mgDrag; if (!d || e.pointerId !== d.id) return;
   mgDrag = null; d.hd.classList.remove('dragging'); ptDragEnd = Date.now();
-  if (d.moved) setPageCrop(d.n, d.c);
+  if (d.moved) mode === 'crop' ? setCut(d.n, d.c) : setPageCrop(d.n, d.c);
 };
 scoreEl.addEventListener('pointerup', mgDrop); scoreEl.addEventListener('pointercancel', mgDrop);
 $('#mgDoneBtn').onclick = () => setMode(videoOnly() ? 'points' : 'sync');

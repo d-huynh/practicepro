@@ -55,11 +55,23 @@ const cleanCrop = (c: boolean | Crop | undefined) => {
   if (!(r - l >= 0.1) || !(b - t >= 0.1)) return null;
   return t > 0.001 || b < 0.999 ? { l, r, t, b } : { l, r };
 };
-const cropOf = (sc: Score | null | undefined, n: any) => { const c = cleanCrop(n > 0 && sc?.pageCrop?.[n]) || cleanCrop(sc?.crop) || { l: 0, r: 1 }; return { t: 0, b: 1, ...c }; };
+const marginOf = (sc: Score | null | undefined, n: any) => { const c = cleanCrop(n > 0 && sc?.pageCrop?.[n]) || cleanCrop(sc?.crop) || { l: 0, r: 1 }; return { t: 0, b: 1, ...c }; };
+// The same within the part of the page that shows (sc.cut, see 21a-crop.ts).
+function cropOf(sc: Score | null | undefined, n: any) {
+  const m = marginOf(sc, n), c = cutOf(sc, n); if (!c) return m;
+  const x = { l: Math.max(m.l, c.l), r: Math.min(m.r, c.r), t: Math.max(m.t, c.t), b: Math.min(m.b, c.b) };
+  return x.r - x.l >= 0.1 && x.b - x.t >= 0.1 ? x : { l: c.l, r: c.r, t: c.t, b: c.b };
+}
 const hasCrop = (c: any) => !!c && (c.l > 0.001 || c.r < 0.999 || c.t > 0.001 || c.b < 0.999);
 // Fit width (100%) fills the area inside page 1's left/right margins (Dan, 2026-12-19); the rest of the page
 // still shows when you scroll sideways. While setting margins the whole page fits.
-const fitOf = (sc: Score | null | undefined) => { const c = cropOf(sc, 0); return { f: 1 / (c.r - c.l), l: c.l }; };
+// Aligned pages already fill the width with their staves.
+const fitOf = (sc: Score | null | undefined) => {
+  const c = marginOf(sc, 0), own = cutOf(sc, 0); if (own?.s) return { f: 1, l: 0 };
+  if (!own || (c.l < 0.001 && c.r > 0.999)) return own ? { f: 1, l: 0 } : { f: 1 / (c.r - c.l), l: c.l };
+  const v = cutView(sc!, 0, false), l = Math.max(0, (c.l - v.x) / v.w), r = Math.min(1, (c.r - v.x) / v.w);
+  return r - l >= 0.1 ? { f: 1 / (r - l), l } : { f: 1, l: 0 };
+};
 // Sets el's --fit. When it changes the view keeps its place: at 100% it lines up with the left margin.
 function applyFit(el: HTMLElement, box: HTMLElement, f: any, l: number, z: number) {
   const old = +el.style.getPropertyValue('--fit') || 1; if (Math.abs(old - f!) < 1e-4) return false;
@@ -125,6 +137,7 @@ async function buildPages(root: any, sc: Score | null | undefined, alive: any, u
       put(pg); p++;
     }
   }
+  applyCut(root, sc, labels ? cutMode() : '');   // labels: the main pane
   return todo;
 }
 async function drawPages(todo: any[], width: number, alive: any, onFirst: any) {

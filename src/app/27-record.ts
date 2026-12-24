@@ -268,12 +268,13 @@ scoreEl.addEventListener('click', (e: UiEvent) => {
     else if (pracLook() && sg) seekToSeg(+(sg as HTMLElement).dataset.i!);
     return;
   }
-  if (mode === 'margins' || staffOn() || e.target.closest<HTMLElement>('.staff')) return;
+  if (mode === 'margins' || mode === 'crop' || staffOn() || e.target.closest<HTMLElement>('.staff')) return;
   const pg = e.target.closest<HTMLElement>('.page');
   const pn = e.target.closest<HTMLElement>('.pnum');
   if (ptOn()) {
     if (pn) { const i = +(pn as HTMLElement).dataset.q!; selPoint = selPoint === i ? points().length - 1 : i; renderDots(); updatePointsHint(); return; }
     if (!pg) return;
+    if (!ptAdd) { toast(tx('To add points, tap Add.')); return; }
     const r = pg.getBoundingClientRect();
     const pt = [Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 1000) / 1000, Math.round(Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) * 1000) / 1000];
     const page = +(pg as HTMLElement).dataset.p!, at = pointSlot(points(), page, pt), n = at + 1;

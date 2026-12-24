@@ -346,12 +346,14 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
 let staffEdit = false;
 const staffOn = () => staffEdit && (mode === 'points' || mode === 'sync') && isPages();
 function setPtEdit(on: boolean) { ptEdit = on; if (on) staffEdit = false; setMode(mode, true); }
+// What shows of a page: a cropped page itself reaches past it, under its neighbours.
+const clipOf = (pg: HTMLElement) => pg.closest<HTMLElement>('.pclip') || pg;
 // The page most in view, and the spot (fraction of its height) in the middle of the view.
 function pageInView() {
   const box = main.getBoundingClientRect(), mid = (box.top + box.bottom) / 2;
   let best = null, bv = -1;
   for (const pg of scoreEl.querySelectorAll('.page')) {
-    const r = pg.getBoundingClientRect(), v = Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top);
+    const r = pg.getBoundingClientRect(), q = clipOf(pg).getBoundingClientRect(), v = Math.min(q.bottom, box.bottom) - Math.max(q.top, box.top);
     if (v > bv) { bv = v; best = { n: +pg.dataset.p, y: Math.min(0.9, Math.max(0.1, (mid - r.top) / r.height)) }; }
   }
   return best;
@@ -367,7 +369,7 @@ let pdfFull = false;
 // Toggles `cls` on #pieceView, keeping the same part of the page at the pane's top left as it grows or shrinks.
 function applyFullClass(cls: string, on: boolean) {
   const pv = $('#pieceView'); if (pv.classList.contains(cls) === on) return false;
-  const at = () => { const r = main.getBoundingClientRect(); for (const pg of main.querySelectorAll('.page[data-p]')) { const e = pg.getBoundingClientRect(); if (e.bottom > r.top) return { pg, r, e }; } };
+  const at = () => { const r = main.getBoundingClientRect(); for (const pg of main.querySelectorAll('.page[data-p]') as NodeListOf<HTMLElement>) { const e = pg.getBoundingClientRect(); if (clipOf(pg).getBoundingClientRect().bottom > r.top) return { pg, r, e }; } };
   const a = at(), fy = a && (a.r.top - a.e.top) / a.e.height, fx = a && (a.r.left - a.e.left) / a.e.width;
   pv.classList.toggle(cls, on);
   if (a) { const r = main.getBoundingClientRect(), e = a.pg.getBoundingClientRect(); main.scrollTop += e.top + fy! * e.height - r.top; main.scrollLeft += e.left + fx! * e.width - r.left; }
@@ -386,9 +388,10 @@ function syncPdfFull() {
 function syncPdfBar() {
   const st = staffOn();
   syncPdfFull();
-  main.classList.toggle('ptedit', ptOn());
+  main.classList.toggle('ptedit', ptOn()); if (!ptOn()) { ptAdd = false; main.classList.remove('ptadd'); }
   $('#marginRow').hidden = mode !== 'margins';
-  $('#pdfBar').hidden = !(ctxOn() || mode === 'margins');
+  syncCropRow();
+  $('#pdfBar').hidden = !(ctxOn() || mode === 'margins' || mode === 'crop');
   main.classList.toggle('stedit', st);
   // Systems › Show: labels that are switched off (the Bar tab always shows its numbers).
   for (const k of ['clef', 'lyr', 'bars']) main.classList.toggle('sthide-' + k, st && !stShow(k) && !(k === 'bars' && staffTab === 'bar') && !(k === 'lyr' && staffTab === 'lyrics'));
@@ -1126,6 +1129,7 @@ function syncPtPrev() {
   setTool($('#ptPrevBtn'), tx('Preview') + ' ▾');
 }
 syncPtPrev();
+$('#ptAddBtn').onclick = () => { ptAdd = !ptAdd; updatePointsHint(); };
 $('#ptFullBtn').onclick = () => { pdfFull = !pdfFull; syncPdfBar(); };
 $('#stDetectBtn').onclick = (e: UiEvent) => {
   if (stSel && stSel.j == null && stSelEl()) return redetectSystem(stSel.n, stSel.si);
@@ -1144,7 +1148,7 @@ $('#stShowBtn').onclick = (e: UiEvent) => {
 // Page › the list of pages with their locks; a tap jumps there.
 function jumpPage(n: number) {
   const pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!pg) return;
-  lastUserScroll = Date.now(); main.scrollTop += pg.getBoundingClientRect().top - main.getBoundingClientRect().top - 4; updatePointCtx();
+  lastUserScroll = Date.now(); main.scrollTop += clipOf(pg).getBoundingClientRect().top - main.getBoundingClientRect().top - 4; updatePointCtx();
 }
 $('#ctxPagesBtn').onclick = (e: UiEvent) => {
   const v = pageInView(); if (!v) return;
@@ -1194,7 +1198,7 @@ function toolMenu(btn: HTMLButtonElement, items: any[], desc = '') {
 }
 /* Dan 2026-12-21: who sings a line of text (or a section of a split line), set right on the page: tapping the box's
    label (or a section's chip, or Sung by) turns its tool bar into the choices of the voice picker. A choice (S, S+A, All, a
-   mix used in this piece) closes it; after "More…" (2026-12-23) S A T B add or take away one voice and it stays open. */
+   mix used in this piece) closes it; after "+" (2026-12-23) S A T B add or take away one voice and it stays open. */
 let lyBar: any = null;   // { l: the line, sec, more }: kept while the line moves to another owner (band trimmed)
 function partsBar(n: number, si: number, k: LineOwner, j: number, sec = 0) { stSel = { n, si, k, j }; lyBar = { l: lyLine(n, si, k, j)[1], sec }; renderStaves(); }
 // Mixes of voices used in this piece: on its lines of text (boxes) and as part tags in the text ([S+A+T] …).
@@ -1210,19 +1214,19 @@ function partsBarItems(sy: StaffSystem, el: any, c: Crop) {
   // Dan: once a voice is picked, everything open for the box closes (the box is let go too).
   const close = () => { lyBar = null; stSel = null; };
   const tg = (label: string, on: boolean, fn: () => void, aria?: string) => h('button', { type: 'button', class: 'btn tog', 'aria-pressed': String(!!on), ...(aria && { 'aria-label': aria, title: aria }), onclick: (e: UiEvent) => { e.stopPropagation(); fn(); } }, label);
-  const bar = voiceChoices(pick, (v, done) => { if (done) close(); setLyParts(n, si, k, j, S.i, v.length ? normParts(v) : done ? 'SATB' : ''); }).map(x => tg(x.label, x.k ? x.on : now === 'SATB' && !pick.more, x.pick, x.name));
-  // Two rows, so nothing has to be scrolled into view (Dan 2026-12-23): single voices on top, whole choices below.
+  const all = voiceChoices(pick, (v, done) => { if (done) close(); setLyParts(n, si, k, j, S.i, v.length ? normParts(v) : done ? 'SATB' : ''); }); const bar = (row2: boolean) => all.filter(x => !!x.row2 === row2).map(x => tg(x.label, x.k ? x.on : now === 'SATB' && !pick.more, x.pick, x.name));
+  // Two rows, so nothing has to be scrolled into view (Dan 2026-12-23): All and single voices on top, combinations below.
   const row = (...l: any[]) => h('div', { class: 'lyrow' }, ...l.filter(Boolean));
   return [row(
     secs.length > 1 ? h('span', { class: 'small muted lysecname', style: 'align-self:center;padding:0 4px' }, S.i ? tx('After split {n}', { n: S.i }) : tx('Start')) : null,
     // The voices singing it now (Automatic ones too) are pressed.
-    ...bar.slice(0, 4),
-    tg(tx('More…'), pick.more!, () => { lyBar.more = !pick.more; renderStaves(); }, tx('Pick several voices')),
-    h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('All settings of this line'), title: tx('All settings of this line'), onclick: (e: UiEvent) => { e.stopPropagation(); close(); lyricLineSheet(n, si, k, j, S.i); } }, '⋯'),
+    ...bar(false),
+    tg('+', pick.more!, () => { lyBar.more = !pick.more; renderStaves(); }, tx('Pick several voices')),
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Done'), title: tx('Done'), onclick: (e: UiEvent) => { e.stopPropagation(); close(); renderStaves(); } }, '✓')),
   row(
     S.i === 0 ? tg(tx('Auto'), cur == null, () => { close(); setLyParts(n, si, k, j, 0, null); }, k === '' ? tx('Automatic: {parts}', { parts: lyPN(autoParts(sy, k, el)) }) : tx('Like its staff: {parts}', { parts: lyPN(autoParts(sy, k, el)) })) : null,
-    ...bar.slice(4),
+    ...bar(true),
+    h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('All settings of this line'), title: tx('All settings of this line'), onclick: (e: UiEvent) => { e.stopPropagation(); close(); lyricLineSheet(n, si, k, j, S.i); } }, '⋯'),
     S.i ? h('button', { type: 'button', class: 'btn', onclick: (e: UiEvent) => { e.stopPropagation(); lyBar = null; lyUnsplit(n, si, k, j, S.i); } }, tx('Remove split')) : null)];
 }
 function toolOutside(e: UiEvent) { if (!e.target.closest<HTMLElement>('#toolMenu') && !(toolMenu as any).btn?.contains(e.target)) closeToolMenu(); }

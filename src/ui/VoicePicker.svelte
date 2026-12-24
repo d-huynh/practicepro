@@ -5,6 +5,7 @@
   let more = $state(rest.mode !== 'many' && rest.mode !== 'order' && needsMore({ ...rest, value: sortParts(value), onChange }));
   const o = $derived<VoicePick>({ ...rest, more, value: picked, onChange });
   const set = (v: string[]) => { picked = v; onChange([...v]); };
+  const choices = $derived(voiceChoices(o, set)), second = $derived(choices.filter(c => c.row2));
   const mix = $derived((rest.mixes || []).length > 0 && (rest.mode || 'one') === 'one');
 </script>
 {#snippet choice(c: VoiceChoice)}
@@ -12,9 +13,10 @@
 {/snippet}
 <div class="vpick">
   <div class="segctl wrap parts" role="group" aria-label={rest.label || tx('Voice parts')}>
-    {#each voiceChoices(o, set) as c (c.k)}{@render choice(c)}{/each}
-    {#if mix}<button type="button" class="vmore" data-k="more" aria-pressed={more} aria-selected={more} title={tx('Pick several voices')} aria-label={tx('Pick several voices')} onclick={() => { more = !more; }}>{tx('More…')}</button>{/if}
+    {#each choices.filter(c => !c.row2) as c (c.k)}{@render choice(c)}{/each}
+    {#if mix}<button type="button" class="vmore" data-k="more" aria-pressed={more} aria-selected={more} title={tx('Pick several voices')} aria-label={tx('Pick several voices')} onclick={() => { more = !more; }}>+</button>{/if}
   </div>
+  {#if second.length}<div class="segctl wrap parts" role="group" aria-label={mix ? tx('Combinations') : rest.label || tx('Voice parts')}>{#each second as c (c.k)}{@render choice(c)}{/each}</div>{/if}
   {#if mix && more}<span class="muted small">{tx('Tap S, A, T and B to add or take away voices.')}</span>{/if}
   {#each rest.div ? partBases(picked) : [] as b (b)}
     {const divisions = $derived(divChoices(o, b, set))}

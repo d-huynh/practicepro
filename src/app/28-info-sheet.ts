@@ -207,11 +207,13 @@ async function editScoreFiles(change: any) {
   const count = (it: any) => isPdfFile(it) ? (it!.pages || 1) : 1, startOf = (list: FileRef[] | (Score | null | undefined)[]) => { const m = new Map(); let p = 0; for (const it of list) { m.set(it, p); p += count(it); } return m; };
   const s0 = startOf(before), s1 = startOf(after), pmap = new Map();
   for (const it of before) for (let k = 0; k < count(it); k++) if (s1.has(it)) pmap.set(s0.get(it) + k, s1.get(it) + k);
-  const removed = before.filter((it: any) => !after.includes(it)), cr0 = sc.crop, pc0 = sc.pageCrop, sy0 = sc.systems;
-  if (sc.kind === 'pdf') { const snap = { id: sc.id, name: sc.name, type: sc.type, pages: sc.pages }, items = after.map((x: any) => x === sc ? snap : x), pts0 = sc.points; Object.keys(sc).forEach(k => delete sc[k]); Object.assign(sc, { kind: 'images', items, points: pts0, crop: cr0, pageCrop: pc0, systems: sy0 }); }
+  const removed = before.filter((it: any) => !after.includes(it)), cr0 = sc.crop, pc0 = sc.pageCrop, sy0 = sc.systems, cut0 = sc.cut;
+  if (sc.kind === 'pdf') { const snap = { id: sc.id, name: sc.name, type: sc.type, pages: sc.pages }, items = after.map((x: any) => x === sc ? snap : x), pts0 = sc.points; Object.keys(sc).forEach(k => delete sc[k]); Object.assign(sc, { kind: 'images', items, points: pts0, crop: cr0, pageCrop: pc0, systems: sy0, cut: cut0 }); }
   else sc.items = after;
   if (sc.pageCrop) { const pc: any = {}; for (const [k, c] of Object.entries(sc.pageCrop)) { const np = pmap.get(+k); if (np > 0) pc[np] = c; } if (Object.keys(pc).length) sc.pageCrop = pc; else delete sc.pageCrop; }
   if (!sc.crop) delete sc.crop;
+  if (sc.cut) sc.cut = Object.fromEntries(Object.entries(sc.cut).flatMap(([k, c]) => pmap.get(+k) == null ? [] : [[pmap.get(+k), c]]));
+  if (!Object.keys(sc.cut || {}).length) delete sc.cut;
   if (sc.systems) { const sy: any = {}; for (const [k, l] of Object.entries(sc.systems)) { const np = pmap.get(+k); if (np != null) sy[np] = l; } if (Object.keys(sy).length) sc.systems = sy; else delete sc.systems; }
   const pts = sc.points || [], gone = new Set(), ids0 = pts.map((q: any) => q.id);
   sc.points = pts.filter((q: any) => { const np = pmap.get(q.page); if (np == null) { gone.add(q.id); return false; } q.page = np; return true; });
@@ -229,8 +231,10 @@ async function editScoreFiles(change: any) {
 async function replaceScoreFile(i: number, f: any) {
   const v = viewsOf(piece).sv; if (!v) return;
   const sc: any = v.score, m: any = await addMedia(f);
-  if (sc.kind === 'pdf') { const pts0 = sc.points, cr0 = sc.crop, pc0 = sc.pageCrop, sy0 = sc.systems; const old = sc.id; Object.keys(sc).forEach(k => delete sc[k]); Object.assign(sc, { kind: 'images', items: [{ id: old }], points: pts0 }, cr0 ? { crop: cr0 } : {}, pc0 ? { pageCrop: pc0 } : {}, sy0 ? { systems: sy0 } : {}); }
+  if (sc.kind === 'pdf') { const pts0 = sc.points, cr0 = sc.crop, pc0 = sc.pageCrop, sy0 = sc.systems, cut0 = sc.cut; const old = sc.id; Object.keys(sc).forEach(k => delete sc[k]); Object.assign(sc, { kind: 'images', items: [{ id: old }], points: pts0 }, cr0 ? { crop: cr0 } : {}, pc0 ? { pageCrop: pc0 } : {}, sy0 ? { systems: sy0 } : {}, cut0 ? { cut: cut0 } : {}); }
   const it: any = sc.items![i], oldId = it.id;
+  // The crops of its pages fitted the old file only.
+  if (sc.cut) { const n0 = pageCount({ ...sc, items: sc.items.slice(0, i) }), n1 = n0 + (isPdfFile(it) ? it.pages || 1 : 1); for (const k of Object.keys(sc.cut)) if (+k >= n0 && +k < n1) delete sc.cut[k]; if (!Object.keys(sc.cut).length) delete sc.cut; }
   Object.assign(it, { id: m.id, name: m.name, type: m.type }); delete it.pages;
   if (isPdfFile(it)) try { await loadPdfJs(); it.pages = (await window.pdfjsLib.getDocument({ data: new Uint8Array(await m.blob.arrayBuffer()) }).promise).numPages; } catch {}
   vCache = null; await savePiece(true); closeSheet(); if (oldId !== m.id) await gcMedia([oldId]);

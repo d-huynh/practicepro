@@ -8,11 +8,15 @@ The newest changes are on top.
 
 - Where the recording plays the key or the starting note, tap it in the text or use its button above the player to hear it again. For editors: give a `[Key: G]` or `[Pitch: D4]` line a time.
 - To try out: the score can fade to the next system instead of scrolling there. Choose **Fade** or **Fade sideways** in Settings, under Scrolling.
+- For editors: **Crop** on the **Page** tab hides the ugly edges of scanned pages. **Align pages** does it for you and lines up the staves, so the music has the same place and size on every page. Your file stays as it is.
 - Tap the version at the bottom of the library to see what's new.
 - For editors: tap a bar on the score to say that a section or a rehearsal letter starts there. It gets a button above the player, also in songs without text. You can set the key of a bar too.
 
 **Changed**
 
+- The voice picker starts with **All**, S, A, T and B; combinations such as S+A have a line of their own.
+- **Previous** at the first point and **Next** at the last one bring the score back to that point if you scrolled away.
+- For editors: under **Point**, taps on the page add points only while **Add** is on.
 - In practice, the words light up more softly than the notes, so your eye stays on the music.
 - The app finds staves, bars and lyrics more reliably on scores that weren't scanned.
 - Settings and Viewing options are easier to read: clear groups and more room between the settings. The ones you rarely need moved to Advanced.

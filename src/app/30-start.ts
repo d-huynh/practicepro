@@ -20,11 +20,17 @@ function jumpPoint(dir: number) {
   const md = isLyrics() ? model : null, p = partIn(md!);
   let k = dir > 0 ? nextFor(a, i, md) : (i >= 0 && t - a[i].t > 1500 ? i : i - 1);
   if (dir < 0) while (k >= 0 && !forPart(a[k], p, md!)) k--;
-  if (dir < 0 && k < 0) return seekTo(0);
-  if (k >= a.length) return toast(tx('That was the last timing.'));
+  if (dir < 0 && k < 0) { seekTo(0); return backToNow(); }
+  if (k >= a.length) { backToNow(); return toast(tx('That was the last timing.')); }
   lastUserScroll = 0; compUserScroll = 0; seekTo(a[k].t + 5);
   // Landing on a score point: select it too, like tapping its number does.
   if (isPages() && a[k].pid) { const pi = points().findIndex(q => q.id === a[k].pid); if (pi >= 0) { selPoint = pi; updatePointCtx(); } }
+}
+// Previous at the first point or Next at the last one: nothing changes, so the view goes back to the current point or
+// line, in case it was scrolled away (Dan 2026-12-24). Before the first timing it shows the first point.
+function backToNow() {
+  lastUserScroll = 0; compUserScroll = 0; letFollow(); highlight(true);
+  if (isPages() && curIdx < 0 && !manPtOn() && points().length) bringPoint(points()[0]);
 }
 // PDF points in practice (to-do 68): Previous / Next go point by point. A point with a timing for the singer seeks
 // there (playing or not, as before); a point with no timing yet (no audio, or not timed) gets the marker by hand:
@@ -43,13 +49,13 @@ function stepPoint(dir: number) {
     // Past the last timing: the untimed points after the last timed one.
     const last = [...a].reverse().find(x => x.pid && forPart(x, p, null));
     const k = pts.findIndex(q => q.id === last!.pid);
-    if (k + 1 >= pts.length) return toast(tx('That was the last point.'));
+    if (k + 1 >= pts.length) { backToNow(); return toast(tx('That was the last point.')); }
     return setManPt(k + 1);
   }
   let k = (manPt >= 0 ? manPt : -1) + dir;
   if (manPt < 0 && dir < 0) k = -1;
-  if (k < 0) return toast(tx('This is the first point.'));
-  if (k >= pts.length) return toast(tx('That was the last point.'));
+  if (k < 0) { backToNow(); return toast(tx('This is the first point.')); }
+  if (k >= pts.length) { backToNow(); return toast(tx('That was the last point.')); }
   const x = ptTiming(pts[k]);
   if (x && !noAudio()) { manPt = -1; lastUserScroll = 0; compUserScroll = 0; selPoint = k; updatePointCtx(); seekTo(x.t + 5); return highlight(true); }
   setManPt(k, x?.t);
@@ -64,8 +70,8 @@ function setManPt(k: number | null, t?: number | null | undefined) {
 // time, as before; an untimed one leaves the audio alone and only scrolls into view.
 function stepSel(dir: number) {
   const pts = points(), k = selPoint == null ? (dir > 0 ? 0 : pts.length - 1) : selPoint + dir;
-  if (k < 0) return toast(tx('This is the first point.'));
-  if (k >= pts.length) return toast(tx('That was the last point.'));
+  if (k < 0) { bringPoint(pts[0]); return toast(tx('This is the first point.')); }
+  if (k >= pts.length) { bringPoint(pts.at(-1)!); return toast(tx('That was the last point.')); }
   const q = pts[k], x = noAudio() ? null : ptTiming(q);
   selPoint = k; renderDots(); updatePointsHint();
   if (x) { lastUserScroll = 0; compUserScroll = 0; seekTo(x.t + 5); }
@@ -111,7 +117,10 @@ function stepEdit(dir: number) {
   const mine = an.filter(a => a.k === k), t = (dir > 0 ? mine.find(a => a.t >= now - 30) : mine.findLast(a => a.t <= now + 30))?.t;
   if (near && ((near.k - base) * dir <= 0 || (mine.length && t == null))) return go(near.k, near.t);
   if (k >= 0 && k < n) return go(k, t ?? mine[0]?.t);
-  if (dir < 0 && an.length && now > 30) return seekTo(0);
+  // Nowhere further: back to the one it is on, in case the view was scrolled away (Dan 2026-12-24).
+  const at0 = Math.max(0, Math.min(n - 1, base)), stay = () => { if (pages) bringPoint(pts[at0]); else if (segEls[at0]) tpBring(main, segEls[at0]); };
+  if (dir < 0 && an.length && now > 30) { seekTo(0); return stay(); }
+  stay();
   toast(pages ? (dir < 0 ? tx('This is the first point.') : tx('That was the last point.')) : (dir < 0 ? tx('This is the first line.') : tx('That was the last line.')));
 }
 const clearPicks = () => document.querySelectorAll<HTMLElement>('.seg.pick, .marker.pick, .pnum.pick').forEach(e => e.classList.remove('pick'));
@@ -178,6 +187,7 @@ $('#nextBtn').onclick = () => isPages() ? nextPoint() : nextSeg();
 function ptSnap(o: any) {
   const r: any = { pts: points(), sel: selPoint };
   if ('sys' in o) r.sys = piece.score!.systems || null;
+  if ('cut' in o) r.cut = piece.score!.cut || null;
   if ('an' in o) { const lv = viewsOf(piece).lv; r.links = lv?.score.links; r.an = piece.anchors; r.aa = piece.alt?.anchors; r.loose = piece.loose; }
   if ('ly' in o) r.ly = textSnap(o.ly.score?.text ?? null);
   return JSON.stringify(r);
@@ -186,6 +196,7 @@ function ptStep(from: any[], to: any[]) { const s = from.pop(); if (!s) return;
   const o = JSON.parse(s);   // o.ly: the text (the systems in o.sys have an ly of their own)
   if ('ly' in o && (o.ly?.now ?? null) !== (viewsOf(piece).lv?.score.text ?? null)) { updatePointCtx(); return toast(tx('The text was changed since, so this step can’t be taken back.'), 4000); } if (audio.paused) lastUserScroll = compUserScroll = Date.now();   // paused: neither view moves (to-do 76)
   to.push(ptSnap(o)); if (to.length > 100) to.shift(); piece.score!.points = o.pts; selPoint = o.sel; if ('sys' in o) { stSel = null; if (o.sys) piece.score!.systems = o.sys; else delete piece.score!.systems; renderStaves(); }
+  if ('cut' in o) { if (o.cut) piece.score!.cut = o.cut; else delete piece.score!.cut; }
   // A section started from a point: the text goes back too, with every track's times on its lines.
   if ('ly' in o) { if (o.ly.score) piece.alt = { ...piece.alt!, score: o.ly.score }; else delete piece.alt; piece.split = o.ly.split; storedSets().forEach((st, i) => { if (o.ly.sets[i]) st.lyrics = o.ly.sets[i]; else delete st.lyrics; }); }
   if ('an' in o) { const lv = viewsOf(piece).lv; if (lv) { if (o.links) lv.score.links = o.links; else delete lv.score.links; } piece.anchors = o.an; if (o.aa && piece.alt) piece.alt.anchors = o.aa; piece.loose = o.loose || []; forgetTimes(); vCache = null; compIdx = -2; } const byId = new Map(o.pts.map((q: any) => [q.id, q])); for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q: any = a.pid && byId.get(a.pid); if (q) { a.page = q.page; a.pt = q.pt.slice(); } } deriveLinked(); curIdx = -2; savePiece(); tick(); renderDots(); updatePointsHint(); setMode(mode, true); if ('ly' in o) textBesideChanged(); else if ('an' in o) redrawTextBeside(); }
@@ -284,7 +295,7 @@ function wakeZoom() { const z = $('#zoomPill'); z.classList.remove('idle'); clea
 const wakeOnTouch = (fn: any) => (e: UiEvent) => { if (mode !== 'practice' && !(e.type === 'pointerdown' && e.pointerType === 'touch')) fn(); };
 ['pointerdown', 'touchstart'].forEach(ev => { main.addEventListener(ev, wakeOnTouch(wakeZoom), { passive: true }); $('#zoomPill').addEventListener(ev, wakeZoom, { passive: true }); });
 $('#zoomPill').addEventListener('click', wakeZoom); $('#zoomPill').classList.add('idle');
-$('#zoomLbl').onclick = () => { if (isLyrics()) return; setZoom(1); if (isPages() && mode !== 'margins') alignFit(scoreEl, main, fitOf(piece.score).l); };
+$('#zoomLbl').onclick = () => { if (isLyrics()) return; setZoom(1); if (isPages() && !cutMode()) alignFit(scoreEl, main, fitOf(piece.score).l); };
 // The second pane (score beside the lyrics) zooms on its own: pinch, ctrl+wheel or its own − % + control.
 let compZoom = 1, compZoomT: number | undefined;
 const compPages = () => !compMain.hidden && compEl.classList.contains('pages');
