@@ -127,7 +127,7 @@ async function importFile(f: File, demo: boolean, quiet?: undefined, opt: any = 
       if (!quiet && same && ed === false) { toast(tx('This version is already on this device.')); await openPiece(existing.id); return existing.id; }
       // From a playlist, an unchanged copy just takes the new version. A file always asks (it may be older).
       // A copy from before version names may have been changed here: it asks too when its content differs.
-      if (!quiet || ed === true || (ed === null && (existing.pub || PPF.fp(mine) !== PPF.fp(other)))) {
+      if (!quiet || opt.choose || ed === true || (ed === null && (existing.pub || PPF.fp(mine) !== PPF.fp(other)))) {
         const r = await PPF.twoVersions({ title: existing.title,
           changes: PPF.diff(mine, other, trackLabel),
           intro: quiet ? (!fresh ? tx('The copy on this device was changed. The playlist still has the version it started from.') : ed ? tx('The playlist has a newer version of this song, and the copy on this device was changed too.') : tx('The playlist has another version of this song.')) : tx('This song is already on this device. Which version do you want?'),

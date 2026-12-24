@@ -290,15 +290,15 @@ const changeHere = (page, old) => page.evaluate(async o => { const p = await PP.
 test.describe('a newer version of a playlist song', () => {
   test.use({ serviceWorkers: 'block' });
   // The song on the device, then a new version of it online (another title), and the playlist opened again.
-  async function newer(page, change) {
-    await start(page); const o = await online(page), open = async () => { await page.goto('about:blank'); await page.goto('./#pl=' + CODE); await expect(page.locator('.lib-inner').first()).toContainText('Online song'); };
+  async function newer(page, change, { admin, all } = {}) {
+    await start(page); if (admin) await page.evaluate(() => PP.ls.set('r2', { enc: { ct: 'x' } })); const o = await online(page), open = async () => { await page.goto('about:blank'); await page.goto('./#pl=' + CODE); await expect(page.locator('.lib-inner').first()).toContainText('Online song'); };
     await open(); await page.getByText('Online song').first().click();
     await expect.poll(async () => (await stored(page, 'online-song'))?.title).toBe('Online song');
     await expect(page.locator('#toast')).toContainText('is ready');
     if (change) await changeHere(page, change === 'old');
     const at = Date.now() + 60000;
     Object.assign(o.j, { title: 'Second version', rev: 'r2', updated: new Date(at).toISOString() }); Object.assign(o.pl.songs[0], { v: 'v2', updated: at });
-    await open(); const sync = page.locator('.pl-row .pl-sync').first(); await expect(sync).toBeVisible();
+    await open(); const sync = page.locator(all ? '.pl-sync-all' : '.pl-row .pl-sync').first(); await expect(sync).toBeVisible();
     expect((await stored(page, 'online-song')).title).toBe(change ? 'Mine now' : 'Online song');   // nothing changes without a tap
     await sync.click();
     return o;
@@ -308,6 +308,18 @@ test.describe('a newer version of a playlist song', () => {
     const o = await newer(page);
     await expect.poll(() => titles(page)).toEqual(['Second version']);
     expect((await stored(page, 'online-song')).anchors.length).toBe(o.j.anchors.length);
+  });
+  test('the playlist’s own button asks too', async ({ page }) => {
+    await newer(page, 'old', { all: true });
+    const sheet = page.locator('.sheet', { hasText: 'Two versions of' });
+    for (const b of ['Keep mine', 'Use the playlist’s', 'Keep both']) await expect(sheet.getByRole('button', { name: b, exact: true })).toBeVisible();
+    await expect(sheet).not.toContainText('Upload'); expect(await titles(page)).toEqual(['Mine now']);
+  });
+  test('a device that can upload gets all four choices, also for an unchanged copy', async ({ page }) => {
+    await newer(page, false, { admin: true });
+    const sheet = page.locator('.sheet', { hasText: 'Two versions of' });
+    for (const b of ['Keep mine', 'Use the playlist’s', 'Upload mine, replace online', 'Keep both']) await expect(sheet.getByRole('button', { name: b, exact: true })).toBeVisible();
+    expect(await titles(page)).toEqual(['Online song']);
   });
   test('an older copy that was changed is not replaced without asking', async ({ page }) => {
     await newer(page, 'old');

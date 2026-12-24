@@ -60,22 +60,11 @@ const songActions = async (songs, stale) => { const states = await Promise.all(s
 // This device's copy of a playlist song has changes of its own.
 const editedHere = async s => { const lp = await P.idb.get('pieces', s.id); return !!lp && PPF.edited(lp, P.mapJSON(lp)) === true; };
 // Downloads the playlist's version; for a conflict the two-versions sheet asks first (Keep mine / Use other / Keep both).
-// ask: one song at a time. On a device that can upload, the playlist's version can also be replaced with mine.
+// ask: one song at a time. On a device that can upload, an unchanged copy asks too: mine can replace the playlist's version.
 async function pullSong(s, onProgress, ask) {
   if (!navigator.onLine) throw new Error(tx('You are offline.'));
   const lp = await P.idb.get('pieces', s.id), own = ownCopy(lp, s);
-  if (ask && own) {
-    // An unchanged copy would just take the playlist's version: ask here (a changed one gets the Two versions sheet anyway).
-    const ed = PPF.edited(lp, P.mapJSON(lp));
-    if (ed === false) {
-      const r = await PPF.twoVersions({ title: lp.title, intro: tx('The playlist has another version of this song.'),
-        mine: { title: tx('Mine, on this device'), label: tx('Upload mine, replace online'), at: lp.updated },
-        other: { title: tx('The playlist’s'), label: tx('Use the playlist’s'), at: s.updated }, primary: 'other' });
-      if (!r) return false;
-      if (r.pick === 'mine') { uploadMine(s, lp.title); return false; }
-    }
-  }
-  try { await getSong(s, 'update', dlCodes(), onProgress, { offerUpload: own }); return true; }
+  try { await getSong(s, 'update', dlCodes(), onProgress, { offerUpload: own, choose: ask && own }); return true; }
   catch (e) { if (e.uploadMine) { uploadMine(s, lp?.title); return false; } if (e.kept) return false; throw e; }
 }
 function base() {
