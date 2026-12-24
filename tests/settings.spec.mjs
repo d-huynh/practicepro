@@ -17,7 +17,7 @@ test('only values that differ from the default are stored', async ({ page }) => 
   expect(await inApp(page, `[ls.get('follow'), ls.get('pageStop'), ls.get('nav.map'), ls.get('stShow.clef')]`)).toEqual(['needed', true, false, true]);
 });
 
-test('the first start of this version keeps what people chose', async ({ page }) => {
+test('the first start of this version keeps what people chose', { tag: '@key' }, async ({ page }) => {
   await start(page);
   await put(page, { ...PERSONAL, settingsV: null, follow: 'center', pageStop: true, 'nav.map': true, 'nav.tabs': true, staffFollow: false, lyricSize: 4, scrollSpeed: 'slow' });
   await again(page);
@@ -63,7 +63,7 @@ test('Settings resets one group or everything, with Undo', async ({ page }) => {
   expect(await inApp(page, `[lyricRem, offsetMs, ls.get('follow'), ls.get('barSkin')]`)).toEqual([2.4, 50, 'off', 'compact']);
 });
 
-test('every setting the app reads has its default in settings.js', async ({ page }, info) => {
+test('every setting the app reads has its default in settings.js', { tag: '@key' }, async ({ page }, info) => {
   test.skip(info.project.name !== 'live'); await start(page);
   const files = [...readdirSync('src/app').map(f => 'src/app/' + f), 'cloud.js', 'admin.js', 'theme.js'];
   // Read without a default of its own: ls.get('name').

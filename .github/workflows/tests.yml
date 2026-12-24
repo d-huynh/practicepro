@@ -1,4 +1,5 @@
-name: Tests
+# After each push: only the key tests (tagged @key in tests/). Everything, iPhone too, runs at night: nightly.yml.
+name: Key tests
 on:
   push:
     branches: [main]
@@ -7,15 +8,9 @@ permissions:
   contents: read
 jobs:
   test:
-    name: ${{ matrix.on }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { on: Desktop and Android, browser: chromium, projects: --project=live --project=next --project=android }
-          - { on: iPhone, browser: webkit, projects: --project=iphone --project=iphone-next }
+    name: Desktop and Android
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,8 +20,5 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: npx playwright test ${{ matrix.projects }}
-        env:
-          IPHONE: '1'
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:key

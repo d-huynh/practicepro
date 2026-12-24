@@ -45,7 +45,7 @@ test('the preview version leaves the current app alone', async ({ page }) => {
   expect(await everything(page)).toEqual(before);
 });
 
-test('opening the preview version first does not break the current app', async ({ page }) => {
+test('opening the preview version first does not break the current app', { tag: '@key' }, async ({ page }) => {
   await page.context().route(u => u.hostname !== 'localhost', r => r.abort());
   await page.goto(NEXT); await ready(page);
   await page.locator('#previewNote button').click();

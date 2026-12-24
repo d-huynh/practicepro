@@ -6,7 +6,7 @@ const same = (value, name) => expect(JSON.stringify(value, null, 1) + '\n').toMa
 // Maps and Sets as plain lists, so they can be compared.
 const plain = code => `JSON.parse(JSON.stringify(${code}, (k, v) => v instanceof Map ? [...v] : v instanceof Set ? [...v] : v))`;
 
-test('play order of joined audio', async ({ page }) => {
+test('play order of joined audio', { tag: '@key' }, async ({ page }) => {
   await start(page);
   same(await inApp(page, plain(`({
     clean: cleanSegments([{ from: '10', to: 20.4 }, null, { from: -5, to: '' }, { from: 9, to: 3 }, { from: 1, file: 'x' }]),
@@ -20,7 +20,7 @@ test('play order of joined audio', async ({ page }) => {
   })`)), 'play-order');
 });
 
-test('voice parts and track names', async ({ page }) => {
+test('voice parts and track names', { tag: '@key' }, async ({ page }) => {
   await start(page);
   same(await inApp(page, plain(`({
     voices: ['TB', 'T+B', 'Men', 'Sopranos & Altos', 'Bässe', 'S1', 'Tenor 2', 'All', 'Amen', '', 'Тенори'].map(x => [x, voiceInfo(x)]),
@@ -30,7 +30,7 @@ test('voice parts and track names', async ({ page }) => {
   })`)), 'voices');
 });
 
-test('typed times', async ({ page }) => {
+test('typed times', { tag: '@key' }, async ({ page }) => {
   await start(page);
   same(await inApp(page, plain(`({
     typed: ['1:23', '2.10.5', '2 10', '2,5', '75', 'x', ''].map(x => [x, typedMs(x) ?? null]),
@@ -39,7 +39,7 @@ test('typed times', async ({ page }) => {
   })`)), 'typed-times');
 });
 
-test('text with tags, repeats and groups', async ({ page }) => {
+test('text with tags, repeats and groups', { tag: '@key' }, async ({ page }) => {
   await start(page);
   const t = JSON.stringify(TEXT);
   same(await inApp(page, plain(`(({ segs, order, labels, lineParts, timeParts, copies, mates, withOf, repOf, byKey }) =>
@@ -47,7 +47,7 @@ test('text with tags, repeats and groups', async ({ page }) => {
   same(await inApp(page, plain(`parseLyricLines(${t}.replace('Sing it', '@5 0:20.5 Sing it').replace('Hallelujah,', '0:16 T+B=0:16.4 Hallelujah,').split('\\n'))`)), 'text-with-times');
 });
 
-test('linked lines and points share one timestamp', async ({ page }) => {
+test('linked lines and points share one timestamp', { tag: '@key' }, async ({ page }) => {
   await start(page);
   const points = Array.from({ length: 8 }, (_, i) => ({ id: 'q' + i, page: 0, pt: [0.1 + i / 10, 0.2] }));
   await openSong(page, song({ alt: { score: { kind: 'images', items: [], points }, anchors: [{ t: 4000, page: 0, pt: [0.2, 0.2], pid: 'q1' }, { t: 9000, page: 0, pt: [0.3, 0.2], pid: 'q2' }] } }));
@@ -59,7 +59,7 @@ test('linked lines and points share one timestamp', async ({ page }) => {
   same(await inApp(page, plain(`(piece.alt.anchors.push({ t: 21000, page: 0, pt: [0.8, 0.2], pid: 'q6' }), syncTimes({ from: 'sheet' }), ${state})`)), 'linked-point-timed');
 });
 
-test('tracks with shared, own and borrowed timing', async ({ page }) => {
+test('tracks with shared, own and borrowed timing', { tag: '@key' }, async ({ page }) => {
   await start(page);
   const tracks = ['Soprano', 'Bass', 'Tutti'].map((label, i) => ({ id: 't' + i, name: label + '.mp3', type: 'audio/mpeg', durationMs: 30000, label }));
   await openSong(page, song({ tracks }));
@@ -87,13 +87,13 @@ test('out-of-order, inferred and copied times', async ({ page }) => {
   same(await inApp(page, plain(`(() => { const [li, rs] = [...model.repSec][0], f = model.lineSegs[rs.lines[0]][0]; piece.anchors.push({ t: 40000, line: f.line, ch: f.ch }); return [copyTimes(), piece.anchors, li]; })()`)), 'repeat-copied');
 });
 
-test('song file format', async ({ page }) => {
+test('song file format', { tag: '@key' }, async ({ page }) => {
   await start(page);
   await openExample(page);
   same(await inApp(page, `(() => { const j = mapJSON(piece); delete j.updated; delete j.tapOffsetMs; return j; })()`), 'example-map');
 });
 
-test('estimated bar times: between points, meter, tempo, repeats, jumps', async ({ page }) => {
+test('estimated bar times: between points, meter, tempo, repeats, jumps', { tag: '@key' }, async ({ page }) => {
   await start(page);
   // Two systems of four equal bars; points by [bar 0–7, how far into it]; times in s. Returns the start of every bar in s.
   const run = (list, over = '') => inApp(page, `(() => {

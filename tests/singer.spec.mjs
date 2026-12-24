@@ -6,12 +6,12 @@ const now = page => inApp(page, 'nowMs()');
 const step = (page, dir) => inApp(page, `new Promise(ok => { const done = () => setTimeout(ok, 50); audio.addEventListener('seeked', done, { once: true }); setTimeout(done, 1000); viewStep(${dir}); })`);
 
 test.describe('at home, with the audio', () => {
-  test('a singer’s own part opens', async ({ page }) => {
+  test('a singer’s own part opens', { tag: '@key' }, async ({ page }) => {
     await start(page);
     await page.evaluate(() => PP.ls.set('myPart', 'B')); await openExample(page);
     expect(await inApp(page, `trackLabel(piece.tracks.find(t => t.id === activeTrack))`)).toBe('Bass');
   });
-  test('only the lines of the singer’s voice light up', async ({ page }) => {
+  test('only the lines of the singer’s voice light up', { tag: '@key' }, async ({ page }) => {
     await start(page);
     await page.evaluate(() => PP.ls.set('myPart', 'T')); await openSong(page, song());
     expect(await inApp(page, `practicePart()`)).toBe('T');
@@ -39,7 +39,7 @@ test.describe('at home, with the audio', () => {
     await expect.poll(async () => { const t = await now(page); if (back == null && t < last - 400) back = t; last = t; return back; }, { intervals: [60], timeout: 12000 }).not.toBeNull();
     expect(back).toBeGreaterThan(1800); expect(back).toBeLessThan(2700);
   });
-  test('the score follows the singer’s staff unless that is turned off', async ({ page }) => {
+  test('the score follows the singer’s staff unless that is turned off', { tag: '@key' }, async ({ page }) => {
     await start(page);
     await page.evaluate(() => PP.ls.set('myPart', 'B'));
     const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics');
@@ -153,7 +153,7 @@ test.describe('at home, with the audio', () => {
 });
 
 test.describe('in rehearsal, without sound', () => {
-  test('view only steps through the music and loads no audio', async ({ page }) => {
+  test('view only steps through the music and loads no audio', { tag: '@key' }, async ({ page }) => {
     await start(page); await openExample(page);
     await inApp(page, 'setViewOnly(true)');
     await expect(page.locator('#viewRow')).toBeVisible(); await expect(page.locator('#playBtn')).toBeHidden();
@@ -174,7 +174,7 @@ test.describe('in rehearsal, without sound', () => {
 });
 
 test.describe('preparing a song', () => {
-  test('recording times with Next, and Undo', async ({ page }) => {
+  test('recording times with Next, and Undo', { tag: '@key' }, async ({ page }) => {
     await start(page);
     const ex = await stored(page, EXAMPLE);
     await openSong(page, song({ tracks: [ex.tracks[0]], anchors: [] }));
@@ -193,7 +193,7 @@ test.describe('preparing a song', () => {
     await inApp(page, `$('#ptDelBtn').onclick()`); expect(await inApp(page, 'points().length')).toBe(n - 1);
     await inApp(page, `$('#ptUndoBtn').onclick()`); expect(await inApp(page, 'points().length')).toBe(n);
   });
-  test('staves and bars are found on the example score', async ({ page }) => {
+  test('staves and bars are found on the example score', { tag: '@key' }, async ({ page }) => {
     await start(page); await openExample(page);
     await page.locator('#editBtn').click();
     await inApp(page, `detectStaves([0])`);
@@ -407,7 +407,7 @@ async function online(page, lock) {
 
 test.describe('playlists', () => {
   test.use({ serviceWorkers: 'block' });   // in Safari's engine, requests of a page under a service worker can't be answered by the test
-  test('open by link, download a song with its score', async ({ page }) => {
+  test('open by link, download a song with its score', { tag: '@key' }, async ({ page }) => {
     await start(page); const o = await online(page);
     await page.goto('about:blank'); await page.goto('./#pl=' + CODE);
     await expect(page.locator('#pieceList, .lib-inner').first()).toContainText('Test choir');
@@ -426,7 +426,7 @@ test.describe('playlists', () => {
     await b.click(); await expect(b).toHaveAttribute('aria-pressed', was === 'true' ? 'false' : 'true');
     expect((await page.evaluate(() => PP.ls.get('dlParts', []))).includes('B')).toBe(was !== 'true');
   });
-  test('a password-protected one asks for its password', async ({ page }) => {
+  test('a password-protected one asks for its password', { tag: '@key' }, async ({ page }) => {
     await start(page); await online(page, 'secret');
     await page.goto('about:blank'); await page.goto('./#pl=' + CODE);
     const pw = page.locator('input[type=password]').first(); await expect(pw).toBeVisible();
@@ -457,7 +457,7 @@ test.describe('a newer version of a playlist song', () => {
     return o;
   }
   const titles = page => page.evaluate(async () => (await PP.idb.all('pieces')).filter(p => !p.demo).map(p => p.title).sort());
-  test('replaces an unchanged copy after a tap', async ({ page }) => {
+  test('replaces an unchanged copy after a tap', { tag: '@key' }, async ({ page }) => {
     const o = await newer(page);
     await expect.poll(() => titles(page)).toEqual(['Second version']);
     expect((await stored(page, 'online-song')).anchors.length).toBe(o.j.anchors.length);
@@ -489,7 +489,7 @@ test.describe('a newer version of a playlist song', () => {
     for (const b of ['Keep mine', 'Use the playlist’s', 'Upload mine, replace online', 'Keep both']) await expect(sheet.getByRole('button', { name: b, exact: true })).toBeVisible();
     expect(await titles(page)).toEqual(['Online song']);
   });
-  test('an older copy that was changed is not replaced without asking', async ({ page }) => {
+  test('an older copy that was changed is not replaced without asking', { tag: '@key' }, async ({ page }) => {
     await newer(page, 'old');
     await expect(page.locator('.sheet button', { hasText: 'Keep both' })).toBeVisible();
     expect(await titles(page)).toEqual(['Mine now']);
@@ -586,7 +586,7 @@ test.describe('nothing gets lost', () => {
     const now2 = await at(); expect(now2.id).toBe(was.id); expect(now2.t).toBe(was.t); expect(now2.pt).not.toEqual(was.pt);
     await inApp(page, `$('#ptUndoBtn').onclick()`); expect((await at()).pt).toEqual(was.pt);
   });
-  test('taps on the page add points only while Add is on', async ({ page }) => {
+  test('taps on the page add points only while Add is on', { tag: '@key' }, async ({ page }) => {
     await start(page); await openExample(page); await page.locator('#editBtn').click();
     await inApp(page, `isLyrics() && switchView()`);
     await expect.poll(() => inApp(page, `isPages() && !!document.querySelector('.page .pnum')`)).toBe(true);
@@ -615,7 +615,7 @@ test.describe('nothing gets lost', () => {
     await page.waitForTimeout(1500); await scroll(99999); await page.waitForTimeout(200); expect(await seen(0)).toBe(false);
     await inApp(page, 'stepPrev()'); await expect.poll(() => seen(0)).toBe(true); expect(await top()).toBeLessThan(3000);
   });
-  test('duplicating, replacing and removing a track keeps the times', async ({ page }) => {
+  test('duplicating, replacing and removing a track keeps the times', { tag: '@key' }, async ({ page }) => {
     await start(page); await openExample(page);
     const times = () => inApp(page, `piece.anchors.map(a => a.t)`), was = await times(), n = await inApp(page, 'piece.tracks.length');
     await inApp(page, 'duplicateTrack(piece.tracks[0])'); expect(await inApp(page, 'piece.tracks.length')).toBe(n + 1);
@@ -681,7 +681,7 @@ test.describe('the voice picker', () => {
     expect(await inApp(page, `[['S', 'A'], ['S1'], ['S1', 'A1'], ['BR'], ['S1', 'S2'], []].map(l => { const s = {}; setStaffCodes(s, l); return [s, staffCodes(s)]; })`)).toEqual([
       [{ p: 'SA' }, ['S', 'A']], [{ p: 'S', dv: '1' }, ['S1']], [{ p: 'SA', dv: '1' }, ['S1', 'A1']], [{ p: 'B', vs: ['BR'] }, ['BR']], [{ p: 'S', vs: ['S1', 'S2'] }, ['S1', 'S2']], [{ p: '' }, []]]);
   });
-  test('one tap picks a voice, + adds others', async ({ page }) => {
+  test('one tap picks a voice, + adds others', { tag: '@key' }, async ({ page }) => {
     await start(page); await openSong(page, song());
     await inApp(page, `(window.got = [], showSheet('x', UI.PartsToggles, { value: '', onChange: v => got.push(v) }))`);
     await k(page, 'S').click(); await k(page, 'T').click(); await k(page, 'SA').click(); await k(page, 'more').click(); await k(page, 'B').click(); await k(page, 'T').click(); await k(page, '').click();
