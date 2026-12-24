@@ -4,6 +4,7 @@
   let ta: HTMLTextAreaElement, shown = $state(start), error = $state(''), timer: ReturnType<typeof setTimeout>;
   // Read from the box, not bound: hashInBox writes into it too.
   const typed = () => { clearTimeout(timer); timer = setTimeout(() => { shown = ta.value; }, 150); };
+  $effect(() => () => clearTimeout(timer));
   const audio = piece.tracks.length > 0;
   const help = [
     tx('“# ” is the title. “subtitle:” adds a line under it (optional).'),
