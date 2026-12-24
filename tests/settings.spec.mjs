@@ -92,6 +92,7 @@ test('the message on top of the library changes the real settings and starts fol
   await expect(x).toHaveValue('900'); await x.fill('500');
   await expect(page.locator('.speedx [aria-selected=true]')).toHaveCount(0);
   await page.locator('#sheet .speedx').getByRole('radio', { name: 'Normal' }).click(); await expect(x).toHaveValue('720');
+  await page.locator('#sheet .speedy').getByRole('radio', { name: 'Slow' }).click(); await expect(page.locator('#opt-scrollMsY')).toHaveValue('400');
   await page.locator('#opt-scrollMsY').fill('1000');
   s2 = await kept(page); expect(s2.scrollMsX).toBeUndefined(); expect(s2.scrollMsY).toBe('100');
   await page.locator('label[for=opt-scrollAlong]').click(); await page.locator('#sheet .sheet-head button').click();

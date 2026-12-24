@@ -14,6 +14,7 @@ The newest changes are on top.
 
 **Changed**
 
+- While the whole score fits on your screen, it stays still during playback. It scrolls or fades only when it doesn't fit.
 - The voice picker starts with **All**, S, A, T and B; combinations such as S+A have a line of their own.
 - **Previous** at the first point and **Next** at the last one bring the score back to that point if you scrolled away.
 - For editors: under **Point**, taps on the page add points only while **Add** is on.
