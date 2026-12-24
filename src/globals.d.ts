@@ -88,11 +88,14 @@ interface Crop { l: number; r: number; t?: number; b?: number }
 /** Where a singer's staff is at a point. */
 interface Band { page: number; top: number; bottom: number; lines?: number[] }
 
+/** The part of a page that shows (sc.cut, src/app/21a-crop.ts); a = page height / width, s = where its staves start and end. */
+interface PageCut { l: number; r: number; t: number; b: number; a: number; s?: number[] }
+
 interface FileRef { id: string; name?: string; type?: string; durationMs?: number; pages?: number }
 interface Score extends Partial<FileRef> {
   kind: string; text?: string; breaks?: number[][]; items?: FileRef[];
   points?: Point[]; links?: { line: number; ch: number; point: number }[];
-  systems?: Systems; crop?: Crop; pageCrop?: Record<number, Crop>; lockedPages?: Record<number, boolean | number>;
+  systems?: Systems; crop?: Crop; pageCrop?: Record<number, Crop>; cut?: Record<number, PageCut>; lockedPages?: Record<number, boolean | number>;
   /** Page sizes, once drawn. */
   pages?: any;
 }

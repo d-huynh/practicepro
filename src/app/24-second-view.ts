@@ -181,7 +181,7 @@ function markEditPane() {
 function viewSpot(box: HTMLElement) {
   const r = box.getBoundingClientRect(); if (!r.height) return null;
   for (const el of box.querySelectorAll<HTMLElement>('.seg[data-i], .page[data-p]')) {
-    const e = el.getBoundingClientRect(); if (e.bottom <= r.top) continue;
+    const e = el.getBoundingClientRect(); if (clipOf(el).getBoundingClientRect().bottom <= r.top) continue;
     return { sel: el.matches('.seg') ? `.seg[data-i="${(el as HTMLElement).dataset.i}"]` : `.page[data-p="${(el as HTMLElement).dataset.p}"]`, x: e.left, y: e.top };
   }
   return null;

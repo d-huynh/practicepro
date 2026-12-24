@@ -451,7 +451,7 @@ function sysRows(P: any) {
         const r: any = rows[rows.length - 1]; if (r && y - r.y < 0.05) r.bot = y + 0.055; else rows.push({ y, top: Math.max(0, y - 0.055), bot: y + 0.055 });
       }
     }
-    if (rows.length) any = true; else rows = [{ top: 0, bot: 1 }];
+    if (rows.length) any = true; else rows = [{ top: +(c?.ct ?? 0), bot: +(c?.cb ?? 1) }];
     rows.sort((a: any, b: any) => a.top - b.top); for (const r of rows) out.push({ ...r, pg, n, l });
   }
   return any ? out : [];

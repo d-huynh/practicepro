@@ -178,6 +178,7 @@ $('#nextBtn').onclick = () => isPages() ? nextPoint() : nextSeg();
 function ptSnap(o: any) {
   const r: any = { pts: points(), sel: selPoint };
   if ('sys' in o) r.sys = piece.score!.systems || null;
+  if ('cut' in o) r.cut = piece.score!.cut || null;
   if ('an' in o) { const lv = viewsOf(piece).lv; r.links = lv?.score.links; r.an = piece.anchors; r.aa = piece.alt?.anchors; r.loose = piece.loose; }
   if ('ly' in o) r.ly = textSnap(o.ly.score?.text ?? null);
   return JSON.stringify(r);
@@ -186,6 +187,7 @@ function ptStep(from: any[], to: any[]) { const s = from.pop(); if (!s) return;
   const o = JSON.parse(s);   // o.ly: the text (the systems in o.sys have an ly of their own)
   if ('ly' in o && (o.ly?.now ?? null) !== (viewsOf(piece).lv?.score.text ?? null)) { updatePointCtx(); return toast(tx('The text was changed since, so this step can’t be taken back.'), 4000); } if (audio.paused) lastUserScroll = compUserScroll = Date.now();   // paused: neither view moves (to-do 76)
   to.push(ptSnap(o)); if (to.length > 100) to.shift(); piece.score!.points = o.pts; selPoint = o.sel; if ('sys' in o) { stSel = null; if (o.sys) piece.score!.systems = o.sys; else delete piece.score!.systems; renderStaves(); }
+  if ('cut' in o) { if (o.cut) piece.score!.cut = o.cut; else delete piece.score!.cut; }
   // A section started from a point: the text goes back too, with every track's times on its lines.
   if ('ly' in o) { if (o.ly.score) piece.alt = { ...piece.alt!, score: o.ly.score }; else delete piece.alt; piece.split = o.ly.split; storedSets().forEach((st, i) => { if (o.ly.sets[i]) st.lyrics = o.ly.sets[i]; else delete st.lyrics; }); }
   if ('an' in o) { const lv = viewsOf(piece).lv; if (lv) { if (o.links) lv.score.links = o.links; else delete lv.score.links; } piece.anchors = o.an; if (o.aa && piece.alt) piece.alt.anchors = o.aa; piece.loose = o.loose || []; forgetTimes(); vCache = null; compIdx = -2; } const byId = new Map(o.pts.map((q: any) => [q.id, q])); for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q: any = a.pid && byId.get(a.pid); if (q) { a.page = q.page; a.pt = q.pt.slice(); } } deriveLinked(); curIdx = -2; savePiece(); tick(); renderDots(); updatePointsHint(); setMode(mode, true); if ('ly' in o) textBesideChanged(); else if ('an' in o) redrawTextBeside(); }
@@ -284,7 +286,7 @@ function wakeZoom() { const z = $('#zoomPill'); z.classList.remove('idle'); clea
 const wakeOnTouch = (fn: any) => (e: UiEvent) => { if (mode !== 'practice' && !(e.type === 'pointerdown' && e.pointerType === 'touch')) fn(); };
 ['pointerdown', 'touchstart'].forEach(ev => { main.addEventListener(ev, wakeOnTouch(wakeZoom), { passive: true }); $('#zoomPill').addEventListener(ev, wakeZoom, { passive: true }); });
 $('#zoomPill').addEventListener('click', wakeZoom); $('#zoomPill').classList.add('idle');
-$('#zoomLbl').onclick = () => { if (isLyrics()) return; setZoom(1); if (isPages() && mode !== 'margins') alignFit(scoreEl, main, fitOf(piece.score).l); };
+$('#zoomLbl').onclick = () => { if (isLyrics()) return; setZoom(1); if (isPages() && !cutMode()) alignFit(scoreEl, main, fitOf(piece.score).l); };
 // The second pane (score beside the lyrics) zooms on its own: pinch, ctrl+wheel or its own − % + control.
 let compZoom = 1, compZoomT: number | undefined;
 const compPages = () => !compMain.hidden && compEl.classList.contains('pages');
