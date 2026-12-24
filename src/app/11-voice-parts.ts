@@ -125,7 +125,8 @@ function voiceChoices(o: VoicePick, set: (v: string[], done: boolean) => void): 
   const no = (c: string) => { const i = v.findIndex(x => x === c || c.length === 1 && x[0] === c); return o.mode === 'order' && i >= 0 ? i + 1 : undefined; };
   const out: VoiceChoice[] = [], extra = (c: string, row2 = false) => { const on = v.includes(c); out.push({ k: c, row2, label: c === 'F' && o.mode === 'order' ? tx('All parts') : partNameT(c), on, pick: () => set(on ? v.filter(x => x !== c) : alone(c) ? [c] : tidy([...v, c]), true) }); };
   if (o.all != null) out.push({ k: '', label: o.all, on: !v.length, pick: () => set([], true) });
-  if (o.extra?.includes('F')) extra('F');
+  // My voices spells the names out: All parts comes last there, so the four voices stay on one line on a phone.
+  if (o.extra?.includes('F') && o.mode !== 'order') extra('F');
   for (const b of 'SATB') {
     if (o.have && !o.have.some(c => c[0] === b)) continue;
     const on = partBases(v).includes(b) && (add || !mix);
@@ -135,7 +136,7 @@ function voiceChoices(o: VoicePick, set: (v: string[], done: boolean) => void): 
     } });
   }
   for (const m of o.mixes || []) out.push({ k: m, row2: true, label: tx(partsLabel(m)), on: mix === m, pick: () => set([...m], true) });
-  for (const c of o.extra || []) if (c !== 'F') extra(c, true);
+  for (const c of o.extra || []) if (c !== 'F') extra(c, true); else if (o.mode === 'order') extra(c);
   return out;
 }
 // The divisions of picked part b: the whole part, or one (or some) of them.
