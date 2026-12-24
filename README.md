@@ -110,5 +110,6 @@ See the [full list of tags](docs/tags.md).
 
 ## More
 
+- [What's new](CHANGELOG.md): the latest changes in the app
 - [Sharing and online storage](docs/online-storage.md): for whoever uploads the playlists
 - [Notes for developers](docs/developers.md)
