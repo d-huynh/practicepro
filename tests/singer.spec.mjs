@@ -198,10 +198,26 @@ test.describe('preparing a song', () => {
     await put([]); expect(await band()).toEqual([35, 45]);
     await put([{ y: 0.41, h: 0.012 }, { y: 0.425, h: 0.012 }]); expect(await band()).toEqual([35, 41]);
     await expect(page.locator('#score .lyhl')).toHaveCount(1);
+    // The words' soft edge reaches into the staff's band: no darker strip there (Dan 2026-12-24). The page itself is hidden.
+    const darkest = await (async () => {
+      await page.addStyleTag({ content: '#score .page canvas, #score .page img, #score .marker, #score .dot { visibility: hidden !important; } #score .lyhl::after { display: none; }' });
+      const boxes = () => Promise.all(['.staffhl', '.lyhl'].map(c => page.locator('#score ' + c).boundingBox()));
+      // The view is still scrolling to the point: wait until the bands stand still.
+      let was = ''; await expect.poll(async () => { const now = JSON.stringify(await boxes()), same = now === was; was = now; return same; }, { intervals: [250] }).toBe(true);
+      const [s, l] = await boxes();
+      expect(l.y).toBeLessThan(s.y + s.height - 2);
+      const x = Math.round(l.x + l.width / 2), top = Math.round(s.y + 6), png = await page.screenshot({ clip: { x, y: top, width: 1, height: Math.round(l.y + l.height - top) } });
+      return page.evaluate(async b => {
+        const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + b)).blob()), c = document.createElement('canvas'); c.width = i.width; c.height = i.height;
+        const g = c.getContext('2d'); g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, i.width, i.height).data, sum = k => d[k] + d[k + 1] + d[k + 2];
+        let min = 765; for (let k = 0; k < d.length; k += 4) min = Math.min(min, sum(k)); return sum(0) - min;
+      }, png.toString('base64'));
+    })();
+    expect(darkest).toBeLessThan(4);
     // How far each tint is from white paper (alpha times the color's distance).
     const strength = () => page.evaluate(() => ['.staffhl', '.lyhl'].map(s => {
       const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), st = getComputedStyle(document.querySelector('#score ' + s));
-      c.fillStyle = '#fff'; c.fillRect(0, 0, 1, 1); c.fillStyle = s === '.lyhl' ? st.backgroundImage.match(/color\([^)]*\)|rgba?\([^)]*[1-9][^)]*\)/g).find(x => !/[ ,/]0\)$/.test(x)) : st.backgroundColor; c.fillRect(0, 0, 1, 1);
+      c.fillStyle = '#fff'; c.fillRect(0, 0, 1, 1); c.fillStyle = s === '.lyhl' ? st.backgroundImage.match(/color\([^)]*\)|rgba?\([^)]*\)/g).find(x => x !== 'rgb(255, 255, 255)') : st.backgroundColor; c.fillRect(0, 0, 1, 1);
       return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3).reduce((n, v) => n + 255 - v, 0);
     }));
     for (const scheme of ['vespers', 'evergreen', 'rubric', 'nocturne']) for (const tint of [false, true]) {
