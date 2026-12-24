@@ -86,7 +86,7 @@ async function sha256(buf: BufferSource) {
   try { const d = await crypto.subtle.digest('SHA-256', buf); return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join(''); }
   catch { return 'x' + uid(); }
 }
-async function addMedia(fileOrBlob: any, name?: string, type?: string | undefined) {
+async function addMedia(fileOrBlob: File, name?: string, type?: string) {
   const buf = await fileOrBlob.arrayBuffer();
   const id = await sha256(buf);
   name = name || fileOrBlob.name || 'file'; type = type || fileOrBlob.type || guessType(name!);

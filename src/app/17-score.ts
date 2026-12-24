@@ -100,7 +100,7 @@ function lastBtn(md: TextModel, li: number, i: number) {
   return h('button', { type: 'button', class: 'lastbtn', title: tx('Play from {n} s before the words start', { n: sec }), 'aria-label': tx('Play from {n} s before the words start', { n: sec }),
     onclick: (e: any) => { e.preventDefault(); e.stopPropagation(); playLast(md, i, sec, e.currentTarget.closest('.erow')?.querySelector('.eseg')); } }, '⏭ ' + lbl);
 }
-function playLast(md: TextModel, i: any, sec: number, sp: any) {
+function playLast(md: TextModel, i: number, sec: number, sp: any) {
   const isMain = md === model;
   // Go to the section first the usual way (picks the right verse and timing), then on to its end.
   if (isMain) { lastUserScroll = 0; seekToSeg(i); } else if (sp) sp.click();
@@ -110,7 +110,7 @@ function playLast(md: TextModel, i: any, sec: number, sp: any) {
   if (!end) return;
   seekPlay(Math.max(an[idx].t + 5, end - sec * 1000));
 }
-function gutterFor(li: number, segs: any[], lp: Parts, vl: boolean, noTag?: boolean | undefined) {
+function gutterFor(li: number, segs: any[], lp: Parts, vl: boolean, noTag?: boolean) {
   const own = !!(model.prefixEnd[li] || model.tagAt[li]), vt = model.voiceLbl[li] || partsLabel(lp);
   const g = h('span', { class: 'gtag', contenteditable: 'false', 'data-prefix': model.prefixEnd[li] ? model.lines[li].slice(0, segs[0].ch) : '' });
   const chip = h('button', { type: 'button', class: 'pchip' + (own ? '' : lp ? ' inh' : ' none'), 'data-p': lp || 'all', 'aria-label': (lp ? tx('For {parts}. Change', { parts: vt }) : tx('For everyone. Change')) }, lp ? vt : own ? tx('All') : '');   // no part set: an empty, still tappable spot

@@ -21,7 +21,7 @@ function bracketSugs(q: string, lineHasText: boolean, before: string) {
   const sect = lineHasText || named || voiced ? [] : [`${nm('verse')} ${nVerse}`, nm('chorus'), nm('prechorus'), nm('bridge'), nm('intro'), nm('outro')];
   const parts = voiced ? [] : ['All', 'S+A', 'T+B', 'S', 'A', 'T', 'B'];
   const low = q.toLowerCase(), sym = /^[#!~=+]$/.test(q);
-  const val = (id: string, w?: string | undefined) => ({ id, label: dirWord(id), write: w ?? dirWord(id) + ': ', hint: w ? '[' + w.trim() + ' …]' : '' });
+  const val = (id: string, w?: string) => ({ id, label: dirWord(id), write: w ?? dirWord(id) + ': ', hint: w ? '[' + w.trim() + ' …]' : '' });
   const tags = [{ ...val('bar', '#'), hint: '[#17]' }, { ...val('mark', '#'), hint: '[#A]' }, val('note', '! '), val('direction', '~ '), val('key'), val('pitch')];
   if (!named) tags.push({ id: 'time', label: tx('With the line above'), write: '+]', hint: '[+]' });
   if (named) tags.push({ id: 'same', label: dirWord('same'), write: '=]', hint: '[=]' }, val('last'), val('short'), val('tracks'));
@@ -107,7 +107,7 @@ function softBreak() {
   document.execCommand('insertText', false, /\s$/.test(before) ? '|' : ' |');
   document.execCommand('insertParagraph');
   // The new line shows ↳ at once (the re-read keeps it); it starts with no tag, time or point of its own.
-  const nl = caretSpot()?.el; if (nl && nl !== sp.el && (nl as HTMLElement).classList.contains('line')) { (nl as HTMLElement).classList.add('cont'); (nl as HTMLElement).querySelectorAll<HTMLElement>(':scope > .gtag').forEach((g: any) => g.remove()); }
+  const nl = caretSpot()?.el; if (nl && nl !== sp.el && (nl as HTMLElement).classList.contains('line')) { (nl as HTMLElement).classList.add('cont'); (nl as HTMLElement).querySelectorAll<HTMLElement>(':scope > .gtag').forEach((g) => g.remove()); }
   lyrDirty = true;
   return true;
 }
@@ -141,7 +141,7 @@ scoreEl.addEventListener('focusout', () => setTimeout(() => { if (!scoreEl.conta
 /* Re-read the text as soon as the caret leaves the line that was typed on (not on every key):
    tags, marks, labels and gutter times then update in place, the caret and scroll position stay. */
 const edLines = () => [...scoreEl.children].filter(x => !x.classList.contains('virt') && !(x.classList.contains('erow') && !rowWords(x)));
-const edSkip = (n: any) => n.nodeType === 1 && /\b(gtag|stk|bk|lk|rodash)\b/.test(n.className);
+const edSkip = (n: HTMLElement) => n.nodeType === 1 && /\b(gtag|stk|bk|lk|rodash)\b/.test(n.className);
 function caretSpot() {
   const sel = getSelection(); if (!sel!.rangeCount || !sel!.isCollapsed || !scoreEl.contains(sel!.anchorNode)) return null;
   let el = sel!.anchorNode; if (el === scoreEl) el = scoreEl.childNodes[sel!.anchorOffset] || scoreEl.lastChild;
@@ -234,7 +234,7 @@ function rawLyricLines(sc: Score | null | undefined, anchors: Anchor[]) {
       row.push(c ? c + (body ? ' ' + body : '') : body);
     }
     out.push(row.join(' | '));
-    for (const vl of md.repSec?.get(li)?.lines || []) out.push((md.lineSegs[vl] || [null]).map((_: any, k: number) => { const c = cs(vl + ':' + k); return c ? c + ' =' : '='; }).join(' | '));
+    for (const vl of md.repSec?.get(li)?.lines || []) out.push((md.lineSegs[vl] || [null]).map((_, k: number) => { const c = cs(vl + ':' + k); return c ? c + ' =' : '='; }).join(' | '));
   });
   if (md.segs[md.fin]) { const c = cs(END_LINE + ':0'); out.push(c ? c + ' ' + RAW_END : RAW_END); }
   return out;

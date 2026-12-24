@@ -208,7 +208,7 @@ function renderBarCtx() {
   const pg = scoreEl.querySelector(`.page[data-p="${x.n}"]`), sy = pickedSys()!; if (!pg) return;
   const A = sy.staves[0], B = sy.staves[sy.staves.length - 1], b = sy.bars!, top = staffLines(A, b[x.i])[0], bot = staffLines(B, b[x.i])[1];
   pg.append(h('div', { class: 'sybarpick', 'aria-hidden': 'true', style: `left:${b[x.i] * 100}%;width:${(b[x.i + 1] - b[x.i]) * 100}%;top:${top * 100}%;height:${(bot - top) * 100}%` }));
-  const btn = (label: string, fn: any, more = {}) => h('button', { type: 'button', class: 'btn', ...more, onclick: (e: UiEvent) => { e.stopPropagation(); fn(); } }, label);
+  const btn = (label: string, fn: () => void, more = {}) => h('button', { type: 'button', class: 'btn', ...more, onclick: (e: UiEvent) => { e.stopPropagation(); fn(); } }, label);
   // Clear of the times under the system, and of the labels above it.
   const gap = barTimesOn() ? 26 : 6, up = (barLblUp(sy, b[x.i]) * pg.offsetHeight) + 24;
   placeStCtx(h('div', { class: 'stctx barctx', role: 'toolbar', 'aria-label': tx('Bar tools') },

@@ -71,7 +71,7 @@ const LAYOUTS = [
   ['score', tx('Score only'), '<rect x="5" y="3" width="14" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 8h8M8 11h8M8 14h8" stroke="currentColor" stroke-width="1.6"/>'],
   ['lyrics', tx('Text only'), '<path d="M5 6h14M5 10h10M5 14h14M5 18h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'],
 ];
-async function applyLayout(k: any) {
+async function applyLayout(k: string) {
   const lyricsMain = piece.score?.kind === 'lyrics';
   if ((k === 'lyrics') !== lyricsMain && piece.alt?.score) switchView(true);   // score is the main view unless lyrics only
   piece.split = k === 'row' || k === 'col'; piece.noViews = false; piece.layoutChosen = true;
@@ -148,7 +148,7 @@ async function checkMissing() {
   for (const [text, label, fn, cls] of rows) b.append(h('div', { class: 'miss' + (cls ? ' ' + cls : '') }, h('span', { text }), h('button', { class: 'btn', onclick: fn }, label)));
   b.hidden = !rows.length;
 }
-function pickFile(accept: string, cb: any, multiple?: boolean | undefined) {
+function pickFile(accept: string, cb: any, multiple?: boolean) {
   const fi = $('#fileIn'); fi.value = ''; fi.accept = accept; fi.multiple = !!multiple;
   fi.onchange = () => { const fs = [...fi.files]; if (fs.length) cb(multiple ? fs : fs[0]); };
   fi.click();
@@ -172,7 +172,7 @@ async function fillTrack(t: Track, f: File) {
   await checkMissing(); renderTracks(); await loadTrack(t.id);
 }
 // A track's id is its audio file's id: a new file means a new id, and everything that points at the track follows.
-function renameTrack(t: any, id: string) {
+function renameTrack(t: Track, id: string) {
   const old = t.id; if (old === id) return;
   t.id = id;
   for (const x of piece.tracks) if (x.timingOf === old) x.timingOf = id;
@@ -233,7 +233,7 @@ async function fillScore(ref: Score | FileRef, f: File) {
   await checkMissing(); await renderScore(); highlight(true);
 }
 // A track can be several files played one after another (one timeline, one timing).
-async function appendAudio(t: any, f: File) {
+async function appendAudio(t: Track | null | undefined, f: File) {
   const m = await addMedia(f);
   const d = await audioDur(f); if (!d) return toast(tx('Could not read the length of that audio file.'));
   await appendRef(t, { id: m.id, name: m.name, type: m.type, durationMs: d });
@@ -242,7 +242,7 @@ async function appendRef(t: Track | null | undefined, ref: any) {
   const l = trackList(t).map(x => ({ ...x }));
   if (ref.id === t!.id) l.push({ from: 0 });
   else {
-    if (!(t!.more || []).some((x: any) => x.id === ref.id)) {
+    if (!(t!.more || []).some((x) => x.id === ref.id)) {
       let d = ref.durationMs;
       if (!d) { const md = await idb.get('media', ref.id); d = md ? await audioDur(md.blob) : 0; }
       (t!.more = t!.more || []).push({ id: ref.id, name: ref.name, type: ref.type, durationMs: d || undefined });
@@ -255,8 +255,8 @@ async function appendRef(t: Track | null | undefined, ref: any) {
   openTr.add(t!.id); editToolsSheet(); toast(tx('“{stripExt}” now plays after {trackLabel}’s audio.', { stripExt: stripExt(ref.name), trackLabel: trackLabel(t!) }));
 }
 async function removeExtra(t: Track | null | undefined, id: string, quiet: boolean) {
-  t!.more = (t!.more || []).filter((x: any) => x.id !== id); if (!t!.more.length) delete t!.more;
-  if (t!.segments) { t!.segments = t!.segments.filter((s: any) => s.file !== id); if (!t!.segments.length || !t!.more && !realSegs(t!.segments)) delete t!.segments; }
+  t!.more = (t!.more || []).filter((x) => x.id !== id); if (!t!.more.length) delete t!.more;
+  if (t!.segments) { t!.segments = t!.segments.filter((s) => s.file !== id); if (!t!.segments.length || !t!.more && !realSegs(t!.segments)) delete t!.segments; }
   await savePiece(true); await gcMedia([id]); await checkMissing();
   if (t!.id === activeTrack) { await prepExtras(t); applySegs(); updateTimes(); navSoon(); }
   if (!quiet) editToolsSheet();
@@ -264,11 +264,11 @@ async function removeExtra(t: Track | null | undefined, id: string, quiet: boole
 function audioDur(blob: Blob | MediaSource) {
   return new Promise(res => {
     const a = new Audio(), u = URL.createObjectURL(blob); let done = false;
-    const fin = (v: any) => { if (done) return; done = true; URL.revokeObjectURL(u); res(v); };
+    const fin = (v: number) => { if (done) return; done = true; URL.revokeObjectURL(u); res(v); };
     a.preload = 'metadata'; a.onloadedmetadata = () => fin(isFinite(a.duration) ? Math.round(a.duration * 1000) : 0); a.onerror = () => fin(0); setTimeout(() => fin(0), 5000); a.src = u;
   });
 }
-async function addTrackFile(f: File, quiet?: boolean | undefined) {
+async function addTrackFile(f: File, quiet?: boolean) {
   const m = await addMedia(f);
   if (piece.tracks.some(t => t.id === m.id)) { if (!quiet) toast(tx('That track is already here.')); return false; }
   const t: any = { id: m.id, name: m.name, type: m.type }, pc = nameParts(stripExt(f.name));
@@ -392,7 +392,7 @@ function viewAwake(on: boolean) {   // nothing plays, so the screen would go dar
   if (viewLock && !viewLock.released) return;
   try { navigator.wakeLock?.request('screen').then(w => { if (viewLockWant) viewLock = w; else w.release(); }).catch(() => {}); } catch {}
 }
-async function setViewOnly(on: any) {
+async function setViewOnly(on: boolean) {
   ls.set('viewOnly', on); audio.pause(); loopA = loopB = null; updateLoopBtn(); clearSys();
   await checkMissing(); await syncViewOnly(); renderStepRow(); highlight(true);
 }
@@ -426,7 +426,7 @@ function viewVerse(dir: number) {
 function viewSteps() {
   const sets: [Anchor[], TextModel | null][] = [[piece.anchors, isPages() ? null : model]];
   if (splitOn()) sets.push([compAnchors(), compPages() ? null : compModel]);
-  for (const [a, md] of sets) { const p = partIn(md), l = a!.filter((x: Anchor) => forPart(x, p, md)).map((x: any) => x.t); if (l.length) return l; }
+  for (const [a, md] of sets) { const p = partIn(md), l = a!.filter((x: Anchor) => forPart(x, p, md)).map((x) => x.t); if (l.length) return l; }
   return [];
 }
 function viewStep(dir: number) {
@@ -461,7 +461,7 @@ function sysRows(P: any) {
     const n = +pg.dataset.p, c = pg.closest('.pclip')?.dataset, l = +(c?.cl ?? 0);
     let rows: { top: number; bot: number; y?: number }[] = pageSystems(P.sc, n).filter((sy: StaffSystem) => sy.staves?.length).map((sy: StaffSystem) => { const e = Math.abs(sy.staves[0].sk?.[1] || 0) / 2; return { top: sysTop(sy) - e, bot: sysBot(sy) + e }; });   // e: a tilted system reaches higher at one side and lower at the other
     if (!rows.length) {
-      for (const y of (P.sc.points || []).filter((q: any) => q.page === n && q.pt).map((q: any) => q.pt[1]).sort((a: number, b: number) => a - b)) {
+      for (const y of (P.sc.points || []).filter((q: Point) => q.page === n && q.pt).map((q: Point) => q.pt[1]).sort((a: number, b: number) => a - b)) {
         const r: any = rows[rows.length - 1]; if (r && y - r.y < 0.05) r.bot = y + 0.055; else rows.push({ y, top: Math.max(0, y - 0.055), bot: y + 0.055 });
       }
     }

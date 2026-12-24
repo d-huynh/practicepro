@@ -82,7 +82,7 @@ function applyTimings(rows: any) {
 const rawCopyRow = (row: any) => { if (!row.includes('=')) return null; const r = parseLyricLines([row]); return /^=(?: =)*$/.test(r.text.trim()) ? r : null; };
 const rawSplit = (rows: any[]) => { const text: HTMLElement[] = [], eq: any[] = []; rows.forEach((row: HTMLElement) => { const r = rawCopyRow(row); if (r && text.length) eq[text.length - 1] = [...(eq[text.length - 1] || []), r]; else if (!r) text.push(row); }); return { text, eq }; };
 // Copied lines' times and links sit on the model's extra lines; text edits move them by section label and position.
-function moveVirt(a: Anchor, om: TextModel, nm: any, lm: any[]) {
+function moveVirt(a: Anchor, om: TextModel, nm: TextModel, lm: any[]) {
   const k = om.repOf?.get(a.line!); if (!k) return null;
   const ns = lm[k.sec]; if (ns == null || ns < 0) return null;
   const pos = om.repSec.get(k.sec)!.lines.indexOf(a.line!), vl = nm.repSec?.get(ns)?.lines[pos]; if (vl == null) return null;
@@ -107,7 +107,7 @@ function applyRawLyrics(val: string, base: string) {
   const ve = rawEnd(val), be = rawEnd(base);
   // end of the piece: kept exactly while its row reads the same; else read from the row (no row: no end times)
   const endA = ve.end === be.end ? (piece.anchors || []).filter(a => a.line === END_LINE)
-    : ve.end ? parseLyricLines([ve.end + ' x']).anchors.map((a: any) => { const o: any = { t: a.t, line: END_LINE, ch: 0 }; if (a.parts) o.parts = a.parts; return o; }) : [];
+    : ve.end ? parseLyricLines([ve.end + ' x']).anchors.map((a: Anchor) => { const o: any = { t: a.t, line: END_LINE, ch: 0 }; if (a.parts) o.parts = a.parts; return o; }) : [];
   return applyRawText(ve.text, be.text, endA);
 }
 function applyRawText(val: string, base: string, endA: any[]) {
@@ -115,10 +115,10 @@ function applyRawText(val: string, base: string, endA: any[]) {
   if (!r.text.trim()) { toast(tx('To remove the lyrics, use ✕ next to Save text.')); return false; }
   const oldL = rawSplit(foldDashes(base.split('\n'), md0)).text, oldT = sc!.text!.split('\n'), map = lineMap(oldL, newL), same = new Map();
   map.forEach((j, i) => { if (j >= 0 && oldL[i] === newL[j]) same.set(j, i); });
-  const newT = r.text.split('\n').map((l: any, j: any) => same.has(j) ? oldT[same.get(j)] : l);
+  const newT = r.text.split('\n').map((l: any, j: number) => same.has(j) ? oldT[same.get(j)] : l);
   const onLine = (list: any[], j: number) => list.filter((x: any) => x[0] === j || x.line === j);
   const breaks: number[][] = [];
-  newT.forEach((_: any, j: any) => { if (same.has(j)) { const i = same.get(j); for (const [l, c] of sc!.breaks || []) if (l === i) breaks.push([j, c]); } else breaks.push(...onLine(r.breaks, j)); });
+  newT.forEach((_: any, j: number) => { if (same.has(j)) { const i = same.get(j); for (const [l, c] of sc!.breaks || []) if (l === i) breaks.push([j, c]); } else breaks.push(...onLine(r.breaks, j)); });
   const oldMd = md0, newMd = lyricModel({ text: newT.join('\n'), breaks });
   // Words typed into a section that had none: what was on its dash goes to the first of them.
   const toWords = (x: any) => {
@@ -143,7 +143,7 @@ function applyRawText(val: string, base: string, endA: any[]) {
     if (a.line >= oldMd.realCount) return [];
     const j = map[a.line]; return j >= 0 && same.get(j) === a.line ? [toWords({ ...a, line: j })] : [];
   });
-  const typed = (list: any[], isA?: boolean | undefined) => list.filter((x: any) => !same.has(x.line)).map((x0: number) => {
+  const typed = (list: any[], isA?: boolean) => list.filter((x: Anchor) => !same.has(x.line)).map((x0: any) => {
     const x = toWords(x0), k = segOf(x, newMd), sg = k >= 0 ? newMd.segs[k] : null, o = { ...x, line: sg ? sg.line : x.line, ch: sg ? sg.ch : x.ch };
     if (isA && o.parts && o.parts === (newMd.timeParts[o.line] || '')) delete o.parts;
     return o;
@@ -222,9 +222,9 @@ function renderRaw() {
   // Shift+Enter: soft break on two lines, as in the normal editor ("words |" then the rest on the next line).
   const rawBreak = () => { const v = rawTa.value, i = rawTa.selectionStart, ls = v.lastIndexOf('\n', i - 1) + 1; if (!/\S/.test(v.slice(ls, i))) return false;
     rawTa.setRangeText((/\s$/.test(v.slice(0, i)) ? '|' : ' |') + '\n', i, rawTa.selectionEnd, 'end'); rawTa.dispatchEvent(new Event('input')); return true; };
-  rawTa.addEventListener('keydown', (e: any) => { if (e.key !== 'Enter' || !e.shiftKey || e.isComposing) return; e.preventDefault(); rawBreak(); });
+  rawTa.addEventListener('keydown', (e: UiEvent) => { if (e.key !== 'Enter' || !e.shiftKey || e.isComposing) return; e.preventDefault(); rawBreak(); });
   // "|" typed at the end of a line also starts the continuation line.
-  rawTa.addEventListener('beforeinput', (e: any) => { if (e.inputType !== 'insertText' || e.data !== '|' || rawTa.selectionStart !== rawTa.selectionEnd) return;
+  rawTa.addEventListener('beforeinput', (e: UiEvent) => { if (e.inputType !== 'insertText' || e.data !== '|' || rawTa.selectionStart !== rawTa.selectionEnd) return;
     const v = rawTa.value, i = rawTa.selectionStart, le = v.indexOf('\n', i); if (/\S/.test(v.slice(i, le < 0 ? v.length : le))) return;
     if (rawBreak()) e.preventDefault(); });
   scoreEl.append(h('p', { class: 'muted small rawhint' }, tx('Times in front of a line are its timings. “T+B=0:12” is a time for some parts only, “@3” links the line to point 3, “|” splits a line. A “=” row under a repeated section is one of its copied lines. The time before “(end)” on the last row is when the last words end.') + ' ' + (T_HEAD_USED() ? tx('“## Timings” lists every time of the song with its point and line. Change, add or remove rows there.') : '')), rawTa);
@@ -266,7 +266,7 @@ function commitLyricEdits() {
   }).filter(Boolean).map((a: any) => { if (!a.parts) delete a.parts; if (!a.auto) delete a.auto; return a; });
   const moved = mv(ownOnly(piece.anchors));
   for (const st of storedSets()) if (st.lyrics) st.lyrics = mv(st.lyrics);   // other tracks' timings follow the lines too
-  const typed = new Set(r.anchors.map((a: any) => a.line + ':' + a.ch));
+  const typed = new Set(r.anchors.map((a: Anchor) => a.line + ':' + a.ch));
   pushUndo();
   const vLinks = (piece.score.links || []).filter(l => l.line >= oldModel.realCount).map((l: any) => moveVirt(l, oldModel, newModel, lm)).filter(Boolean);
   // Sections without words and lines of marks show no "@N" in the text: their score point links move with them

@@ -120,7 +120,7 @@ function applyPtLinks(changes: any, focus: number, shift?: undefined) {
   const k = gptMap?.segPt[focus];
   if (k! >= 0) requestAnimationFrame(() => setTimeout(() => showCompPoint(k!), 300));
 }
-function setPtLink(seg: number, v: any, shift: any) { applyPtLinks(new Map([[seg, v]]), seg, shift); }
+function setPtLink(seg: number, v: string, shift: any) { applyPtLinks(new Map([[seg, v]]), seg, shift); }
 // Sections of the text (real lines only): label line → its segments in order.
 function textSections() {
   const out: any[] = []; let cur: any = null;
@@ -380,7 +380,7 @@ let barHintFor: string | null = null;
 function linkTypedBars(oldSc: Score | null | undefined, oldMd: TextModel, lm: any[]) {
   if (!isLinked(piece)) return;
   const { lv, sv } = viewsOf(piece), sc = sv!.score, md = lyricModel(lv!.score), nums = lineBarNums(md); if (!nums.length) return;
-  const oldNums = lineBarNums(oldMd), inv = new Map(); lm.forEach((j: number, i: any) => { if (j >= 0) inv.set(j, i); });
+  const oldNums = lineBarNums(oldMd), inv = new Map(); lm.forEach((j: number, i) => { if (j >= 0) inv.set(j, i); });
   // A number that was only moved with its line is not a typed one.
   const gone = oldNums.filter(x => !(lm[x.li] >= 0)).map(x => x.n);
   const typed = nums.filter(b => { const i = inv.get(b.li); if (i != null) return !oldNums.some(x => x.li === i && x.n === b.n); const g = gone.indexOf(b.n); if (g >= 0) gone.splice(g, 1); return g < 0; });
@@ -450,7 +450,7 @@ function hashEnds() {
 }
 // The same in a plain text box (the </> view, the whole piece as text).
 function hashInBox(ta: HTMLTextAreaElement) {
-  ta.addEventListener('input', (e: any) => {
+  ta.addEventListener('input', (e) => {
     if (e.isComposing || !/^insert(Text|LineBreak|Paragraph)$/.test(e.inputType || '') || ta.selectionStart !== ta.selectionEnd) return;
     const i = ta.selectionStart, ls0 = ta.value.lastIndexOf('\n', i - 2) + 1, m = ta.value.slice(ls0, i).match(HASH_BAR); if (!m || m[3].length !== 1) return;
     ta.setRangeText('[#' + m[2] + ']' + m[3], ls0 + m.index! + m[1].length, i, 'end');
@@ -502,7 +502,7 @@ function renderLyrics() {
     const segs = model.lineSegs[li];
     if (!segs.length) { prevLp = null; const g = h('div', { class: 'gap' + (vl ? ' virt' : '') }); if (ed && !vl) g.append(h('br')); if (vl) g.contentEditable = 'false'; scoreEl.append(g); return; }
     const lp = model.lineParts[li] || '';
-    if (!ed && row) { row.append(' '); const host: any = joinPiece(row, lp, model.voiceLbl[li]); fillSegs(host, li, segs); return; }
+    if (!ed && row) { row.append(' '); const host = joinPiece(row, lp, model.voiceLbl[li]); fillSegs(host, li, segs); return; }
     const chain = ed ? null : joinChain(model, oi, off);
     const div = h('div', { class: 'line' + (vl ? ' virt' : '') + (lp ? ' tagged' : '') + (ed && model.joinPrev[li] ? ' cont' : ''), 'data-parts': lp, 'data-p': lp || 'all' }); if (vl && ed) div.contentEditable = 'false';
     if (chain?.mixed) { delete div.dataset.parts; div.dataset.p = 'mix'; div.classList.add('mixed'); div.classList.toggle('tagged', chain.tagged); }
@@ -527,7 +527,7 @@ function renderLyrics() {
   closeTimePop(); refreshGutter();
   if (keepY != null) main.scrollTop = keepY;
   highlight(true);
-  function fillSegs(div: any, li: number, segs: any[]) {
+  function fillSegs(div: HTMLElement, li: number, segs: any[]) {
     const line = model.lines[li], vl = model.virt.has(li);
     if (segs[0].ch > 0) { if (!ed && model.prefixEnd[li]) { /* the part shows as the margin bar and the label above */ } else if (!(ed && model.prefixEnd[li])) div.append(line.slice(0, segs[0].ch)); }
     segs.forEach((s_: any, k: number) => {
@@ -572,7 +572,7 @@ function sectionTracksSheet(li: number, raw: string) {
   const write = (list: any[]) => {
     pushUndo();
     // "[Tracks: …]" beside the name is changed where it stands (one on a line below is dropped); else "[Name | tracks]".
-    const isTr = (x: string) => markOf(x)?.k === 'tracks', noTr = (l: string) => l.replace(MARK_RE, (a: any, x: any) => isTr(x) ? '' : a).replace(/\s{2,}/g, ' ').trim();
+    const isTr = (x: string) => markOf(x)?.k === 'tracks', noTr = (l: string) => l.replace(MARK_RE, (a, x: any) => isTr(x) ? '' : a).replace(/\s{2,}/g, ' ').trim();
     const here = [...lines[li].matchAll(MARK_RE)].find(m => isTr(m[1]));
     for (let k = li + 1; k < lines.length && !md.labels[k]; k++) if (md.marks[k]) lines[k] = noTr(lines[k]);
     if (here && list.length) lines[li] = lines[li].replace(here[0], () => '[' + dirWord('tracks') + ': ' + list.join(', ') + ']');
@@ -599,7 +599,7 @@ scoreEl.addEventListener('beforeinput', (e: UiEvent) => {
 // Lines without words show a dash (roDash). It goes as soon as words are typed after it. When the words of a section are
 // typed on another line, its whole dash row goes (hidden, so the text read on commit still knows the section had it:
 // its time and point then move to the first new line).
-const dashKeep = new WeakMap(), keepDash = (r: any) => { dashKeep.set(r, { dash: r.querySelector('.rodash'), gut: r.querySelector('.gtag') }); return r; };
+const dashKeep = new WeakMap(), keepDash = (r: HTMLElement) => { dashKeep.set(r, { dash: r.querySelector('.rodash'), gut: r.querySelector('.gtag') }); return r; };
 const DASH_ROWS = ':scope > .erow, :scope > .ebar, :scope > .dashed';
 const rowWords = (r: any) => { const t = edText(r).trim(); return r.classList.contains('erow') ? !!t : !!t && lineKind(t)?.type !== 'marks'; };
 function dropFilledDashes() {
@@ -608,7 +608,7 @@ function dropFilledDashes() {
     const k = dashKeep.get(r), t = edText(r).trim();
     if (!k) { r.className = 'line'; delete r.dataset.seg; }   // Enter splits a dash row: the new part is an ordinary line
     else if (r.classList.contains('erow') ? !t : lineKind(t)?.type === 'marks') {   // deleting the last typed letter took the dash (and the time) with it
-      const c = caretSpot()?.el === r; r.querySelectorAll('br').forEach((b: any) => b.remove());
+      const c = caretSpot()?.el === r; r.querySelectorAll('br').forEach((b: HTMLElement) => b.remove());
       if (k.gut && !r.querySelector('.gtag')) r.prepend(k.gut);
       r.append(k.dash, CARET); if (c) caretAfterDash(r);
     }
@@ -630,16 +630,16 @@ function caretDash() {
   const r = document.createRange(); r.setStartAfter(dash); r.collapse(true);
   return { row, dash, after: sel!.getRangeAt(0).compareBoundaryPoints(Range.START_TO_START, r) >= 0 };
 }
-function caretAt(r: any) { r.collapse(true); const sel = getSelection(); sel!.removeAllRanges(); sel!.addRange(r); }
+function caretAt(r: Range) { r.collapse(true); const sel = getSelection(); sel!.removeAllRanges(); sel!.addRange(r); }
 function caretAfterDash(row: HTMLElement) {
   const dash = row.querySelector<HTMLElement>('.rodash'); if (!dash) return;
-  let t: any = row.lastChild; if (t?.nodeType !== 3 || !(dash.compareDocumentPosition(t) & 4)) row.append(t = document.createTextNode(CARET));
+  let t = row.lastChild; if (t?.nodeType !== 3 || !(dash.compareDocumentPosition(t) & 4)) row.append(t = document.createTextNode(CARET));
   const r = document.createRange(); r.setStart(t, (t as Text).data.length); caretAt(r);
 }
 // A tap on the dash (or beside it) puts the caret after it.
 document.addEventListener('click', e => {
   if (mode !== 'sync' || !scoreEl.isContentEditable || !scoreEl.contains(e.target) || (e.target as HTMLElement).closest<HTMLElement>('.gtag') || !getSelection()!.isCollapsed) return;
-  const row: any = (e.target as HTMLElement).closest<HTMLElement>('.erow, .ebar, .dashed'); if (!row || rowWords(row)) return;
+  const row = (e.target as HTMLElement).closest<HTMLElement>('.erow, .ebar, .dashed'); if (!row || rowWords(row)) return;
   if (!(e.target as HTMLElement).closest<HTMLElement>('.rodash') && !row.classList.contains('erow') && !caretDash()?.after) return;
   scoreEl.focus({ preventScroll: true }); caretAfterDash(row); if (!lyrDirty) edCaretEl = row;
 });

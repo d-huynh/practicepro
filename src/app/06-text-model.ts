@@ -11,7 +11,7 @@ const PART_TOK_MORE: any = { sopran: 'S', soprane: 'S', altistinnen: 'A', 'tenö
 const normParts = (x: string | string[]) => 'SATB'.split('').filter(c => x.includes(c)).join('');
 // "TB", "T+B", "Men", "Sopranos & Altos", "Bässe", "S1", "Tenor 2", "All" -> {p: "TB" / "SA" / "", label}; anything else -> null.
 // "S1" is read as soprano; label keeps the "1" for the chip.
-function voiceInfo(str: string, plain?: boolean | undefined) {
+function voiceInfo(str: string, plain?: boolean) {
   const raw = String(str || '').trim().toLowerCase(); if (!raw || raw.length > 40) return null;
   const m = raw.match(/^(?:[satb][123]?){1,4}$/) && raw.match(/[satb][123]?/g);
   const toks = m || raw.replace(/(\p{L})\s+([123])(?!\d)/gu, '$1$2').split(/\s*[+&\/,]\s*|\s+/).filter(t => t && !/^(?:and|und|та|і|й)$/.test(t));
@@ -29,9 +29,9 @@ const partsOf = (str: string) => voiceInfo(str)?.p ?? null;
 const PART_PREFIX = /^(\s*)([A-Za-z][A-Za-z +&\/,]{0,38}?)\s*:\s+(?=\S)/;
 const partsLabel = (p: Parts) => !p || p === 'SATB' ? 'All' : p.split('').join('+');
 // Parts of a timing: its own tag, else its lyric line's.
-const anchorParts = (a: any, md: any) => a.parts || (a.line != null && md?.timeParts ? md.timeParts[a.line] || '' : '');
+const anchorParts = (a: any, md: TextModel | null) => a.parts || (a.line != null && md?.timeParts ? md.timeParts[a.line] || '' : '');
 const overlaps = (x: string | string[], p: Parts) => [...p].some(c => x.includes(c));
-const forPart = (a: Anchor, p: Parts, md: any) => { if (!a) return false; if (!p) return true; const x = anchorParts(a, md); if (x && !overlaps(x, p)) return false; return !!a.parts || !ownTimeFor(a, p); };
+const forPart = (a: Anchor, p: Parts, md: TextModel | null) => { if (!a) return false; if (!p) return true; const x = anchorParts(a, md); if (x && !overlaps(x, p)) return false; return !!a.parts || !ownTimeFor(a, p); };
 // A line can hold a shared time and separate times for some parts. A part with its own time there ignores the shared one.
 let ownKey: Anchor[] | null = null, ownMap: any = new Map();
 function ownTimeFor(a: Anchor, p: Parts) {
@@ -68,7 +68,7 @@ const curPart = () => pracLook() ? practicePart() : editFor;
 // part, also when the singer has a voice set; the marker on the score stays with the singer's own staff and points.
 function fullMix() { const c = piece ? playingParts() : []; return c.includes('F') || [...'SATB'].every(v => c.some(x => x[0] === v)); }
 const textPart = () => pracLook() && fullMix() ? '' : curPart();
-const partIn = (md: any) => md ? textPart() : curPart();   // md = the text's model, null = the score
+const partIn = (md: TextModel | null) => md ? textPart() : curPart();   // md = the text's model, null = the score
 // Dim lyric lines meant for other parts.
 function applyPartDim(root = scoreEl) {
   const tp = textPart(), sp = curPart();
@@ -80,7 +80,7 @@ function setEditFor(p: Parts) {
   editFor = p; applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); curIdx = -2; tick(); highlight(true); refreshGutter(); closeTimePop(); renderForBtn(); }
 /* ---------- Edit: which track is being timed ---------- */
 // "Bass: own timing, 24 times" / "shared with Alto, Tenor" / "no timing yet".
-function timingState(t: any, short?: boolean | undefined) {
+function timingState(t: Track | undefined, short?: boolean) {
   const o = ownerOf(t), n = setsCount(setsOf(o)), mates = groupTracks(o).filter(x => x !== t).map(trackLabel);
   const what = !n ? tx('no timing yet') : mates.length ? tx('timing shared with {join}', { join: mates.join(', ') }) : tx('own timing');
   return short ? what : `${trackLabel(t)}: ${what}` + (n ? ' (' + txn('{n} times', n) + ')' : '') + '.';
@@ -111,7 +111,7 @@ function trackTimingSheet() {
   for (const x of byVoice(piece.tracks)) { const o = ownerOf(x); if (x === t || !setsCount(setsOf(o)) || srcs.some(s => s.o === o)) continue; srcs.push({ o, x, label: byVoice(groupTracks(o)).map(trackLabel).join(', ') }); }
   const useSrcs = srcs.filter(s => s.o !== me);
   const pick = (cb: any, verb: string, l: any[]) => {
-    const sel = h('select', { class: 'tm-sel', 'aria-label': tx('{verb} the timing of', { verb }) }, l.map((s: any, i: any) => h('option', { value: i }, s.label)));
+    const sel = h('select', { class: 'tm-sel', 'aria-label': tx('{verb} the timing of', { verb }) }, l.map((s: any, i) => h('option', { value: i }, s.label)));
     return h('div', { class: 'tm-row' }, sel, h('button', { class: 'btn', type: 'button', onclick: () => cb(l[+sel.value]) }, verb));
   };
   const use = (s: any) => {
@@ -138,7 +138,7 @@ function parkLive() {
   hideProp(piece, '_tOn', null); setLive(piece, piece._shared);
 }
 // Gives a track a timing of its own, starting as a copy of the one it had; the rest of its group keeps theirs.
-function makeOwn(t: any) {
+function makeOwn(t: Track) {
   const o = ownerOf(t); if (o === t.id && !piece.tracks.some(x => x.timingOf === t.id)) return;
   parkLive(); const copy = cloneJ(setsOf(o));
   releaseOwner(t); delete t.timingOf; t.times = copy; useTiming(t.id); timingReset();
@@ -363,7 +363,7 @@ function tidyGroups(md: TextModel) {
 }
 // Sections for some tracks only: does this track belong to the list? Names match the track's label, or one of its
 // voice parts ("B", "Bass" and "Basses" all match a bass or Bass 1 track; "Tutti" the full mix). No track: show it.
-function trackInList(list: any[], t: any) {
+function trackInList(list: any[], t: Track) {
   if (!list || !t) return true;
   const lab = trackName(t).toLowerCase(), codes = trackParts(t);
   return list.some((x: string) => {

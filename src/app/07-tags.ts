@@ -73,10 +73,10 @@ const DYN_RE = /^(?:p{1,3}|mp|mf|f{1,3}|sfz?|fp|sfp|rfz)$/;
 const MARK_RE = /\[([^\[\]\n]{1,200})\]/g;
 const DIR_WORDS = new Set(['slower', 'faster', 'softer', 'louder', 'softly', 'loud', 'hum', 'humming', 'a cappella', 'legato', 'staccato', 'marcato', 'rubato', 'unison', 'divisi', 'breathe',
   'langsamer', 'schneller', 'leiser', 'lauter', 'summen', 'gesummt', 'повільніше', 'швидше', 'тихіше', 'голосніше', 'з закритим ротом']);
-const barMark = (n: any) => ({ k: 'bar', text: n, strong: true });
-const rehMark = (n: any) => ({ k: 'reh', text: n, strong: false, title: tx('Rehearsal mark {name}', { name: n }) });
+const barMark = (n: string) => ({ k: 'bar', text: n, strong: true });
+const rehMark = (n: string) => ({ k: 'reh', text: n, strong: false, title: tx('Rehearsal mark {name}', { name: n }) });
 // "[Key: G]", "[Key: D minor]", "[Tonart: Es-Dur]", "[Тональність: A]": the key, or a key change where it comes later.
-const keyMark = (x: any) => { const v = keyName(x); return { k: 'key', text: tx('Key: {key}', { key: v }), key: v, strong: true, title: tx('Key: {key}', { key: v }) }; };
+const keyMark = (x: string) => { const v = keyName(x); return { k: 'key', text: tx('Key: {key}', { key: v }), key: v, strong: true, title: tx('Key: {key}', { key: v }) }; };
 // "[+]", "[Time: above]": this line shares the time of the line above it (see groups in lyricModel).
 const withMark = () => ({ k: 'with', text: '', strong: true, title: tx('Same time as the line above') });
 const sameMark = (x: string) => ({ k: 'same', text: '', from: x.trim(), strong: true, title: tx('Same times as {name}', { name: x.trim() || tx('the first one') }) });
@@ -201,9 +201,9 @@ const hasBarMark = (line: string) => [...line.matchAll(MARK_RE)].some(x => markO
 // text node), and it hides once words are typed there (dashRows).
 const CARET = '\ufeff';
 const roDash = (cls: string, i: null, title: string) => h('span', { class: cls + ' rodash', contenteditable: 'false', 'data-i': i, title }, '—');
-function markRow(line: string, ed: boolean, vl: boolean, sg: any, els: HTMLElement[] | null, timed?: boolean | undefined, skip?: any) {
+function markRow(line: string, ed: boolean, vl: boolean, sg: any, els: HTMLElement[] | null, timed?: boolean, skip?: any) {
   if (ed) {
-    const d: any = h('div', { class: 'mline' + (vl ? ' virt' : '') + (sg ? ' tmark' : '') });
+    const d = h('div', { class: 'mline' + (vl ? ' virt' : '') + (sg ? ' tmark' : '') });
     if (sg) { d.dataset.seg = sg.index; d.append(gutterFor(sg.line, [sg], '', false, true)); }
     const sp = sg ? h('span', { class: 'seg mseg', 'data-i': sg.index }) : d; fillText(sp, line.trim(), true, 0, 0, false);
     if (sg) { d.append(sp); if (els) els[sg.index] = sp; }

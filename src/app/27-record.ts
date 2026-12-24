@@ -53,7 +53,7 @@ function undo() {
 // That automatic 0:00 carries auto: 1 and is left out of the raw text view; a time set by hand (typed, Now, Next) has no flag.
 const firstSeg = () => model?.segs.find(x => !x.mark);
 const firstKey = () => { const sg = firstSeg(); return sg ? (sg.empty ? '[' : '') + sg.text : ''; };
-function autoFirstTime(textEdit?: boolean | undefined) {
+function autoFirstTime(textEdit?: boolean) {
   const sg = firstSeg();
   if (!isLyrics() || !sg || (typeof piece.noAutoStart === 'string' && piece.noAutoStart === firstKey())) return false;
   const i0 = sg.index, i1 = model.segs.find(x => x.index > i0 && !x.mark)?.index;
@@ -102,7 +102,7 @@ function onePassCalc() {
   return end + 1;
 }
 // Timing for some parts (e.g. T+B or S+A+T): Next goes only to lines tagged with exactly those parts. All: every line.
-const linePartsOf = (line: any) => { const x = model?.timeParts[line] || ''; return x === 'SATB' ? '' : x; };
+const linePartsOf = (line: number) => { const x = model?.timeParts[line] || ''; return x === 'SATB' ? '' : x; };
 function nextSegFor(cs: number) { const cpy: any = cs >= 0 && copyOfSeg(cs); if (cpy?.same && cpy.segs[0] === cs) cs = cpy.segs[cpy.segs.length - 1]; let n = cs + 1; const p = editFor;
   // Lines of marks only ("[m.17]") are skipped unless they already have a time (set one from the gutter).
   const markOff = (i: number) => model.segs[i].mark && !piece.anchors.some(a => a.line === model.segs[i].line);
@@ -116,7 +116,7 @@ function nextSeg() {
   if (isLyrics()) {
     if (!audio.src || !activeTrack) return toast(tx('Add a practice track first.'));
     const i = findIdx(nowMs()), cs = i >= 0 ? segOf(piece.anchors[i]) : -1, n = nextSegFor(cs);
-    if (n >= model.segs.length && editFor && !model.segs.some((sg: any) => !sg.fin && linePartsOf(sg.line) === editFor)) return toast(tx('No line is tagged {partsLabel}. Tag lines [{partsLabel2}], or pick other parts in “Timings for”.', { partsLabel: partsLabel(editFor), partsLabel2: partsLabel(editFor) }), 4200);
+    if (n >= model.segs.length && editFor && !model.segs.some((sg) => !sg.fin && linePartsOf(sg.line) === editFor)) return toast(tx('No line is tagged {partsLabel}. Tag lines [{partsLabel2}], or pick other parts in “Timings for”.', { partsLabel: partsLabel(editFor), partsLabel2: partsLabel(editFor) }), 4200);
     if (n >= model.segs.length) return toast(onePassEnd() < model.segs.length ? tx('That was the last line of the verse. The other verses reuse these timings.') : tx('That was the last line.'));
     stretchFrom = null; takeActive = false;
     rerec = { seg: n, last: null, hist: [], depth: undoStack.length, auto: true };
@@ -124,7 +124,7 @@ function nextSeg() {
   }
   stamp((t: number) => {
     const i = findIdx(t), cs = i >= 0 ? segOf(piece.anchors[i]) : -1, n = nextSegFor(cs);
-    if (n >= model.segs.length && editFor && !model.segs.some((sg: any) => !sg.fin && linePartsOf(sg.line) === editFor)) { toast(tx('No line is tagged {partsLabel}. Tag lines [{partsLabel2}], or pick other parts in “Timings for”.', { partsLabel: partsLabel(editFor), partsLabel2: partsLabel(editFor) }), 4200); return null; }
+    if (n >= model.segs.length && editFor && !model.segs.some((sg) => !sg.fin && linePartsOf(sg.line) === editFor)) { toast(tx('No line is tagged {partsLabel}. Tag lines [{partsLabel2}], or pick other parts in “Timings for”.', { partsLabel: partsLabel(editFor), partsLabel2: partsLabel(editFor) }), 4200); return null; }
     if (n >= model.segs.length) { toast(onePassEnd() < model.segs.length ? tx('That was the last line of the verse. The other verses reuse these timings.') : tx('That was the last line.')); return null; }
     const lp = model.timeParts[model.segs[n].line] || '';
     return { t, line: model.segs[n].line, ch: model.segs[n].ch, parts: editFor && editFor !== lp ? editFor : undefined };
@@ -182,7 +182,7 @@ function updateRerecUi() {
   b.hidden = !rerec || rerec.auto || mode !== 'sync';
   $('#nextBtn').classList.toggle('rerec', !!rerec && !rerec.auto && mode === 'sync');
 }
-function toggleBreak(line: any, ch: number) {
+function toggleBreak(line: number, ch: number) {
   const segs = model.lineSegs[line]; if (!segs?.length) return;
   if (ch <= segs[0].ch) return toast(tx('A segment already starts here, at the start of the line.'));
   const br = piece.score!.breaks || (piece.score!.breaks = []);
@@ -237,7 +237,7 @@ scoreEl.addEventListener('pointermove', (e: UiEvent) => {
   if (!ptDrag || e.pointerId !== ptDrag.id) return;
   if (!ptDrag.moved && Math.hypot(e.clientX - ptDrag.x, e.clientY - ptDrag.y) < 6) return;
   ptDrag.moved = true; ptDrag.el.classList.add('dragging'); e.preventDefault();
-  const pg: any = document.elementsFromPoint(e.clientX, e.clientY).find(x => x.classList?.contains('page') && scoreEl.contains(x)); if (!pg) return;
+  const pg = document.elementsFromPoint(e.clientX, e.clientY).find(x => x.classList?.contains('page') && scoreEl.contains(x)); if (!pg) return;
   const r = pg.getBoundingClientRect();
   if (ptDrag.el.parentNode !== pg) pg.append(ptDrag.el);
   ptDrag.page = +(pg as HTMLElement).dataset.p!;
@@ -252,7 +252,7 @@ const ptDrop = (e: UiEvent) => {
   ptDragEnd = Date.now();
   if (!d.pt) { renderDots(); return; }
   const q = points()[d.i]; if (!q) return;
-  editPoints((list: any) => { list[d.i].page = d.page; list[d.i].pt = d.pt; selPoint = d.i; });
+  editPoints((list: Point[]) => { list[d.i].page = d.page; list[d.i].pt = d.pt; selPoint = d.i; });
   let n = 0; for (const a of piece.anchors) if (a.pid === q.id) { a.page = d.page; a.pt = d.pt.slice(); n++; }
   const alt = piece.alt?.anchors; if (alt) for (const a of alt) if (a.pid === q.id) { a.page = d.page; a.pt = d.pt.slice(); }
   if (n) savePiece();

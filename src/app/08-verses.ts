@@ -77,7 +77,7 @@ function verses() {
 function verseList(l: number[] | undefined, vn: number) { const s = (l || []).filter(v => v < vn).sort((a, b) => a - b); return s.length ? s : Array.from({ length: vn }, (_, k) => k); }
 const chosenVerses = (vn: number) => verseList(piece.myVerses ?? piece.verses, vn);
 // mine: the singer's own pick; else the suggestion.
-function versesCtl(vn: number, label: string, mine: boolean, note?: string | undefined) {
+function versesCtl(vn: number, label: string, mine: boolean, note?: string) {
   const box = h('div', { class: 'segctl wrap', role: 'group', 'aria-label': label });
   const cur = () => mine ? chosenVerses(vn) : verseList(piece.verses, vn);
   const row = h('input', { type: 'checkbox' });

@@ -42,7 +42,7 @@ function mapJSON(p: Piece) { return PPF.mapJSON(p === piece ? storedPiece(p) : p
 async function buildBundle(p: Piece) {
   const j = await stampForExport(p); j.format = 'practicepro-bundle'; j.files = {};
   const files: any = {}; const used = new Set();
-  const add = async (ref: Score | FileRef, dir: any) => {
+  const add = async (ref: Score | FileRef, dir: string) => {
     const m = await idb.get('media', ref.id!); if (!m) return;
     let name = (ref.name || m.name || 'file').replace(/[\\/:*?"<>|]/g, '_'); let n = name, k = 2;
     while (used.has(dir + n)) n = stripExt(name) + ' (' + (k++) + ')' + (name.match(/\.[^.]+$/)?.[0] || '');
@@ -62,7 +62,7 @@ async function shareSheet() {
   const p = piece; const base = slug(p.title + (p.part ? ' ' + p.part : ''));
   const ids = [...p.tracks.map(t => t.id), ...allScoreIds(p)]; let size = 0;
   for (const id of ids) size += (await idb.get('media', id!))?.size || 0;
-  const row = (title: string, desc: string, label: string, fn: any) => { const b = h('button', { class: 'btn primary' }, label); b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e: any) { toast(tx('Could not create the file: {message}', { message: e.message })); } b.disabled = false; }; return h('div', { class: 'opt' }, h('div', null, h('b', null, title), h('span', { class: 'muted' }, desc)), b); };
+  const row = (title: string, desc: string, label: string, fn: () => Promise<boolean>) => { const b = h('button', { class: 'btn primary' }, label); b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e: any) { toast(tx('Could not create the file: {message}', { message: e.message })); } b.disabled = false; }; return h('div', { class: 'opt' }, h('div', null, h('b', null, title), h('span', { class: 'muted' }, desc)), b); };
   const parts = [
     row(tx('Whole piece (.zip)'), (p.tracks.length ? (p.score?.kind === 'lyrics' ? tx('Audio, lyrics and timings in one file, about {size}.', { size: fmtSize(size + 4000) }) : tx('Audio, score and timings in one file, about {size}.', { size: fmtSize(size + 4000) })) : getVideos(p).length ? (p.score?.kind === 'lyrics' ? tx('YouTube links, lyrics and timings in one file, about {size}.', { size: fmtSize(size + 4000) }) : tx('YouTube links, score and timings in one file, about {size}.', { size: fmtSize(size + 4000) })) : (p.score?.kind === 'lyrics' ? tx('Lyrics and timings in one file, about {size}.', { size: fmtSize(size + 4000) }) : tx('Score and timings in one file, about {size}.', { size: fmtSize(size + 4000) }))) + ' ' + tx('The other person opens it with “Open shared file”.'), tx('Save'), async () => saveFile(base + '.zip', await buildBundle(p))),
     row(tx('Timings only (.json)'), (p.score?.kind === 'lyrics' ? tx('A small file with the timings and lyrics.') : tx('A small file with the timings.')) + ' ' + (p.score && p.score.kind !== 'lyrics' ? tx('The other person adds the same audio and score themselves.') : tx('The other person adds the same audio themselves.')), tx('Save'), async () => saveFile(base + '.timings.json', new Blob([JSON.stringify(await stampForExport(p), null, 1)], { type: 'application/json' }))),
@@ -108,7 +108,7 @@ async function importFile(f: File, demo: boolean, quiet?: undefined, opt: any = 
     }
     if (!j || !/^practicepro-(map|bundle)$/.test(j.format)) throw new Error(tx('this file is not a PracticePro piece'));
     const refs = new Map(); (j.tracks || []).forEach((t: any) => { refs.set(t.id, t); (Array.isArray(t.more) ? t.more : []).forEach((m: any) => m?.id && refs.set(m.id, m)); });
-    for (const sc of [j.score, j.alt?.score]) { if (sc?.kind === 'pdf') refs.set(sc.id, sc); if (sc?.kind === 'images') sc.items.forEach((i: any) => refs.set(i.id, i)); }
+    for (const sc of [j.score, j.alt?.score]) { if (sc?.kind === 'pdf') refs.set(sc.id, sc); if (sc?.kind === 'images') sc.items.forEach((i: FileRef) => refs.set(i.id, i)); }
     for (const [id, u8] of Object.entries<any>(files)) {
       const r = refs.get(id) || {}; const type = r.type || guessType(r.name);
       const had = await idb.get('media', id); if (!had || had.own) await idb.put('media', { id, name: r.name || id, type, size: u8.byteLength, added: Date.now(), blob: new Blob([u8], { type }) });
@@ -121,14 +121,14 @@ async function importFile(f: File, demo: boolean, quiet?: undefined, opt: any = 
       verses: Array.isArray(j.verses) && j.verses.length ? [...new Set(j.verses.filter((v: any) => Number.isInteger(v) && v >= 0 && v < 50))].sort((a: any, b: any) => a - b) : undefined, verseRow: j.verseRow === true || undefined,
       verseCount: Number.isInteger(j.verseCount) && j.verseCount > 0 && j.verseCount < 50 ? j.verseCount : undefined,
       segments: cleanSegments(j.segments),
-      linked: j.linked === false ? false : undefined, loose: Array.isArray(j.loose) ? j.loose.filter((a: any) => typeof a.t === 'number').map((a: any) => ({ t: a.t, ...(typeof a.pid === 'string' ? { pid: a.pid } : {}) })) : undefined,
+      linked: j.linked === false ? false : undefined, loose: Array.isArray(j.loose) ? j.loose.filter((a: Anchor) => typeof a.t === 'number').map((a: Anchor) => ({ t: a.t, ...(typeof a.pid === 'string' ? { pid: a.pid } : {}) })) : undefined,
       score: j.score ? JSON.parse(JSON.stringify(j.score)) : null,
-      alt: j.alt?.score ? { score: JSON.parse(JSON.stringify(j.alt.score)), anchors: (j.alt.anchors || []).filter((a: any) => typeof a.t === 'number') } : undefined,
-      videos: (() => { const vs = (j.videos || (j.video ? [j.video] : [])).filter((v: any) => v?.id && /^[\w-]{11}$/.test(v.id)).map((v: any, i: number) => ({ kind: 'youtube', id: v.id, url: ytUrl(v.id), name: String(v.name || tx('Video {n}', { n: i + 1 })).slice(0, 60), track: typeof v.track === 'string' && (j.tracks || []).some((t: any) => t.id === v.track) ? v.track : undefined })); return vs.length ? vs : undefined; })(),
+      alt: j.alt?.score ? { score: JSON.parse(JSON.stringify(j.alt.score)), anchors: (j.alt.anchors || []).filter((a: Anchor) => typeof a.t === 'number') } : undefined,
+      videos: (() => { const vs = (j.videos || (j.video ? [j.video] : [])).filter((v: Video) => v?.id && /^[\w-]{11}$/.test(v.id)).map((v: Video, i: number) => ({ kind: 'youtube', id: v.id, url: ytUrl(v.id), name: String(v.name || tx('Video {n}', { n: i + 1 })).slice(0, 60), track: typeof v.track === 'string' && (j.tracks || []).some((t: Track) => t.id === v.track) ? v.track : undefined })); return vs.length ? vs : undefined; })(),
       anchors: cleanAnchors(j.anchors),
     };
     if (p.score?.kind === 'lyrics' && !Array.isArray(p.score.breaks)) p.score.breaks = [];
-    if (p.tracks.some((t: any) => t.segments)) delete p.segments; else migrateSegs(p);
+    if (p.tracks.some((t: Track) => t.segments)) delete p.segments; else migrateSegs(p);
     migrateStaves(p);
     if (demo) { p.updated = Date.now() - 1000; await idb.put('pieces', p); return; }
     // Keep the version's own last-change time, so both sides of a "two versions" question show real times.
@@ -187,7 +187,7 @@ async function updateExample(keys: string | string[]) {
   if (ls.get('exampleV', 0) >= 2) return;
   const old = keys.includes('example-amazing-grace') ? await idb.get('pieces', 'example-amazing-grace') : null;
   if (!keys.length || old) {
-    if (old) { await idb.del('pieces', old.id); await gcMedia((old.tracks || []).map((t: any) => t.id)); }
+    if (old) { await idb.del('pieces', old.id); await gcMedia((old.tracks || []).map((t: Track) => t.id)); }
     await makeExample();
   }
   ls.set('exampleV', 2); ls.set('exampleMade', true);

@@ -76,7 +76,7 @@ function updatePointCtx() {
   if (!barArm) setTool($('#barDetectBtn'), tx('Detect') + (many ? ' ▾' : ''), 'wand', tx('Detect bar numbers'));
   syncDetectBtn();
 }
-function setTab(which: any) {
+function setTab(which: string | null | undefined) {
   if (which !== 'bar') barSel = barPick = null;
   stDraw = false;
   if (which === 'point') setPtEdit(true);
@@ -95,9 +95,9 @@ function pointSlot(list: Point[], page: number, pt: number[]) {
     const x = Math.max(...row.map((q: any) => q.x)), near = row.filter((q: any) => x - q.x <= 0.01);
     return (near.find((q: any) => q.i === selPoint) || near.at(-1)).i + 1;
   };
-  const here = all.filter((q) => q.page === page), row = here.filter((q: any) => sameRow(page, q.y, pt[1], q.x, pt[0])), left: any = row.filter((q: any) => q.x <= pt[0]);
+  const here = all.filter((q) => q.page === page), row = here.filter((q) => sameRow(page, q.y, pt[1], q.x, pt[0])), left: any = row.filter((q) => q.x <= pt[0]);
   if (left.length) return after(left);
-  let above: any = here.filter((q: any) => !row.includes(q) && q.y < pt[1]);
+  let above: any = here.filter((q) => !row.includes(q) && q.y < pt[1]);
   if (!above.length) { const before = all.filter((q) => q.page < page), n = Math.max(...before.map((q) => q.page)); above = before.filter((q) => q.page === n); }
   if (!above.length) return 0;
   const low = above.reduce((a: any, b: any) => b.y > a.y ? b : a);
@@ -229,7 +229,7 @@ function barNums(sc: Score | null | undefined) {
   return out;
 }
 // Bars found again: the ones that didn't count still don't, matched by where they are in the system.
-function keepUncounted(sy: StaffSystem, bars: any, nc: any[]) {
+function keepUncounted(sy: StaffSystem, bars: number[] | undefined, nc: any[]) {
   delete sy.nc; if (!nc?.length || !(sy.bars?.length! > 1) || !bars) return;
   const mid = (b: any, i: number) => (b[i] + b[i + 1]) / 2, within = (x: number, b: number[] | undefined, i: number) => x > b![i] && x < b![i + 1];
   const now = sy.bars!.slice(1).map((_, i: number) => i).filter((i: number) => nc.some((o: number) => within(mid(bars, o), sy.bars, i) && within(mid(sy.bars, i), bars, o)));
