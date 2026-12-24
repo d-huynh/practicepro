@@ -83,17 +83,40 @@ test.describe('at home, with the audio', () => {
     const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics');
     Object.assign(sc, { points: pts.map(([, x, y], i) => ({ id: 'q' + i, page: 0, pt: [x, y] })), systems: undefined });
     await openSong(page, { ...p, score: sc, alt: undefined, split: false, layoutChosen: true, vstate: undefined, zoom: 1, anchors: pts.map(([t, x, y], i) => ({ t, page: 0, pt: [x, y], pid: 'q' + i })) });
-    await expect.poll(() => page.locator('.page[data-p="0"] canvas').evaluate(c => c.dataset.done), { timeout: 15000 }).toBe('1');
-    await inApp(page, `(setZoom(2), window.seen = [], (function f() { const g = scoreEl.querySelector('.page'); seen.push([curIdx, Math.round(main.scrollTop), +(g.style.opacity || 1), g.style.getPropertyValue('--turn')]); requestAnimationFrame(f); })(), 0)`);
-    await page.locator('#playBtn').click(); await expect.poll(() => now(page), { timeout: 20000 }).toBeGreaterThan(4000);
+    // Zoomed in, drawn, and resting at the first point before it plays. Otherwise Play first brings the
+    // view back there from the zoom, which can be a fade too, and on a slow machine that one lasts into the second point.
+    const wide = () => page.locator('.page[data-p="0"] canvas').evaluate(c => c.dataset.done ? c.width : 0);
+    await expect.poll(wide, { timeout: 15000 }).toBeGreaterThan(0); const w0 = await wide();
+    await inApp(page, '(setZoom(2), 0)'); await expect.poll(wide, { timeout: 15000 }).toBeGreaterThan(w0 * 1.3);
+    await inApp(page, '(lastUserScroll = 0, highlight(true), 0)');
+    const rests = () => inApp(page, `(v => !!v?.pk && !v.anim)(rests.get(main))`);
+    await expect.poll(rests).toBe(true);
+    await inApp(page, `(window.seen = [], (function f() { const g = scoreEl.querySelector('.page'); seen.push([curIdx, Math.round(main.scrollTop), +(g.style.opacity || 1), g.style.getPropertyValue('--turn')]); requestAnimationFrame(f); })(), 0)`);
+    await page.locator('#playBtn').click(); await expect.poll(() => now(page), { timeout: 20000 }).toBeGreaterThan(4000); await expect.poll(rests).toBe(true);
     const seen = (await page.evaluate(() => window.seen)).filter(x => x[0] >= 1), tops = [...new Set(seen.map(x => x[1]))];
     expect(tops).toHaveLength(2);   // one jump, nothing in between
     expect(seen.some(x => x[2] < 1)).toBe(true); expect(seen.filter(x => x[0] === 1).every(x => x[2] === 1)).toBe(true);
     expect(seen.some(x => parseFloat(x[3]))).toBe(how === 'slide');
-    expect(seen.at(-1).slice(2)).toEqual([1, '']);   // nothing of the fade is left
+    expect(await inApp(page, `(g => [g.style.opacity, g.style.getPropertyValue('--turn')])(scoreEl.querySelector('.page'))`)).toEqual(['', '']);   // nothing of the fade is left
     // By hand it scrolls as always, also while fading.
     await inApp(page, `(turnTo(main, 0, 0), main.dispatchEvent(new Event('touchmove')), 0)`);
     expect(await inApp(page, `[scoreEl.querySelector('.page').style.opacity, main.scrollTop]`)).toEqual(['', tops[1]]);
+  });
+  test('a score that fits on the screen as a whole stays still', async ({ page }) => {
+    const pts = [[0, 0.13, 0.1], [2000, 0.13, 0.9]];
+    await start(page); await page.evaluate(() => { PP.ls.set('follow', 'center'); PP.ls.set('pageStop', false); });
+    const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics');
+    Object.assign(sc, { points: pts.map(([, x, y], i) => ({ id: 'q' + i, page: 0, pt: [x, y] })), systems: undefined });
+    await openSong(page, { ...p, score: sc, alt: undefined, split: false, layoutChosen: true, vstate: undefined, zoom: 1, anchors: pts.map(([t, x, y], i) => ({ t, page: 0, pt: [x, y], pid: 'q' + i })) });
+    await expect.poll(() => page.locator('.page[data-p="0"] canvas').evaluate(c => c.dataset.done), { timeout: 15000 }).toBe('1');
+    // Where follow-along would put the view for each point.
+    const tops = () => inApp(page, `[0, 1].map(i => Math.round(followSpot(main, scoreEl.querySelector('.page'), true, piece.anchors[i].pt, restOf(main), null, null).top))`);
+    await inApp(page, `(setZoom(main.clientHeight * 0.9 / scoreEl.querySelector('.page').offsetHeight), main.scrollTop = 0, 0)`);
+    expect(await tops()).toEqual([0, 0]);
+    // Scrolled away from it by hand: it comes back as a whole.
+    await inApp(page, `(main.scrollTop = 200, 0)`); const back = await tops(); expect(back[0]).toBeLessThan(10); expect(back[1]).toBe(back[0]);
+    // Larger than the screen: it follows again.
+    await inApp(page, `(setZoom(2), main.scrollTop = 0, 0)`); expect((await tops())[1]).toBeGreaterThan(100);
   });
   test('“Tap moves only” does not start the audio', async ({ page }) => {
     await start(page); await openExample(page);

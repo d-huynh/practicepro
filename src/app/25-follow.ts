@@ -172,7 +172,10 @@ function followSpot(box: HTMLElement, el: HTMLElement, horiz: boolean, pt: numbe
     // Experiment: with the singer's staff known, keep that band in view instead of the point.
     const lean = band ? lyRise(band, pt[0]) : 0, yT = band ? r.top + (band.top + lean) * r.height - mr.top : y, yB = band ? r.top + (band.bottom + lean) * r.height - mr.top : y;
     const yM = (yT + yB) / 2;
-    if (fm !== 'needed' || yT < mr.height * 0.12 || yB > mr.height * 0.82) {
+    const all = wholeScore(el), aT = all.top + dy - mr.top, aB = all.bottom + dy - mr.top;
+    if (aB - aT <= box.clientHeight) {   // all of the score fits: nothing to scroll up or down for (Dan 2026-12-24)
+      if (aT < -1 || aB > box.clientHeight + 1) top = rest.top + aT - Math.min(6, (box.clientHeight - aB + aT) / 2);
+    } else if (fm !== 'needed' || yT < mr.height * 0.12 || yB > mr.height * 0.82) {
       top = rest.top + yM - mr.height * (fm === 'center' ? 0.5 : 0.3);
       if (stop) { const pTop = rest.top + cr.top - mr.top, pBot = rest.top + cr.bottom - mr.top; top = Math.max(Math.min(top, pBot - mr.height + 6), pTop - 6); }
     }
@@ -192,6 +195,11 @@ function followSpot(box: HTMLElement, el: HTMLElement, horiz: boolean, pt: numbe
   top = Math.max(0, Math.min(top, box.scrollHeight - box.clientHeight));
   left = Math.max(0, Math.min(left, box.scrollWidth - box.clientWidth));
   return { top, left };
+}
+// From the top of the first page to the bottom of the last one, inside their margins.
+function wholeScore(el: HTMLElement) {
+  const pages = el.closest('.pages')?.querySelectorAll<HTMLElement>('.page'), a = pages?.[0] || el, z = pages?.[pages.length - 1] || el;
+  return { top: pageArea(a, a.getBoundingClientRect()).top, bottom: pageArea(z, z.getBoundingClientRect()).bottom };
 }
 // The part of a page inside its margins, for a page at rectangle r.
 function pageArea(el: HTMLElement, r: any) {

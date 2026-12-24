@@ -15,7 +15,9 @@
 {@render children?.()}
 <!-- For scores: with one open, and in Settings. -->
 {#if now(() => !piece || isPages() || compPages())}
+  <!-- Up and down (scroll or fade), then sideways, next to each other (Dan 2026-12-24). -->
   <NextSystem />
+  <Speed k="scrollMsY" />
   <Speed />
   <div class="field sideways"><span class="lbl2">{tx('Zoomed-in score (trying out)')}</span><Sideways /></div>
 {/if}
