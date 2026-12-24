@@ -31,10 +31,20 @@ function staffBand(q: Point, part: Parts, sc = piece?.score, div = '') {
   // Of the staves for the part, the one for the singer's divisi, else one for the whole part, else the first.
   // Staves whose own voices hold the part first: one that took a voice only for its words (s.px) comes after.
   const pick = (l: any) => { const o = l.filter((x: Staff) => overlaps(ownP(x), part)), m = o.length ? o : l.filter((x: any) => x.p && overlaps(x.p, part)); return m.find((x: any) => div && staffCodes(x).includes(part + div)) || m.find((x: any) => staffCodes(x).includes(part)) || m[0]; };
-  if (sy) { const s = pick(sy.staves); return s ? { page: q.page, top: r3(s.y), bottom: r3(s.y + s.h), sk: s.sk, lines: staffLines(s, q.pt[0]) } : null; }
+  if (sy) { const s = pick(sy.staves); return s ? { page: q.page, top: r3(s.y), bottom: r3(s.y + s.h), sk: s.sk, lines: staffLines(s, q.pt[0]), lit: clearOfWords(s, sy, q.pt[0]) } : null; }
   const s = q.staves?.find(x => x.p && overlaps(x.p, part)); if (!s) return null;
   const s2 = { ...s, y: q.pt[1] + s.y };
   return { page: q.page, top: r3(s2.y), bottom: r3(s2.y + s.h), lines: staffLines(s2, q.pt[0]) };
+}
+// The part of a staff's band that practice lights up: it stops at the lines of words above and under the staff, which
+// have a lighter highlight of their own, so the notes draw the eye first (Dan 2026-12-24). Never less than the five lines.
+function clearOfWords(s: Staff, sy: StaffSystem, x: number): [number, number] {
+  const at = s.sk?.[0] ?? x, [a, b] = staffLines(s, at), end = s.y + s.h; let top = s.y, bottom = end;
+  for (const { l } of lyAll(sy)) {
+    const y = l.y + lyRise(l, at); if (y >= end || y + l.h <= s.y) continue;
+    if (y + l.h / 2 > (a + b) / 2) bottom = Math.min(bottom, Math.max(y, b)); else top = Math.max(top, Math.min(y + l.h, a));
+  }
+  return [r3(Math.max(s.y, top)), r3(Math.min(end, bottom))];
 }
 // Where a staff's five lines are (page fractions [top, bottom]): stored by Detect (s.l), else a guess: detected bands
 // leave about 3.5 staff spaces above and below the 4 spaces between the lines.
@@ -175,7 +185,8 @@ function showLyHls(els: HTMLElement[], pg: HTMLElement, bands: any[], x: number 
 function showStaffHl(el: HTMLElement, pg: HTMLElement, band: any) {
   if (!band || !pg) { el.remove(); return; }
   if (el.parentNode !== pg) pg.append(el);
-  el.style.top = band.top * 100 + '%'; el.style.height = (band.bottom - band.top) * 100 + '%';
+  const [top, bottom] = band.lit || [band.top, band.bottom];
+  el.style.top = top * 100 + '%'; el.style.height = (bottom - top) * 100 + '%';
   const v = lyTilt(band, pg, band.l ?? 0, band.r ?? 1); el.style.transform = v?.t || ''; el.style.transformOrigin = v?.o || '';
 }
 let staffHlEl: any = null, compStaffHlEl: any = null; const lyHlEls: any = [], compLyHlEls: any = [];
