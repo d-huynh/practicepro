@@ -97,10 +97,10 @@ function splitPartName(name: string) {
 const autoLabel = (f: any, all: any) => { const k = splitPartName(f.name).part; return k && all.filter((x: any) => splitPartName(x.name).part === k).length === 1 ? PART_NAMES[k] : ''; };
 
 /* ---------- Voice picker ----------
-   One element for every place that asks for voices (Dan 2026-12-23). The first row has the common choices: S A T B, then
-   whatever the place adds (mixes such as S+A, All, Tutti). A picked voice opens a row with its divisions where the place
-   has them (div). Values are part codes; [] = the choice named by `all`, or nothing.
-     one    a tap picks one choice; "More…" lets taps add voices, for mixes that have no button of their own
+   One element for every place that asks for voices (Dan 2026-12-23). The first row has the quick choices: All (or Tutti),
+   S A T B and "+"; the combinations (S+A …) and the pronunciation are on a line of their own (row2, Dan 2026-12-24). A
+   picked voice opens a row with its divisions where the place has them (div). Values are part codes; [] = the choice named by `all`, or nothing.
+     one    a tap picks one choice; "+" lets taps add voices, for mixes that have no button of their own
      many   a tap adds or takes away a voice
      order  the same, and the order of the taps counts: numbers show it */
 interface VoicePick {
@@ -108,22 +108,24 @@ interface VoicePick {
   div?: boolean; all?: string | null; mixes?: Parts[]; extra?: string[]; names?: boolean;
   /** Only these codes (what a playlist has). */
   have?: string[];
-  /** Taps add voices ("More…" is on). */
+  /** Taps add voices ("+" is on). */
   more?: boolean;
   onChange: (v: string[]) => void;
 }
-interface VoiceChoice { k: string; label: string; name?: string; on: boolean; no?: number; pick: () => void }
+interface VoiceChoice { k: string; row2?: boolean; label: string; name?: string; on: boolean; no?: number; pick: () => void }
 // Divisions of a part. Mezzo stands under soprano too: choirs put it with either.
 const DIVISIONS: Record<string, string[]> = { S: ['S1', 'S2', 'S3', 'AM'], A: ['A1', 'A2', 'A3', 'AM'], T: ['T1', 'T2', 'T3'], B: ['B1', 'B2', 'B3', 'BR'] };
 const partBases = (v: string[]) => [...new Set(v.filter(c => c !== 'F' && c !== 'P').map(c => c[0]))];
-// Whether a value needs "More…": several voices that no button stands for.
+// Whether a value needs "+": several voices that no button stands for.
 const needsMore = (o: VoicePick) => partBases(o.value).length > 1 && !(o.mixes || []).some(m => m === o.value.join(''));
-// The choices of the first row. set(value, done): done = a whole choice, not one voice of several.
+// The choices of the first row, then those of the second (row2). set(value, done): done = a whole choice, not one voice of several.
 function voiceChoices(o: VoicePick, set: (v: string[], done: boolean) => void): VoiceChoice[] {
   const v = o.value, add = o.more || o.mode === 'many' || o.mode === 'order', alone = (c: string) => o.mode !== 'many' && (c === 'F' || c === 'P');
   const tidy = (l: string[]) => o.mode === 'order' ? [...new Set(l)] : sortParts(l), mix = (o.mixes || []).find(m => m === v.join(''));
   const no = (c: string) => { const i = v.findIndex(x => x === c || c.length === 1 && x[0] === c); return o.mode === 'order' && i >= 0 ? i + 1 : undefined; };
-  const out: VoiceChoice[] = [];
+  const out: VoiceChoice[] = [], extra = (c: string, row2 = false) => { const on = v.includes(c); out.push({ k: c, row2, label: c === 'F' && o.mode === 'order' ? tx('All parts') : partNameT(c), on, pick: () => set(on ? v.filter(x => x !== c) : alone(c) ? [c] : tidy([...v, c]), true) }); };
+  if (o.all != null) out.push({ k: '', label: o.all, on: !v.length, pick: () => set([], true) });
+  if (o.extra?.includes('F')) extra('F');
   for (const b of 'SATB') {
     if (o.have && !o.have.some(c => c[0] === b)) continue;
     const on = partBases(v).includes(b) && (add || !mix);
@@ -132,9 +134,8 @@ function voiceChoices(o: VoicePick, set: (v: string[], done: boolean) => void): 
       else set(o.all == null && v.join() === b ? [] : [b], true);
     } });
   }
-  for (const m of o.mixes || []) out.push({ k: m, label: tx(partsLabel(m)), on: mix === m, pick: () => set([...m], true) });
-  if (o.all != null) out.push({ k: '', label: o.all, on: !v.length, pick: () => set([], true) });
-  for (const c of o.extra || []) { const on = v.includes(c); out.push({ k: c, label: c === 'F' && o.mode === 'order' ? tx('All parts') : partNameT(c), on, pick: () => set(on ? v.filter(x => x !== c) : alone(c) ? [c] : tidy([...v, c]), true) }); }
+  for (const m of o.mixes || []) out.push({ k: m, row2: true, label: tx(partsLabel(m)), on: mix === m, pick: () => set([...m], true) });
+  for (const c of o.extra || []) if (c !== 'F') extra(c, true);
   return out;
 }
 // The divisions of picked part b: the whole part, or one (or some) of them.

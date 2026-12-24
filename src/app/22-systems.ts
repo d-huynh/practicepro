@@ -386,7 +386,7 @@ function syncPdfFull() {
 function syncPdfBar() {
   const st = staffOn();
   syncPdfFull();
-  main.classList.toggle('ptedit', ptOn());
+  main.classList.toggle('ptedit', ptOn()); if (!ptOn()) { ptAdd = false; main.classList.remove('ptadd'); }
   $('#marginRow').hidden = mode !== 'margins';
   $('#pdfBar').hidden = !(ctxOn() || mode === 'margins');
   main.classList.toggle('stedit', st);
@@ -1126,6 +1126,7 @@ function syncPtPrev() {
   setTool($('#ptPrevBtn'), tx('Preview') + ' ▾');
 }
 syncPtPrev();
+$('#ptAddBtn').onclick = () => { ptAdd = !ptAdd; updatePointsHint(); };
 $('#ptFullBtn').onclick = () => { pdfFull = !pdfFull; syncPdfBar(); };
 $('#stDetectBtn').onclick = (e: UiEvent) => {
   if (stSel && stSel.j == null && stSelEl()) return redetectSystem(stSel.n, stSel.si);
@@ -1194,7 +1195,7 @@ function toolMenu(btn: HTMLButtonElement, items: any[], desc = '') {
 }
 /* Dan 2026-12-21: who sings a line of text (or a section of a split line), set right on the page: tapping the box's
    label (or a section's chip, or Sung by) turns its tool bar into the choices of the voice picker. A choice (S, S+A, All, a
-   mix used in this piece) closes it; after "More…" (2026-12-23) S A T B add or take away one voice and it stays open. */
+   mix used in this piece) closes it; after "+" (2026-12-23) S A T B add or take away one voice and it stays open. */
 let lyBar: any = null;   // { l: the line, sec, more }: kept while the line moves to another owner (band trimmed)
 function partsBar(n: number, si: number, k: LineOwner, j: number, sec = 0) { stSel = { n, si, k, j }; lyBar = { l: lyLine(n, si, k, j)[1], sec }; renderStaves(); }
 // Mixes of voices used in this piece: on its lines of text (boxes) and as part tags in the text ([S+A+T] …).
@@ -1210,19 +1211,19 @@ function partsBarItems(sy: StaffSystem, el: any, c: Crop) {
   // Dan: once a voice is picked, everything open for the box closes (the box is let go too).
   const close = () => { lyBar = null; stSel = null; };
   const tg = (label: string, on: boolean, fn: () => void, aria?: string) => h('button', { type: 'button', class: 'btn tog', 'aria-pressed': String(!!on), ...(aria && { 'aria-label': aria, title: aria }), onclick: (e: UiEvent) => { e.stopPropagation(); fn(); } }, label);
-  const bar = voiceChoices(pick, (v, done) => { if (done) close(); setLyParts(n, si, k, j, S.i, v.length ? normParts(v) : done ? 'SATB' : ''); }).map(x => tg(x.label, x.k ? x.on : now === 'SATB' && !pick.more, x.pick, x.name));
-  // Two rows, so nothing has to be scrolled into view (Dan 2026-12-23): single voices on top, whole choices below.
+  const all = voiceChoices(pick, (v, done) => { if (done) close(); setLyParts(n, si, k, j, S.i, v.length ? normParts(v) : done ? 'SATB' : ''); }); const bar = (row2: boolean) => all.filter(x => !!x.row2 === row2).map(x => tg(x.label, x.k ? x.on : now === 'SATB' && !pick.more, x.pick, x.name));
+  // Two rows, so nothing has to be scrolled into view (Dan 2026-12-23): All and single voices on top, combinations below.
   const row = (...l: any[]) => h('div', { class: 'lyrow' }, ...l.filter(Boolean));
   return [row(
     secs.length > 1 ? h('span', { class: 'small muted lysecname', style: 'align-self:center;padding:0 4px' }, S.i ? tx('After split {n}', { n: S.i }) : tx('Start')) : null,
     // The voices singing it now (Automatic ones too) are pressed.
-    ...bar.slice(0, 4),
-    tg(tx('More…'), pick.more!, () => { lyBar.more = !pick.more; renderStaves(); }, tx('Pick several voices')),
-    h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('All settings of this line'), title: tx('All settings of this line'), onclick: (e: UiEvent) => { e.stopPropagation(); close(); lyricLineSheet(n, si, k, j, S.i); } }, '⋯'),
+    ...bar(false),
+    tg('+', pick.more!, () => { lyBar.more = !pick.more; renderStaves(); }, tx('Pick several voices')),
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Done'), title: tx('Done'), onclick: (e: UiEvent) => { e.stopPropagation(); close(); renderStaves(); } }, '✓')),
   row(
     S.i === 0 ? tg(tx('Auto'), cur == null, () => { close(); setLyParts(n, si, k, j, 0, null); }, k === '' ? tx('Automatic: {parts}', { parts: lyPN(autoParts(sy, k, el)) }) : tx('Like its staff: {parts}', { parts: lyPN(autoParts(sy, k, el)) })) : null,
-    ...bar.slice(4),
+    ...bar(true),
+    h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('All settings of this line'), title: tx('All settings of this line'), onclick: (e: UiEvent) => { e.stopPropagation(); close(); lyricLineSheet(n, si, k, j, S.i); } }, '⋯'),
     S.i ? h('button', { type: 'button', class: 'btn', onclick: (e: UiEvent) => { e.stopPropagation(); lyBar = null; lyUnsplit(n, si, k, j, S.i); } }, tx('Remove split')) : null)];
 }
 function toolOutside(e: UiEvent) { if (!e.target.closest<HTMLElement>('#toolMenu') && !(toolMenu as any).btn?.contains(e.target)) closeToolMenu(); }

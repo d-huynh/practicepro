@@ -11,6 +11,9 @@ The newest changes are on top.
 
 **Changed**
 
+- The voice picker starts with **All**, S, A, T and B; combinations such as S+A have a line of their own.
+- **Previous** at the first point and **Next** at the last one bring the score back to that point if you scrolled away.
+- For editors: under **Point**, taps on the page add points only while **Add** is on.
 - In practice, the words light up more softly than the notes, so your eye stays on the music.
 - The app finds staves, bars and lyrics more reliably on scores that weren't scanned.
 - Menus and settings update right away when you change something.

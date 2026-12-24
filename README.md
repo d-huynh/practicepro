@@ -92,7 +92,7 @@ You can use PracticePro in the browser right away. Installing gives it its own i
 Open a song and tap **Edit**.
 
 - **Lyrics:** type or paste the text.
-- **Score:** tap **Point**, then tap the page at each spot the score should follow. The app can also detect the staves, bars and lyrics on the page.
+- **Score:** tap **Point** and **Add**, then tap the page at each spot the score should follow. The app can also detect the staves, bars and lyrics on the page.
 - **Timing:** tap **●** and press play, then tap **Next** as the music reaches each line or point. **Undo** takes back a mistake.
 
 ### Tags in the lyrics

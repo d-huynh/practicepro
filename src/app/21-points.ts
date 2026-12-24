@@ -1,13 +1,16 @@
 const isPages = () => !!piece?.score && piece.score.kind !== 'lyrics';
 const points = () => (isPages() && piece.score!.points) || [];
 let selPoint: number | null = null, pointsUndo: string[] = [], pointsRedo: any = [];
-// Point editing (Edit › score toolbar › Point, like Margins and Systems): only while it is on do taps on the
-// page add points and numbers drag; outside it taps never place points. Video-only pieces' Points mode is always on.
-let ptEdit = false;
+// Point editing (Edit › score toolbar › Point, like Margins and Systems): numbers can be picked and dragged. Taps on the
+// page place points only while its Add button is on (Dan 2026-12-24); it goes off with the tab. Video-only pieces' Points
+// mode is always on, and starts with Add on.
+let ptEdit = false, ptAdd = false;
+const adding = () => ptOn() && ptAdd;
 const ptOn = () => isPages() && !staffOn() && (mode === 'points' || (mode === 'sync' && ptEdit));
 function updatePointsHint() {
   const n = points().length;
-  if (ptOn()) $('#hint').textContent = n
+  if (ptOn() && !ptAdd) $('#hint').textContent = n ? tx('Tap a number to select it, drag it to move it. To add points, tap Add.') : tx('To add points, tap Add.');
+  else if (ptOn()) $('#hint').textContent = n
     ? tx('Tap the page to add a point. It is numbered after the closest point to its left. Tap a number to select it, drag it to move it.')
     : tx('Tap the page to add points');
   updatePointCtx();
@@ -67,6 +70,7 @@ function updatePointCtx() {
   setTool($('#ctxPagesBtn'), (open ? tx('{n} unlocked', { n: open }) : tx('All locked')) + ' ▾', null, txn('{n} of {m} pages unlocked. Show the list of pages.', open, { m: nums.length }));
   setTool($('#ctxLockBtn'), (locked ? tx('Unlock') : tx('Lock')) + (many ? ' ▾' : ''), locked ? 'unlock' : 'lock', locked ? tx('Unlock') : tx('Lock'));
   $('#ctxLockBtn').title = locked ? tx('Locked: Detect leaves this page alone') : tx('Lock this page so Detect leaves it alone');
+  $('#ptAddBtn').setAttribute('aria-pressed', String(adding())); main.classList.toggle('ptadd', adding());
   $('#ptDelBtn').disabled = $('#ptSecBtn').disabled = !q;
   $('#ptSecBtn').title = q ? tx('Start a new section of the text at point {n}', { n: selPoint! + 1 }) : tx('Start a new section of the text at this point');
   $('#ptDelBtn').setAttribute('aria-label', q ? tx('Remove point {n}', { n: selPoint! + 1 }) : tx('Remove point'));

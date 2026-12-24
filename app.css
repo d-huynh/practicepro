@@ -209,6 +209,7 @@ button.ttl:hover { background: var(--raise); }
 .pnum.timed { background: var(--pt-bg, #dfe4ff); }
 .ptedit .pnum { touch-action: none; cursor: grab; }
 .ptedit .page { cursor: default; }
+.ptadd .page { cursor: crosshair; }
 .ptedit .pnum::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
 .pnum.dragging { cursor: grabbing; transform: scale(1.35); z-index: 4; box-shadow: 0 4px 12px rgba(0,0,0,.35); }
 .pnum.sel { background: var(--accent); color: var(--accent-ink); }
@@ -346,16 +347,16 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 @media (max-width: 420px) { #tabRow .tab:is(#ctxSysBtn, #ctxLyrBtn):not([aria-pressed="true"]) .tl { display: none; } }
 .pdfbar .tab { font-variant-numeric: tabular-nums; }
 @media (max-width: 420px) { .pdfctx .btn, .pdfbar .btn { padding: 2px 7px; } .pdfctx .btn.icon, .pdfbar .btn.icon { min-width: 30px; } }
-/* Phones, Point tab: tighter, and Remove shows only its icon (screen readers still get its name), so Preview fits. Where
-   the words are longer (German, Ukrainian) or the phone is narrower, Section shows only its icon too. */
+/* Phones, Point tab: tighter, and Add, Remove and Section show only their icon (screen readers still get the name), so Preview
+   fits. Where the words are longer (German, Ukrainian) or the phone is narrower, Starts shows only its icon too. */
 @media (max-width: 420px) {
-  #ptDelBtn .tl, :root:not(:lang(en)) #ptSecBtn .tl { display: none; }
-  :root:not(:lang(en)) #ptSecBtn::after { content: "▾"; }
+  #ptAddBtn .tl, #ptDelBtn .tl, #ptSecBtn .tl, :root:not(:lang(en)) #ptSysBtn .tl { display: none; }
+  #ptSecBtn::after, :root:not(:lang(en)) #ptSysBtn::after { content: "▾"; }
   #ptCtxRow[data-tab="point"] { gap: 3px; }
   #ptCtxRow[data-tab="point"] .btn:has(.ti) { padding: 2px 5px; gap: 3px; font-size: .78rem; }
-  #ptCtxRow[data-tab="point"] #ptDelBtn { padding: 2px 7px; }
+  #ptCtxRow[data-tab="point"] :is(#ptAddBtn, #ptDelBtn) { padding: 2px 7px; }
 }
-@media (max-width: 385px) { #ptSecBtn .tl { display: none; } #ptSecBtn::after { content: "▾"; } }
+@media (max-width: 385px) { #ptSysBtn .tl { display: none; } #ptSysBtn::after { content: "▾"; } }
 /* Edit › Systems: a tap on a band or a dashed box picks it (handles + a small tool bar); drags on it still scroll. */
 .staff::before, .lyline { pointer-events: auto; cursor: pointer; }
 .staff > * { pointer-events: auto; }

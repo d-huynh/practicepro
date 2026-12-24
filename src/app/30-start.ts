@@ -20,11 +20,17 @@ function jumpPoint(dir: number) {
   const md = isLyrics() ? model : null, p = partIn(md!);
   let k = dir > 0 ? nextFor(a, i, md) : (i >= 0 && t - a[i].t > 1500 ? i : i - 1);
   if (dir < 0) while (k >= 0 && !forPart(a[k], p, md!)) k--;
-  if (dir < 0 && k < 0) return seekTo(0);
-  if (k >= a.length) return toast(tx('That was the last timing.'));
+  if (dir < 0 && k < 0) { seekTo(0); return backToNow(); }
+  if (k >= a.length) { backToNow(); return toast(tx('That was the last timing.')); }
   lastUserScroll = 0; compUserScroll = 0; seekTo(a[k].t + 5);
   // Landing on a score point: select it too, like tapping its number does.
   if (isPages() && a[k].pid) { const pi = points().findIndex(q => q.id === a[k].pid); if (pi >= 0) { selPoint = pi; updatePointCtx(); } }
+}
+// Previous at the first point or Next at the last one: nothing changes, so the view goes back to the current point or
+// line, in case it was scrolled away (Dan 2026-12-24). Before the first timing it shows the first point.
+function backToNow() {
+  lastUserScroll = 0; compUserScroll = 0; letFollow(); highlight(true);
+  if (isPages() && curIdx < 0 && !manPtOn() && points().length) bringPoint(points()[0]);
 }
 // PDF points in practice (to-do 68): Previous / Next go point by point. A point with a timing for the singer seeks
 // there (playing or not, as before); a point with no timing yet (no audio, or not timed) gets the marker by hand:
@@ -43,13 +49,13 @@ function stepPoint(dir: number) {
     // Past the last timing: the untimed points after the last timed one.
     const last = [...a].reverse().find(x => x.pid && forPart(x, p, null));
     const k = pts.findIndex(q => q.id === last!.pid);
-    if (k + 1 >= pts.length) return toast(tx('That was the last point.'));
+    if (k + 1 >= pts.length) { backToNow(); return toast(tx('That was the last point.')); }
     return setManPt(k + 1);
   }
   let k = (manPt >= 0 ? manPt : -1) + dir;
   if (manPt < 0 && dir < 0) k = -1;
-  if (k < 0) return toast(tx('This is the first point.'));
-  if (k >= pts.length) return toast(tx('That was the last point.'));
+  if (k < 0) { backToNow(); return toast(tx('This is the first point.')); }
+  if (k >= pts.length) { backToNow(); return toast(tx('That was the last point.')); }
   const x = ptTiming(pts[k]);
   if (x && !noAudio()) { manPt = -1; lastUserScroll = 0; compUserScroll = 0; selPoint = k; updatePointCtx(); seekTo(x.t + 5); return highlight(true); }
   setManPt(k, x?.t);
@@ -64,8 +70,8 @@ function setManPt(k: number | null, t?: number | null | undefined) {
 // time, as before; an untimed one leaves the audio alone and only scrolls into view.
 function stepSel(dir: number) {
   const pts = points(), k = selPoint == null ? (dir > 0 ? 0 : pts.length - 1) : selPoint + dir;
-  if (k < 0) return toast(tx('This is the first point.'));
-  if (k >= pts.length) return toast(tx('That was the last point.'));
+  if (k < 0) { bringPoint(pts[0]); return toast(tx('This is the first point.')); }
+  if (k >= pts.length) { bringPoint(pts.at(-1)!); return toast(tx('That was the last point.')); }
   const q = pts[k], x = noAudio() ? null : ptTiming(q);
   selPoint = k; renderDots(); updatePointsHint();
   if (x) { lastUserScroll = 0; compUserScroll = 0; seekTo(x.t + 5); }
@@ -111,7 +117,10 @@ function stepEdit(dir: number) {
   const mine = an.filter(a => a.k === k), t = (dir > 0 ? mine.find(a => a.t >= now - 30) : mine.findLast(a => a.t <= now + 30))?.t;
   if (near && ((near.k - base) * dir <= 0 || (mine.length && t == null))) return go(near.k, near.t);
   if (k >= 0 && k < n) return go(k, t ?? mine[0]?.t);
-  if (dir < 0 && an.length && now > 30) return seekTo(0);
+  // Nowhere further: back to the one it is on, in case the view was scrolled away (Dan 2026-12-24).
+  const at0 = Math.max(0, Math.min(n - 1, base)), stay = () => { if (pages) bringPoint(pts[at0]); else if (segEls[at0]) tpBring(main, segEls[at0]); };
+  if (dir < 0 && an.length && now > 30) { seekTo(0); return stay(); }
+  stay();
   toast(pages ? (dir < 0 ? tx('This is the first point.') : tx('That was the last point.')) : (dir < 0 ? tx('This is the first line.') : tx('That was the last line.')));
 }
 const clearPicks = () => document.querySelectorAll<HTMLElement>('.seg.pick, .marker.pick, .pnum.pick').forEach(e => e.classList.remove('pick'));

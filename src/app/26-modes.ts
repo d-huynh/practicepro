@@ -48,6 +48,7 @@ function setMode(m: string, silent?: boolean) {
   const leftPrev = prevOn && m !== 'sync'; if (leftPrev) prevOn = false;
   if (mode === 'practice' && m !== 'practice') letFollow();
   const leftMargins = mode === 'margins' && m !== 'margins';
+  if (m === 'points' && mode !== 'points') ptAdd = true;
   mode = m; takeActive = false; navSoon(); $('#pieceView').classList.toggle('practicing', m === 'practice');
   [...$('#modeCtl').children].forEach(b => b.setAttribute('aria-selected', b.dataset.mode === m ? 'true' : 'false'));
   const ed = m !== 'practice'; $('#editBar').hidden = true; $('#timesBtn').hidden = !ed; $('#modeCtl').hidden = true; $('#tpanel').hidden = !ed || !tpOpen; if (ed && tpOpen) requestAnimationFrame(renderTPanel);

@@ -471,6 +471,35 @@ test.describe('nothing gets lost', () => {
     const now2 = await at(); expect(now2.id).toBe(was.id); expect(now2.t).toBe(was.t); expect(now2.pt).not.toEqual(was.pt);
     await inApp(page, `$('#ptUndoBtn').onclick()`); expect((await at()).pt).toEqual(was.pt);
   });
+  test('taps on the page add points only while Add is on', async ({ page }) => {
+    await start(page); await openExample(page); await page.locator('#editBtn').click();
+    await inApp(page, `isLyrics() && switchView()`);
+    await expect.poll(() => inApp(page, `isPages() && !!document.querySelector('.page .pnum')`)).toBe(true);
+    const n = () => inApp(page, 'points().length'), was = await n(), tap = () => inApp(page, `(p => { const r = p.getBoundingClientRect(); p.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + r.width * .5, clientY: r.top + r.height * .5 })); })(document.querySelector('.page'))`);
+    const add = page.locator('#ptAddBtn');
+    await page.locator('#ctxPointBtn').click(); await expect(add).toHaveAttribute('aria-pressed', 'false'); await tap(); expect(await n()).toBe(was);
+    await add.click(); await tap(); await tap(); expect(await n()).toBe(was + 2); await expect(add).toHaveAttribute('aria-pressed', 'true');
+    await add.click(); await tap(); expect(await n()).toBe(was + 2);
+    // Closing the tab turns it off.
+    await add.click(); await page.locator('#ctxPointBtn').click(); await page.locator('#ctxPointBtn').click(); await expect(add).toHaveAttribute('aria-pressed', 'false');
+  });
+  for (const where of ['practice', 'edit', 'points']) test(`Previous at the first point and Next at the last one scroll back to it: ${where}`, async ({ page }) => {
+    await start(page); await openExample(page); await inApp(page, `isLyrics() && switchView()`);
+    if (where !== 'practice') await page.locator('#editBtn').click();
+    await expect.poll(() => inApp(page, `isPages() && !!document.querySelector('.page')`)).toBe(true);
+    if (where === 'points') await inApp(page, `setTab('point')`);
+    await inApp(page, 'setZoom(3)');
+    const last = await inApp(page, 'points().length - 1'), top = () => inApp(page, 'main.scrollTop');
+    const seen = k => inApp(page, `(q => { const p = document.querySelector('.page[data-p="' + q.page + '"]').getBoundingClientRect(), m = main.getBoundingClientRect(), y = p.top + q.pt[1] * p.height; return y > m.top && y < m.bottom; })(points()[${k}])`);
+    const scroll = y => inApp(page, `(main.scrollTop = ${y}, lastUserScroll = Date.now(), 1)`);
+    // To the last point, away from it, and Next again.
+    if (where === 'points') await inApp(page, `(selPoint = ${last}, renderDots(), 1)`); else await inApp(page, `seekTo(Math.max(...piece.anchors.filter(a => a.pid === points()[${last}].id).map(a => a.t)) + 5)`);
+    await page.waitForTimeout(1500); await scroll(0); await page.waitForTimeout(200); expect(await seen(last)).toBe(false);
+    await inApp(page, 'stepNext()'); await expect.poll(() => seen(last)).toBe(true);
+    if (where === 'points') await inApp(page, `(selPoint = 0, renderDots(), 1)`); else await inApp(page, 'seekTo(piece.anchors[0].t + 5)');
+    await page.waitForTimeout(1500); await scroll(99999); await page.waitForTimeout(200); expect(await seen(0)).toBe(false);
+    await inApp(page, 'stepPrev()'); await expect.poll(() => seen(0)).toBe(true); expect(await top()).toBeLessThan(3000);
+  });
   test('duplicating, replacing and removing a track keeps the times', async ({ page }) => {
     await start(page); await openExample(page);
     const times = () => inApp(page, `piece.anchors.map(a => a.t)`), was = await times(), n = await inApp(page, 'piece.tracks.length');
@@ -537,11 +566,13 @@ test.describe('the voice picker', () => {
     expect(await inApp(page, `[['S', 'A'], ['S1'], ['S1', 'A1'], ['BR'], ['S1', 'S2'], []].map(l => { const s = {}; setStaffCodes(s, l); return [s, staffCodes(s)]; })`)).toEqual([
       [{ p: 'SA' }, ['S', 'A']], [{ p: 'S', dv: '1' }, ['S1']], [{ p: 'SA', dv: '1' }, ['S1', 'A1']], [{ p: 'B', vs: ['BR'] }, ['BR']], [{ p: 'S', vs: ['S1', 'S2'] }, ['S1', 'S2']], [{ p: '' }, []]]);
   });
-  test('one tap picks a voice, More adds others', async ({ page }) => {
+  test('one tap picks a voice, + adds others', async ({ page }) => {
     await start(page); await openSong(page, song());
     await inApp(page, `(window.got = [], showSheet('x', UI.PartsToggles, { value: '', onChange: v => got.push(v) }))`);
     await k(page, 'S').click(); await k(page, 'T').click(); await k(page, 'SA').click(); await k(page, 'more').click(); await k(page, 'B').click(); await k(page, 'T').click(); await k(page, '').click();
     expect(await page.evaluate(() => window.got)).toEqual(['S', 'T', 'SA', 'SAB', '', '']);
+    // Quick choices on the first line, combinations on the next.
+    expect(await page.locator('#sheet .vpick > .segctl').evaluateAll(l => l.map(g => [...g.children].map(b => b.dataset.k)))).toEqual([['', 'S', 'A', 'T', 'B', 'more'], ['SA', 'TB']]);
   });
   test('who sings a line of words in the score', async ({ page }) => {
     await start(page); await openExample(page);
@@ -551,7 +582,7 @@ test.describe('the voice picker', () => {
     const parts = () => inApp(page, `piece.score.systems[0][0].staves.flatMap(s => s.ly || []).concat(piece.score.systems[0][0].ly || []).map(l => l.ps ?? null)`);
     const tap = async name => { await page.locator('.lybar .tog', { hasText: new RegExp('^' + name + '$') }).dispatchEvent('click'); };
     await tap('S'); expect(await parts()).toEqual(['S']); await expect(page.locator('.lybar')).toHaveCount(0);
-    await inApp(page, `partsBar(0, 0, 0, 0)`); await tap('More…'); await tap('A'); await tap('T');
+    await inApp(page, `partsBar(0, 0, 0, 0)`); await tap('\\+'); await tap('A'); await tap('T');
     expect(await parts()).toEqual(['SAT']); await expect(page.locator('.lybar')).toHaveCount(1);
   });
   test('a split opens the voices of its right part, and can be removed and undone', async ({ page }) => {
