@@ -1,6 +1,7 @@
-/* ---------- Bars: meter, tempo and estimated times ----------
-   sy.mt = [{ i, m, q, u }]: from bar i of the system on, the meter m ("3/4") and the tempo: q beats per minute, each u
-   quarter notes long (0.5 eighth, 1 quarter, 1.5 dotted quarter, 2 half). Each holds until a later bar has its own.
+/* ---------- Bars: section, key, meter, tempo and estimated times ----------
+   sy.mt = [{ i, m, q, u, k, s }]: from bar i of the system on, the meter m ("3/4"), the tempo: q beats per minute, each u
+   quarter notes long (0.5 eighth, 1 quarter, 1.5 dotted quarter, 2 half), and the key k ("D minor"). Each holds until a
+   later bar has its own. s: a section or rehearsal letter starts at the bar ("Verse 2", "#B"), see barSections.
 
    Estimated times (Bar or Systems › Show, off by default; Dan 2026-12-23) are worked out from the bars Detect found and
    the points that have a time. They are only shown in Edit: never stored, never used as timings. */
@@ -30,7 +31,7 @@ function sameSystems(sc: Score, n: number) {
 // tempo set for it (null = none). blk: bars whose count runs on; a system without bars, or a page without systems, starts a new one.
 function barLine(sc: Score | null | undefined): BarSpot[] {
   const out: BarSpot[] = [], nums = barNums(sc);
-  let blk = 0, last: number | null = null, m = '', q = 0, u = 1;
+  let blk = 0, last: number | null = null, m = '', q = 0, u = 1, key = '';
   for (const n of Object.keys(sc?.systems || {}).map(Number).sort((a, b) => a - b)) {
     if (last != null && n > last + 1) blk++;
     last = n;
@@ -41,10 +42,11 @@ function barLine(sc: Score | null | undefined): BarSpot[] {
       for (let i = 0; i + 1 < b!.length; i++) {
         const own = sy.mt?.find(x => x.i === i);
         if (own?.m) m = own.m;
+        if (own?.k) key = own.k;
         if (own?.q) { q = own.q; u = own.u || beatOf(m); }
         // Where the notes start: after the clef and key at the start of a system, else just after the barline.
         const w = b![i + 1] - b![i], x0 = b![i] + (i ? Math.min(0.025, w * 0.2) : Math.min(0.07, w * 0.4));
-        out.push({ n, si, i, num: nums.get(sy)[i], off: !!sy.nc?.includes(i), blk, x0, x1: b![i + 1], at: 0, len: parseMeter(m)?.q || 4, m, q, u, mq: q ? 60000 / (q * u) : null });
+        out.push({ n, si, i, num: nums.get(sy)[i], off: !!sy.nc?.includes(i), blk, x0, x1: b![i + 1], at: 0, len: parseMeter(m)?.q || 4, m, q, u, mq: q ? 60000 / (q * u) : null, key });
       }
     });
   }
@@ -182,14 +184,14 @@ function renderBarTimes() {
   drop.forEach(el => el.remove()); move.forEach(([el, d]) => { el.style.marginTop = -d + 'px'; });
 }
 
-/* One bar picked in the Bar tab: its number, meter and tempo in a tool bar under its system. */
+/* One bar picked in the Bar tab: its number, section, key, meter and tempo in a tool bar under its system. */
 let barPick: any = null;   // { n, si, i }
 const pickedSys = () => barPick ? piece.score?.systems?.[barPick.n]?.[barPick.si] : null;
 // home = the system its meter and tempo are kept on (see sameSystems); num and off are as shown on the page.
 function pickedBar() {
   const sy = pickedSys(); if (!sy || !(barPick.i + 1 < (sy.bars?.length || 0))) return null;
   const { n, si, i } = barPick, home = sameSystems(piece.score!, n)[si], x = barLine(piece.score).find(o => o.n === n && o.si === home && o.i === i);
-  return x ? { ...x, si, home, num: barNums(piece.score).get(sy)[i], off: !!sy.nc?.includes(i) } : null;
+  return x ? { ...x, si, home, num: barNums(piece.score).get(sy)[i], off: !!sy.nc?.includes(i), sec: pageSystems(piece.score, n)[home].mt?.find(o => o.i === i)?.s || '' } : null;
 }
 function pickBar(n: number, si: number, i: number) { staffTab = 'bar'; stSel = barSel = null; stDraw = false; barPick = { n, si, i }; renderStaves(); }
 // A tap on the page in the Bar tab: the bar there; next to the bars, or on the picked one: nothing picked.
@@ -202,7 +204,7 @@ function tapBar(e: UiEvent) {
   }
   renderStaves();
 }
-const barSigns = (sy: StaffSystem, i: number) => { const o = sy.mt?.find(x => x.i === i); return !o ? '' : [o.m, o.q && tempoText(o.q, o.u || 1)].filter(Boolean).join(' · '); };
+const barSigns = (sy: StaffSystem, i: number) => { const o = sy.mt?.find(x => x.i === i); return !o ? '' : [o.s && labelDisp(o.s), o.k && '♪' + keyShort(keyLabel(o.k)), o.m, o.q && tempoText(o.q, o.u || 1)].filter(Boolean).join(' · '); };
 function renderBarCtx() {
   const x = pickedBar(); if (!x) { barPick = null; return; }
   const pg = scoreEl.querySelector(`.page[data-p="${x.n}"]`), sy = pickedSys()!; if (!pg) return;
@@ -213,12 +215,14 @@ function renderBarCtx() {
   const gap = barTimesOn() ? 26 : 6, up = (barLblUp(sy, b[x.i]) * pg.offsetHeight) + 24;
   placeStCtx(h('div', { class: 'stctx barctx', role: 'toolbar', 'aria-label': tx('Bar tools') },
     h('b', { class: 'barnum' }, x.off ? tx('Bar not counted') : tx('Bar {n}', { n: x.num })),
-    btn(x.m || tx('Meter'), barSheet, { 'aria-label': tx('Meter') + (x.m ? ': ' + x.m : '') }),
-    btn(x.q ? tempoText(x.q, x.u) : tx('Tempo'), barSheet, { 'aria-label': tx('Tempo') + (x.q ? ': ' + tempoText(x.q, x.u) : '') }),
+    btn(x.sec ? labelDisp(x.sec) : tx('Section'), () => barSheet('section'), { 'aria-label': tx('Section') + (x.sec ? ': ' + labelDisp(x.sec) : '') }),
+    btn(x.key ? keyLabel(x.key) : tx('Key'), () => barSheet('key'), { 'aria-label': tx('Key') + (x.key ? ': ' + keyLabel(x.key) : '') }),
+    btn(x.m || tx('Meter'), () => barSheet(), { 'aria-label': tx('Meter') + (x.m ? ': ' + x.m : '') }),
+    btn(x.q ? tempoText(x.q, x.u) : tx('Tempo'), () => barSheet(), { 'aria-label': tx('Tempo') + (x.q ? ': ' + tempoText(x.q, x.u) : '') }),
     btn(tx('Not counted'), () => toggleBar(x.n, x.si, x.i), { class: 'btn tog', 'aria-pressed': String(x.off) }),
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Close'), onclick: (e: UiEvent) => { e.stopPropagation(); barPick = null; renderStaves(); } }, '✕')), pg, x.n, top, bot, up, gap, (b[x.i] + b[x.i + 1]) / 2);
 }
-// Changes the picked bar's own meter or tempo; undefined takes that part off again (one step for Undo).
+// Changes the picked bar's own section, key, meter or tempo; undefined takes that part off again (one step for Undo).
 function setBarMark(ch: Partial<BarMark>) {
   const x = pickedBar(); if (!x) return;
   const { n, i } = x;
@@ -226,15 +230,58 @@ function setBarMark(ch: Partial<BarMark>) {
     const o: BarMark = { ...(sy.mt?.find(x => x.i === i) || { i }), ...ch, i }, l = (sy.mt || []).filter(x => x.i !== i);
     if (!o.m) delete o.m;
     if (!o.q) { delete o.q; delete o.u; }
-    if (o.m || o.q) l.push(o);
+    if (!o.k) delete o.k;
+    if (!o.s) delete o.s;
+    if (o.m || o.q || o.k || o.s) l.push(o);
     if (l.length) sy.mt = l.sort((a, b) => a.i - b.i); else delete sy.mt;
   });
 }
-function barSheet() { if (pickedBar()) showSheet(() => { const x = pickedBar(); return !x || x.off ? tx('Bar not counted') : tx('Bar {n}', { n: x.num }); }, UI.Bar); }
-// Bars found again keep their meters and tempos, like the ones that don't count (keepUncounted): matched by place.
+function barSheet(what = 'time') { if (pickedBar()) showSheet(() => { const x = pickedBar(); return !x || x.off ? tx('Bar not counted') : tx('Bar {n}', { n: x.num }); }, UI.Bar, { what }); }
+// Bars found again keep their sections, keys, meters and tempos, like the ones that don't count (keepUncounted): matched by place.
 function keepBarMarks(sy: StaffSystem, bars: number[] | undefined, mt: BarMark[] | undefined) {
   delete sy.mt; const b = sy.bars; if (!mt?.length || !(b?.length! > 1) || !bars) return;
   const out: BarMark[] = [];
   for (const o of mt) { const mid = (bars[o.i] + bars[o.i + 1]) / 2, i = b!.findIndex((v, j) => mid >= v && mid < b![j + 1]); if (i >= 0 && !out.some(x => x.i === i)) out.push({ ...o, i }); }
   if (out.length) sy.mt = out;
 }
+
+/* ---------- Key and section of a bar (Dan 2026-12-24) ---------- */
+// Stored by its English name, shown in the reader's language.
+const keyLabel = (k: string) => keyName(KEY_TABLE.flat().find(x => x.en === k)?.name || k);
+// The bars marked as the start of a section, in reading order. Staves taken for systems of their own count as one.
+function barSections(sc: Score | null | undefined): BarSection[] {
+  const out: BarSection[] = [];
+  for (const n of Object.keys(sc?.systems || {}).map(Number).sort((a, b) => a - b)) {
+    const as = sameSystems(sc!, n), here: BarSection[] = [];
+    sc!.systems![n].forEach((sy, si) => { for (const o of sy.mt || []) if (o.s && o.i + 1 < (sy.bars?.length || 0) && !here.some(x => x.si === as[si] && x.i === o.i)) here.push({ n, si: as[si], i: o.i, s: o.s }); });
+    out.push(...here.sort((a, b) => a.si - b.si || a.i - b.i));
+  }
+  return out;
+}
+// When they start in the recording: at the first timed point in the bar, once for each time through. Without a point there
+// t stays empty and near is the time of the last point before the bar (the estimated bar times are never used as timings).
+function barSectionTimes(sv: View, part: Parts) {
+  const sc = sv.score, secs = barSections(sc); if (!secs.length) return [];
+  const same = new Map<number, number[]>(), pos = (x: { n: number; si: number; i: number }) => x.n * 1e6 + x.si * 1e3 + x.i;
+  const at = viewAnchors(piece, sv).flatMap(a => {
+    if (a.page == null || !a.pt || !forPart(a, part, null)) return [];
+    const n = a.page, sy = systemAt(sc, n, a.pt[1], a.pt[0]), b = sy?.bars; if (!(b?.length! > 1)) return [];
+    if (!same.has(n)) same.set(n, sameSystems(sc, n));
+    let i = 0; while (i + 2 < b!.length && a.pt[0] >= b![i + 1] - 0.15 * (b![i + 2] - b![i + 1])) i++;   // as barAtPoint
+    return [{ t: a.t, x: a.pt[0], p: pos({ n, si: same.get(n)![pageSystems(sc, n).indexOf(sy!)], i }) }];
+  }).sort((a, b) => a.t - b.t);
+  return secs.flatMap((s): (BarSection & { t?: number; near?: number })[] => {
+    const p = pos(s), t = at.filter((a, k) => { const o = at[k - 1]; return a.p === p && !(o?.p === p && (a.x > o.x + 0.005 || a.t - o.t < 2000)); }).map(a => a.t);
+    if (t.length) return t.map(t => ({ ...s, t }));
+    const before = at.reduce<typeof at[0] | null>((m, a) => a.p < p && (!m || a.p > m.p || (a.p === m.p && a.x > m.x)) ? a : m, null);
+    return [{ ...s, near: before?.t }];
+  });
+}
+// The names offered for a section at the picked bar: the next rehearsal letter, then those of the Section menu for points.
+function barSectionNames(x: { n: number; home: number; i: number }) {
+  const all = barSections(piece.score).filter(o => !(o.n === x.n && o.si === x.home && o.i === x.i)), at = all.filter(o => o.n < x.n || (o.n === x.n && (o.si < x.home || (o.si === x.home && o.i < x.i)))).length;
+  const letter = (l: BarSection[]) => l.map(o => /^#([A-Y])$/.exec(o.s)?.[1]).filter(Boolean).at(-1), was = letter(all.slice(0, at)), next = was ? String.fromCharCode(was.charCodeAt(0) + 1) : 'A';
+  return ['#' + next, ...sectionNames({ labels: all.map(o => o.s) } as TextModel, at)];
+}
+// A typed name: brackets aren't needed, and letters alone ("B", "AA") are a rehearsal letter.
+const barSectionName = (v: string) => { const s = v.replace(/[\[\]]/g, '').trim(); return /^[A-Z]{1,2}\d{0,2}$/.test(s) ? '#' + s : s; };

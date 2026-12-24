@@ -69,13 +69,16 @@ interface StaffSystem {
   staves: Staff[]; ly?: WordLine[];
   /** The left edge and the end of each bar; nc: indexes of bars that don't count. */
   bars?: number[]; nc?: number[];
-  /** Bars where a meter or tempo starts. */
+  /** Bars where a section, key, meter or tempo starts. */
   mt?: BarMark[];
 }
-/** From bar i on: the meter, and the tempo as q beats per minute of u quarter notes each. */
-interface BarMark { i: number; m?: string; q?: number; u?: number }
+/** From bar i on: the meter, the tempo as q beats per minute of u quarter notes each, and the key k by its English name
+    ("D minor"). s: a section starts at the bar, written as its label in the text ("Verse 2", "#B"). */
+interface BarMark { i: number; m?: string; q?: number; u?: number; k?: string; s?: string }
 /** A bar in the count of the whole piece, for the estimated times (23a-bar-times). */
-interface BarSpot { n: number; si: number; i: number; num: number; off: boolean; blk: number; x0: number; x1: number; at: number; len: number; m: string; q: number; u: number; mq: number | null }
+interface BarSpot { n: number; si: number; i: number; num: number; off: boolean; blk: number; x0: number; x1: number; at: number; len: number; m: string; q: number; u: number; mq: number | null; key: string }
+/** A bar where a section starts; si, i: the system on page n and its bar. */
+interface BarSection { n: number; si: number; i: number; s: string }
 interface BarEst { t: number; mq: number; pt?: boolean; off?: boolean }
 interface BarPoint { q: Point; t: number; k: number; f: number; w: number; off: number; n: number }
 interface BarGap { a: BarPoint; b: BarPoint; dt: number; q: number; w: number; known: boolean; s: number }
