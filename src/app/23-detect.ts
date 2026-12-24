@@ -232,21 +232,41 @@ function findBars(sys: any, dark: any, w: number, H: number, x0: number, x1: num
   const end = (A: any) => { let z = A.lx; for (let x = A.lx; x < x1 && x - z < sp * 3; x++) if (lines5(A, x) >= 4) z = x; return z; };   // specks past the staff's end don't count
   const begin = (A: any) => { let z = A.lx; for (let x = A.lx; x >= x0 && z - x < sp * 1.5; x--) if (lines5(A, x) >= 3) z = x; return A.lx - z > sp * 3 ? z : A.lx; };   // faint line ends
   const left = mid(sys.map(begin)), right = mid(sys.map(end));
+  return barEdges(bars.map(g => g.x), left, right, sp, Math.min(...sys.map((A: any) => A.cx)));
+}
+// Barlines (their x, left to right) as the edges of the bars: [start, end of bar 1, …]. left, right = where the staves
+// begin and end, sp = a staff space, cx = where the music starts after the clef, key and time signature.
+function barEdges(xs: number[], left: number, right: number, sp: number, cx: number) {
   // Lines close together are one: a double bar, a repeat sign, the final bar.
-  const merged = [];
-  for (const g of bars) {
-    if (g.x > right + sp * 1.2) continue;   // past the staff's end: the edge of the next page on a scan
+  const merged: { a: number; b: number }[] = [];
+  for (const x of xs) {
+    if (x > right + sp * 1.2) continue;   // past the staff's end: the edge of the next page on a scan
     const p = merged[merged.length - 1];
-    if (p && g.x - p.b <= sp * 1.6) p.b = g.x; else merged.push({ a: g.x, b: g.x });
+    if (p && x - p.b <= sp * 1.6) p.b = x; else merged.push({ a: x, b: x });
   }
   // No bar ends at the system's own first line, nor in the clef, key and time signature (a repeat sign may follow them).
-  const cx = Math.min(...sys.map((A: any) => A.cx)), list = merged.filter(g => g.a > left + sp * 4 && g.a > cx + sp * 1.2).map(g => (g.a + g.b) / 2);
+  const list = merged.filter(g => g.a > left + sp * 4 && g.a > cx + sp * 1.2).map(g => (g.a + g.b) / 2);
   // The last bar ends at the line at the end of the staff. Without a line there (a new key or time signature after
   // the last barline, or a page cut off) the staff's end closes it, if there is room for a bar.
   const z = list[list.length - 1];
   if (z != null && right - z < sp * 2) list[list.length - 1] = Math.max(z, Math.min(z, right));
   else if (z == null || right - z > sp * 7) list.push(right);
   return [left, ...list];
+}
+// The row that leaves the least ink on the wrong side: hA, hB = ink per row of the upper and the lower staff. Returns the
+// widest stretch of rows that do so equally well.
+function bestCut(hA: Float64Array, hB: Float64Array) {
+  const n = hA.length;
+  // cost(c): ink of the upper staff at rows >= c plus ink of the lower staff at rows < c
+  let below = hA.reduce((s, v) => s + v, 0), above = 0, best = Infinity, run = [0, 0], cur = -1;
+  for (let c = 0; c <= n; c++) {
+    if (c) { below -= hA[c - 1]; above += hB[c - 1]; }
+    const v = below + above;
+    if (v < best) { best = v; run = [c, c]; cur = c; }
+    else if (v === best) { if (cur < 0) cur = c; if (c - cur > run[1] - run[0]) run = [cur, c]; }
+    else cur = -1;
+  }
+  return run;
 }
 // Where to split between two staves (of one system, or the last staff of a system and the next system's first).
 // The ink in the gap is cut into connected pieces. A piece touching a staff belongs to it (notes, stems, ledger
@@ -294,15 +314,7 @@ function gapCut(dark: any, w: number, x0: number, x1: number, A: any, B: any) {
     for (let k = y; k <= e; k++) h[k] += loose[k];
     y = e + 1;
   }
-  // cost(c): ink of the upper staff at rows >= c plus ink of the lower staff at rows < c
-  let below = hA.reduce((s, v) => s + v, 0), above = 0, best = Infinity, run = [0, 0], cur = -1;
-  for (let c = 0; c <= n; c++) {
-    if (c) { below -= hA[c - 1]; above += hB[c - 1]; }
-    const v = below + above;
-    if (v < best) { best = v; run = [c, c]; cur = c; }
-    else if (v === best) { if (cur < 0) cur = c; if (c - cur > run[1] - run[0]) run = [cur, c]; }
-    else cur = -1;
-  }
+  const run = bestCut(hA, hB);
   let endA = -1, startB = n; for (let y = 0; y < n; y++) { if (hA[y]) endA = y; if (hB[y] && startB === n) startB = y; }
   return { cut: a + (run[0] + run[1]) / 2, endA: a + endA, startB: a + startB };
 }
