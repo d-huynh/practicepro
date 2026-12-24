@@ -1150,6 +1150,7 @@ const S = {
   'Bigger text': { de: 'Größerer Text', uk: 'Більший текст' },
   'Zoom in': { de: 'Vergrößern', uk: 'Збільшити' },
   'updated {date}': { de: 'aktualisiert {date}', uk: 'оновлено {date}' },
+  'What’s new': { de: 'Was ist neu', uk: 'Що нового' },
   'PracticePro {v}{when}': { de: 'PracticePro {v}{when}', uk: 'PracticePro {v}{when}' },
   'Checking for updates…': { de: 'Suche nach Updates…', uk: 'Перевірка оновлень…' },
   'Up to date ({v})': { de: 'Aktuell ({v})', uk: 'Найновіша версія ({v})' },

@@ -4,6 +4,10 @@ The newest changes are on top.
 
 ## December 24, 2026
 
+**Added**
+
+- Tap the version at the bottom of the library to see what's new.
+
 **Changed**
 
 - In practice, the words light up more softly than the notes, so your eye stays on the music.

@@ -11,6 +11,12 @@ test.describe('menus and sheets', () => {
     await page.waitForTimeout(50); await page.keyboard.press('Escape'); await expect(menu).toHaveCount(0); await expect(more).toHaveAttribute('aria-expanded', 'false');
     await more.click(); await expect(menu).toBeVisible(); await page.waitForTimeout(50); await page.mouse.click(5, 500); await expect(menu).toHaveCount(0);
   });
+  test('the version at the bottom of the library opens the list of changes', async ({ page }) => {
+    await start(page);
+    const link = page.locator('#verInfo a');
+    await expect(link).toContainText('PracticePro '); await expect(link).toHaveAttribute('href', /\/CHANGELOG\.md$/); await expect(link).toHaveAttribute('target', '_blank');
+    await link.scrollIntoViewIfNeeded(); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  });
   test('a new name in Info shows in the header and is saved', async ({ page }) => {
     await start(page); const s = song(); await openSong(page, s);
     await inApp(page, `(setMode('sync'), editToolsSheet())`);

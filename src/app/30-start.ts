@@ -392,8 +392,9 @@ function showVersion() {
   const at: any = window.PP_BUILT ? new Date(window.PP_BUILT) : m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5])) : null;
   let when = '';
   if (at && !isNaN(at)) try { when = ' · ' + tx('updated {date}', { date: PPI.date(at) }); } catch { when = ' · ' + tx('updated {date}', { date: at.toISOString() }); }
-  el.textContent = tx('PracticePro {v}{when}', { v, when });
-  navigator.serviceWorker?.getRegistration?.().then(r => { if (r?.waiting) el.textContent += ' · ' + tx('update ready, close and reopen the app'); }).catch(() => {});
+  // The version opens the list of changes, written for singers.
+  el.replaceChildren(h('a', { href: 'https://github.com/d-huynh/practicepro/blob/main/CHANGELOG.md', target: '_blank', rel: 'noopener', title: tx('What’s new') }, tx('PracticePro {v}{when}', { v, when })));
+  navigator.serviceWorker?.getRegistration?.().then(r => { if (r?.waiting) el.append(' · ' + tx('update ready, close and reopen the app')); }).catch(() => {});
 }
 // Tap on the app title: ask the site for its current version.js (app files only, no songs) and reload into a newer one.
 let checking = false;
