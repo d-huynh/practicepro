@@ -29,9 +29,11 @@ Changes the app makes by itself (bringing older data up to date, filling in a re
 
 ## Source files
 
-The app's program is in `src/app/*.ts` (TypeScript). The files are pieces of one script: they are joined in name order into `app.js` and share one scope, so there are no imports. The types they share are in `src/globals.d.ts`. Everything else (`index.html`, `app.css`, `cloud.js`, `format.js`, `i18n.js`, `sw.js` …) is used as it is.
+The app's program is in `src/app/*.ts` (TypeScript). The files are pieces of one script: they are joined in name order into `app.js` and share one scope, so there are no imports. The types they share are in `src/globals.d.ts`. The library, the menus, Settings and all sheets are Svelte components in `src/ui/`. The build turns that folder into one object, `UI`, at the start of `app.js`. A sheet opens with `showSheet(title, UI.Name, { props })`. Components use everything in `src/app/` by its name. After a change to the piece from outside a component, `UI.refresh()` updates what is open. Values read with `now(() => …)` follow it. `src/ui/index.ts` lists the components that `src/app/` and `cloud.js` use.
 
-`npm install` once, then `npm run build`. It checks all types and builds the site into `_site/`. Built files are never committed: there is no `app.js` or `version.js` in this repository.
+Everything else (`index.html`, `app.css`, `cloud.js`, `format.js`, `i18n.js`, `sw.js` …) is used as it is.
+
+`npm install` once, then `npm run build`. It checks all types and components and builds the site into `_site/`. Built files are never committed: there is no `app.js` or `version.js` in this repository.
 
 ## Preview version (`/next/`, switched off)
 
