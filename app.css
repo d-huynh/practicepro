@@ -62,7 +62,10 @@ button { touch-action: manipulation; cursor: pointer; }
 .piece-item .pi-title { font-weight: 700; font-size: 1.05rem; }
 .pi-upd { display: block; color: var(--muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
 /* What's new, on top of the library: a line of text; unfolded, a small panel below it. No frames (Dan) */
-.news > summary { cursor: pointer; font-size: .92rem; font-weight: 600; color: var(--accent); padding: 4px 2px; width: fit-content; margin-inline: auto; text-align: center; }
+.news > summary { cursor: pointer; font-size: .92rem; font-weight: 600; color: var(--accent); padding: 4px 2px; width: fit-content; margin-inline: auto; text-align: center; list-style: none; }
+.news > summary::-webkit-details-marker { display: none; }
+.news > summary::after { content: '▸'; display: inline-block; margin-left: .45em; }
+.news[open] > summary::after { transform: rotate(90deg); }
 .news-body { display: flex; flex-direction: column; gap: 12px; margin-top: 6px; padding: 12px 14px; background: var(--raise); border-radius: 12px; font-size: .95rem; }
 .news-body .opt { border: 0; border-radius: 0; padding: 5px 0; }
 .news-body .field > div:not(.segctl) { padding-inline: 0 !important; }
