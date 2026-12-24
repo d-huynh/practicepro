@@ -13,7 +13,7 @@ async function keepOld(p: Piece) {
 }
 async function restoreOld(id: string) {
   const m = await idb.get('media', oldId(id)); if (!m?.record) return null;
-  const c = cloneJ(m.record); c.id = uid(); c.title = tx('{title} (before 22 Dec 2026)', { title: c.title || tx('Untitled') }); c.tl = 1;
+  const c = cloneJ(m.record); PPF.splitVerses(c); c.id = uid(); c.title = tx('{title} (before 22 Dec 2026)', { title: c.title || tx('Untitled') }); c.tl = 1;
   delete c.pub; delete c.sync; delete c.demo; delete c.fresh; c.created = c.updated = Date.now();
   await idb.put('pieces', c); return c;
 }
@@ -41,7 +41,7 @@ async function openPiece(id: string) {
   await keepOld(p);
   stopAudio(); piece = p; piece.anchors = (piece.anchors || []).sort((a, b) => a.t - b.t);
   if (piece.video) { piece.videos = getVideos(piece); delete piece.video; }
-  if ((migrateSegs(piece) as any) | (migrateStaves(piece) as any) | (freeUnused(piece) as any)) idb.put('pieces', piece);
+  if (autoTidy(() => PPF.splitVerses(piece) | (migrateSegs(piece) as any) | (migrateStaves(piece) as any) | (freeUnused(piece) as any))) idb.put('pieces', piece);
   rerec = null; editFor = recFor = ''; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; zoom = piece.vstate?.[orient()]?.z || piece.zoom || 1; selPoint = null; pointsUndo = []; pointsRedo = [];
   $('#libView').hidden = true; $('#pieceView').hidden = false;
   if (!history.state?.piece) { if (history.state?.pp === 'sheet') history.replaceState({ pp: 'piece', ppd: navD(), piece: true }, ''); else navPush('piece'); }
@@ -55,7 +55,7 @@ async function openPiece(id: string) {
   manSeg = -1; manPt = -1;
   if (first) await loadTrack(first.id); else { activeTrack = null; audio.removeAttribute('src'); audio.load(); }
   viewBusy = false;
-  deriveLinked();
+  autoTidy(() => deriveLinked());
   await renderScore();
   await ensureClock();
   applyVideoMode();
@@ -153,8 +153,19 @@ function pickFile(accept: string, cb: any, multiple?: boolean | undefined) {
   fi.onchange = () => { const fs = [...fi.files]; if (fs.length) cb(multiple ? fs : fs[0]); };
   fi.click();
 }
+// A song that came from someone else: the singer's own copy of a missing file is kept on this device under the name the song
+// knows, so the song itself stays as it was. (In a song made here, another file is a change of the song.) own: not the original.
+const fromOthers = () => !!piece.sync?.fp && !piece.pub;
+async function fillOwn(id: string, got: string) {
+  if (got === id) return;
+  await idb.put('media', { ...(await idb.get('media', got)), id, own: 1 }); await gcMedia([got]);
+}
 async function fillTrack(t: Track, f: File) {
   const m = await addMedia(f);
+  if (fromOthers()) {
+    await fillOwn(t.id, m.id); await checkMissing(); renderTracks(); await loadTrack(t.id);
+    return toast(m.id === t.id ? tx('Audio matched.') : tx('This file is not exactly the one the timings were made with. Check that they still line up.'), m.id === t.id ? undefined : 5000);
+  }
   if (m.id !== t.id) { toast(tx('This file is not exactly the one the timings were made with. Check that they still line up.'), 5000); renameTrack(t, m.id); }
   else toast(tx('Audio matched.'));
   t.name = m.name; t.type = m.type; savePiece(true);
@@ -213,6 +224,10 @@ async function duplicateTrack(t: Track | null | undefined) {
 }
 async function fillScore(ref: Score | FileRef, f: File) {
   const m = await addMedia(f);
+  if (fromOthers()) {
+    await fillOwn(ref.id!, m.id); await checkMissing(); await renderScore(); highlight(true);
+    return toast(m.id === ref.id ? tx('Score matched.') : tx('This file is different from the one the timings were made with. Points may be in the wrong place.'), m.id === ref.id ? undefined : 5000);
+  }
   if (m.id !== ref.id) toast(tx('This file is different from the one the timings were made with. Points may be in the wrong place.'), 5000); else toast(tx('Score matched.'));
   ref.id = m.id; ref.name = m.name; ref.type = m.type; savePiece(true);
   await checkMissing(); await renderScore(); highlight(true);

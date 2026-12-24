@@ -8,7 +8,8 @@ const getVideos = p => p ? (p.videos || (p.video ? [p.video] : [])) : [];
 // lockedPages = { page: 1 }: pages kept out of staff detection.
 const cropOut = sc => ({ crop: sc.crop || undefined, pageCrop: sc.pageCrop && Object.keys(sc.pageCrop).length ? sc.pageCrop : undefined, systems: sc.systems && Object.keys(sc.systems).length ? sc.systems : undefined, lockedPages: sc.lockedPages && Object.keys(sc.lockedPages).length ? sc.lockedPages : undefined });
 const segOut = l => l?.length ? l.map(({ from, to, file }) => ({ from, ...(to != null ? { to } : {}), ...(file ? { file } : {}) })) : undefined;
-function mapJSON(p, offsetMs) {
+// Only song data goes in here, never a singer's own choices (docs/developers.md, "Song data and personal data").
+function mapJSON(p) {
   const scoreRef = sc => !sc ? null : sc.kind === 'lyrics' ? { kind: 'lyrics', text: sc.text, breaks: sc.breaks || [], links: sc.links || undefined, name: sc.name || undefined } : sc.kind === 'pdf' ? { kind: 'pdf', id: sc.id, name: sc.name, type: sc.type, points: sc.points || [], ...cropOut(sc) } : { kind: 'images', items: sc.items.map(({ id, name, type, pages }) => ({ id, name, type, pages })), points: sc.points || [], ...cropOut(sc) };
   const anchorsOut = list => (list || []).filter(a => !a.via).map(a => ({ ...(a.page != null ? { t: a.t, page: a.page, pt: a.pt, pid: a.pid } : { t: a.t, line: a.line, ch: a.ch }), parts: a.parts || undefined }));
   const j = {
@@ -22,18 +23,17 @@ function mapJSON(p, offsetMs) {
     score: scoreRef(p.score),
     alt: p.alt?.score ? { score: scoreRef(p.alt.score), anchors: anchorsOut(p.alt.anchors) } : undefined,
     videos: getVideos(p).length ? getVideos(p).map(({ id, url, name, track }) => ({ kind: 'youtube', id, url, name, track })) : undefined,
-    verses: p.verses?.length ? p.verses : undefined, verseRow: p.verseRow || undefined, verseCount: p.verseCount || undefined,
-    tapOffsetMs: offsetMs,
+    ...suggested(p), verseCount: p.verseCount || undefined,
     anchors: anchorsOut(p.anchors),
   };
   // The version's name travels with it only while the content is still that version.
-  if (p.sync?.rev && matches(j, p.sync.fp)) j.rev = p.sync.rev;
+  if (p.sync?.rev && unchanged(p, j)) j.rev = p.sync.rev;
   return j;
 }
 // Versions. A piece remembers the version it last shared with the cloud or a file:
 // p.sync = { rev: that version's name, fp: this piece's fingerprint right then, at: that version's last change }.
-// Its content differs from it when its fingerprint changed. Choices a singer makes while practising
-// (verses, tap offset) don't count, so they never cause a "two versions" question.
+// Its content differs from it when its fingerprint or its suggested verses changed (sync.vs; kept apart from the fingerprint,
+// which older versions made without them). A singer's own choices are not in the map, so they never count.
 const SKIP = new Set(['updated', 'durationMs', 'pages', 'tapOffsetMs', 'verses', 'verseRow', 'rev', 'files', 'sizes', 'fileName', 'format']);
 // How the song looks on this device doesn't count either (Dan 2026-12-19): opening it with the text as the
 // main view swaps score and alt, so the fingerprint always reads the score as main and the text as alt.
@@ -55,18 +55,28 @@ function fpRaw(j) {
   for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31) ^ c; }
   return (a >>> 0).toString(36) + (b >>> 0).toString(36) + '.' + s.length.toString(36);
 }
+// p.tidy = { of, fp }: the app itself tidied version `of` (filled in a repeat's times, say): fingerprint fp is that version too.
+const unchanged = (p, j) => (matches(j, p.sync.fp) || (p.tidy?.of === p.sync.fp && fp(j) === p.tidy.fp)) && (!p.sync.vs || versePick(j) === p.sync.vs);
 // true: changed since it was last shared. false: unchanged. null: not known (pieces from before versions).
-const edited = (p, j) => !p?.sync?.fp ? null : !matches(j || mapJSON(p), p.sync.fp);
-// Which verses are picked, and whether the player shows them. Noted in p.sync.vs when a version comes or goes, so an
-// update can tell the singer's own pick (kept) from the playlist's (replaced).
+const edited = (p, j) => !p?.sync?.fp ? null : !unchanged(p, j || mapJSON(p));
+// The suggested verses (verses, and verseRow: play them in a row) are song data; a singer's own pick is p.myVerses and
+// p.myRow (absent = as suggested, [] = all). Until 2026-12-24 both were in verses/verseRow; p.vp marks songs where they are apart.
 const versePick = p => JSON.stringify([p.verses?.length ? p.verses : [], !!p.verseRow]);
-// Copies without the note: a pick that is set counts as the singer's own.
-const ownPick = p => p.sync?.vs ? versePick(p) !== p.sync.vs : !!(p.verses?.length || p.verseRow);
+function suggested(p) {
+  const [v, row] = !p.vp && p.sync?.vs ? JSON.parse(p.sync.vs) : [p.verses, p.verseRow];
+  return { verses: v?.length ? v : undefined, verseRow: row || undefined };
+}
+function splitVerses(p) {
+  if (p.vp) return false;
+  // A downloaded song without a note of the playlist's verses: verses that are set count as the singer's own too.
+  if (p.sync?.vs ? versePick(p) !== p.sync.vs : p.src && (p.verses?.length || p.verseRow)) { p.myVerses = p.verses || []; p.myRow = !!p.verseRow; }
+  Object.assign(p, suggested(p)); p.vp = 1; return true;
+}
 const newRev = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 // A version is about to leave this device (export or upload): give it a name, unless it already has one.
 function stamp(p, j) {
   j = j || mapJSON(p);
-  if (edited(p, j) !== false || !p.sync.rev) p.sync = { rev: newRev(), fp: fp(j), at: p.updated || Date.now(), vs: versePick(p) };
+  if (edited(p, j) !== false || !p.sync.rev) p.sync = { rev: newRev(), fp: fp(j), at: p.updated || Date.now(), vs: versePick(j) };
   j.rev = p.sync.rev; return j;
 }
 // Is the version j (from a playlist or file) newer than the version piece p started from?
@@ -75,7 +85,7 @@ function newer(p, j) {
   if (!p) return true;
   const s = p.sync;
   if (j.rev && s?.rev === j.rev) return false;
-  if (s?.fp && s.fp !== 'x' && matches(j, s.fp)) return false;
+  if (s?.fp && s.fp !== 'x' && matches(j, s.fp) && (!s.vs || versePick(j) === s.vs)) return false;
   const at = Date.parse(j.updated) || 0;
   if (at && s?.at && at <= s.at) return false;
   return true;
@@ -105,6 +115,7 @@ function diff(mine, on, lab) {
   const tm = timingCount(mine), to = timingCount(on);
   if (tm !== to) out.push(tx('Timings: {a} → {b}', { a: to, b: tm }));
   else if (fp({ ...mine, title: '', tracks: (mine.tracks || []).map(t => ({ ...t, label: '' })), score: null, alt: null }) !== fp({ ...on, title: '', tracks: (on.tracks || []).map(t => ({ ...t, label: '' })), score: null, alt: null })) out.push(tx('Timings or settings changed'));
+  if (versePick(mine) !== versePick(on)) { const l = m => (m.verses?.length ? m.verses.map(v => v + 1).join(', ') : tx('All')) + (m.verseRow ? ' (' + tx('in a row') + ')' : ''); out.push(tx('Suggested verses: {a} → {b}', { a: l(on), b: l(mine) })); }
   const pm = pointCount(mine), po = pointCount(on);
   if (pm !== po) out.push(tx('Score points: {a} → {b}', { a: po, b: pm }));
   if (!out.length && fp(mine) !== fp(on)) out.push(tx('Small changes (score points, margins or settings)'));
@@ -213,5 +224,5 @@ const pw = {
     try { const c = await navigator.credentials.get({ password: true, mediation: 'required' }); return c && c.type === 'password' ? c : null; } catch { return null; }
   },
 };
-window.PPF = { mapJSON, fp, matches, edited, versePick, ownPick, stamp, newer, copyName, diff, when, twoVersions, crypt, pw };
+window.PPF = { mapJSON, fp, matches, edited, versePick, splitVerses, stamp, newer, copyName, diff, when, twoVersions, crypt, pw };
 })();

@@ -64,7 +64,7 @@ function toApp() {
   else location.href = app;
 }
 document.addEventListener('click', e => { const a = e.target.closest('a[href="./"]'); if (a && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); toApp(); } });
-const P = { $, h, ls, idb, toast, openSheet, closeSheet: () => adminSheet(), fmtSize, trackLabel, mapJSON: p => PPF.mapJSON(p, ls.get('offset')), current: () => null };
+const P = { $, h, ls, idb, toast, openSheet, closeSheet: () => adminSheet(), fmtSize, trackLabel, mapJSON: p => PPF.mapJSON(p), current: () => null };
 
 function base() {
   const k = stored();

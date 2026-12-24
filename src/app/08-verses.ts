@@ -71,30 +71,43 @@ function verses() {
   vCache = { key, md, vi, v, map: verseMap(md, vi, v) };
   return vCache;
 }
-// Which verses the choir sings (piece.verses, a list of 0-based verse numbers; none = all). Saved with the
-// piece, so it travels in exports and playlists. "In a row" repeats the track once per chosen verse.
-function chosenVerses(vn: number) { const l = (piece.verses || []).filter(v => v < vn).sort((a, b) => a - b); return l.length ? l : Array.from({ length: vn }, (_, k) => k); }
-function versesCtl(vn: number, label: string, note?: string | undefined) {
+// Which verses to sing: 0-based numbers, none = all. piece.verses / verseRow are the suggestion, part of the song (exports,
+// playlists). piece.myVerses / myRow are the singer's own pick, only on this device; absent = as suggested. "In a row"
+// repeats the track once per chosen verse.
+function verseList(l: number[] | undefined, vn: number) { const s = (l || []).filter(v => v < vn).sort((a, b) => a - b); return s.length ? s : Array.from({ length: vn }, (_, k) => k); }
+const chosenVerses = (vn: number) => verseList(piece.myVerses ?? piece.verses, vn);
+// mine: the singer's own pick; else the suggestion.
+function versesCtl(vn: number, label: string, mine: boolean, note?: string | undefined) {
   const box = h('div', { class: 'segctl wrap', role: 'group', 'aria-label': label });
+  const cur = () => mine ? chosenVerses(vn) : verseList(piece.verses, vn);
+  const row = h('input', { type: 'checkbox' });
+  const back = mine ? h('button', { type: 'button', class: 'btn', hidden: true, onclick: () => { delete piece.myVerses; delete piece.myRow; done(); } }, tx('Use the suggested verses')) : null;
+  const done = () => { savePiece(); renderTracks(); paint(); };
+  const pick = (l: number[]) => {
+    const v = l.length === vn ? [] : l.sort((a, b) => a - b);
+    if (!mine) { if (v.length) piece.verses = v; else delete piece.verses; }
+    else if (verseList(v, vn).join() === verseList(piece.verses, vn).join()) delete piece.myVerses; else piece.myVerses = v;
+  };
   const paint = () => {
-    const sel = chosenVerses(vn), all = sel.length === vn; box.textContent = '';
+    const sel = cur(), all = sel.length === vn; box.textContent = '';
     for (let k = 0; k < vn; k++) {
-      const on = sel.includes(k), cur = k === (piece.verse || 0) % vn;
-      box.append(h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', 'aria-selected': on ? 'true' : 'false', class: cur ? 'curverse' : '', title: cur ? tx('Showing this verse') : '', onclick: () => {
-        let next = on ? sel.filter(x => x !== k) : [...sel, k];
+      const on = sel.includes(k), now = mine && k === (piece.verse || 0) % vn;
+      box.append(h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', 'aria-selected': on ? 'true' : 'false', class: now ? 'curverse' : '', title: now ? tx('Showing this verse') : '', onclick: () => {
+        const next = on ? sel.filter(x => x !== k) : [...sel, k];
         if (!next.length) return;
-        piece.verses = next.length === vn ? undefined : next.sort((a, b) => a - b);
-        if (!on) setVerse(k); else if (cur) setVerse(chosenVerses(vn)[0]); else { savePiece(); renderTracks(); }
-        paint();
+        pick(next);
+        if (mine && !on) setVerse(k); else if (now) setVerse(cur()[0]);
+        done();
       } }, String(k + 1)));
     }
-    box.append(h('button', { type: 'button', 'aria-pressed': all ? 'true' : 'false', 'aria-selected': all ? 'true' : 'false', onclick: () => { piece.verses = undefined; savePiece(); renderTracks(); paint(); } }, tx('All')));
+    box.append(h('button', { type: 'button', 'aria-pressed': all ? 'true' : 'false', 'aria-selected': all ? 'true' : 'false', onclick: () => { pick(Array.from({ length: vn }, (_, k) => k)); done(); } }, tx('All')));
+    row.checked = !!(mine ? piece.myRow ?? piece.verseRow : piece.verseRow);
+    if (back) back.hidden = piece.myVerses === undefined && piece.myRow === undefined;
   };
   paint();
-  const row = h('input', { type: 'checkbox' }); row.checked = !!piece.verseRow;
-  row.onchange = () => { piece.verseRow = row.checked; savePiece(); renderTracks(); };
+  row.onchange = () => { if (!mine) piece.verseRow = row.checked || undefined; else if (row.checked === !!piece.verseRow) delete piece.myRow; else piece.myRow = row.checked; done(); };
   return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, label), box,
     h('label', { class: 'small', style: 'display:flex;gap:8px;align-items:center' }, row, tx('Play the chosen verses in a row (the track repeats for each one)')),
-    note ? h('span', { class: 'muted small' }, note) : null);
+    back, note ? h('span', { class: 'muted small' }, note) : null);
 }
 function setVerse(v: number) { navSoon(); piece.verse = v; vCache = null; savePiece(); renderTracks(); curIdx = -2; compIdx = -2; tick(); highlight(true); }

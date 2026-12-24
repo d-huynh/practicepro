@@ -62,8 +62,10 @@ function autoFirstTime(textEdit?: boolean | undefined) {
   const z = sg.empty && i1 != null ? piece.anchors.find(a => a.line != null && a.t === 0 && !a.parts && segOf(a) === i1) : null;
   // Pieces timed before empty sections could be timed: an untimed [Intro] above a 0:00 line stays as it is when opened.
   if (sg.empty && piece.anchors.some(a => a.line != null && a.t === 0) && !(textEdit && z)) return false;
-  piece.anchors = [{ t: 0, line: sg.line, ch: sg.ch, auto: 1 }, ...piece.anchors.filter(a => a !== z)].sort((a, b) => a.t - b.t);
-  if (isLinked(piece)) deriveLinked('lyrics');
+  autoTidy(() => {
+    piece.anchors = [{ t: 0, line: sg.line, ch: sg.ch, auto: 1 }, ...piece.anchors.filter(a => a !== z)].sort((a, b) => a.t - b.t);
+    if (isLinked(piece)) deriveLinked('lyrics');
+  });
   savePiece(); curIdx = -2; tick(); refreshGutter();
   return true;
 }

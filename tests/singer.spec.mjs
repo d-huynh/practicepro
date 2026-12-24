@@ -311,10 +311,20 @@ test.describe('a newer version of a playlist song', () => {
     await expect.poll(() => titles(page)).toEqual(['Second version']);
     expect((await stored(page, 'online-song')).anchors.length).toBe(o.j.anchors.length);
   });
-  for (const [what, here, want] of [['the singer’s own verses stay', { verses: [0] }, [0]], ['they stay on a copy without the note of the playlist’s pick', { verses: [0], old: true }, [0]], ['unchanged verses follow the playlist', undefined, [1]]]) test(`an update without a question: ${what}`, async ({ page }) => {
+  for (const [what, here, want] of [['the singer’s own verses stay', { myVerses: [0] }, [0]], ['they stay on a copy from before 24 Dec', { verses: [0], vp: 0 }, [0]], ['they stay on a copy without the note of the playlist’s pick', { verses: [0], vp: 0, old: true }, [0]], ['unchanged verses follow the playlist', undefined, undefined]]) test(`an update without a question: ${what}`, async ({ page }) => {
     await newer(page, false, { here, there: { verses: [1] } });
     await expect.poll(() => titles(page)).toEqual(['Second version']);
-    expect((await stored(page, 'online-song')).verses).toEqual(want);
+    const p = await stored(page, 'online-song'); expect([p.verses, p.myVerses]).toEqual([[1], want]);
+  });
+  test('an update without a question: track, layout, zoom, place and own note stay', async ({ page }) => {
+    const mine = { layoutChosen: true, split: true, zoom: 2, compZoom: 1.5, vstate: { land: { z: 2, x: 0, y: 0.5 } }, used: 5, myNote: 'Breathe here' };
+    await newer(page, false, { here: mine });
+    await expect.poll(() => titles(page)).toEqual(['Second version']);
+    expect(await stored(page, 'online-song')).toMatchObject(mine);
+  });
+  test('new suggested verses alone are an update', async ({ page }) => {
+    await newer(page, false, { there: { verses: [0] } });
+    await expect.poll(async () => (await stored(page, 'online-song')).verses).toEqual([0]);
   });
   test('the playlist’s own button asks too', async ({ page }) => {
     await newer(page, 'old', { all: true });
@@ -371,6 +381,48 @@ for (const [lang, word] of [['en', 'New piece'], ['de', 'Neues Stück'], ['uk', 
   expect(errors).toEqual([]);
 });
 
+// Song data makes a new version of a song; a singer's own choices never do (docs/developers.md).
+test.describe('song data and personal data', () => {
+  const POINTS = [1, 2, 3, 4, 5, 6].map(i => ({ id: 'q' + i, page: 1, pt: [0.1 * i, 0.2] }));
+  // A song as downloaded: unchanged since its version r1.
+  const shared = async (page, s) => { await start(page); await page.evaluate(async p => { p.sync = { rev: 'r1', fp: PPF.fp(PPF.mapJSON(p)), at: 1000, vs: PPF.versePick(p) }; await PP.idb.put('pieces', p); await PP.openPiece(p.id); }, s); await expect(page.locator('#pieceView')).toBeVisible(); };
+  const edited = page => inApp(page, `savePiece(true).then(async () => { const p = await idb.get('pieces', piece.id), j = PPF.mapJSON(p); return [PPF.edited(p), j.rev || null, p.updated]; })`);
+  for (const [what, over] of [
+    ['times of linked points are filled in', { alt: { score: { kind: 'images', items: [], points: POINTS }, anchors: [{ t: 100, pid: 'q1', page: 1, pt: [0.1, 0.2] }, { t: 12700, pid: 'q5', page: 1, pt: [0.5, 0.2] }] } }],
+    ['times of a repeat are filled in', { anchors: [...song().anchors, { t: 40000, line: 19, ch: 0 }] }]]) test(`practising an older song leaves it unchanged: ${what}`, async ({ page }) => {
+    const s = song(over); await shared(page, s);
+    expect(await edited(page)).toEqual([false, 'r1', 1000]);
+    expect(await inApp(page, 'PPF.fp(mapJSON(piece)) !== piece.sync.fp')).toBe(true);   // the app did fill something in
+    await inApp(page, `setMode('sync')`); expect((await edited(page))[0]).toBe(false);
+    await inApp(page, `setMode('practice')`); await page.reload(); await page.waitForFunction(() => window.PPBoot?.started());
+    await page.evaluate(() => PP.openPiece('test-song')); expect((await edited(page))[0]).toBe(false);
+    await inApp(page, 'piece.anchors[1].t += 100'); const e = await edited(page); expect(e.slice(0, 2)).toEqual([true, null]); expect(e[2]).toBeGreaterThan(1000);
+  });
+  test('own verses and an own note stay on the device; suggested verses are a change', async ({ page }) => {
+    await shared(page, song({ verses: [0] }));
+    await page.locator('#ttlBtn').click(); const sheet = page.locator('#sheet');
+    await expect(page.locator('#myNote')).toBeHidden(); await sheet.getByRole('button', { name: '+ My note' }).click();
+    await page.locator('#myNote').fill('Breathe here');
+    const mine = sheet.getByRole('group', { name: 'Verses', exact: true }), back = sheet.getByRole('button', { name: 'Use the suggested verses' });
+    await expect(back).toBeHidden(); await mine.getByRole('button', { name: 'All' }).click(); await expect(back).toBeVisible();
+    expect(await edited(page)).toEqual([false, 'r1', 1000]);
+    const map = await inApp(page, 'JSON.stringify(mapJSON(piece))'); expect(map).not.toMatch(/Breathe|myVerses|myNote|tapOffset/); expect(JSON.parse(map).verses).toEqual([0]);
+    expect(await inApp(page, '[piece.myNote, chosenVerses(2)]')).toEqual(['Breathe here', [0, 1]]);
+    await back.click(); await expect(back).toBeHidden(); expect(await inApp(page, 'chosenVerses(2)')).toEqual([0]);
+    await sheet.getByRole('button', { name: 'Edit details' }).click(); await sheet.getByRole('button', { name: 'Verses and repeat' }).click();
+    await sheet.getByRole('group', { name: 'Verses the choir sings' }).getByRole('button', { name: 'All' }).click();
+    expect((await edited(page)).slice(0, 2)).toEqual([true, null]);
+  });
+  test('an own copy of a missing audio file leaves the song unchanged', async ({ page }) => {
+    await shared(page, song({ tracks: [{ id: 'original-audio', name: 'Choir.mp3', type: 'audio/mpeg', durationMs: 60000 }] }));
+    const pick = page.waitForEvent('filechooser'); await page.locator('#banner').getByRole('button', { name: 'Add file' }).click();
+    const data = await page.evaluate(async id => { const p = await PP.idb.get('pieces', id), b = (await PP.idb.get('media', p.tracks[0].id)).blob; return [...new Uint8Array(await b.arrayBuffer())]; }, EXAMPLE);
+    await (await pick).setFiles({ name: 'my recording.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from(data) });
+    await expect(page.locator('#banner')).toBeHidden(); await expect.poll(() => inApp(page, 'activeTrack')).toBe('original-audio');
+    expect((await edited(page))[0]).toBe(false);
+    expect((await stored(page, 'test-song')).tracks[0]).toMatchObject({ id: 'original-audio', name: 'Choir.mp3' });
+  });
+});
 test.describe('nothing gets lost', () => {
   test('dragging a point moves it and keeps its time', async ({ page, isMobile }) => {
     test.skip(isMobile, 'a mouse drag; phones move points with the same code');

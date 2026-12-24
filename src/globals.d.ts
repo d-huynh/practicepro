@@ -108,9 +108,12 @@ interface Piece {
   videos?: Video[]; video?: Video; verses?: number[]; verseRow?: boolean; verse?: any;
   /** Where the song came from (a playlist), where it was uploaded, and the version it started from. */
   src?: any; pub?: any; sync?: { rev?: string | null; fp?: string; at?: number; vs?: string };
-  /** How it was last looked at on this device. */
+  /** The singer's own, only on this device: never in map.json (docs/developers.md). */
+  myVerses?: number[]; myRow?: boolean; myNote?: string;
   userTrack?: string; activeTrack?: string | null; activeVideo?: string | null; showVideo?: boolean;
   split?: boolean; noViews?: boolean; layoutChosen?: boolean; zoom?: number; compZoom?: number; vstate?: Record<string, any>; fresh?: boolean; tl?: any;
+  /** vp: the singer's verses are apart from the suggested ones. tidy: see format.js. */
+  vp?: number; tidy?: { of: string; fp: string };
   /** Only while the song is open, never saved: see 03-track-timings and 10-linking. */
   _tOn?: string | null; _shared?: TimingSets; _tb?: Map<string, number> | null; _pair?: Set<string>;
 }

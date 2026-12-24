@@ -2,7 +2,7 @@
 // A copy that is not tied to an upload: new id, same files (media are shared by id).
 async function duplicatePiece(id: string, title?: string) {
   const src = piece?.id === id ? storedPiece(piece) : await idb.get('pieces', id); if (!src) return null;
-  const c = cloneJ(src); c.id = uid(); c.title = title || tx('{title} (copy)', { title: src.title || tx('Untitled') });
+  const c = cloneJ(src); PPF.splitVerses(c); c.id = uid(); c.title = title || tx('{title} (copy)', { title: src.title || tx('Untitled') });
   delete c.pub; delete c.sync; delete c.demo; delete c.fresh; c.created = c.updated = Date.now();
   await idb.put('pieces', c); return c;
 }
@@ -20,6 +20,7 @@ async function replaceOrigin(s: any) {
   const c = cloneJ(storedPiece(cp));
   c.id = s.id; c.title = orig?.title || s.title || c.title; c.created = orig?.created || c.created; c.updated = Date.now();
   c.src = orig?.src || cp.src; if (orig?.pub) c.pub = orig.pub; else delete c.pub;
+  if (!c.myNote && orig?.myNote) c.myNote = orig.myNote;
   c.sync = { rev: orig?.sync?.rev || null, fp: 'x', at: orig?.sync?.at || 0 };
   dead.add(cp); stopAudio(); closeSheet();
   await idb.put('pieces', c); await idb.del('pieces', cp.id);
@@ -37,7 +38,7 @@ async function stampForExport(p: Piece) {
   if (p.sync!.rev !== was) await setSync(p.id, p.sync);
   return j;
 }
-function mapJSON(p: Piece) { return PPF.mapJSON(p === piece ? storedPiece(p) : p, offsetMs); }
+function mapJSON(p: Piece) { return PPF.mapJSON(p === piece ? storedPiece(p) : p); }
 async function buildBundle(p: Piece) {
   const j = await stampForExport(p); j.format = 'practicepro-bundle'; j.files = {};
   const files: any = {}; const used = new Set();
@@ -81,6 +82,18 @@ async function shareSheet() {
     h('p', { class: 'muted small', style: 'margin:0' }, tx('Nothing is uploaded anywhere. You choose where each file goes.')));
 }
 
+// A new version of a song takes the place of the one here: what is the singer's own stays (Dan 2026-12-24).
+const PERSONAL = ['myVerses', 'myRow', 'myNote', 'verse', 'split', 'noViews', 'layoutChosen', 'zoom', 'compZoom', 'vstate', 'showVideo', 'activeVideo', 'used'] as const;
+function keepPersonal(p: any, old: Piece) {
+  PPF.splitVerses(old);
+  for (const k of PERSONAL) if (old[k] !== undefined) p[k] = old[k];
+  // The chosen track, also when its audio was replaced (new id, same name).
+  const t = old.userTrack && old.tracks.find(x => x.id === old.userTrack);
+  const now = t && (p.tracks.find((x: Track) => x.id === t.id) || p.tracks.find((x: Track) => trackLabel(x) === trackLabel(t)));
+  if (now) p.userTrack = now.id;
+  // "Text only" has the text as the main view.
+  if (old.layoutChosen && old.alt?.score && p.alt?.score && (old.score?.kind === 'lyrics') !== (p.score?.kind === 'lyrics')) { const m = { score: p.score, anchors: p.anchors }; p.score = p.alt.score; p.anchors = p.alt.anchors || []; p.alt = m; }
+}
 const cleanAnchors = (l: any) => (Array.isArray(l) ? l : []).filter(a => a && typeof a.t === 'number').map(a => ({ ...(a.page != null ? { t: a.t, page: a.page | 0, pt: [+a.pt[0], +a.pt[1]], pid: typeof a.pid === 'string' ? a.pid.slice(0, 20) : undefined } : { t: a.t, line: a.line | 0, ch: a.ch | 0 }), parts: typeof a.parts === 'string' && /^[SATB]{1,4}$/.test(a.parts) ? a.parts : undefined }));
 async function importFile(f: File, demo: boolean, quiet?: undefined, opt: any = {}) {
   try {
@@ -98,12 +111,12 @@ async function importFile(f: File, demo: boolean, quiet?: undefined, opt: any = 
     for (const sc of [j.score, j.alt?.score]) { if (sc?.kind === 'pdf') refs.set(sc.id, sc); if (sc?.kind === 'images') sc.items.forEach((i: any) => refs.set(i.id, i)); }
     for (const [id, u8] of Object.entries<any>(files)) {
       const r = refs.get(id) || {}; const type = r.type || guessType(r.name);
-      if (!(await idb.get('media', id))) await idb.put('media', { id, name: r.name || id, type, size: u8.byteLength, added: Date.now(), blob: new Blob([u8], { type }) });
+      const had = await idb.get('media', id); if (!had || had.own) await idb.put('media', { id, name: r.name || id, type, size: u8.byteLength, added: Date.now(), blob: new Blob([u8], { type }) });
     }
     if (demo) j.id = 'example-jingle-bells';
     let existing = j.id ? await idb.get('pieces', j.id) : null;
     const p: any = {
-      id: j.id || uid(), demo: demo || undefined, title: j.title || stripExt(f.name), part: j.part || '', note: typeof j.note === 'string' && j.note.trim() ? j.note.trim().slice(0, 4000) : undefined, created: existing?.created || Date.now(), updated: Date.now(),
+      vp: 1, id: j.id || uid(), demo: demo || undefined, title: j.title || stripExt(f.name), part: j.part || '', note: typeof j.note === 'string' && j.note.trim() ? j.note.trim().slice(0, 4000) : undefined, created: existing?.created || Date.now(), updated: Date.now(),
       tracks: (j.tracks || []).map(({ id, name, type, durationMs, label, parts, oneVerse, times, timingOf, more, segments }: any) => ({ id, name, type, durationMs, label: typeof label === 'string' ? label.slice(0, 60) : undefined, parts: Array.isArray(parts) ? sortParts(parts) : undefined, oneVerse: oneVerse === true || undefined, times: times && typeof times === 'object' ? { lyrics: cleanAnchors(times.lyrics), sheet: cleanAnchors(times.sheet) } : undefined, timingOf: typeof timingOf === 'string' ? timingOf : undefined, segments: cleanSegments(segments), more: Array.isArray(more) && more.length ? more.filter(m => m && typeof m.id === 'string').map(({ id, name, type, durationMs }) => ({ id, name, type, durationMs: +durationMs || undefined })) : undefined })), mapTrack: j.mapTrack,
       verses: Array.isArray(j.verses) && j.verses.length ? [...new Set(j.verses.filter((v: any) => Number.isInteger(v) && v >= 0 && v < 50))].sort((a: any, b: any) => a - b) : undefined, verseRow: j.verseRow === true || undefined,
       verseCount: Number.isInteger(j.verseCount) && j.verseCount > 0 && j.verseCount < 50 ? j.verseCount : undefined,
@@ -153,8 +166,7 @@ async function importFile(f: File, demo: boolean, quiet?: undefined, opt: any = 
     }
     if (existing?.pub) p.pub = { ...existing.pub, up: at };
     if (p.id === j.id) p.sync = { rev: j.rev || null, fp: PPF.fp(PPF.mapJSON(p)), at, vs: PPF.versePick(p) };
-    // An update from a playlist keeps the verses the singer picked (Dan 2026-12-24).
-    if (quiet && existing && !existing.demo && PPF.ownPick(existing)) { p.verses = existing.verses; p.verseRow = existing.verseRow; }
+    if (existing && !existing.demo) keepPersonal(p, existing);
     await idb.put('pieces', p); askPersist();
     if (existing) await gcMedia(pieceMediaIds(existing));
     if (quiet) return p.id;

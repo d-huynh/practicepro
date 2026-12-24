@@ -94,7 +94,7 @@ async function addMedia(fileOrBlob: any, name?: string, type?: string | undefine
   const sn = sniffType(new Uint8Array(buf, 0, Math.min(16, buf.byteLength)));
   if (sn && (sn === 'application/pdf' || !/^(audio|image)\//.test(type!) || type!.split('/')[0] !== sn.split('/')[0])) type = sn;
   const existing = await idb.get('media', id);
-  if (!existing) await idb.put('media', { id, name, type, size: buf.byteLength, added: Date.now(), blob: new Blob([buf], { type }) });
+  if (!existing || existing.own) await idb.put('media', { id, name, type, size: buf.byteLength, added: Date.now(), blob: new Blob([buf], { type }) });
   askPersist();
   return { id, name, type, size: buf.byteLength };
 }
@@ -122,8 +122,23 @@ let persistAsked = false;
 function askPersist() { if (persistAsked) return; persistAsked = true; try { navigator.storage?.persist?.().catch(() => {}); } catch {} }
 // "Updated" means the content changed (what map.json carries, minus a singer's own choices such as verses),
 // not that the piece was opened, zoomed or scrolled: those only set `used`, which sorts the library.
-const contentFp = (p: Piece) => { try { return PPF.fp(PPF.mapJSON(p)); } catch { return Math.random(); } };
-const savePiece = (() => { let t: number | undefined; return (now?: any) => { if (!piece || dead.has(piece)) return; try { copyTimes(); } catch (e: any) { console.warn(e); } piece.used = Date.now(); if (window.tpDirty) tpDirty(); clearTimeout(t); const p = piece; const go = () => dead.has(p) ? Promise.resolve() : idb.get('pieces', p.id).then(cur => { if (dead.has(p)) return; if (cur?.pub) p.pub = cur.pub; if (cur?.src && !p.src) p.src = cur.src; if (cur?.sync) p.sync = cur.sync; const sp = storedPiece(p); if (!cur || contentFp(sp) !== contentFp(cur)) p.updated = sp.updated = Date.now(); return idb.put('pieces', sp); }).catch(e => toast(tx('Could not save: {message}', { message: e.message }))); if (now) return go(); t = setTimeout(go, 250); }; })();
+const contentFp = (p: Piece) => { try { const j = PPF.mapJSON(p); return PPF.fp(j) + PPF.versePick(j); } catch { return Math.random(); } };
+// Runs a change the app makes by itself (older data brought up to date, a repeat's times filled in). A song that was
+// still the version it came as stays so: practising never marks it as changed (Dan 2026-12-24).
+function autoTidy<T>(fn: () => T): T {
+  const p = piece, was = p?.sync?.fp && PPF.edited(p, mapJSON(p)) === false, r = fn();
+  if (was) noteTidy(p);
+  return r;
+}
+function noteTidy(p: Piece) { const j = mapJSON(p); if (PPF.edited(p, j)) p.tidy = { of: p.sync!.fp!, fp: PPF.fp(j) }; }
+// copyTimes for savePiece. It makes new lists and leaves the old ones alone, so the song from before is only looked at when it did something.
+function tidyCopies() {
+  const p = piece, a = p.anchors, b = p.alt?.anchors; if (!copyTimes() || !p.sync?.fp) return;
+  const a2 = p.anchors, b2 = p.alt?.anchors;
+  p.anchors = a; if (p.alt) p.alt.anchors = b; const was = PPF.edited(p, mapJSON(p)) === false;
+  p.anchors = a2; if (p.alt) p.alt.anchors = b2; if (was) noteTidy(p);
+}
+const savePiece = (() => { let t: number | undefined; return (now?: any) => { if (!piece || dead.has(piece)) return; try { tidyCopies(); } catch (e: any) { console.warn(e); } piece.used = Date.now(); if (window.tpDirty) tpDirty(); clearTimeout(t); const p = piece; const go = () => dead.has(p) ? Promise.resolve() : idb.get('pieces', p.id).then(cur => { if (dead.has(p)) return; if (cur?.pub) p.pub = cur.pub; if (cur?.src && !p.src) p.src = cur.src; if (cur?.sync) p.sync = cur.sync; const sp = storedPiece(p); if (!cur || (contentFp(sp) !== contentFp(cur) && PPF.edited(sp) !== false)) p.updated = sp.updated = Date.now(); return idb.put('pieces', sp); }).catch(e => toast(tx('Could not save: {message}', { message: e.message }))); if (now) return go(); t = setTimeout(go, 250); }; })();
 
 /* ---------- Saving files: Claude download prompt, Web Share, or a plain download ---------- */
 let dlCap: Promise<null> | undefined;

@@ -18,6 +18,15 @@ All translations live in one file, `i18n.js`. Each entry is `'English text': { d
 
 All settings and their defaults are in one file, `settings.js`. Only values that differ from the default are stored, so changing a default there reaches everyone who never changed that setting. To set something back for everyone, add a step such as `{ to: 2, reset: ['staffFollow'] }` at the end of `UPDATES` in that file; every device runs it once. Singers can do it themselves under Settings › **Reset to defaults…**, for one group or for everything. Language, voices, songs, playlists and storage keys are never part of a reset.
 
+## Song data and personal data
+
+Every stored field of a song is one or the other. Decide which before adding one.
+
+- **Song data** is what everyone who has the song shares: title, note, text, score, points, staves, tracks, timings, number of verses, suggested verses. It is what `mapJSON` in `format.js` writes. A change to it makes a new version: it can be uploaded, and it can lead to an update or the "two versions" question.
+- **Personal data** is a singer's own choice or progress: own verses (`myVerses`, `myRow`), own note (`myNote`), chosen track, layout, zoom, scroll place, when it was last opened, files saved on the device. It is never in `mapJSON`, so it never leaves the device or causes a question. Add a new field to `PERSONAL` in `src/app/29-files.ts`, so an update of the song keeps it.
+
+Changes the app makes by itself (bringing older data up to date, filling in a repeat's times) are neither: run them through `autoTidy` (`src/app/01-base.ts`).
+
 ## Source files
 
 The app's program is in `src/app/*.ts` (TypeScript). The files are pieces of one script: they are joined in name order into `app.js` and share one scope, so there are no imports. The types they share are in `src/globals.d.ts`. Everything else (`index.html`, `app.css`, `cloud.js`, `format.js`, `i18n.js`, `sw.js` …) is used as it is.

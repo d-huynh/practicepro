@@ -44,7 +44,7 @@ function useTiming(id: string | null) {
   if (on) { const o = piece.tracks.find(x => x.id === on); if (o) o.times = live; } else hideProp(piece, '_shared', live);
   hideProp(piece, '_tOn', want);
   setLive(piece, want ? piece.tracks.find(x => x.id === want)!.times : piece._shared);
-  syncPointTimes(); forgetTimes(); deriveLinked();
+  autoTidy(() => { syncPointTimes(); forgetTimes(); deriveLinked(); });
   timingReset();
   return true;
 }

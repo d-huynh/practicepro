@@ -44,7 +44,7 @@ function playbackParts(inInfo?: boolean | undefined) {
   }
   let verseCtl = null;
   if (vn > 1) {
-    verseCtl = versesCtl(vn, tx('Verses'));
+    verseCtl = versesCtl(vn, tx('Verses'), true);
   }
   const followC = piece.score ? followCtl(true) : null;
   const navC = mode === 'practice' ? navSettings() : null;
@@ -226,7 +226,7 @@ audio.addEventListener('play', () => { if (pv.el && !pv.el.paused) pv.el.pause()
 audio.addEventListener('pause', () => { setPlayIcons(); takeActive = false; cancelAnimationFrame(raf); tick(); try { wakeLock?.release(); } catch {} wakeLock = null; });
 audio.addEventListener('ended', () => {
   setPlayIcons();
-  const vc = piece && mode === 'practice' && piece.verseRow ? verses() : null;
+  const vc = piece && mode === 'practice' && (piece.myRow ?? piece.verseRow) ? verses() : null;
   if (vc && vc.vi.count > 1) { const sel = chosenVerses(vc.vi.count), nx = sel.find(v => v > (piece.verse || 0)); setVerse(nx ?? sel[0]); audio.currentTime = 0; if (nx != null) { audio.play().catch(() => {}); toast(tx('Verse {verse}', { verse: nx + 1 })); } else toast(tx('All verses done.')); }
 });
 audio.addEventListener('seeking', () => { takeActive = false; });

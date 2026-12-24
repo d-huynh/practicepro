@@ -345,13 +345,13 @@ function editToolsSheet(isNew?: boolean | undefined) {
     if (pOpen) fileRows.push(h('div', { class: 'fl-pv' }, pvBar(e.f.id, e.f.durationMs || 0))); }
 
   const vc = verses(), vn = vc ? vc.vi.count : 0, vOpen = openTr.has('#verses');
-  const sel = vn > 1 ? chosenVerses(vn) : [];
+  const sel = vn > 1 ? verseList(piece.verses, vn) : [];
   const [del, share, set] = pieceItems();
   // Practice: tap the title for the light form (voice part, track, verses, view); the editing parts stay folded
   // under "Edit details" so nothing gets removed by accident. Edit: everything open.
   const light = mode === 'practice' && !isNew, eOpen = !light || openTr.has('#edit');
   const top = light ? (() => { const pp = playbackParts(true);
-    return [notesView(true), myPartField(() => editToolsSheet(), false), ...pp.trackC, pp.verseCtl, pp.followC, pp.navC,
+    return [notesView(true), myNoteView(), myPartField(() => editToolsSheet(), false), ...pp.trackC, pp.verseCtl, pp.followC, pp.navC,
       h('section', { class: 'info-sect' }, h('button', { class: 'sect-tog', type: 'button', 'aria-expanded': eOpen ? 'true' : 'false', onclick: () => toggle('#edit') }, sheetCaret(eOpen), h('h3', null, tx('Edit details')),
         h('span', { class: 'muted small' }, tx('Title, tracks, files, share')))),
     ]; })() : [];
@@ -375,7 +375,7 @@ function editToolsSheet(isNew?: boolean | undefined) {
       h('button', { class: 'sect-tog', type: 'button', 'aria-expanded': vOpen ? 'true' : 'false', onclick: () => toggle('#verses') }, sheetCaret(vOpen), h('h3', null, tx('Verses and repeat')),
         h('span', { class: 'muted small' }, vn > 1 ? (sel.length === vn ? txn('{n} verses · choir sings all', vn) : txn('{n} verses · choir sings {list}', vn, { list: sel.map(k => k + 1).join(', ') })) : vn === 1 ? tx('1 verse') : '')),
       vOpen ? (vc ? verseCountRow(vc.vi) : h('span', { class: 'muted small' }, tx('Add the text to count the verses.'))) : null,
-      vOpen && vn > 1 ? versesCtl(vn, tx('Verses the choir sings'), tx('Saved with the piece and shared with it. Singers can still change it for themselves.')) : null,
+      vOpen && vn > 1 ? versesCtl(vn, tx('Verses the choir sings'), false, tx('Saved with the piece and shared with it. Singers can still change it for themselves.')) : null,
       vOpen ? h('span', { class: 'muted small' }, tx('How many verses each audio holds, and its play order (trims, repeats), is set per track: open a track above.')) : null),
     h('button', { class: 'btn', type: 'button', onclick: () => powerSheet(piece) }, tx('Edit everything as text')),
     isNew ? null : set, isNew ? null : del,
@@ -393,7 +393,15 @@ function notesView(own: boolean) {
   return h('section', { class: 'info-sect' }, h('h3', null, list.length > 1 ? tx('Notes') : tx('Note')), ...list.map(n => h('div', { class: 'note pnote' },
     n.from ? h('span', { class: 'muted small pnote-from', text: tx('In the playlist “{title}”', { title: n.from }) }) : null, h('div', { class: 'pnote-t', text: n.text }))));
 }
-function noteCue() { const b = $('#ttlBtn'); if (!b) return; const on = !!(piece && songNotes().length); b.classList.toggle('has-note', on); b.title = on ? tx('Info and notes') : ''; }
+// The singer's own note (piece.myNote, Dan 2026-12-24): stays on this device, never in exports, uploads or versions.
+function myNoteView() {
+  const ta = h('textarea', { id: 'myNote', rows: 3, maxlength: 4000, 'aria-label': tx('My note'), style: 'min-height:0;font-family:var(--f-ui)' }); ta.value = piece.myNote || '';
+  const p = piece; ta.oninput = () => { const v = ta.value; if (v.trim()) p.myNote = v; else delete p.myNote; noteCue(); savePiece(); };
+  const box = h('section', { class: 'info-sect', hidden: !piece.myNote }, h('h3', null, tx('My note')), ta, h('span', { class: 'muted small' }, tx('Only you see this. It stays on this device.')));
+  const add = h('button', { class: 'btn', type: 'button', hidden: !!piece.myNote, onclick: () => { add.hidden = true; box.hidden = false; ta.focus(); } }, tx('+ My note'));
+  return h('div', { class: 'field' }, add, box);
+}
+function noteCue() { const b = $('#ttlBtn'); if (!b) return; const on = !!(piece && (piece.myNote || songNotes().length)); b.classList.toggle('has-note', on); b.title = on ? tx('Info and notes') : ''; }
 // "This song has [N] verses": counted from the text; the editor can type another number, "Auto" goes back.
 function verseCountRow(vi: any) {
   const n = vi.count, auto = vi.auto;
