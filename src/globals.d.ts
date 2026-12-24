@@ -107,7 +107,7 @@ interface Piece {
   part?: string; note?: string; created?: number; updated?: number; used?: number; demo?: boolean;
   videos?: Video[]; video?: Video; verses?: number[]; verseRow?: boolean; verse?: any;
   /** Where the song came from (a playlist), where it was uploaded, and the version it started from. */
-  src?: any; pub?: any; sync?: { rev?: string | null; fp?: string; at?: number };
+  src?: any; pub?: any; sync?: { rev?: string | null; fp?: string; at?: number; vs?: string };
   /** How it was last looked at on this device. */
   userTrack?: string; activeTrack?: string | null; activeVideo?: string | null; showVideo?: boolean;
   split?: boolean; noViews?: boolean; layoutChosen?: boolean; zoom?: number; compZoom?: number; vstate?: Record<string, any>; fresh?: boolean; tl?: any;

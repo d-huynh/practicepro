@@ -57,11 +57,16 @@ function fpRaw(j) {
 }
 // true: changed since it was last shared. false: unchanged. null: not known (pieces from before versions).
 const edited = (p, j) => !p?.sync?.fp ? null : !matches(j || mapJSON(p), p.sync.fp);
+// Which verses are picked, and whether the player shows them. Noted in p.sync.vs when a version comes or goes, so an
+// update can tell the singer's own pick (kept) from the playlist's (replaced).
+const versePick = p => JSON.stringify([p.verses?.length ? p.verses : [], !!p.verseRow]);
+// Copies without the note: a pick that is set counts as the singer's own.
+const ownPick = p => p.sync?.vs ? versePick(p) !== p.sync.vs : !!(p.verses?.length || p.verseRow);
 const newRev = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 // A version is about to leave this device (export or upload): give it a name, unless it already has one.
 function stamp(p, j) {
   j = j || mapJSON(p);
-  if (edited(p, j) !== false || !p.sync.rev) p.sync = { rev: newRev(), fp: fp(j), at: p.updated || Date.now() };
+  if (edited(p, j) !== false || !p.sync.rev) p.sync = { rev: newRev(), fp: fp(j), at: p.updated || Date.now(), vs: versePick(p) };
   j.rev = p.sync.rev; return j;
 }
 // Is the version j (from a playlist or file) newer than the version piece p started from?
@@ -208,5 +213,5 @@ const pw = {
     try { const c = await navigator.credentials.get({ password: true, mediation: 'required' }); return c && c.type === 'password' ? c : null; } catch { return null; }
   },
 };
-window.PPF = { mapJSON, fp, matches, edited, stamp, newer, copyName, diff, when, twoVersions, crypt, pw };
+window.PPF = { mapJSON, fp, matches, edited, versePick, ownPick, stamp, newer, copyName, diff, when, twoVersions, crypt, pw };
 })();

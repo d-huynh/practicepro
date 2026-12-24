@@ -290,12 +290,14 @@ const changeHere = (page, old) => page.evaluate(async o => { const p = await PP.
 test.describe('a newer version of a playlist song', () => {
   test.use({ serviceWorkers: 'block' });
   // The song on the device, then a new version of it online (another title), and the playlist opened again.
-  async function newer(page, change, { admin, all } = {}) {
+  async function newer(page, change, { admin, all, here, there } = {}) {
     await start(page); if (admin) await page.evaluate(() => PP.ls.set('r2', { enc: { ct: 'x' } })); const o = await online(page), open = async () => { await page.goto('about:blank'); await page.goto('./#pl=' + CODE); await expect(page.locator('.lib-inner').first()).toContainText('Online song'); };
     await open(); await page.getByText('Online song').first().click();
     await expect.poll(async () => (await stored(page, 'online-song'))?.title).toBe('Online song');
     await expect(page.locator('#toast')).toContainText('is ready');
     if (change) await changeHere(page, change === 'old');
+    if (here) await page.evaluate(async f => { const p = await PP.idb.get('pieces', 'online-song'); Object.assign(p, f); if (f.old) delete p.sync.vs; await PP.idb.put('pieces', p); }, here);
+    Object.assign(o.j, there);
     const at = Date.now() + 60000;
     Object.assign(o.j, { title: 'Second version', rev: 'r2', updated: new Date(at).toISOString() }); Object.assign(o.pl.songs[0], { v: 'v2', updated: at });
     await open(); const sync = page.locator(all ? '.pl-sync-all' : '.pl-row .pl-sync').first(); await expect(sync).toBeVisible();
@@ -308,6 +310,11 @@ test.describe('a newer version of a playlist song', () => {
     const o = await newer(page);
     await expect.poll(() => titles(page)).toEqual(['Second version']);
     expect((await stored(page, 'online-song')).anchors.length).toBe(o.j.anchors.length);
+  });
+  for (const [what, here, want] of [['the singer’s own verses stay', { verses: [0] }, [0]], ['they stay on a copy without the note of the playlist’s pick', { verses: [0], old: true }, [0]], ['unchanged verses follow the playlist', undefined, [1]]]) test(`an update without a question: ${what}`, async ({ page }) => {
+    await newer(page, false, { here, there: { verses: [1] } });
+    await expect.poll(() => titles(page)).toEqual(['Second version']);
+    expect((await stored(page, 'online-song')).verses).toEqual(want);
   });
   test('the playlist’s own button asks too', async ({ page }) => {
     await newer(page, 'old', { all: true });

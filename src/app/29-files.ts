@@ -152,7 +152,9 @@ async function importFile(f: File, demo: boolean, quiet?: undefined, opt: any = 
       }
     }
     if (existing?.pub) p.pub = { ...existing.pub, up: at };
-    if (p.id === j.id) p.sync = { rev: j.rev || null, fp: PPF.fp(PPF.mapJSON(p)), at };
+    if (p.id === j.id) p.sync = { rev: j.rev || null, fp: PPF.fp(PPF.mapJSON(p)), at, vs: PPF.versePick(p) };
+    // An update from a playlist keeps the verses the singer picked (Dan 2026-12-24).
+    if (quiet && existing && !existing.demo && PPF.ownPick(existing)) { p.verses = existing.verses; p.verseRow = existing.verseRow; }
     await idb.put('pieces', p); askPersist();
     if (existing) await gcMedia(pieceMediaIds(existing));
     if (quiet) return p.id;
