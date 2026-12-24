@@ -207,41 +207,18 @@ function copySections(): TextSection[] {
     return { ...b, name, src };
   });
 }
+/** Names the sections; ones with the same name get a number. */
+const sectionNamer = (all: TextSection[]) => (b: TextSection) => { const same = all.filter(x => x.name === b.name); return same.length > 1 ? b.name + ' (' + (same.indexOf(b) + 1) + ')' : b.name; };
 function copyTimingsSheet(tgt: TextSection) {
   const all = copySections(); tgt = all.find(b => b.lines[0] === tgt.lines[0]) || tgt;
   const srcs = all.filter(b => b !== tgt && b.src.length); if (!srcs.length) return toast(tx('No other section has timings to copy yet.'));
-  const nm = (b: TextSection) => { const same = all.filter(x => x.name === b.name); return same.length > 1 ? b.name + ' (' + (same.indexOf(b) + 1) + ')' : b.name; };
-  const snip = (b: TextSection) => { const t = model.lines[b.lines[0]] || ''; return t.slice(model.prefixEnd[b.lines[0]] || 0).trim().slice(0, 40); };
+  const nm = sectionNamer(all);
   // Prefer a section with the same name (Verse 1 → Verse 2, Chorus → Chorus), then one with as many lines, then the one just before.
   const stem = (b: TextSection) => b.name ? secStem(b.name) : '';
   const ti = all.indexOf(tgt), before = srcs.filter(b => all.indexOf(b) < ti).reverse();
-  let src = [(x: TextSection) => stem(x) === stem(tgt) && x.lines.length === tgt.lines.length, (x: TextSection) => stem(x) === stem(tgt), (x: TextSection) => x.lines.length === tgt.lines.length, () => true]
+  const src = [(x: TextSection) => stem(x) === stem(tgt) && x.lines.length === tgt.lines.length, (x: TextSection) => stem(x) === stem(tgt), (x: TextSection) => x.lines.length === tgt.lines.length, () => true]
     .reduce((r: TextSection | null, ok) => r || before.find(ok) || null, null) || srcs[0];
-  const own = tgt.src.length ? tgt.src[0].t : null;
-  const startIn = h('input', { type: 'text', id: 'cpStart', autocomplete: 'off', value: fmtTs(own ?? nowMs()), style: 'width:7em' });
-  const nowB = h('button', { type: 'button', class: 'btn' }, tx('Now'));
-  nowB.onclick = () => { startIn.value = fmtTs(nowMs()); };
-  const ownB = own != null ? h('button', { type: 'button', class: 'btn', onclick: () => { startIn.value = fmtTs(own); } }, tx('Its own ({time})', { time: fmt(own, true) })) : null;
-  const note = h('span', { class: 'muted small' });
-  const list = h('div', { class: 'col', style: 'display:flex;flex-direction:column;gap:6px' });
-  const fill = () => {
-    list.textContent = '';
-    for (const b of srcs) list.append(h('button', { type: 'button', class: 'opt' + (b === src ? ' sel' : ''), style: 'text-align:left;background:var(--surface);width:100%', onclick: () => { src = b; fill(); } },
-      h('span', { class: 'check' }), h('div', null, h('b', null, nm(b)), h('span', { class: 'muted small', style: 'display:block' }, fmt(b.src[0].t, true) + ' · ' + txn('{n} lines', b.lines.length) + (snip(b) ? ' · ' + snip(b) : '')))));
-    const dl = src.lines.length - tgt.lines.length;
-    note.textContent = tx('Keeps the gaps between the lines of {name} and moves them to start at this time. Line 1 goes to line 1, line 2 to line 2, and so on.', { name: nm(src) })
-      + (dl > 0 ? ' ' + txn('{name} has {n} more lines; those are left out.', dl, { name: nm(src) }) : dl < 0 ? ' ' + txn('{name} has {n} more lines; they stay without a time.', -dl, { name: nm(tgt) }) : '')
-      + (tgt.src.length ? ' ' + (editFor ? tx('The times {name} has now for {parts} are replaced.', { name: nm(tgt), parts: partsLabel(editFor) }) : tx('The times {name} has now are replaced.', { name: nm(tgt) })) : '');
-  };
-  fill();
-  openSheet(tx('Copy timings to {nm}', { nm: nm(tgt) }),
-    h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Copy from')), list),
-    h('div', { class: 'field' }, h('label', { for: 'cpStart' }, tx('Start {nm} at', { nm: nm(tgt) })), h('div', { class: 'row', style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, startIn, nowB, ownB), note),
-    h('button', { class: 'btn primary', onclick: () => {
-      const v = startIn.value.trim();
-      const ms = typedMs(v); if (ms == null) return toast(tx('Type a start time like 1:23 or 1:23.4.'));
-      if (copyTimings(src, tgt, ms)) closeSheet();
-    } }, tx('Copy timings')));
+  showSheet(tx('Copy timings to {nm}', { nm: nm(tgt) }), UI.CopyTimes, { all, tgt, src });
 }
 function copyTimings(src: TextSection, tgt: TextSection, start: number) {
   commitLyricEdits();
@@ -320,7 +297,7 @@ function timePop(seg: number, anchor: Anchor | null) {
   const rm = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (!a) return; closeTimePop(); pushUndo(); takeActive = false; piece.anchors = piece.anchors.filter(x => x !== a); if (+seg === firstSeg()?.index && !lineTimings(+seg).length) piece.noAutoStart = firstKey(); done(); toast(tx('Removed this time. Undo brings it back.')); } }, tx('Remove'));
   const sep = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (a) { closeTimePop(); splitTimeSheet(seg, a); } } }, tx('Time per part…'));
   const rr = !lateSeg(+seg) ? h('button', { type: 'button', class: 'btn', onclick: () => { closeTimePop(); startRerec(+seg); } }, tx('Re-record from here')) : null;
-  const clr = h('button', { type: 'button', class: 'btn danger', onclick: () => { closeTimePop(); clearSheet(+seg); } }, tx('Clear times…'));
+  const clr = h('button', { type: 'button', class: 'btn danger', onclick: () => { closeTimePop(); clearTimesSheet(+seg); } }, tx('Clear times…'));
   const shf = h('button', { type: 'button', class: 'btn', onclick: () => { const a = cur(); if (a) { closeTimePop(); shiftSheet(a); } } }, tx('Shift later times…'));
   // Now: sets this line's time (for the part being edited) to the playing position. While playing, the tap delay
   // correction applies as with Next; while paused, the exact position is used.
@@ -378,10 +355,9 @@ function placePop(pop: HTMLElement) {
 }
 // Give one or more parts their own time on this line (a copy of this time to start with; nudge it after).
 function splitTimeSheet(seg: number, a: Anchor) {
-  let cur = editFor;
-  openSheet(tx('Separate time for a part'), partsToggles(cur, (v: Parts) => { cur = v; }),
-    h('p', { class: 'muted small', style: 'margin:0' }, tx('Pick the part that comes in at a slightly different moment on this line. It gets its own copy of this time, which you can then nudge. The others keep the shared time.')),
-    h('button', { class: 'btn primary', onclick: () => {
+  showSheet(tx('Separate time for a part'), UI.PickParts, { value: editFor, button: tx('Add'),
+    note: tx('Pick the part that comes in at a slightly different moment on this line. It gets its own copy of this time, which you can then nudge. The others keep the shared time.'),
+    done: (cur: Parts) => {
       if (!cur) return toast(tx('Pick a part, for example T+B.'));
       if (lineTimings(seg).some(x => x.parts === cur)) { closeSheet(); return toast(tx('{partsLabel} already has its own time on this line.', { partsLabel: partsLabel(cur) })); }
       closeSheet(); pushUndo(); takeActive = false;
@@ -390,43 +366,31 @@ function splitTimeSheet(seg: number, a: Anchor) {
       deriveLinked(); savePiece(); curIdx = -2; tick(); highlight(true); refreshGutter();
       timePop(seg, n);
       toast(tx('{partsLabel} has its own time on this line now. Nudge it to fit.', { partsLabel: partsLabel(cur) }));
-    } }, tx('Add')));
+    } });
 }
 // Clear the timings of the part being edited: this line, its section, this line and the lines below (text order), or all.
 // Shift: this time and every later one (same part rule as clearing; score points only when editing All) move
 // by the same amount. Lines without a time stay untimed.
 function shiftSheet(a0: Anchor) {
   commitLyricEdits();
-  const hits = () => piece.anchors.filter(a => a.t >= a0.t && (a.line != null ? editsTiming(a) : !editFor));
-  const n = hits().length;
-  const go = (d: number) => {
-    if (!piece.anchors.includes(a0)) return closeSheet();
-    const l = hits(); if (!l.length || !d) return closeSheet();
-    if (rerec) stopRerec();
-    pushUndo(); takeActive = false;
-    for (const a of l) a.t = Math.max(0, Math.round(a.t + d));
-    piece.anchors.sort(byT); closeSheet();
-    deriveLinked(); vCache = null; savePiece(); curIdx = -2; compIdx = -2; tick(); highlight(true); refreshGutter(); navSoon(); if (tpOpen) renderTPanel();
-    const nb = l.filter(a => badTimes().has(a)).length;
-    toast(txn('Moved {n} timings by {s} s.', l.length, { s: (d > 0 ? '+' : '−') + (Math.abs(d) / 1000).toFixed(1) }) + (nb ? ' ' + txn('{n} are out of order with the lines around them (shown red).', nb) : '') + ' ' + tx('Undo brings back the times before.'), 4200);
-  };
-  const amt = h('input', { type: 'text', id: 'shAmt', autocomplete: 'off', placeholder: '-1.5', style: 'width:6em' });
-  const q = (d: number) => h('button', { type: 'button', class: 'btn', onclick: () => go(d) }, (d > 0 ? '+' : '−') + Math.abs(d) / 1000 + ' s');
-  const typed = () => { const m = amt.value.trim().replace(',', '.').replace(/^[−–]/, '-').match(/^([+-]?)(.+)$/), ms = m ? typedMs(m[2]) : null; if (ms == null) return toast(tx('Type seconds like -1 or +0.5.')); go(m![1] === '-' ? -ms : ms); };
-  amt.onkeydown = (e: KeyboardEvent) => { if (e.key === 'Enter') typed(); };
-  openSheet(editFor ? tx('Shift times for {parts}', { parts: partsLabel(editFor) }) : tx('Shift times'),
-    h('p', { class: 'muted small', style: 'margin:0' }, txn('Moves {n} timings, from this one ({time}) on, by the same amount. Untimed lines stay untimed.', n, { time: fmt(a0.t, true) })),
-    h('div', { class: 'row', style: 'display:flex;gap:8px;flex-wrap:wrap' }, q(-1000), q(-500), q(-100), q(100), q(500), q(1000)),
-    h('div', { class: 'field' }, h('label', { for: 'shAmt' }, tx('Other amount (seconds)')), h('div', { class: 'row', style: 'display:flex;gap:8px;align-items:center' }, amt, h('button', { type: 'button', class: 'btn primary', onclick: typed }, tx('Shift')))));
+  showSheet(editFor ? tx('Shift times for {parts}', { parts: partsLabel(editFor) }) : tx('Shift times'), UI.ShiftTimes, { from: a0, n: laterTimes(a0).length });
 }
-function clearSheet(seg: number) {
+const laterTimes = (a0: Anchor) => piece.anchors.filter(a => a.t >= a0.t && (a.line != null ? editsTiming(a) : !editFor));
+function shiftTimes(a0: Anchor, d: number) {
+  if (!piece.anchors.includes(a0)) return closeSheet();
+  const l = laterTimes(a0); if (!l.length || !d) return closeSheet();
+  if (rerec) stopRerec();
+  pushUndo(); takeActive = false;
+  for (const a of l) a.t = Math.max(0, Math.round(a.t + d));
+  piece.anchors.sort(byT); closeSheet();
+  deriveLinked(); vCache = null; savePiece(); curIdx = -2; compIdx = -2; tick(); highlight(true); refreshGutter(); navSoon(); if (tpOpen) renderTPanel();
+  const nb = l.filter(a => badTimes().has(a)).length;
+  toast(txn('Moved {n} timings by {s} s.', l.length, { s: (d > 0 ? '+' : '−') + (Math.abs(d) / 1000).toFixed(1) }) + (nb ? ' ' + txn('{n} are out of order with the lines around them (shown red).', nb) : '') + ' ' + tx('Undo brings back the times before.'), 4200);
+}
+function clearTimesSheet(seg: number) {
   commitLyricEdits();
   const blk = verseInfo(model, piece.anchors).blocks.find(b => !b.virtual && b.lines.includes(model.segs[seg]?.line));
-  const name = blk ? labelDisp(blk.name) || tx('this section') : '';
-  const b = (label: string, scope: ClearScope) => h('button', { class: 'btn' + (scope === 'all' ? ' danger' : ''), onclick: () => { closeSheet(); clearTimes(seg, scope, blk); } }, label);
-  openSheet(editFor ? tx('Clear times for {parts}', { parts: partsLabel(editFor) }) : tx('Clear times'),
-    b(tx('This line'), 'line'), blk ? b(tx('Section: {name}', { name }), 'section') : null, b(tx('From here down'), 'from'), b(tx('All lines'), 'all'),
-    h('p', { class: 'muted small', style: 'margin:0' }, tx('Undo brings cleared times back.')));
+  showSheet(editFor ? tx('Clear times for {parts}', { parts: partsLabel(editFor) }) : tx('Clear times'), UI.ClearTimes, { section: blk && (labelDisp(blk.name) || tx('this section')), clear: (scope: ClearScope) => clearTimes(seg, scope, blk) });
 }
 function clearTimes(seg: number, scope: ClearScope, blk?: { lines: number[] }) {
   commitLyricEdits();

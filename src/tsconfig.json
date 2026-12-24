@@ -1,8 +1,9 @@
 {
   "compilerOptions": {
-    "target": "es2023", "lib": ["es2024", "dom", "dom.iterable"],
+    "target": "es2023", "lib": ["es2024", "dom", "dom.iterable"], "module": "esnext", "moduleResolution": "bundler",
     "noEmit": true, "strict": true, "types": [], "moduleDetection": "legacy"
   },
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
   "files": ["globals.d.ts"],
-  "include": ["app/*.ts"]
+  "include": ["app/*.ts", "ui/*.ts", "ui/*.svelte"]
 }

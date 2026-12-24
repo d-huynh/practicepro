@@ -230,29 +230,7 @@ function setBarMark(ch: Partial<BarMark>) {
     if (l.length) sy.mt = l.sort((a, b) => a.i - b.i); else delete sy.mt;
   });
 }
-function barSheet() {
-  const x = pickedBar(); if (!x) return;
-  const own = piece.score!.systems![x.n][x.home].mt?.find(o => o.i === x.i), redo = () => barSheet();
-  const other = h('input', { type: 'text', id: 'barMeter', placeholder: '5/4', value: x.m && !METERS.includes(x.m) ? x.m : '', autocomplete: 'off', style: 'width:5em' }) as HTMLInputElement;
-  other.onchange = () => { const m = parseMeter(other.value); if (!m) { if (other.value.trim()) toast(tx('Write the meter like 5/4.')); return; } setBarMark({ m: `${m.n}/${m.d}` }); redo(); };
-  const bpm = h('input', { type: 'number', id: 'barTempo', min: 20, max: 400, step: 'any', inputmode: 'decimal', value: x.q || '', style: 'width:6em' }) as HTMLInputElement;
-  let u = x.q ? x.u : beatOf(x.m);
-  const save = () => { if (!bpm.value) { if (own?.q) { setBarMark({ q: undefined }); redo(); } return; } const q = Math.round(+bpm.value * 10) / 10; if (!(q >= 20 && q <= 400)) { toast(tx('The tempo must be between 20 and 400.')); bpm.value = String(x.q || ''); return; } setBarMark({ q, u }); redo(); };
-  bpm.onchange = save;
-  // What the points say about the tempo here (part of the estimates).
-  const live = barTimesOn() ? liveBarTimes() : null, at = live && live.est[live.bars.findIndex(o => o.n === x.n && o.si === x.home && o.i === x.i)]?.find(o => !o.off), got = at && live!.pts.filter(p => p.k >= 0).length > 1 ? Math.round(60000 / at.mq / u) : 0;
-  openSheet(x.off ? tx('Bar not counted') : tx('Bar {n}', { n: x.num }),
-    h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Meter')),
-      h('div', { class: 'segctl wrap', role: 'radiogroup', 'aria-label': tx('Meter') }, ...METERS.map(m => h('button', { type: 'button', role: 'radio', 'aria-checked': String(m === x.m), 'aria-selected': String(m === x.m), onclick: () => { setBarMark({ m }); redo(); } }, m))),
-      h('label', { class: 'small', for: 'barMeter', style: 'display:flex;gap:8px;align-items:center' }, tx('Another meter'), other)),
-    h('div', { class: 'field' }, h('label', { class: 'lbl2', for: 'barTempo' }, tx('Tempo')),
-      h('div', { class: 'segctl notes', role: 'radiogroup', 'aria-label': tx('Note the tempo counts') }, ...BEATS.map(b => h('button', { type: 'button', role: 'radio', 'aria-checked': String(b === u), 'aria-selected': String(b === u), 'aria-label': b === 0.5 ? tx('Eighth note') : b === 1 ? tx('Quarter note') : b === 1.5 ? tx('Dotted quarter note') : tx('Half note'),
-        onclick: (e: UiEvent) => { u = b; const me = e.currentTarget as HTMLElement; for (const o of me.parentElement!.children) for (const k of ['aria-checked', 'aria-selected']) o.setAttribute(k, String(o === me)); if (bpm.value) save(); } }, beatName(b)))),
-      h('div', { class: 'small', style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, '=', bpm, tx('per minute'),
-        got >= 20 && got <= 400 ? h('button', { type: 'button', class: 'btn', onclick: () => { setBarMark({ q: got, u }); redo(); } }, tx('From the points: {n}', { n: got })) : null)),
-    h('span', { class: 'muted small' }, tx('Meter and tempo hold from this bar on, until a later bar has its own.')),
-    own ? h('button', { type: 'button', class: 'btn', onclick: () => { setBarMark({ m: undefined, q: undefined }); closeSheet(); } }, tx('Remove from this bar')) : null);
-}
+function barSheet() { if (pickedBar()) showSheet(() => { const x = pickedBar(); return !x || x.off ? tx('Bar not counted') : tx('Bar {n}', { n: x.num }); }, UI.Bar); }
 // Bars found again keep their meters and tempos, like the ones that don't count (keepUncounted): matched by place.
 function keepBarMarks(sy: StaffSystem, bars: number[] | undefined, mt: BarMark[] | undefined) {
   delete sy.mt; const b = sy.bars; if (!mt?.length || !(b?.length! > 1) || !bars) return;

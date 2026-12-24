@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Builds the site into _site/: `npm run build`. Nothing of it is committed; GitHub builds and publishes it on every push to
 // main (.github/workflows/pages.yml).
-//   _site/       the app: src/app/*.ts joined into app.js, plus the files of this folder as they are
+//   _site/       the app: src/ui/ and src/app/*.ts joined into app.js, plus the files of this folder as they are
 //   _site/next/  the preview version: the same source with storage names of its own and no uploads, to try changes in
 // The preview version lives on the same site as the app, and browsers keep one storage per site. Every storage name is
 // therefore renamed there, to one of the same length (the code cuts names by length) that the app never cleans up.
@@ -10,7 +10,8 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { transformSync } from 'esbuild';
+import { build, transformSync } from 'esbuild';
+import { compile, compileModule } from 'svelte/compiler';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(root);
@@ -27,10 +28,22 @@ const SHELL = ['index.html', 'admin.html', 'app.css', 'themes.css', 'settings.js
 const SHELL_NEXT = ['index.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'i18n.js', 'format.js', 'app.js', 'cloud.js', 'preview.js', 'config.js', ...VENDOR, ...LAST];
 
 // 1. The program: check all types, take them away, and join the files in name order. They share one scope.
-try { execFileSync('npx', ['tsc', '-p', 'src/tsconfig.json'], { stdio: 'inherit' }); } catch { fail('Type errors, see above.'); }
+// The menus and sheets (src/ui/, Svelte components) become one object, UI, at the start of that scope: they can use
+// everything in it by name, like the files of src/app/ use each other.
+// Not problems here: a sheet is made anew with fixed props every time it opens, and app.css shows the chosen button of a row by
+// its aria-selected.
+const QUIET = ['state_referenced_locally', 'a11y_role_supports_aria_props', 'a11y_role_supports_aria_props_implicit'];
+try { execFileSync('npx', ['svelte-check', '--tsconfig', 'src/tsconfig.json', '--fail-on-warnings', '--output', 'human', '--compiler-warnings', QUIET.map(c => c + ':ignore').join()], { stdio: 'inherit' }); } catch { fail('Errors in the source, see above.'); }
 const names = readdirSync('src/app').sort(), odd = names.filter(f => !f.endsWith('.ts'));
 if (odd.length) fail(`src/app/ only takes TypeScript files: ${odd.join(', ')}`);
-const app = "(() => {\n'use strict';\n" + names.map(f => transformSync(read(`src/app/${f}`), { loader: 'ts', target: 'es2023', tsconfigRaw: '{}' }).code).join('') + '})();\n';
+const strip = (code, target = 'es2023') => transformSync(code, { loader: 'ts', target, tsconfigRaw: '{}' }).code;
+const svelte = { name: 'svelte', setup(b) {
+  const done = (r, file) => { for (const w of r.warnings) console.warn(`${file}: ${w.message}`); return { contents: r.js.code, loader: 'js' }; };
+  b.onLoad({ filter: /\.svelte$/ }, a => done(compile(read(a.path), { filename: a.path, generate: 'client', runes: true, discloseVersion: false, warningFilter: w => !QUIET.includes(w.code) }), a.path));
+  b.onLoad({ filter: /\.svelte\.ts$/ }, a => done(compileModule(strip(read(a.path), 'esnext'), { filename: a.path, generate: 'client' }), a.path));
+} };
+const ui = (await build({ entryPoints: ['src/ui/index.ts'], bundle: true, write: false, format: 'iife', globalName: 'UI', target: 'es2023', charset: 'utf8', conditions: ['svelte', 'browser', 'production'], plugins: [svelte], legalComments: 'none', minifyWhitespace: true, logLevel: 'error' })).outputFiles[0].text;
+const app = "(() => {\n'use strict';\n" + ui + names.map(f => strip(read(`src/app/${f}`))).join('') + '})();\n';
 
 // 2. The version: when something the app is made of last changed, so a push that only touches tests or texts for developers
 // doesn't send phones an update. With changes that aren't committed yet: now.

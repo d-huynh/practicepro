@@ -100,37 +100,7 @@ function renderTrackRow() {
     !n && others ? h('button', { class: 'btn', type: 'button', onclick: trackTimingSheet }, tx('Use or copy…')) : null].filter(Boolean));
 }
 // Pick the track to time, and give it a timing: another track's (linked), a copy, or its own from scratch.
-function trackTimingSheet() {
-  const t = piece.tracks.find(x => x.id === activeTrack); if (!t) return;
-  const after = (msg?: string) => { vCache = null; opCache = {}; curIdx = -2; compIdx = -2; savePiece(); renderDots(); tick(); highlight(true); refreshGutter(); navSoon(); if (tpOpen) renderTPanel(); renderTracks(); renderTrackRow(); closeSheet(); if (msg) toast(msg, 4500); };
-  const list = h('div', { class: 'alist' });
-  for (const x of byVoice(piece.tracks.filter(x => !missing.includes(x.id))))
-    list.append(h('button', { class: 'opt' + (x === t ? ' sel' : ''), style: 'text-align:left;background:var(--surface);width:100%', onclick: async () => { closeSheet(); if (x !== t) { piece.userTrack = x.id; savePiece(); await loadTrack(x.id); } } },
-      h('span', { class: 'check', 'aria-hidden': 'true' }), h('div', null, h('b', { text: trackLabel(x) }), h('span', { class: 'muted' }, timingState(x, true) + (x.durationMs ? ' · ' + fmt(x.durationMs) : '')))));
-  const me = ownerOf(t), srcs: any[] = [];   // one entry per other timing group that has times
-  for (const x of byVoice(piece.tracks)) { const o = ownerOf(x); if (x === t || !setsCount(setsOf(o)) || srcs.some(s => s.o === o)) continue; srcs.push({ o, x, label: byVoice(groupTracks(o)).map(trackLabel).join(', ') }); }
-  const useSrcs = srcs.filter(s => s.o !== me);
-  const pick = (cb: any, verb: string, l: any[]) => {
-    const sel = h('select', { class: 'tm-sel', 'aria-label': tx('{verb} the timing of', { verb }) }, l.map((s: any, i: any) => h('option', { value: i }, s.label)));
-    return h('div', { class: 'tm-row' }, sel, h('button', { class: 'btn', type: 'button', onclick: () => cb(l[+sel.value]) }, verb));
-  };
-  const use = (s: any) => {
-    if (s.o === me) return after();
-    parkLive(); releaseOwner(t);
-    if (s.o) t.timingOf = s.o; else delete t.timingOf;
-    useTiming(t.id); timingReset(); after(tx('{trackLabel} now uses the timing of {label}. Edits change it for all of them.', { trackLabel: trackLabel(t), label: s.label }));
-  };
-  const copy = (s: any) => {
-    const src = cloneJ(setsOf(s.o));
-    makeOwn(t); pushUndoAll(); setLive(piece, src); syncPointTimes(); after(tx('Copied the timing of {label}. Retime it here; the others stay as they are. Undo brings back the times before.', { label: s.label }));
-  };
-  const fresh = () => { makeOwn(t); pushUndoAll(); setLive(piece, {}); after(tx('{trackLabel} has its own timing now, empty. Tap ●, then play and Next to sync it.', { trackLabel: trackLabel(t) })); };
-  const mates = groupTracks(me).filter(x => x !== t);
-  openSheet(tx('Track timing'), list,
-    useSrcs.length ? h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Use the timing of')), pick(use, tx('Use'), useSrcs), h('span', { class: 'muted small' }, tx('{trackLabel} follows that timing; edits change it for all of them.', { trackLabel: trackLabel(t) }) + (me === t.id && !mates.length && setsCount(setsOf(me)) ? ' ' + tx('Its own times are dropped.') : ''))) : null,
-    srcs.length ? h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Copy the timing of')), pick(copy, tx('Copy'), srcs), h('span', { class: 'muted small' }, tx('{trackLabel} gets its own copy to retime, for a recording with another length or tempo. Tap a time › Stretch from here to fit it quickly.', { trackLabel: trackLabel(t) }))) : null,
-    mates.length || setsCount(setsOf(me)) ? h('button', { class: 'btn', type: 'button', onclick: fresh }, mates.length ? tx('Start {trackLabel}’s own timing from scratch', { trackLabel: trackLabel(t) }) : tx('Clear and start from scratch')) : null);
-}
+function trackTimingSheet() { const t = piece.tracks.find(x => x.id === activeTrack); if (t) showSheet(tx('Track timing'), UI.TrackTiming, { t }); }
 // Stores the loaded timing back in its group and loads the shared one.
 function parkLive() {
   const on = timingOwner(); if (!on) return;
@@ -152,9 +122,8 @@ function renderForBtn() {
   b.title = l; b.setAttribute('aria-label', l);
 }
 function forPartsSheet() {
-  openSheet(tx('Timings for'), partsToggles(editFor, (v: string) => { setEditFor(v); }),
-    h('p', { class: 'muted small', style: 'margin:0' }, tx('All: record times for everyone. Pick one or more parts to record a separate time just for them, for example T+B when the tenors and basses come in later.')),
-    h('button', { class: 'btn primary', onclick: closeSheet }, tx('Done')));
+  showSheet(tx('Timings for'), UI.PickParts, { value: editFor, change: setEditFor, done: closeSheet,
+    note: tx('All: record times for everyone. Pick one or more parts to record a separate time just for them, for example T+B when the tenors and basses come in later.') });
 }
 $('#forBtn').onclick = forPartsSheet;
 // Tap the hint (ellipsised by default, at the bottom of the dock) to show it in full.
@@ -165,13 +134,13 @@ $('#hint').onclick = () => {
 // Change which parts one timing is for (from the timings list).
 function tagSheet(r: any) {
   const lmd = isLyrics() ? model : r.la ? lyricModel(viewsOf(piece).lv!.score) : null;
-  const a = r.la || r.pa; let cur = anchorParts(a, lmd!); if (cur === 'SATB') cur = '';
-  openSheet(tx('Who follows this timing?'), partsToggles(cur, (v: string) => { cur = v; }),
-    h('p', { class: 'muted small', style: 'margin:0' }, tx('All: everyone. Pick one or more parts when only they sing here, for example T+B when the tenors and basses come in later.')),
-    h('button', { class: 'btn primary', onclick: () => {
+  const a = r.la || r.pa, was = anchorParts(a, lmd!);
+  showSheet(tx('Who follows this timing?'), UI.PickParts, { value: was === 'SATB' ? '' : was,
+    note: tx('All: everyone. Pick one or more parts when only they sing here, for example T+B when the tenors and basses come in later.'),
+    done: (cur: Parts) => {
       for (const x of [r.la, r.pa]) if (x) { const inh = x.line != null && lmd ? lmd.timeParts[x.line] || '' : ''; if (cur && cur !== inh) x.parts = cur; else if (!cur && inh) x.parts = 'SATB'; else delete x.parts; }
       closeSheet(); savePiece(); renderDots(); renderTPanel(); curIdx = -2; tick(); highlight(true);
-    } }, tx('Done')));
+    } });
 }
 function partChip(p: Parts, label: string) { return h('span', { class: 'pchip', 'data-p': p || 'all', contenteditable: 'false' }, label || tx(partsLabel(p))); }
 

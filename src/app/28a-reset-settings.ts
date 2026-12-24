@@ -10,26 +10,11 @@ function resetGroups(): [string, string, string][] {
     ['other', tx('Other settings'), tx('Advanced UI, “Last updated”, checks for playlist updates')],
   ];
 }
-function resetCtl() {
-  return h('div', { class: 'field' }, h('button', { class: 'btn', type: 'button', id: 'resetBtn', onclick: () => resetSheet() }, tx('Reset to defaults…')));
-}
-// was: what the last reset on this sheet changed, for Undo.
-function resetSheet(was?: Record<string, any>) {
-  const go = async (keys: string[]) => { const w = PPS.reset(keys); await applySettings(); resetSheet({ ...was, ...w }); toast(tx('Back to the defaults.')); };
-  const rows = resetGroups().map(([g, title, sub]) => ({ g, title, sub, keys: PPS.changed(g) as string[] })).filter(r => r.keys.length);
-  openSheet(tx('Reset to defaults'),
-    rows.length ? null : h('p', { style: 'margin:0' }, tx('All settings are at their defaults.')),
-    ...rows.map(r => h('div', { class: 'opt', 'data-group': r.g }, h('div', null, h('b', null, r.title), h('span', { class: 'muted' }, r.sub), h('span', { class: 'muted' }, ' · ' + txn('{n} changed', r.keys.length))),
-      h('button', { class: 'btn', type: 'button', 'aria-label': tx('Reset: {name}', { name: r.title }), onclick: () => go(r.keys) }, tx('Reset')))),
-    h('p', { class: 'muted small', style: 'margin:0' }, tx('Your language, your voices, songs, playlists and online storage stay as they are.')),
-    h('div', { class: 'actions' },
-      was ? h('button', { class: 'btn', type: 'button', id: 'resetUndo', onclick: async () => { PPS.restore(was); await applySettings(); resetSheet(); } }, tx('Undo')) : null,
-      rows.length ? h('button', { class: 'btn primary', type: 'button', id: 'resetAll', onclick: () => go(PPS.changed()) }, tx('Reset all settings')) : null));
-}
+const resetSheet = () => showSheet(tx('Reset to defaults'), UI.Reset);
 // Makes the page follow the stored settings after many of them changed at once.
 async function applySettings() {
   window.PPTheme.apply(); offsetMs = ls.get('offset'); lyricRem = ls.get('lyricRem'); clearTimeout(sizeSaveT);
-  applySize(); applyBarSkin(); applySplitDir(); window.PPX?.settingsChanged?.();
+  applySize(); applyBarSkin(); applySplitDir(); window.PPX?.settingsChanged?.(); UI.refresh();
   if (!piece) return window.PP.renderLibrary();
   commitLyricEdits(); altMd = null; vCache = null;
   await renderScore(); await compReady; syncPtPrev(); navRender(); curIdx = -2; tick(); highlight(true);

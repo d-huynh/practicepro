@@ -59,27 +59,9 @@ async function buildBundle(p: Piece) {
   return new Blob([fflate.zipSync(files)], { type: 'application/zip' });
 }
 async function shareSheet() {
-  const p = piece; const base = slug(p.title + (p.part ? ' ' + p.part : ''));
-  const ids = [...p.tracks.map(t => t.id), ...allScoreIds(p)]; let size = 0;
+  const p = piece, ids = [...p.tracks.map(t => t.id), ...allScoreIds(p)]; let size = 0;
   for (const id of ids) size += (await idb.get('media', id!))?.size || 0;
-  const row = (title: string, desc: string, label: string, fn: any) => { const b = h('button', { class: 'btn primary' }, label); b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e: any) { toast(tx('Could not create the file: {message}', { message: e.message })); } b.disabled = false; }; return h('div', { class: 'opt' }, h('div', null, h('b', null, title), h('span', { class: 'muted' }, desc)), b); };
-  const parts = [
-    row(tx('Whole piece (.zip)'), (p.tracks.length ? (p.score?.kind === 'lyrics' ? tx('Audio, lyrics and timings in one file, about {size}.', { size: fmtSize(size + 4000) }) : tx('Audio, score and timings in one file, about {size}.', { size: fmtSize(size + 4000) })) : getVideos(p).length ? (p.score?.kind === 'lyrics' ? tx('YouTube links, lyrics and timings in one file, about {size}.', { size: fmtSize(size + 4000) }) : tx('YouTube links, score and timings in one file, about {size}.', { size: fmtSize(size + 4000) })) : (p.score?.kind === 'lyrics' ? tx('Lyrics and timings in one file, about {size}.', { size: fmtSize(size + 4000) }) : tx('Score and timings in one file, about {size}.', { size: fmtSize(size + 4000) }))) + ' ' + tx('The other person opens it with “Open shared file”.'), tx('Save'), async () => saveFile(base + '.zip', await buildBundle(p))),
-    row(tx('Timings only (.json)'), (p.score?.kind === 'lyrics' ? tx('A small file with the timings and lyrics.') : tx('A small file with the timings.')) + ' ' + (p.score && p.score.kind !== 'lyrics' ? tx('The other person adds the same audio and score themselves.') : tx('The other person adds the same audio themselves.')), tx('Save'), async () => saveFile(base + '.timings.json', new Blob([JSON.stringify(await stampForExport(p), null, 1)], { type: 'application/json' }))),
-  ];
-  const sep: [string, string, () => Promise<any>][] = [];
-  const lvx = lyricsView(p); if (lvx) sep.push([tx('Text'), base + '.lyrics.txt', async () => new Blob([lvx.score!.text!], { type: 'text/plain' })]);
-  const mediaRow = (ref: Score | FileRef): [string, string, () => Promise<any>] => [stripExt(ref.name!), ref.name!, async () => (await idb.get('media', ref.id!))?.blob];
-  for (const sc of [p.score, p.alt?.score]) { if (sc?.kind === 'pdf') sep.push(mediaRow(sc)); if (sc?.kind === 'images') sc.items!.forEach(it => sep.push(mediaRow(it))); }
-  p.tracks.forEach(t => sep.push(mediaRow(t)));
-  const sepList = h('div', { class: 'alist' });
-  for (const [label, fname, get] of sep) {
-    const b = h('button', { class: 'btn' }, tx('Save'));
-    b.onclick = async () => { const blob = await get(); if (!blob) return toast(tx('That file is missing on this device.')); saveFile(fname, blob); };
-    sepList.append(h('div', { class: 'opt' }, h('div', null, h('b', { text: label }), h('span', { class: 'muted', text: fname })), b));
-  }
-  openSheet(tx('Share or back up'), ...parts, h('span', { class: 'lbl2' }, tx('Separate files')), sepList,
-    h('p', { class: 'muted small', style: 'margin:0' }, tx('Nothing is uploaded anywhere. You choose where each file goes.')));
+  showSheet(tx('Share or back up'), UI.Share, { p, size });
 }
 
 // A new version of a song takes the place of the one here: what is the singer's own stays (Dan 2026-12-24).

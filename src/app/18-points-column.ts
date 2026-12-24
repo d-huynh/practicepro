@@ -457,10 +457,10 @@ function hashInBox(ta: HTMLTextAreaElement) {
   });
 }
 function lineTagSheet(li: number, g: HTMLSpanElement, lp: Parts, own: boolean) {
-  let cur = lp; const inh = own ? null : lp;
-  openSheet(tx('Who sings this line?'), partsToggles(cur, (v: string) => { cur = v; }),
-    h('p', { class: 'muted small', style: 'margin:0' }, tx('Pick the parts that sing this line, or All. It is saved in the text as “[TB] ” at the start of the line.')),
-    h('button', { class: 'btn primary', onclick: () => {
+  const inh = own ? null : lp;
+  showSheet(tx('Who sings this line?'), UI.PickParts, { value: lp,
+    note: tx('Pick the parts that sing this line, or All. It is saved in the text as “[TB] ” at the start of the line.'),
+    done: (cur: Parts) => {
       closeSheet(); if (own && cur === lp) return;
       // Inside a [T+B] … block an untagged line already belongs to the block; "[All] " overrides it.
       const blk = own ? (() => { for (let k = li - 1; k >= 0; k--) { if (model.partLbl[k] != null) return model.partLbl[k]; if (model.labels[k] || !/\S/.test(model.lines[k])) return model.secVoice[k] || ''; } return ''; })() : (inh || '');
@@ -468,7 +468,7 @@ function lineTagSheet(li: number, g: HTMLSpanElement, lp: Parts, own: boolean) {
       if (mid) { if (cur !== blk) mid.textContent = '[' + partsLabel(cur) + ']'; else { const nx = mid.nextSibling; if (nx?.nodeType === 3) nx.data = nx.data.replace(/^\s+/, ''); mid.remove(); } }
       else g.dataset.prefix = cur === blk ? '' : '[' + partsLabel(cur) + '] ';
       lyrDirty = true; commitLyricEdits();
-    } }, tx('Done')));
+    } });
 }
 function renderLyrics() {
   if (rawTa?.isConnected) applyRaw();   // pending raw text edits first
@@ -567,8 +567,7 @@ function sectionTracksSheet(li: number, raw: string) {
   const lines = (piece.score!.text || '').replace(/\r\n?/g, '\n').split('\n');
   if ((lines[li] || '').trim() !== raw) { const k = lines.findIndex(l => l.trim() === raw); if (k < 0) return toast(tx('Could not find that section. Try again.')); li = k; }
   const md = lyricModel(piece.score!), name = md.labels[li] || tx('Section'), cur = md.secTracks[li] || null;
-  const tracks = byVoice(piece.tracks).map(t => ({ t, name: trackName(t).replace(/[,|\]\[]/g, ' ').trim() }));
-  const boxes = tracks.map(x => { const c = h('input', { type: 'checkbox' }); c.checked = !!cur && trackInList(cur, x.t); return { ...x, c }; });
+  const tracks = byVoice(piece.tracks).map(t => ({ t, name: trackName(t).replace(/[,|\]\[]/g, ' ').trim(), on: !!cur && trackInList(cur, t) }));
   const write = (list: any[]) => {
     pushUndo();
     // "[Tracks: …]" beside the name is changed where it stands (one on a line below is dropped); else "[Name | tracks]".
@@ -581,13 +580,7 @@ function sectionTracksSheet(li: number, raw: string) {
     savePiece(); closeSheet(); renderLyrics(); renderComp(); navSoon();
     toast(list.length ? tx('“{name}” is now only for {join}.', { name, join: list.join(', ') }) : tx('“{name}” is for all tracks.', { name }));
   };
-  openSheet(tx('Tracks for “{name}”', { name }),
-    h('p', { class: 'muted', style: 'margin-top:0' }, tx('Pick the tracks that have this section, for example starting pitches that only one track plays. Singers on other tracks won’t see it. None picked = all tracks.')),
-    h('div', { class: 'alist' }, ...boxes.map(b => h('label', { class: 'opt' }, h('div', null, h('b', { text: trackLabel(b.t) })), b.c))),
-    cur && !tracks.length ? h('p', { class: 'muted small' }, tx('Now: {join}', { join: cur.join(', ') })) : null,
-    h('div', { class: 'row' },
-      h('button', { class: 'btn', style: 'flex:1', onclick: () => write([]) }, tx('All tracks')),
-      h('button', { class: 'btn primary', style: 'flex:1', onclick: () => write(boxes.filter(b => b.c.checked).map(b => b.name)) }, tx('Save'))));
+  showSheet(tx('Tracks for “{name}”', { name }), UI.SectionTracks, { tracks, now: cur?.join(', '), save: write });
 }
 // Reads the edited lyrics pane back: text, soft breaks ("|"), @N / @- marks, and keeps each line's timings.
 let lyrDirty = false;

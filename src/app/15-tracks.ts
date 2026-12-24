@@ -21,82 +21,10 @@ function switchView(noRender?: boolean | undefined) {
 }
 // The title sheet (track, verse, offline). With full = true it is the playback sheet of the player bar's
 // voice button, used when the header is hidden (phone in landscape): it also has the views and the way out.
-function sourceSheet(full: string | boolean) {
-  const only = full === 'track'; full = full === true;
-  const { list, trackC, verseCtl, followC, tapC, navC } = playbackParts();
-  if (only) return openSheet(videoOnly() ? tx('Video') : tx('Track'), list);
-  const [showC, exitRow] = full ? fullExtras() : [null, null];
-  // Order: track, verses, then the view (Show + follow the music), then the rest.
-  openSheet(full ? tx('Viewing options') : tx('Playback'), ...trackC, verseCtl, showC, followC, full && !viewOn() ? skinCtl() : null, viewOn() ? null : tapC, navC, exitRow);
-}
-// Track list, verses, follow mode and offline: shared by the playback sheet and the piece's Info sheet.
-function playbackParts(inInfo?: boolean | undefined) {
-  const src: any = sources(), vc = verses(), vn = vc ? vc.vi.count : 1, onl = hasOnline();
-  const list = h('div', { class: 'alist', role: 'group', 'aria-label': videoOnly() ? tx('Video') : tx('Track') });
-  for (const s of src) {
-    const note = s.own && mode !== 'practice' ? timingState(piece.tracks.find(x => x.id === s.id), true) : '';
-    list.append(h('div', { class: 'opt trk' + (s.cur ? ' sel' : '') }, h('button', { class: 'trkpick', type: 'button', 'aria-pressed': s.cur ? 'true' : 'false', onclick: async () => {
-      closeSheet();
-      if (videoOnly()) { piece.activeVideo = s.id; savePiece(); renderTracks(); setYtLink(ytMs, ytLabel); }
-      else { piece.userTrack = s.id; savePiece(); await loadTrack(s.id); }
-    } }, h('span', { class: 'check', 'aria-hidden': 'true' }), h('b', { text: s.label }), note ? h('span', { class: 'muted' }, note) : null),
-    onl && !videoOnly() && piece.src.files[s.id] ? offlineMark(s) : null));
-  }
-  let verseCtl = null;
-  if (vn > 1) {
-    verseCtl = versesCtl(vn, tx('Verses'), true);
-  }
-  const followC = piece.score ? followCtl(true) : null;
-  const navC = mode === 'practice' ? navSettings() : null;
-  const tapC = audio.src && !videoOnly() ? tapCtl() : null;
-  const trackC = src.length > 1 || (onl && src.length) ? [list] : [];   // no title (Dan): the names say what it is
-  return { list, trackC, verseCtl, followC, tapC, navC };
-}
-// Right end of a track's row, for songs from a playlist: "Offline" when the track is on this device (a tap opens the
-// sheet where it can be removed again), else a button that downloads it.
-const ICON_DL = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const ICON_OK = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-function offlineMark(s: any) {
-  const p = piece, b = h('button', { type: 'button', class: 'trkoff' });
-  const paint = (saved: boolean | undefined) => {
-    b.classList.toggle('saved', saved); b.disabled = false; b.innerHTML = saved ? ICON_OK : ICON_DL; if (saved) b.append(tx('Offline'));
-    b.title = saved ? tx('Saved on this device') : tx('Download'); b.setAttribute('aria-label', saved ? tx('{track}: saved on this device. Change', { track: s.label }) : tx('Download {track} to this device', { track: s.label }));
-    b.onclick = saved ? () => window.PPX.offlineSheet(p.id) : async () => {
-      b.disabled = true; b.textContent = tx('Saving…');
-      let ok = false;
-      try { await window.PPX.saveAudio(p.id, new Set([s.id])); ok = true; } catch (e: any) { toast(tx('Could not save: {message}', { message: e.message }), 5000); }
-      if (piece === p) await checkMissing();
-      paint(ok);
-    };
-  };
-  paint(s.offline); return b;
-}
-// Show: the four layouts (when the piece has a score and text), the video, and View only.
+function sourceSheet(full = false) { showSheet(full ? tx('Viewing options') : tx('Playback'), UI.Playback, { full }); }
+const trackSheet = () => showSheet(videoOnly() ? tx('Video') : tx('Track'), UI.TrackList, { always: true });
 const HEADPHONES = '<path d="M4 17v-4a8 8 0 0 1 16 0v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="3" y="14" width="4.5" height="7" rx="1.8" fill="currentColor"/><rect x="16.5" y="14" width="4.5" height="7" rx="1.8" fill="currentColor"/>';
 const NO_AUDIO = HEADPHONES + '<path d="M4 3l17 18" stroke="var(--surface)" stroke-width="5"/><path d="M4 3l17 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
-function showCtl() {
-  const box = h('div', { class: 'showopts', role: 'group', 'aria-label': tx('Show') });
-  const add = (label: string, svg: string, on: boolean, fn: any, cls = '') => {
-    const b = h('button', { type: 'button', class: 'laybtn' + cls, 'aria-pressed': on ? 'true' : 'false', onclick: async () => { await fn(); paint(); } });
-    b.innerHTML = `<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>`; b.append(h('span', null, label)); box.append(b);
-  };
-  const paint = () => {
-    if (!piece) return; box.textContent = '';
-    const cur = piece.noViews ? '' : splitOn() ? (splitRow() ? 'row' : 'col') : piece.score?.kind === 'lyrics' ? 'lyrics' : 'score';
-    if (piece.alt?.score) for (const [k, label, svg] of LAYOUTS) add(label, svg, k === cur, () => k === cur ? null : applyLayout(k));
-    if (!videoOnly() && getVideos(piece).length) add(tx('Video'), '<rect x="2" y="5" width="20" height="14" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 9v6l5-3z" fill="currentColor"/>', videoShown(), () => toggleView({ video: true }));
-    if (mode === 'practice' && piece.score && !videoOnly()) add(tx('View only'), NO_AUDIO, viewOn(), () => { closeSheet(); return setViewOnly(!viewOn()); }, ' vonly');
-  };
-  paint();
-  return box.children.length ? h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Show')), box) : null;
-}
-function fullExtras() {
-  const show = showCtl();
-  return [show, h('div', { class: 'row' },
-    h('button', { class: 'btn', style: 'flex:1', onclick: () => { closeSheet(); goLibrary(); } }, tx('‹ Library')),
-    h('button', { class: 'btn', style: 'flex:1', onclick: () => editToolsSheet() }, tx('Info')),
-    mode === 'practice' ? h('button', { class: 'btn', style: 'flex:1', onclick: () => { closeSheet(); $('#editBtn').click(); } }, tx('Edit')) : null)];
-}
 // Short label for the player bar's voice button: the part letter (S, A, T, B) or the start of the track name, plus the verse.
 function renderVoiceBtn() {
   const b = $('#voiceBtn'); if (!b || !piece) return;
@@ -153,18 +81,6 @@ function skinPreview(large: boolean) {
     ? g(2, 8, 7, 5, 2) + g(13, 8.5, 36, 4, 2, .3) + g(53, 8, 9, 5, 2, .5) + g(1, 30, 7, 5, 2, .5) + circ(16, 32.5, 4.5) + circ(32, 32.5, 9) + circ(48, 32.5, 4.5) + g(56, 30, 7, 5, 2, .5)
     : g(4, 6, 56, 4, 2, .3) + g(4, 20, 6, 6, 2) + g(13, 20, 6, 6, 2) + circ(26, 23, 6) + g(33, 20, 6, 6, 2) + g(42, 20, 6, 6, 2) + g(50, 21, 10, 4, 2, .5);
   return `<svg width="64" height="52" viewBox="0 0 64 52" aria-hidden="true">${body}</svg>`;
-}
-function skinCtl() {
-  const cur = ls.get('barSkin');
-  const seg = h('div', { class: 'segctl wrap skinpick', role: 'radiogroup', 'aria-label': tx('Playback control') });
-  for (const [k, l] of [['large', tx('Comfortable')], ['compact', tx('Compact')]]) {
-    const b = h('button', { type: 'button', role: 'radio', 'aria-selected': k === cur ? 'true' : 'false', 'aria-label': l, title: l });
-    b.innerHTML = skinPreview(k === 'large');
-    b.onclick = e => { setBarSkin(k); [...seg.children].forEach(x => x.setAttribute('aria-selected', x === e.currentTarget ? 'true' : 'false')); };
-    seg.append(b);
-  }
-  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Playback control')), seg,
-    h('span', { class: 'muted small' }, tx('Comfortable: bigger buttons, speed by the position bar.')));
 }
 async function loadTrack(id: string) {
   navSoon();

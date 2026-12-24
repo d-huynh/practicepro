@@ -37,7 +37,7 @@ interface Track {
   /** The recording holds one verse; the others reuse its times. */
   oneVerse?: boolean;
   parts?: string[]; segments?: AudioRow[];
-  more?: (FileRef & { durationMs?: number })[];
+  more?: FileRef[];
   /** Its own timing, or the id of the track whose timing it uses. Neither = the shared one. */
   times?: TimingSets; timingOf?: string;
 }
@@ -88,7 +88,7 @@ interface Crop { l: number; r: number; t?: number; b?: number }
 /** Where a singer's staff is at a point. */
 interface Band { page: number; top: number; bottom: number; lines?: number[] }
 
-interface FileRef { id: string; name?: string; type?: string }
+interface FileRef { id: string; name?: string; type?: string; durationMs?: number; pages?: number }
 interface Score extends Partial<FileRef> {
   kind: string; text?: string; breaks?: number[][]; items?: FileRef[];
   points?: Point[]; links?: { line: number; ch: number; point: number }[];
@@ -160,6 +160,10 @@ declare function tx(text: string, vars?: Vars): string;
 declare function txn(text: string, n: number, vars?: Vars): string;
 /** What "Clear times…" clears: this line, its section, this line and the ones below, or everything. */
 type ClearScope = 'line' | 'section' | 'from' | 'all';
+
+/** The menus and sheets, src/ui/. */
+declare const UI: typeof import('./ui/index');
+type SheetView = import('svelte').Component<any>;
 
 /* The other scripts of the page, not in TypeScript yet. */
 declare const PPS: any, PPI: any, PPF: any, PPUpdate: any, fflate: any;

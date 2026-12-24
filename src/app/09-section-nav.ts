@@ -213,18 +213,5 @@ function navSkip(dir: number) {
   lastUserScroll = 0; compUserScroll = 0; seekTo(to + 5);
 }
 let navT = 0; function navSoon() { clearTimeout(navT); navT = setTimeout(() => { if (piece) navRender(); }, 60); }
-function navSettings() {
-  if (!navSecs.length) return null;
-  const opt = (k: string, title: string, sub: string) => { const c = h('input', { type: 'checkbox', id: 'nav-' + k }); c.checked = navOn(k); c.onchange = () => { ls.set('nav.' + k, c.checked); navRender(); };
-    return h('label', { class: 'opt', for: 'nav-' + k }, h('div', null, h('b', null, title), sub ? h('span', { class: 'muted' }, sub) : null), c); };
-  return h('div', { class: 'field' }, h('span', { class: 'lbl2' }, tx('Navigation (trying out)')),
-    opt('tabs', tx('Section buttons'), tx('A row of buttons above the player: V1, C, V2 …')),
-    opt('map', tx('Section map'), tx('A strip on the right of the lyrics, sized by section')),
-    opt('align', tx('Line up buttons with the bar'), tx('Each section button starts above its mark; the row scrolls when they don\'t fit')),
-    opt('marks', tx('Marks on the position bar'), tx('Letting go of the slider near a mark lands on that section')),
-    opt('lines', tx('Lines from buttons to marks'), tx('For the playing section, and for all while you touch the bar')),
-    opt('skip', tx('⏮ ⏭ jump by section'), tx('Instead of line by line')),
-    opt('hold', tx('Hold a section to loop it'), tx('Hold a section button until it buzzes')));
-}
 
 
