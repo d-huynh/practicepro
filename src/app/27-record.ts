@@ -268,7 +268,7 @@ scoreEl.addEventListener('click', (e: UiEvent) => {
     else if (pracLook() && sg) seekToSeg(+(sg as HTMLElement).dataset.i!);
     return;
   }
-  if (mode === 'margins' || staffOn() || e.target.closest<HTMLElement>('.staff')) return;
+  if (mode === 'margins' || mode === 'crop' || staffOn() || e.target.closest<HTMLElement>('.staff')) return;
   const pg = e.target.closest<HTMLElement>('.page');
   const pn = e.target.closest<HTMLElement>('.pnum');
   if (ptOn()) {

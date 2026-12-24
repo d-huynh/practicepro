@@ -346,12 +346,14 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
 let staffEdit = false;
 const staffOn = () => staffEdit && (mode === 'points' || mode === 'sync') && isPages();
 function setPtEdit(on: boolean) { ptEdit = on; if (on) staffEdit = false; setMode(mode, true); }
+// What shows of a page: a cropped page itself reaches past it, under its neighbours.
+const clipOf = (pg: HTMLElement) => pg.closest<HTMLElement>('.pclip') || pg;
 // The page most in view, and the spot (fraction of its height) in the middle of the view.
 function pageInView() {
   const box = main.getBoundingClientRect(), mid = (box.top + box.bottom) / 2;
   let best = null, bv = -1;
   for (const pg of scoreEl.querySelectorAll('.page')) {
-    const r = pg.getBoundingClientRect(), v = Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top);
+    const r = pg.getBoundingClientRect(), q = clipOf(pg).getBoundingClientRect(), v = Math.min(q.bottom, box.bottom) - Math.max(q.top, box.top);
     if (v > bv) { bv = v; best = { n: +pg.dataset.p, y: Math.min(0.9, Math.max(0.1, (mid - r.top) / r.height)) }; }
   }
   return best;
@@ -367,7 +369,7 @@ let pdfFull = false;
 // Toggles `cls` on #pieceView, keeping the same part of the page at the pane's top left as it grows or shrinks.
 function applyFullClass(cls: string, on: boolean) {
   const pv = $('#pieceView'); if (pv.classList.contains(cls) === on) return false;
-  const at = () => { const r = main.getBoundingClientRect(); for (const pg of main.querySelectorAll('.page[data-p]')) { const e = pg.getBoundingClientRect(); if (e.bottom > r.top) return { pg, r, e }; } };
+  const at = () => { const r = main.getBoundingClientRect(); for (const pg of main.querySelectorAll('.page[data-p]') as NodeListOf<HTMLElement>) { const e = pg.getBoundingClientRect(); if (clipOf(pg).getBoundingClientRect().bottom > r.top) return { pg, r, e }; } };
   const a = at(), fy = a && (a.r.top - a.e.top) / a.e.height, fx = a && (a.r.left - a.e.left) / a.e.width;
   pv.classList.toggle(cls, on);
   if (a) { const r = main.getBoundingClientRect(), e = a.pg.getBoundingClientRect(); main.scrollTop += e.top + fy! * e.height - r.top; main.scrollLeft += e.left + fx! * e.width - r.left; }
@@ -388,7 +390,8 @@ function syncPdfBar() {
   syncPdfFull();
   main.classList.toggle('ptedit', ptOn()); if (!ptOn()) { ptAdd = false; main.classList.remove('ptadd'); }
   $('#marginRow').hidden = mode !== 'margins';
-  $('#pdfBar').hidden = !(ctxOn() || mode === 'margins');
+  syncCropRow();
+  $('#pdfBar').hidden = !(ctxOn() || mode === 'margins' || mode === 'crop');
   main.classList.toggle('stedit', st);
   // Systems › Show: labels that are switched off (the Bar tab always shows its numbers).
   for (const k of ['clef', 'lyr', 'bars']) main.classList.toggle('sthide-' + k, st && !stShow(k) && !(k === 'bars' && staffTab === 'bar') && !(k === 'lyr' && staffTab === 'lyrics'));
@@ -1145,7 +1148,7 @@ $('#stShowBtn').onclick = (e: UiEvent) => {
 // Page › the list of pages with their locks; a tap jumps there.
 function jumpPage(n: number) {
   const pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!pg) return;
-  lastUserScroll = Date.now(); main.scrollTop += pg.getBoundingClientRect().top - main.getBoundingClientRect().top - 4; updatePointCtx();
+  lastUserScroll = Date.now(); main.scrollTop += clipOf(pg).getBoundingClientRect().top - main.getBoundingClientRect().top - 4; updatePointCtx();
 }
 $('#ctxPagesBtn').onclick = (e: UiEvent) => {
   const v = pageInView(); if (!v) return;
