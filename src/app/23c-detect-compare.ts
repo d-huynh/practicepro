@@ -1,19 +1,14 @@
 /* Compare detection (experimental, Dan 2026-12-24): ⋮ › Compare detection. Draws on the real pages, one at a time, what
-   the PDF's own data gives (vector), what the picture of the page gives (image, today's Detect) and the result of both.
+   the PDF's own data gives (vector), what the picture of the page gives (image) and the result of both, which Detect uses.
    Only to look at: nothing of the song changes. */
 type CompareView = DetectSource | 'final';
 interface PageCompare { W: number; H: number; vector: any[][]; image: any[][]; final: FinalSystem[]; words: number; picture: boolean; pdf: boolean }
 let cmpView: CompareView | null = null, cmpPages = new Map<string, Promise<PageCompare | null>>();
 const cmpKey = (n: number) => { const c = cropOf(piece.score, n); return piece.id + ':' + n + ':' + c.l + ':' + c.r; };
 async function comparePage(n: number): Promise<PageCompare | null> {
-  const c = cropOf(piece.score, n), e = pdfDoc?.find((t: any) => +t.pg.dataset.p === n);
-  const img = await systemsOf(n); if (!img) return null;
-  let V: ReturnType<typeof vectorSystems> = { systems: [], words: [] }, picture = !e;
-  if (e) {
-    // A PDF whose drawing can't be read still has its picture.
-    try { const p = await readVectors(await e.doc.getPage(e.n)); picture = p.picture > 0.5; V = vectorSystems(p, c.l * p.W, c.r * p.W); } catch (err) { console.warn('vector detection', err); }
-  }
-  return { W: img.W, H: img.H, vector: V.systems, image: img.systems, final: combineSystems(V, img.systems), words: V.words.length, picture, pdf: !!e };
+  const img = await imageSystemsOf(n); if (!img) return null;
+  const V = await vectorOf(n);
+  return { W: img.W, H: img.H, vector: V.systems, image: img.systems, final: combineSystems(V, img.systems), words: V.words.length, picture: V.picture, pdf: V.pdf };
 }
 function openCompare() {
   setTab(null); cmpPages = new Map(); cmpView = 'final';
