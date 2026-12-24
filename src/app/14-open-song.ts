@@ -354,7 +354,7 @@ function stepLine(d: number) { const c = curSeg(); let i = c < 0 ? 0 : c + d; co
 function stepSection(d: number) {
   const c = Math.max(0, curSeg());
   if (!navSecs.length) return d > 0 ? setManual(model.fin - 1, segTime(model.fin - 1)) : setManual(0, segTime(0));
-  const starts = navSecs.map((x: any) => Math.min(...x.segs)).sort((a: any, b: any) => a - b);
+  const starts = navSecs.filter((x: any) => x.segs.length).map((x: any) => Math.min(...x.segs)).sort((a: any, b: any) => a - b);
   const to = d > 0 ? starts.find((s: any) => s > c) : [...starts].reverse().find(s => s < c);
   if (to == null) return d > 0 ? toast(tx('That was the last section.')) : setManual(0, segTime(0));
   setManual(to, segTime(to));

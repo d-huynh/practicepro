@@ -1,6 +1,7 @@
 /* ---------- Section navigation (experiment: each part can be turned on in the Playback sheet) ---------- */
 // Sections come from the lyric labels ([Verse 1], [Chorus] …). A jump taps the section's first line, so verses
-// sung to the same music switch the verse the same way a tap on the lyrics does.
+// sung to the same music switch the verse the same way a tap on the lyrics does. Bars of the score marked as the start of a
+// section count too (navBars).
 const navOn = (k: string) => !!ls.get('nav.' + k);
 let navSecs: any = [], navCur = -1, navHeld = 0;
 function navSrc() {
@@ -21,7 +22,26 @@ function keyShort(v: string) {
   return m[1] + (/^\s*-?\s*(?:m(?![a-z])|min|moll|мін)/i.test(m[2]) ? 'm' : '');
 }
 function navBuild() {
-  navSecs = []; const src = navSrc(); if (!src || mode !== 'practice' || videoOnly()) return;
+  navSecs = []; if (!piece || mode !== 'practice' || videoOnly()) return;
+  navText(); navBars();
+  if (navSecs.length < 2) navSecs = [];
+}
+// The sections marked on bars of the score (23a-bar-times), put among those of the text by time. One that the text has too, by
+// name, is left out; one that starts together with a section of the text shares its button ("Chorus · B").
+// near: no point stands in the bar, so a tap plays from the point before it.
+function navBars() {
+  const { sv } = viewsOf(piece); if (!sv || piece.noViews) return;
+  const names = new Set(navSecs.map((x: any) => x.name.toLowerCase())), text = navSecs.slice();
+  for (const b of barSectionTimes(sv, curPart())) {
+    const { disp: name, short } = secInfo(b.s); if (names.has(name.toLowerCase())) continue;
+    const twin = b.t == null ? null : text.find((x: any) => x.t != null && Math.abs(x.t - b.t!) < 60);
+    if (twin) { twin.name += ' · ' + name; twin.short += '·' + short; twin.both = true; continue; }
+    const from = b.t ?? b.near ?? -1, k = navSecs.findIndex((x: any) => x.t != null && x.t > from);
+    navSecs.splice(k < 0 ? navSecs.length : k, 0, { name, short, raw: b.s, lines: [], segs: [], bar: b, t: b.t, near: b.near });
+  }
+}
+function navText() {
+  const src = navSrc(); if (!src) return;
   const { md } = src; let cur: any = null; const off = offTrackLines(md);
   const timed = new Set(src.an.map((a: Anchor) => a.line)), hasWords = (li: number) => !!md.lineSegs[li]?.some((x: Seg) => !x.empty);
   let words = false;   // has the section had words yet?
@@ -44,7 +64,6 @@ function navBuild() {
     if (cur && md.lineSegs[li]?.length) { cur.lines.push(li); cur.segs.push(...md.lineSegs[li].map((x: any) => x.index)); }
   });
   navSecs = navSecs.filter((x: any) => x.segs.length);
-  if (navSecs.length < 2) { navSecs = []; return; }
   // Start time of each section in what is playing now (this verse, this voice part).
   const vc = verses(), fwd = vc && vc.md === md && vc.v > 0 ? vc.map.fwd : null;
   const an = src.an, r = routeSegs(an, md, fwd), p = textPart(), secOf = new Map();
@@ -55,8 +74,10 @@ function navBuild() {
   navSecs.forEach((x: any) => { x.short ??= /=/.test(x.raw) ? navShort(x.raw) : own.get(x.name.toLowerCase()) ?? navShort(x.raw); });
 }
 function navJump(k: string | number) {
-  const x = navSecs[k], src = navSrc(); if (!x || !src) return;
+  const x = navSecs[k]; if (!x) return;
   lastUserScroll = 0; compUserScroll = 0;
+  if (x.bar) return navToBar(x);
+  const src = navSrc(); if (!src) return;
   const el = src.els[x.segs[0]];
   if (el?.isConnected) el.click();
   else {   // no text on screen (sheet music only): switch the verse the way a tap on its line would, then seek
@@ -71,11 +92,21 @@ function navJump(k: string | number) {
   // Put the section's first line where the current line usually sits, not at the top of the pane.
   if (el?.isConnected) requestAnimationFrame(() => { lastUserScroll = 0; compUserScroll = 0; letFollow(); follow(el, false, null, src.pane === main.parentNode ? main : compMain); });
 }
-// Loop from a section's start to the next section that starts later.
+// A section marked on a bar: play from its time, else from the point before it, and show the bar.
+function navToBar(x: any) {
+  const { sv } = viewsOf(piece), t = x.t ?? x.near, { n, si, i } = x.bar, sy = pageSystems(sv?.score, n)[si]; if (!sy) return;
+  letFollow();
+  if (t != null) seekPlay(t + 5);
+  const box = sv!.active ? main : splitOn() ? compMain : null, pg: HTMLElement | null = box && (sv!.active ? scoreEl : compEl).querySelector(`.page[data-p="${n}"]`); if (!pg) return;
+  requestAnimationFrame(() => { if (!pg.isConnected) return; const to = followSpot(box!, pg, true, [sy.bars![i], (sysTop(sy) + sysBot(sy)) / 2], restOf(box!), null, null); glide(box!, to.top, to.left); });
+}
+// Loop from a section's start to the next section that starts later. Rehearsal letters on bars don't cut a section of the
+// text short, nor the other way round.
 function navLoop(k: string | number) {
   const x = navSecs[k]; if (!x) return;
   if (x.t == null) return toast(tx('This section has no timing in what is playing now.'));
-  const later = navSecs.map((y: any) => y.t).filter((t: any) => t != null && t > x.t + 500).sort((a: any, b: any) => a - b);
+  const kin = navSecs.filter((y: any) => y.both || x.both || !y.bar === !x.bar);
+  const later = kin.map((y: any) => y.t).filter((t: any) => t != null && t > x.t + 500).sort((a: any, b: any) => a - b);
   loopA = x.t; loopB = later[0] ?? Math.round((audio.duration || 0) * 1000);
   if (!loopB || loopB <= loopA!) { loopA = loopB = null; return; }
   updateLoopBtn(); seekPlay(loopA!); toast(tx('Looping {name}. Tap the loop button to stop.', { name: x.name }), 3500);
@@ -99,10 +130,10 @@ function navRender() {
   if (!tabs.hidden) navSecs.forEach((x: any, k: any) => tabs.append(navBtn(k, 'navtab' + (x.t == null ? ' untimed' : ''), x.short)));
   document.querySelectorAll<HTMLElement>('.navmap').forEach(e => e.remove()); document.querySelectorAll<HTMLElement>('.pane.hasmap, .cpane.hasmap').forEach(e => e.classList.remove('hasmap'));
   const src = navSrc();
-  if (show && navOn('map') && src) {
+  if (show && navOn('map')) {
     const m = h('nav', { class: 'navmap', 'aria-label': tx('Sections') });
-    navSecs.forEach((x: any, k: any) => { const b = navBtn(k, 'navmap-b', x.name); b.style.flexGrow = String(x.lines.length); m.append(b); });
-    src.pane.append(m); src.pane.classList.add('hasmap');
+    navSecs.forEach((x: any, k: any) => { const b = navBtn(k, 'navmap-b', x.name); b.style.flexGrow = String(x.lines.length || 1); m.append(b); });
+    const pane = src?.pane || main.parentNode; pane.append(m); pane.classList.add('hasmap');
   }
   navMarks(); navLayout(); navCur = -2; navTick(nowMs());
 }

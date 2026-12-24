@@ -141,7 +141,7 @@ test.describe('preparing a song', () => {
     await inApp(page, `detectStaves([0])`); await inApp(page, `setTab('bar')`);
     expect(await page.locator('.btime').count()).toBe(0);
     await inApp(page, `pickBar(0, 0, 1)`);
-    await page.locator('.barctx .btn').first().click();
+    await page.locator('.barctx .btn', { hasText: 'Meter' }).click();
     await page.locator('#sheetPanel [role=radio]', { hasText: '2/4' }).click();
     await page.locator('#barTempo').fill('104'); await page.locator('#barTempo').blur();
     const mt = () => inApp(page, `piece.score.systems[0][0].mt`);
@@ -156,6 +156,49 @@ test.describe('preparing a song', () => {
     expect(await page.locator('.btime.est').count()).toBeGreaterThan(10); expect(await page.locator('.btime.set').count()).toBeGreaterThan(5);
     expect(await inApp(page, `JSON.stringify(piece.anchors)`)).toBe(times);
     await page.locator('#doneBtn, #editBtn').first().click(); await expect(page.locator('.btime')).toHaveCount(0);
+  });
+  test('a key and a section on a bar; practice gets buttons for the sections', async ({ page }) => {
+    await start(page); await openExample(page);
+    // The score alone, without the sections of the text.
+    await inApp(page, `(piece.score.kind === 'lyrics' && (([piece.score, piece.anchors, piece.alt] = [piece.alt.score, piece.alt.anchors, null])), piece.alt = null, piece.split = false, savePiece(true))`);
+    await page.evaluate(id => PP.openPiece(id), await inApp(page, 'piece.id'));
+    await page.locator('#editBtn').click();
+    await inApp(page, `detectStaves([0])`); await inApp(page, `setTab('bar')`);
+    const mt = (i = 0) => inApp(page, `piece.score.systems[0][${i}].mt`), btn = t => page.locator('.barctx').getByRole('button', { name: t });
+    // The bar of the first and of a later timed point, and a bar without one.
+    const spots = await inApp(page, `(() => { const sc = piece.score, bar = a => { const sy = systemAt(sc, a.page, a.pt[1], a.pt[0]), b = sy.bars; let i = 0; while (i + 2 < b.length && a.pt[0] >= b[i + 1] - 0.15 * (b[i + 2] - b[i + 1])) i++; return { si: sameSystems(sc, 0)[pageSystems(sc, 0).indexOf(sy)], i, t: a.t, n: b.length - 1 }; };
+      const all = piece.anchors.filter(a => a.page === 0 && a.pt).map(bar), first = all[0], later = all.find(x => x.si !== first.si), has = new Set(all.map(x => x.si + ':' + x.i));
+      let free = null; for (let i = first.i + 1; i < first.n && !free; i++) if (!has.has(first.si + ':' + i)) free = { si: first.si, i };
+      return { first, later, free }; })()`);
+    const { first, later, free } = spots; expect(first && later && free).toBeTruthy();
+    const mark = async (x, name) => { await inApp(page, `pickBar(0, ${x.si}, ${x.i})`); await btn('Section').click(); await page.locator('#sheetPanel').getByRole('radio', { name, exact: true }).click(); await expect(page.locator('#sheetPanel')).toBeHidden(); };
+    await mark(first, 'A'); await mark(later, 'B');
+    await inApp(page, `pickBar(0, ${free.si}, ${free.i})`); await btn('Section').click(); await page.locator('#barSec').fill('[Solo]'); await page.locator('#barSec').press('Enter');
+    await btn('Key').click(); await page.locator('#sheetPanel').getByRole('radio', { name: '1♭', exact: true }).click(); await page.locator('#sheetPanel').getByRole('radio', { name: 'D minor' }).click(); await inApp(page, 'closeSheet()');
+    expect((await mt(free.si)).find(o => o.i === free.i)).toEqual({ i: free.i, s: 'Solo', k: 'D minor' });
+    await expect(page.locator('.sybars', { hasText: 'Solo · ♪Dm' })).toBeVisible();
+    // The key holds for later bars; both marks stay when the bars are found again; Undo takes the last one back.
+    await inApp(page, `pickBar(0, ${later.si}, ${later.i})`); await expect(btn('Key: D minor')).toBeVisible();
+    const all = await inApp(page, `JSON.stringify(piece.score.systems[0].map(s => s.mt || 0))`);
+    await inApp(page, `detectBars([0])`); expect(await inApp(page, `JSON.stringify(piece.score.systems[0].map(s => s.mt || 0))`)).toBe(all);
+    expect(await inApp(page, `JSON.stringify(PPF.mapJSON(piece).score.systems[0].map(s => s.mt || 0))`)).toBe(all);
+    await page.locator('#doneBtn, #editBtn').first().click();
+    await expect(page.locator('#navTabs .navtab', { hasText: 'Solo' })).toBeVisible();
+    const secs = await inApp(page, `navSecs.map(x => [x.name, x.t ?? null, x.near ?? null])`), at = n => secs.find(s => s[0] === n);
+    expect(at('A')[1]).toBe(first.t); expect(at('B')[1]).toBe(later.t); expect(at('Solo')[1]).toBeNull(); expect(at('Solo')[2]).toBeGreaterThanOrEqual(first.t); expect(at('Solo')[2]).toBeLessThanOrEqual(later.t);
+    await page.locator('#navTabs .navtab', { hasText: 'B' }).first().click();
+    await expect.poll(() => inApp(page, 'nowMs()')).toBeGreaterThanOrEqual(later.t);
+  });
+  test('a section on a bar joins those of the text', async ({ page }) => {
+    await start(page);
+    const sys = [{ staves: [{ y: .1, h: .1, p: 'SATB' }], bars: [.1, .3, .5, .7, .9], mt: [{ i: 0, s: 'Verse 1' }, { i: 1, s: '#A' }, { i: 2, s: '#B' }] }];
+    await openExample(page);
+    const got = await inApp(page, `(() => { const pdf = [piece.score, piece.alt?.score].find(isSheet);
+      piece.score = { ...pdf, points: [.12, .55, .75].map((x, i) => ({ id: 'q' + i, page: 0, pt: [x, .15] })), systems: { 0: ${JSON.stringify(sys)} } };
+      piece.anchors = [0, 10000, 15000].map((t, i) => ({ t, page: 0, pt: [[.12, .55, .75][i], .15], pid: 'q' + i }));
+      piece.alt = { score: { kind: 'lyrics', text: '[Verse 1]\\none\\n\\n[Chorus]\\ntwo', breaks: [] }, anchors: [{ t: 0, line: 1, ch: 0 }, { t: 10000, line: 4, ch: 0 }] };
+      piece.split = false; vCache = null; altMd = null; navBuild(); return navSecs.map(x => [x.name, x.short, x.t ?? null, x.near ?? null]); })()`);
+    expect(got).toEqual([['Verse 1', 'V1', 0, null], ['A', 'A', null, 0], ['Chorus · B', 'C·B', 10000, null]]);
   });
   test('the same bars are found when the page is drawn a little lighter, darker or softer', async ({ page }) => {
     // Browsers draw a PDF page slightly differently; Safari's engine once lost a bar this way.

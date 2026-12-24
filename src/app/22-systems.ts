@@ -481,7 +481,7 @@ function renderStaves() {
   const sc = piece.score, any = Object.values(sc!.systems || {}).some(l => l.length);
   $('#hint').textContent = stDraw ? tx('Drag over the words that were missed to draw a box around them.')
     : barSel ? tx('Tap the number of a bar that should not count, such as a pickup bar. Tap it again to count it. Tap the page when done.')
-    : any && staffTab === 'bar' ? tx('Tap a bar to set its meter and tempo.')
+    : any && staffTab === 'bar' ? tx('Tap a bar to set its section, key, meter and tempo.')
     : any && lyricsTab() ? tx('Tap a line of words for its tools, then drag it to move it. Draw adds a line that was missed.')
     : any ? tx('Tap a staff or a dashed line of text for its tools; tap it again for all its settings. Drag a label to move it. A missed line of words: ⋮ › Draw a text box.')
     : tx('No staves yet. Tap Page › Detect, or use ⋮ to add a treble and bass staff.');
@@ -560,7 +560,7 @@ const barLblUp = (sy: StaffSystem, x: number) => { const [a, b] = staffLines(sy.
 const barLblY = (sy: StaffSystem, x: number) => 1 - staffLines(sy.staves[0], x)[0] + barLblUp(sy, x);
 // The barlines Detect found in a system, as faint lines from its first staff to its last, and a chip with the
 // number of its first bar (Dan, 2026-12-21: easier to find a bar from than a count), counted in reading order
-// across the whole piece (barNums). Bars that don't count are shaded and show "–"; bars with a meter or tempo of their own
+// across the whole piece (barNums). Bars that don't count are shaded and show "–"; bars with a section, key, meter or tempo of their own
 // show it. A tap on a chip picks the bar. Skip bars numbers every bar of a system; there a tap on a bar's chip takes it out
 // of the count or puts it back.
 function barMarks(sy: StaffSystem, pg: HTMLElement, nums: any, n: number, si: number) {
@@ -573,7 +573,7 @@ function barMarks(sy: StaffSystem, pg: HTMLElement, nums: any, n: number, si: nu
   // At the bar's own left end (Dan, 2026-12-21: easier to read where a system starts than where it ends).
   const chip = (i: number) => h('button', { type: 'button', class: 'sybars' + (off(i) ? ' off' : '') + (open ? ' open' : ''), 'data-s': si, 'data-b': i, style: `left:${sy.bars![i] * 100}%;bottom:${barLblY(sy, sy.bars![i]) * 100}%`,
     ...(open && { 'aria-pressed': String(!off(i)) }),
-    'aria-label': off(i) ? tx('Bar not counted') : open ? tx('Bar {n}: counted. Tap to leave it out of the count.', { n: nums[i] }) : tx('Bar {n}. Tap for its meter and tempo.', { n: nums[i] }) + (barSigns(sy, i) && ' ' + barSigns(sy, i)),
+    'aria-label': off(i) ? tx('Bar not counted') : open ? tx('Bar {n}: counted. Tap to leave it out of the count.', { n: nums[i] }) : tx('Bar {n}. Tap for its section, key, meter and tempo.', { n: nums[i] }) + (barSigns(sy, i) && ' ' + barSigns(sy, i)),
     title: off(i) ? tx('Bar not counted') : null,
     onclick: (e: UiEvent) => { e.stopPropagation(); if (open) toggleBar(n, si, i); else pickBar(n, si, i); } }, (off(i) ? '–' : open ? String(nums[i]) : tx('Bar {n}', { n: nums[i] })) + (!open && barSigns(sy, i) ? ' · ' + barSigns(sy, i) : ''));
   return [...sy.bars!.slice(1).map((x: any) => h('div', { class: 'sybar', 'aria-hidden': 'true', style: `left:${x * 100}%;` + span(x) })),
