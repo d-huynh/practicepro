@@ -1141,3 +1141,18 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 .trkoff { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 48px; min-height: 46px; padding: 0 12px; border: 0; background: none; color: var(--accent); font-size: .85rem; }
 .trkoff.saved { color: var(--muted); }
 .tv-diff { display: flex; flex-direction: column; gap: 2px; }
+
+/* Compare detection (experimental): 23c-detect-compare.ts. Shown over the pages; the editor's own tools and marks step aside. */
+.cmpon > :is(.pdfbar, .pdfctx), .cmpon .page > :is(.pnum, .dot, .marker, .bartime, .ptsys, .ptghost, .ptly, .staff, .lyline) { display: none !important; }
+.cmpbar { flex: none; padding: 5px max(8px, env(safe-area-inset-left, 0px)) 6px; border-bottom: 1px solid var(--line); background: var(--surface); position: relative; z-index: 5; }
+.cmprow { display: flex; gap: 8px; align-items: center; } .cmprow .segctl { flex: 1; max-width: 420px; } .cmprow .segctl button { flex: 1; } .cmprow > .btn { margin-left: auto; }
+.cmpinfo { padding: 4px 2px 0; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.cmplay { position: absolute; inset: 0; z-index: 6; }
+.cmplay svg { position: absolute; inset: 0; width: 100%; height: 100%; mix-blend-mode: multiply; }
+.cmplay .vector, .cmpkey.vector { --c: #1668d6; } .cmplay .image, .cmpkey.image { --c: #d1560a; }
+.cmplay :is(rect, line) { vector-effect: non-scaling-stroke; }
+.cmplay .band { fill: var(--c); fill-opacity: .07; stroke: var(--c); stroke-opacity: .5; stroke-dasharray: 4 3; }
+.cmplay .five { fill: var(--c); fill-opacity: .13; } .cmplay .bar { stroke: var(--c); stroke-width: 1.75; }
+.cmplay .ly { fill: none; stroke: var(--c); stroke-width: 1; } .cmplay .word { fill: var(--c); fill-opacity: .25; }
+.cmplay .lab { fill: var(--c); font: 700 24px system-ui, sans-serif; }
+.cmpkey { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; white-space: nowrap; } .cmpkey::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
