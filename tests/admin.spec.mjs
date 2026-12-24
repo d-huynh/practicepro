@@ -56,7 +56,7 @@ async function newPlaylist(page) {
   await expect(button(page, 'Add pieces')).toBeVisible();
 }
 
-test('the review before an upload lists what changed', async ({ page }) => {
+test('the review before an upload lists what changed', { tag: '@key' }, async ({ page }) => {
   const files = new Map(); await setUp(page, files); await newPlaylist(page); await addSong(page, 'Big Hit');
   await page.goto('./'); await page.waitForFunction(() => window.PPBoot?.started());
   await page.evaluate(async () => { const p = await PP.idb.get('pieces', 'two'); p.title = 'Bigger'; p.tracks[1].label = 'Tenor'; p.updated = Date.now(); await PP.idb.put('pieces', p); });

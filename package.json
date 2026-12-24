@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "npm run build && playwright test",
+    "test:key": "npm run build && playwright test --project=live --project=android --grep @key",
     "build": "node tools/build.mjs"
   },
   "devDependencies": {

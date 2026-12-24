@@ -96,7 +96,7 @@ test.describe('one tap in the other editor', () => {
     await switchBy(page, () => page.locator('#comp .gpt').nth(2).click());
     await expect(page.locator('.ppop')).toContainText('Point 3');
   });
-  test('selects the PDF point that was tapped', async ({ page }) => {
+  test('selects the PDF point that was tapped', { tag: '@key' }, async ({ page }) => {
     await open(page); await switchBy(page, () => words(page, 'four').click()); expect(await inApp(page, 'isLyrics()')).toBe(true);
     const b = await page.locator('#comp .pnum[data-q="1"]').boundingBox();
     await switchBy(page, () => page.mouse.click(b.x + b.width / 2, b.y + b.height / 2));

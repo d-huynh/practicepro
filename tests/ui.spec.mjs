@@ -3,7 +3,7 @@ import { test, expect, start, inApp, openSong, song, stored } from './helpers.mj
 
 const sheet = page => page.locator('#sheetPanel');
 test.describe('menus and sheets', () => {
-  test('a menu opens under its button and closes with Escape or a tap beside it', async ({ page }) => {
+  test('a menu opens under its button and closes with Escape or a tap beside it', { tag: '@key' }, async ({ page }) => {
     await start(page);
     const more = page.locator('.pl-more').first(), menu = page.getByRole('menu');
     await more.click(); await expect(menu).toBeVisible(); await expect(more).toHaveAttribute('aria-expanded', 'true');
@@ -34,7 +34,7 @@ test.describe('menus and sheets', () => {
     await box.fill(text); await inApp(page, `closeSheet()`); await page.waitForTimeout(400);
     expect(errors).toEqual([]);
   });
-  test('one sheet replaces another, and closing empties it', async ({ page }) => {
+  test('one sheet replaces another, and closing empties it', { tag: '@key' }, async ({ page }) => {
     await start(page); await openSong(page, song());
     await inApp(page, `clearTimesSheet(1)`); await expect(sheet(page).getByRole('button', { name: 'All lines' })).toBeVisible();
     await inApp(page, `powerSheet()`); await expect(sheet(page).getByRole('button', { name: 'All lines' })).toHaveCount(0); await expect(page.locator('#sheetPanel h2')).toHaveCount(1);

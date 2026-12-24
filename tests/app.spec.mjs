@@ -1,7 +1,7 @@
 // The app as a singer uses it.
 import { test, expect, offline, ownSite, start, inApp, openSong, openExample, stored, song, EXAMPLE } from './helpers.mjs';
 
-test('first start shows the example song', async ({ page }) => {
+test('first start shows the example song', { tag: '@key' }, async ({ page }) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await start(page);
   await expect(page.locator('#pieceList')).toContainText('Jingle Bells');
@@ -9,7 +9,7 @@ test('first start shows the example song', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('plays, follows the text and pauses', async ({ page }) => {
+test('plays, follows the text and pauses', { tag: '@key' }, async ({ page }) => {
   await start(page); await openExample(page);
   await page.locator('#playBtn').click();
   await expect.poll(() => inApp(page, 'audio.currentTime'), { timeout: 15000 }).toBeGreaterThan(1);
@@ -18,13 +18,13 @@ test('plays, follows the text and pauses', async ({ page }) => {
   await expect.poll(() => inApp(page, 'audio.paused')).toBe(true);
 });
 
-test('draws the PDF with its points', async ({ page }) => {
+test('draws the PDF with its points', { tag: '@key' }, async ({ page }) => {
   await start(page); await openExample(page);
   await expect(page.locator('.page canvas').first()).toBeVisible();
   await expect.poll(() => page.locator('.dot').count()).toBeGreaterThan(5);
 });
 
-test('an edited text is still there after a reload', async ({ page }) => {
+test('an edited text is still there after a reload', { tag: '@key' }, async ({ page }) => {
   await start(page); await openSong(page, song());
   await page.locator('#editBtn').click();
   await page.locator('#rawBtn').click();
@@ -49,7 +49,7 @@ test('opening and closing a song leaves its content alone', async ({ page }) => 
   expect(content(await stored(page, 'test-song'))).toEqual(content(song()));
 });
 
-test('a shared file brings the whole song back', async ({ page }) => {
+test('a shared file brings the whole song back', { tag: '@key' }, async ({ page }) => {
   await start(page); await openExample(page);
   const r = await page.evaluate(async id => {
     const p = await PP.idb.get('pieces', id), before = PP.mapJSON(p);
@@ -65,7 +65,7 @@ test('a shared file brings the whole song back', async ({ page }) => {
   expect(r.audio).toBeGreaterThan(100000);
 });
 
-test('starts and opens a song without a connection', async ({ page, context }) => {
+test('starts and opens a song without a connection', { tag: '@key' }, async ({ page, context }) => {
   await start(page);
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await page.reload();   // now under the service worker's control
@@ -78,7 +78,7 @@ test('starts and opens a song without a connection', async ({ page, context }) =
   await expect(page.locator('.page canvas').first()).toBeVisible();
 });
 
-test('an update never mixes two versions and leaves the songs alone', async ({ page, baseURL }) => {
+test('an update never mixes two versions and leaves the songs alone', { tag: '@key' }, async ({ page, baseURL }) => {
   const site = await ownSite(baseURL);
   await start(page, site.url);
   await page.evaluate(s => PP.idb.put('pieces', s), song());
