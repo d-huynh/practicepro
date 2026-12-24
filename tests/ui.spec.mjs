@@ -13,7 +13,7 @@ test.describe('menus and sheets', () => {
   });
   test('a new name in Info shows in the header and is saved', async ({ page }) => {
     await start(page); const s = song(); await openSong(page, s);
-    await inApp(page, `editToolsSheet()`);
+    await inApp(page, `(setMode('sync'), editToolsSheet())`);
     const title = sheet(page).locator('input[type=text]').first();
     await title.fill('Another name'); await title.blur();
     await expect(page.locator('#pTitle')).toHaveText('Another name');
