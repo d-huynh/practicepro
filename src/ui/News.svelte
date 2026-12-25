@@ -2,6 +2,7 @@
      nothing is stored (Dan 2026-12-24). To announce something else: another title and body.
      Its controls are the real settings, so Settings and the playback sheet show the same values. -->
 <script lang="ts">
+  import FollowAgain from './FollowAgain.svelte';
   import NextSystem from './NextSystem.svelte';
   import Sideways from './Sideways.svelte';
   import Speed from './Speed.svelte';
@@ -12,4 +13,5 @@
   <NextSystem pre="news-" short />
   <div class="field"><Sideways pre="news-" /></div>
   <Speed />
+  <FollowAgain pre="news-" />
   <span class="muted small">{tx('You can also change them later in Settings.')}</span></div>

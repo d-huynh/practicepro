@@ -292,7 +292,7 @@ $('#zoomIn').onclick = sizeUp; $('#zoomOut').onclick = sizeDown;
 // buttons), so follow-mode scrolling or a tap on the music never brings it back. In edit mode a touch or click
 // over the score shows it too (not scrolling or hovering). It fades after 2.5 s without use.
 let zoomIdleT: number | undefined;
-function wakeZoom() { const z = $('#zoomPill'); z.classList.remove('idle'); clearTimeout(zoomIdleT); zoomIdleT = setTimeout(() => z.classList.add('idle'), ZOOM_IDLE); }
+function wakeZoom() { const z = $('#zoomPill'); z.classList.remove('idle'); clearTimeout(zoomIdleT); zoomIdleT = setTimeout(() => z.classList.add('idle'), 2500); }
 const wakeOnTouch = (fn: any) => (e: UiEvent) => { if (mode !== 'practice' && !(e.type === 'pointerdown' && e.pointerType === 'touch')) fn(); };
 ['pointerdown', 'touchstart'].forEach(ev => { main.addEventListener(ev, wakeOnTouch(wakeZoom), { passive: true }); $('#zoomPill').addEventListener(ev, wakeZoom, { passive: true }); });
 $('#zoomPill').addEventListener('click', wakeZoom); $('#zoomPill').classList.add('idle');
@@ -316,7 +316,7 @@ function updateCompZoomLbl() {
   pill.hidden = !compPages(); $('#cZoomLbl').textContent = Math.round(compZoom * 100) + '%';
 }
 let cZoomIdleT: number | undefined;
-function wakeCompZoom() { const z = $('#compZoomPill'); if (!z) return; updateCompZoomLbl(); z.classList.remove('idle'); clearTimeout(cZoomIdleT); cZoomIdleT = setTimeout(() => z.classList.add('idle'), ZOOM_IDLE); }
+function wakeCompZoom() { const z = $('#compZoomPill'); if (!z) return; updateCompZoomLbl(); z.classList.remove('idle'); clearTimeout(cZoomIdleT); cZoomIdleT = setTimeout(() => z.classList.add('idle'), 2500); }
 ['pointerdown', 'touchstart'].forEach(ev => { compMain.addEventListener(ev, wakeOnTouch(wakeCompZoom), { passive: true }); $('#compZoomPill').addEventListener(ev, wakeCompZoom, { passive: true }); });
 $('#compZoomPill').addEventListener('click', wakeCompZoom); $('#compZoomPill').classList.add('idle');
 $('#cZoomIn').onclick = () => setCompZoom(compZoom * 1.25);
