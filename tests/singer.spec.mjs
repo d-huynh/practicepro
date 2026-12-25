@@ -74,7 +74,7 @@ test.describe('at home, with the audio', () => {
     await page.locator('#playBtn').click(); await expect.poll(() => now(page), { timeout: 20000 }).toBeGreaterThan(8000);
     const seen = await page.evaluate(() => window.seen), last = i => seen.filter(x => x[0] === i).at(-1);
     expect(last(0)[1]).toBeLessThan(0.75);   // music past the next point shows before it comes
-    expect(last(1)[2]).toBeLessThan(1.1);   // the end of the system is reached before the next one
+    expect(Math.min(...seen.filter(x => x[0] === 1).map(x => x[2]))).toBeLessThan(1.1);   // the end of the system is reached before the view goes on to the next one
   });
   for (const how of ['fade', 'slide']) test(`the score can ${how === 'fade' ? 'fade' : 'fade and move'} to the next system instead of scrolling`, async ({ page }) => {
     // Two points on the first system, the third on one far below.
@@ -138,6 +138,32 @@ test.describe('at home, with the audio', () => {
     expect(new Set(seen.map(x => x[1])).size).toBe(2);   // one jump: it neither scrolls nor goes back
     // Back to before the fade: the first system again.
     await inApp(page, `(lastUserScroll = 0, seekTo(200), 0)`); await expect.poll(() => inApp(page, 'Math.round(main.scrollTop)')).toBe(seen[0][1]);
+  });
+  for (const bars of [false, true]) test(`the view is at the next ${bars ? 'bar' : 'point'} by the time it begins, and takes over again after zooming by hand`, async ({ page }) => {
+    // Sideways to the second point, down and back to the third, sideways to the fourth.
+    const pts = [[0, 0.12, 0.2], [2000, 0.7, 0.2], [4000, 0.12, 0.7], [6000, 0.7, 0.7], [30000, 0.8, 0.7]], sys = y => ({ staves: [{ c: 'tr', p: '', y, h: 0.06 }], bars: [0.1, 0.4, 0.68, 0.9] });
+    await start(page); await page.evaluate(b => { const s = { scrollMsX: 700, scrollMsY: 700, follow: 'center', barScroll: b }; for (const k in s) PP.ls.set(k, s[k]); }, bars);
+    const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics');
+    Object.assign(sc, { points: pts.map(([, x, y], i) => ({ id: 'q' + i, page: 0, pt: [x, y] })), systems: { 0: [sys(0.17), sys(0.67)] } });
+    await openSong(page, { ...p, score: sc, alt: undefined, split: false, layoutChosen: true, vstate: undefined, zoom: 1, bars: undefined, anchors: pts.map(([t, x, y], i) => ({ t, page: 0, pt: [x, y], pid: 'q' + i })) });
+    const wide = () => page.locator('.page[data-p="0"] canvas').evaluate(c => c.dataset.done ? c.width : 0);
+    await expect.poll(wide, { timeout: 15000 }).toBeGreaterThan(0); const w0 = await wide();
+    await inApp(page, '(setZoom(3), 0)'); await expect.poll(wide, { timeout: 15000 }).toBeGreaterThan(w0 * 1.3);
+    await inApp(page, '(lastUserScroll = 0, highlight(true), 0)'); await expect.poll(() => inApp(page, `(v => !!v?.pk && !v.anim)(rests.get(main))`)).toBe(true);
+    const cur = bars ? 'barNow' : 'curIdx';
+    await inApp(page, `(window.seen = [], (function f() { seen.push([${cur}, Math.round(main.scrollLeft), Math.round(main.scrollTop), nowMs()]); requestAnimationFrame(f); })(), 0)`);
+    await page.locator('#playBtn').click(); await expect.poll(() => now(page), { timeout: 20000 }).toBeGreaterThan(7500);
+    const seen = await page.evaluate(() => window.seen), ids = [...new Set(seen.map(x => x[0]))].filter(i => i > 0); expect(ids.length).toBeGreaterThanOrEqual(3);
+    for (const i of ids) {
+      const own = seen.filter(x => x[0] === i), was = seen.filter(x => x[0] === i - 1), rest = own.find(x => x[3] > own[0][3] + 80) || own.at(-1);
+      expect(Math.abs(own[0][1] - rest[1]) + Math.abs(own[0][2] - rest[2])).toBeLessThan(6);   // there when it begins
+      expect(Math.abs(was[0][1] - rest[1]) + Math.abs(was[0][2] - rest[2])).toBeGreaterThan(50);   // and it had a way to go
+    }
+    // Zoomed and scrolled away by hand: it is left alone while the zoom control shows, then the music is back in view, still at the same point.
+    const at = await inApp(page, `curIdx`); await inApp(page, `(setZoom(2.5), main.scrollTop = 0, 0)`); await page.waitForTimeout(1500);
+    expect(await inApp(page, 'main.scrollTop')).toBe(0); await expect(page.locator('#zoomPill')).toHaveCSS('opacity', '0.92');
+    await expect.poll(() => inApp(page, 'main.scrollTop'), { timeout: 4000 }).toBeGreaterThan(300);
+    await expect(page.locator('#zoomPill')).toHaveCSS('opacity', '0'); expect(await inApp(page, 'curIdx')).toBe(at);
   });
   test('a short way back to the left scrolls, a longer one fades', async ({ page }) => {
     await start(page); await openExample(page);
