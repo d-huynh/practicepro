@@ -12,12 +12,14 @@ The newest changes are on top.
 - For editors: tap a bar on the **Bar** tab, then **Start time**, to move or remove its time.
 - To try out: practice bar by bar, also where the editor set no point. Choose **Highlight the bar** or **Follow the bars** in Settings, under Scrolling, then tap any bar to play from there. The times are estimated, and the score's bars must have been found in the editor.
 - To try out: **Continuous horizontal scrolling**. While you practice, all systems of the score stand side by side in one long line, one fits on the screen, and the line moves along with the music. Choose it in Viewing options or Settings, under **To the next system**. The score's systems must have been found in the editor. Your file stays as it is.
+- Set how strong the marks on the score are, and how softly their colour ends: your staff, the words, the bar and the current point. It is in Settings, under Advanced, with a sample that shows the result.
 - In **View only**, choose the track with the button next to the headphones, so that your part lights up. The recording isn't needed.
 
 **Changed**
 
 - **Viewing options** opens where you left it, until you open another song.
 - Drag the score with the mouse: press and move, in practice and in Edit. A short click still goes to that spot.
+- On the score, the words you sing are now highlighted in the same color as your staff.
 - For editors: **Detect** gives words right above a staff to that staff, for example tenor words above the T+B staff or soprano words above the top staff. This works in PDFs made with a notation program, not in scans. Detect a song again to get it.
 - For editors: detecting again keeps the voices, verses and splits you set on lyrics boxes, and the boxes you drew.
 - The score scrolls early during playback, sideways and up or down: it is already there when the next point or bar begins, so you can read ahead.

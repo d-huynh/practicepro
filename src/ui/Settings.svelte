@@ -1,6 +1,7 @@
 <script lang="ts">
   import Follow from './Follow.svelte';
   import Group from './Group.svelte';
+  import Highlights from './Highlights.svelte';
   import Look from './Look.svelte';
   import MyVoices from './MyVoices.svelte';
   import OptCheck from './OptCheck.svelte';
@@ -60,6 +61,7 @@
     <OptCheck id="pageStop" title={tx('Don’t scroll past the end of the page')} checked={get('pageStop')} onchange={on => set('pageStop', on)} />
     <SpeedSliders />
   </Group>
+  {#if window.PPTheme}<Group title={tx('Score highlights')}><Highlights /></Group>{/if}
   <Group title={tx('Library and playlists')}>
     <OptCheck id="showUpd" title={tx('Show when each piece was last updated')} sub={tx('In the library and in playlists, under the title.')} checked={get('showUpdated')} onchange={on => set('showUpdated', on, lib)} />
     {#if online}

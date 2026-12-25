@@ -1,0 +1,31 @@
+# After each push to main: deletes the claude/ branches whose commits are all in main (Dan, 2026-12-25).
+# Other branches, and branches with a commit that is not in main, stay. A squashed branch counts as not in main.
+name: Delete merged branches
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: delete-merged-branches
+  cancel-in-progress: false
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0   # every branch with its history
+      - name: Delete the claude/ branches that are completely in main
+        run: |
+          failed=0
+          while read -r branch sha; do
+            [ -n "$branch" ] || continue
+            echo "$branch $sha"
+            # only if nobody pushed to it in the meantime
+            git push --force-with-lease="refs/heads/$branch:$sha" origin ":refs/heads/$branch" || failed=1
+          done < <(git for-each-ref --merged origin/main --format='%(refname:lstrip=3) %(objectname)' refs/remotes/origin/claude/)
+          exit $failed

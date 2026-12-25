@@ -1,0 +1,30 @@
+<!-- How strong the marks on the score are and how softly they end (Dan 2026-12-25). 100% is the look the colour scheme gives
+     them; theme.js passes the numbers on to app.css. The sample shows them, because the sheet covers the score. -->
+<script lang="ts">
+  import Range from './Range.svelte';
+  import { now, refresh } from './state.svelte';
+  const T = window.PPTheme, KEYS: string[] = T.marks;
+  const get = (k: string): number => now(() => ls.get(k));
+  const set = (k: string, v: number) => { T.set(k, v); refresh(); };
+  const reset = () => { PPS.reset(KEYS); T.apply(); refresh(); };
+  const pct = (n: number) => (n / 100).toLocaleString(PPI.locale, { style: 'percent' });
+  const same = $derived(now(() => KEYS.every(k => !PPS.changed().includes(k))));
+</script>
+{#snippet slide(k: string, label: string, max: number, step: number)}
+  <div><label for={'opt-' + k} class="small">{label}</label><Range id={'opt-' + k} min={0} {max} {step} value={get(k)} text={pct(get(k))} oninput={v => set(k, v)} /></div>
+{/snippet}
+<div class="hlsample" aria-hidden="true">
+  <div class="staffhl"></div><div class="lyhl tri"></div><div class="barhl"></div><div class="marker"></div>
+  <i class="lines"></i><span>{tx('When the morning comes')}</span>
+</div>
+<div class="field"><span class="lbl2">{tx('Opacity')}</span>
+  {@render slide('hlStaff', tx('My staff'), 200, 5)}
+  {@render slide('hlWords', tx('Words on the score'), 200, 5)}
+  {@render slide('hlBar', tx('Bar being played'), 200, 5)}
+  {@render slide('hlPos', tx('Current point'), 200, 5)}
+  <span class="muted small">{tx('100% is the normal look, 0% is invisible.')}</span></div>
+<div class="field"><span class="lbl2">{tx('Soft edges')}</span>
+  {@render slide('hlStaffEdge', tx('My staff'), 50, 2)}
+  {@render slide('hlWordsEdge', tx('Words on the score'), 50, 2)}
+  <span class="muted small">{tx('How far the colour fades out at the top and bottom. 0% is a sharp edge.')}</span>
+  <button type="button" class="btn" style="align-self:flex-start" disabled={same} onclick={reset}>{tx('Reset the highlights')}</button></div>

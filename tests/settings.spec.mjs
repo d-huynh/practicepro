@@ -114,3 +114,23 @@ test('sideways and up/down scrolling keep their own speed', async ({ page }) => 
     box.remove(); return y; })()`));
   expect(r).toBeLessThan(200);
 });
+
+test('Advanced › Score highlights sets how strong and how soft the marks on the score are', async ({ page }) => {
+  await start(page); await openSong(page, song());
+  const set = (id, v) => page.locator('#opt-' + id).evaluate((e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+  const look = sel => page.locator('.hlsample ' + sel).evaluate(e => { const s = getComputedStyle(e); return { bg: s.backgroundColor, img: s.backgroundImage, line: s.borderTopColor, mask: s.maskImage }; });
+  const alpha = c => { const m = c.match(/\/ ([\d.e-]+)\)/); return m ? +m[1] : /^rgba/.test(c) ? +c.split(',')[3].slice(0, -1) : 1; };
+  await inApp(page, '(settingsSheet(), 0)'); await page.locator('details.adv > summary').click();
+  const reset = page.getByRole('button', { name: 'Reset the highlights' });
+  await expect(reset).toBeDisabled();
+  const was = await look('.staffhl'), words = await look('.lyhl'), bar = await look('.barhl'); expect(alpha(was.bg)).toBeCloseTo(0.45, 2); expect(was.mask).toBe('none');
+  await set('hlStaff', 50); await set('hlStaffEdge', 20); await set('hlWordsEdge', 0); await set('hlPos', 0); await set('hlBar', 50);
+  expect(alpha((await look('.staffhl')).bg)).toBeCloseTo(0.225, 2); expect((await look('.staffhl')).mask).toContain('20%');
+  expect((await look('.lyhl')).img).not.toBe(words.img);
+  expect(alpha((await look('.barhl')).line)).toBeCloseTo(alpha(bar.line) / 2, 2);
+  const pos = await look('.marker'); expect([alpha(pos.bg), alpha(pos.line)]).toEqual([0, 0]);
+  await again(page); await openSong(page, song()); await inApp(page, '(settingsSheet(), 0)'); await page.locator('details.adv > summary').click();
+  expect(alpha((await look('.staffhl')).bg)).toBeCloseTo(0.225, 2);
+  await reset.click(); expect(await look('.staffhl')).toEqual(was); expect(await look('.lyhl')).toEqual(words);
+  expect(await page.evaluate(() => PPS.changed())).toEqual([]);
+});
