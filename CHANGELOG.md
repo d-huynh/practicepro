@@ -12,6 +12,7 @@ The newest changes are on top.
 - For editors: tap a bar on the **Bar** tab, then **Start time**, to move or remove its time.
 - To try out: practice bar by bar, also where the editor set no point. Choose **Highlight the bar** or **Follow the bars** in Settings, under Scrolling, then tap any bar to play from there. The times are estimated, and the score's bars must have been found in the editor.
 - To try out: **Continuous horizontal scrolling**. While you practice, all systems of the score stand side by side in one long line, one fits on the screen, and the line moves along with the music. Choose it in Viewing options or Settings, under **To the next system**. The score's systems must have been found in the editor. Your file stays as it is.
+- Set how strong the marks on the score are, and how softly their colour ends: your staff, the words, the bar and the current point. It is in Settings, under Advanced, with a sample that shows the result.
 - In **View only**, choose the track with the button next to the headphones, so that your part lights up. The recording isn't needed.
 
 **Changed**
