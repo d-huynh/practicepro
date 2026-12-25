@@ -479,7 +479,7 @@ function renderStaves() {
   if (stSel && (!stSelEl() || (lyricsTab() && stSel.j == null))) stSel = null;
   if (!staffOn() || stSel || stDraw || !(piece.score!.systems?.[barSel?.n]?.[barSel?.si]?.bars?.length! > 1)) barSel = null;
   if (!staffOn() || staffTab !== 'bar' || stSel || stDraw || barSel || !pickedBar()) barPick = null;
-  syncPdfBar(); renderCompare();
+  syncPdfBar(); renderCompare(); renderRead();
   { const e = stSel && staffOn() ? stSelEl() : null; if (e) lastPick = { n: stSel.n, y: e.y + e.h / 2, t: Date.now() }; }
   if (!staffOn()) return renderBarTimes();
   const sc = piece.score, any = Object.values(sc!.systems || {}).some(l => l.length);
@@ -1178,6 +1178,7 @@ $('#ptMoreBtn').onclick = (e: UiEvent) => {
   }
   items.push([tx('Margins'), () => { staffEdit = false; setMode('margins'); }]);
   items.push([tx('Compare detection (experimental)'), openCompare]);
+  items.push([tx('Read lyrics (experimental)'), openRead]);
   toolMenu(e.currentTarget as HTMLButtonElement, items);
 };
 // desc: one or two sentences above the choices that say what the tool does (Dan).
