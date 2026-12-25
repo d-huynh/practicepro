@@ -1,0 +1,56 @@
+// Full screen in practice (Dan 2026-12-25): only the music, controls that fade out, a few buttons on the music.
+import { test, expect, start, inApp, openSong, openExample, song } from './helpers.mjs';
+
+const dock = page => page.locator('#dock'), full = page => inApp(page, 'learnOn');
+const tapScore = page => page.locator('#score .page').first().click({ position: { x: 150, y: 150 } });
+
+test('the controls fade out; a tap on the score jumps and leaves them away', { tag: '@key' }, async ({ page }) => {
+  await start(page); await openExample(page);
+  const before = await page.locator('#scoreMain').evaluate(e => e.clientHeight);
+  await page.locator('#learnBtn').click();
+  expect(await page.locator('#scoreMain').evaluate(e => e.clientHeight)).toBeGreaterThan(before + 100);
+  await expect(dock(page)).toBeVisible();
+  await page.locator('#playBtn').click(); await expect(dock(page)).toBeHidden({ timeout: 9000 });
+  await expect(page.locator('#pieceView > header.bar')).toBeHidden();
+  await inApp(page, 'seekTo(30000)'); await tapScore(page);
+  await expect.poll(() => inApp(page, 'nowMs()')).toBeLessThan(20000); await expect(dock(page)).toBeHidden();
+  // One tap pauses and plays; the controls come back only with their own button, and fade again.
+  await page.locator('#lnPlay').click(); expect(await inApp(page, 'audio.paused')).toBe(true); await expect(dock(page)).toBeHidden();
+  await page.locator('#lnCtl').click(); await expect(dock(page)).toBeVisible();
+  await expect(dock(page)).toBeHidden({ timeout: 9000 });
+  await page.locator('#lnCtl').click(); await page.locator('#lnExit').click();
+  expect(await full(page)).toBe(false); await expect(dock(page)).toBeVisible(); await expect(page.locator('#learnBar')).toBeHidden();
+});
+test('the sections open and close, and a tap on one goes there', async ({ page }) => {
+  await start(page); await openExample(page); await page.locator('#learnBtn').click(); await page.locator('#lnCtl').click();
+  const map = page.locator('.navmap'); await expect(map).toHaveCount(0);
+  await page.locator('#lnMap').click(); await expect(map).toBeVisible();
+  await map.getByText('Chorus').first().click(); await expect.poll(() => inApp(page, 'nowMs()')).toBeGreaterThan(5000);
+  await expect(dock(page)).toBeHidden();
+  await page.locator('#lnMap').click(); await expect(map).toHaveCount(0);
+  await page.locator('#lnMap').click(); await inApp(page, 'setLearn(false)'); await expect(map).toHaveCount(0);   // as set for the normal view
+});
+test('Back, Escape, Edit and the library leave full screen without extra steps', async ({ page }) => {
+  await start(page); await openExample(page);
+  const depth = () => page.evaluate(() => history.state?.ppd || 0), enter = async () => { await page.locator('#learnBtn').click(); expect(await full(page)).toBe(true); expect(await depth()).toBe(2); };
+  await enter(); await page.goBack(); await expect.poll(() => full(page)).toBe(false); await expect(page.locator('#pieceView')).toBeVisible();
+  await enter(); await page.keyboard.press('Escape'); expect(await full(page)).toBe(false); await expect.poll(depth).toBe(1);
+  // A sheet on top closes first.
+  await enter(); await page.locator('#skinBtn').click(); await expect(page.locator('#sheet')).toBeVisible();
+  await page.goBack(); await expect(page.locator('#sheet')).toBeHidden(); expect(await full(page)).toBe(true);
+  await page.locator('#editBtn').click(); expect(await full(page)).toBe(false); await expect.poll(depth).toBe(1); await expect(page.locator('#learnBtn')).toBeHidden();
+  await page.locator('#editBtn').click(); await enter(); await page.locator('#backBtn').click(); await expect(page.locator('#libView')).toBeVisible(); await expect.poll(depth).toBe(0);
+  // Loading the page again while in full screen leaves no dead step.
+  await openExample(page); await enter(); await page.reload(); await page.waitForFunction(() => window.PPBoot?.started());
+  await openExample(page); await expect.poll(depth).toBe(1);
+});
+test('View only and songs without audio get step buttons', async ({ page }) => {
+  await start(page); await openExample(page); await inApp(page, 'setViewOnly(true)'); await page.locator('#learnBtn').click();
+  await expect(dock(page)).toBeHidden({ timeout: 9000 });
+  await expect(page.locator('#lnPlay')).toBeHidden(); const a = await inApp(page, 'nowMs()');
+  await page.locator('#lnNext').click(); await expect.poll(() => inApp(page, 'nowMs()')).toBeGreaterThan(a);
+  await inApp(page, 'setViewOnly(false)'); await expect(page.locator('#lnPlay')).toBeVisible(); await expect(page.locator('#lnNext')).toBeHidden();
+  await inApp(page, 'goLibrary()'); await openSong(page, song({ anchors: [] })); await page.locator('#learnBtn').click(); await page.locator('#lnCtl').click();
+  await expect(page.locator('#lnPlay')).toBeHidden(); await page.locator('#lnNext').click(); await page.locator('#lnNext').click();
+  expect(await inApp(page, 'manSeg')).toBeGreaterThan(0);
+});

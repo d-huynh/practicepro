@@ -6,6 +6,7 @@ The newest changes are on top.
 
 **Added**
 
+- To try out: **full screen** in practice, with the button next to the viewing options in the player. Only the music stays, with three small buttons on it: the sections, play and pause, and the controls. The controls fade out by themselves after a few seconds. Tap the score to go to that spot, as always.
 - To try out: practice bar by bar, also where the editor set no point. Choose **Highlight the bar** or **Follow the bars** in Settings, under Scrolling, then tap any bar to play from there. The times are estimated, and the score's bars must have been found in the editor.
 - In **View only**, choose the track with the button next to the headphones, so that your part lights up. The recording isn't needed.
 

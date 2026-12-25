@@ -530,6 +530,8 @@ const S = {
   'Remove point': { de: 'Punkt entfernen', uk: 'Видалити точку' },
   'Show where the selected point sits on each staff': { de: 'Zeigen, wo der gewählte Punkt auf jeder Notenzeile steht', uk: 'Показати, де вибрана точка стоїть на кожному нотоносці' },
   'All points': { de: 'Alle Punkte', uk: 'Усі точки' },
+  'Show controls': { de: 'Bedienelemente zeigen', uk: 'Показати елементи керування' },
+  'Hide controls': { de: 'Bedienelemente ausblenden', uk: 'Сховати елементи керування' },
   'Full screen': { de: 'Vollbild', uk: 'На весь екран' },
   'Leave full screen': { de: 'Vollbild beenden', uk: 'Вийти з повноекранного режиму' },
   'Show the preview of every point': { de: 'Die Vorschau jedes Punkts zeigen', uk: 'Показати попередній перегляд кожної точки' },

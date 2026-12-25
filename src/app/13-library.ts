@@ -177,16 +177,17 @@ function closeSheetNow() { $('#sheet').hidden = true; clearSheet(); pvStop(); re
 // Closed by a button: also drop its back-button entry, unless another sheet opened right away (it reuses the entry).
 function closeSheet() { closeSheetNow(); setTimeout(() => { if ($('#sheet').hidden && history.state?.pp === 'sheet' && !histSkip) navBackTo(navD() - 1); }, 0); }
 // Back button (phones): one history entry for an open piece, one for an open sheet, so back steps out one level
-// (sheet › piece › library) instead of leaving the app. state = { pp: kind, ppd: depth, piece: a piece was open }.
+// (sheet › full screen › piece › library) instead of leaving the app. state = { pp: kind, ppd: depth, piece: a piece was open }.
 let histSkip = 0;
 const navD = () => history.state?.ppd || 0;
 function navPush(kind: string) { history.pushState({ pp: kind, ppd: navD() + 1, piece: !!piece }, ''); }
 function navBackTo(d: number) { const n = navD() - Math.max(0, d); if (n > 0) { histSkip++; history.go(-n); } }
 window.addEventListener('popstate', () => {
-  if (histSkip) { histSkip--; return; }
+  if (histSkip) { histSkip--; return dropLearnEntry(); }
   const st = history.state;
   if (!$('#sheet').hidden && st?.pp !== 'sheet') closeSheetNow();
   if (piece && !st?.piece) goLibraryNow();
+  else if (!learnOn) dropLearnEntry(); else if (st?.pp !== 'learn' && st?.pp !== 'sheet') setLearn(false);
 });
 // Back from Online storage can show this page from the browser's cache: show what changed there meanwhile.
 window.addEventListener('pageshow', e => { if (e.persisted && !piece) { renderLibrary(); showKeyState(); } });

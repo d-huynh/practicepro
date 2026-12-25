@@ -62,17 +62,17 @@ function applyBarSkin() {
   const pc = $('#progCompact'), pl = $('#progLarge'); if (!pc || !pl) return;
   pc.hidden = large; pl.hidden = !large;
   if (large) {
-    $('#seekRowL').append($('#speedSel'), $('#navMarks'), $('#seek'), $('#timesBox'), $('#undoIco'), $('#skinBtn'));
+    $('#seekRowL').append($('#speedSel'), $('#navMarks'), $('#seek'), $('#timesBox'), $('#undoIco'), $('#skinBtn'), $('#learnBtn'));
     $('#trackGrpL').append($('#trackBtn'), $('#voiceBtn'));
     $('#transportL').append($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#recBtn'), $('#ffBtn'), $('#fwdBtn'));
     $('#loopGrpL').append($('#loopBtn'));
   } else {
     const sr = pc.querySelector('.seekrow'), cr = pc.querySelector('.ctlrow');
-    sr.prepend($('#navMarks'), $('#seek')); sr.append($('#timesBox'), $('#skinBtn'));
+    sr.prepend($('#navMarks'), $('#seek')); sr.append($('#timesBox'), $('#skinBtn'), $('#learnBtn'));
     cr.prepend($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#recBtn'), $('#ffBtn'), $('#fwdBtn'), cr.querySelector('.ctlgap'));
     cr.append($('#trackBtn'), $('#voiceBtn'), $('#speedSel'), $('#undoIco'), $('#loopBtn'));
   }
-  if (viewOn()) { $('#vAudio').after($('#trackBtn')); $('#viewRow').append($('#skinBtn')); }   // View only has its own row; the track (whose part lights up) and the options go along
+  if (viewOn()) { $('#vAudio').after($('#trackBtn')); $('#viewRow').append($('#skinBtn'), $('#learnBtn')); }   // View only has its own row; the track (whose part lights up) and the options go along
   navMarks(); navSoon();   // the section buttons have another size and another bar to line up with
 }
 function skinPreview(large: boolean) {
@@ -150,7 +150,7 @@ audio.addEventListener('seeking', () => { takeActive = false; });
 audio.addEventListener('seeked', () => tick());
 audio.addEventListener('timeupdate', () => { if (audio.paused) tick(); });
 audio.addEventListener('durationchange', () => { updateTimes(); navSoon(); });
-function setPlayIcons() { const p = !audio.paused; for (const b of [$('#playBtn')]) { b.innerHTML = p ? ICON_PAUSE : ICON_PLAY; b.setAttribute('aria-label', p ? tx('Pause') : tx('Play')); } }
+function setPlayIcons() { const p = !audio.paused; for (const b of [$('#playBtn'), $('#lnPlay')]) { b.innerHTML = p ? ICON_PAUSE : ICON_PLAY; b.setAttribute('aria-label', p ? tx('Pause') : tx('Play')); } }
 function loopTick() { cancelAnimationFrame(raf); const f = () => { tick(); if (!audio.paused) raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); }
 try {
   navigator.mediaSession.setActionHandler('play', () => { if (!viewOn()) audio.play(); });
