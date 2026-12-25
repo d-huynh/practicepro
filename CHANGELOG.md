@@ -8,6 +8,10 @@ The newest changes are on top.
 
 - In **View only**, choose the track with the button next to the headphones, so that your part lights up. The recording isn't needed.
 
+**Fixed**
+
+- For editors: a tap on a bar's estimated time goes to that bar without scrolling the score away.
+
 ## December 24, 2026
 
 **Added**
@@ -34,7 +38,6 @@ The newest changes are on top.
 
 **Fixed**
 
-- For editors: a tap on a bar's estimated time goes to that bar without scrolling the score away.
 - Songs without a recording no longer freeze the app in Safari.
 
 ## December 23, 2026
