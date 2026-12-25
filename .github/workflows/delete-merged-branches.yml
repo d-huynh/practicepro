@@ -1,0 +1,74 @@
+# One-time job (Dan, 2026-12-25): deletes the listed branches, which are completely in main. Removed after it ran.
+name: Delete merged branches once
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/delete-merged-branches.yml']
+permissions:
+  contents: write
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Delete each branch that is still at the checked commit and in main
+        run: |
+          failed=0
+          while read -r branch sha; do
+            [ -n "$branch" ] || continue
+            if ! git merge-base --is-ancestor "$sha" origin/main; then echo "kept, not in main: $branch"; failed=1; continue; fi
+            git push --force-with-lease="refs/heads/$branch:$sha" origin ":refs/heads/$branch" || failed=1
+          done <<'LIST'
+          claude/project-thread-0yqvng b4829ce7154edb8845c8f88829a38cd4b0395760
+          claude/project-thread-1akclh c754025dbdbe528a48d1fcb84774573a90cc3033
+          claude/project-thread-24dols 7a60964ad21decde4deec72db212b122f63be6a0
+          claude/project-thread-2bp48m f2238d19f51e1f2505e672beac65454b1a0cea10
+          claude/project-thread-2gbv83 ad233517bd39237c21046d06cc53b7de40ccdead
+          claude/project-thread-32fgjr fbc56a979083ef39cc6b0abdc85139c9e2cd88b0
+          claude/project-thread-3e0gdq 8c1a906b0a46e845abc3ef74d47a1b6cc099f273
+          claude/project-thread-3hjz0y 59a4bd4294e68de573020173b514adb24b8d05b0
+          claude/project-thread-3j094p a341cdcb2943b44ae039ec519a9848762db5d2a0
+          claude/project-thread-44jy0c d6f471a865051f8e4670c42a7781ffa199a86651
+          claude/project-thread-4b0x56 16ae49153e241542f6b52e9d93d853e1b6a7cb9d
+          claude/project-thread-5c12kg 128d3f1ff862f48d8e3800a6e0c9aba294330482
+          claude/project-thread-5yr3ld 442c6cd7086d22046c941a3d410f5d6e23ffcf39
+          claude/project-thread-665k37 3b2f5bb94974ba13ee2bda12b8e2bf2b00168084
+          claude/project-thread-7w3o3e 9cb9a05e0a0406db6b462affb2724d29f26293d9
+          claude/project-thread-a01dgn 0ca0526f6d03d666ac654d77708372be047c0ae8
+          claude/project-thread-ad3f4h ccecdf8ce6ad2c7b7119d276e9a0b7a33639991a
+          claude/project-thread-am3yqb 2646b4f6c31758088735d66c6de4d1b1b353f9ab
+          claude/project-thread-bgg8al 7e8ccc7ae1b4f3e0106f24a3eee06ca3baafb203
+          claude/project-thread-bhsb3s 596c024b05a248f1a8cf70b21fd0735a546eae99
+          claude/project-thread-bym36q 6558e332966394c6168e9f1a08e355dcd41a34c5
+          claude/project-thread-conbdq 65c1b34d5670006dbf3504f256dd1a46e6274c78
+          claude/project-thread-ds0u4k 46b85a10f110354f999c766bab29efe069731173
+          claude/project-thread-dxe4v2 cb5b51603fee06cfcfc78137cb1dee4a8104d5f3
+          claude/project-thread-fdtymh 8a68ffa1e98cf0d2b65b1a9be94b3a8727fb4ff3
+          claude/project-thread-g0ipg6 12e7b19b8195ae696d231e907d0ebbd5b801be64
+          claude/project-thread-hqi9il e680e24195e8166d91a12c3fc8c8810b7f1b920b
+          claude/project-thread-ijn9to b2b1033087244fb16708df2b14546cd42091bc1c
+          claude/project-thread-jscemz 31048eb9b05531dab772cfbcb458a75d2c7c682e
+          claude/project-thread-kykjqv db4550a3de557a8a84820e39c991787b76a7d22a
+          claude/project-thread-kylrav c396cf44424221c5f27f323c62f3e34c60c5c940
+          claude/project-thread-lkwnif 2646b4f6c31758088735d66c6de4d1b1b353f9ab
+          claude/project-thread-luynuo 18c98085952dfef739d9bed55b1b835afc334fca
+          claude/project-thread-m2rblq 99657d2e60f06419b00a75e8509466a6107a27bf
+          claude/project-thread-p6yfxb 16c1df062b270ba0d0147bbfc2c7335e10d845a3
+          claude/project-thread-rkp61t 261e27a6b1fd678e1df3b52aa406422dde78dbf2
+          claude/project-thread-sr4f6j 8c2fd32c52ccca9cb33bfe1f0af90a494ef87d4c
+          claude/project-thread-sx4tgq 11cfc82d4a4f88e15067d5ad8d520e594609a17b
+          claude/project-thread-t0eqs5 c6ff5b614a3ad268c15a67daccf769ec9dc56c84
+          claude/project-thread-t1gzy3 105282784f96f4cfa556dd92bd89b9536baade51
+          claude/project-thread-uxtbkl 2e5e074c895e3a240b1f5a0d5b737d70f2d436f7
+          claude/project-thread-vackwp 0ae476b6bb8fe5da8477372cca2df94ca641140e
+          claude/project-thread-wxzxid 404a7c6063b71b2c908e587f11286a009cb9e39f
+          claude/project-thread-xwbb64 68f6d38e35ead053e4c8c937b1ad7817cb11449e
+          claude/project-thread-y1cymk e8781bb62dc86f6f3e96801c44aff08d9d428379
+          claude/project-thread-y3x3rq c434b3d10e184978bafed9a343c8074c3897525e
+          claude/project-thread-y5vdk3 c17c0f23f8fc4e59ca3b26ac93638af8f4016da0
+          claude/project-thread-y8n13k 79e3696a23e0d8eed5630177579352d74ed44dcc
+          LIST
+          exit $failed
