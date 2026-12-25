@@ -192,6 +192,8 @@ button.ttl:hover { background: var(--raise); }
 .pclip { position: relative; overflow: hidden; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18); border-radius: 2px; flex: none; }
 .pclip > .page { box-shadow: none; border-radius: 0; }
 .page.turning > * { translate: var(--turn, 0) var(--turn-y, 0); }   /* the music moves to the next system, the paper stays */
+.fadesnap { position: absolute; overflow: hidden; pointer-events: none; mix-blend-mode: multiply; z-index: 3; }   /* the old system while the new one is already coming */
+.fadesnap > .page { position: absolute; background: none; box-shadow: none; overflow: hidden; }
 /* A cropped page (sc.cut): it sits behind a window with the width all aligned pages share; only its picture is cut, so labels
    may stand in the free space beside it. --vt/--vr/--vb: how much is hidden at the top, right and bottom. */
 .pclip.cut > .page { position: absolute; overflow: visible; background: none; }

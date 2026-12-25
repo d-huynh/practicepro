@@ -9,6 +9,10 @@ The newest changes are on top.
 - To try out: practice bar by bar, also where the editor set no point. Choose **Highlight the bar** or **Follow the bars** in Settings, under Scrolling, then tap any bar to play from there. The times are estimated, and the score's bars must have been found in the editor.
 - In **View only**, choose the track with the button next to the headphones, so that your part lights up. The recording isn't needed.
 
+**Changed**
+
+- To try out: to get to the next system, choose **Scroll**, **Smart** (short ways scroll, long ones fade; you set the distance) or **Always fade**. You can also set when the old and the new system start to fade, how long it takes, where they move and how smoothly. It is in Settings, under Scrolling, and in Viewing options.
+
 **Fixed**
 
 - For editors: a tap on a bar's estimated time goes to that bar without scrolling the score away.
