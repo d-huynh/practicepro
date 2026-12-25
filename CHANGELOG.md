@@ -29,6 +29,7 @@ The newest changes are on top.
 
 **Fixed**
 
+- With **Smart**, the score scrolls from the last system of a page to the first one of the next page when they are close together. It used to fade there.
 - For editors: a tap on a bar's estimated time goes to that bar without scrolling the score away.
 
 ## December 24, 2026

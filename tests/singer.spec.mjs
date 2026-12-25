@@ -179,6 +179,24 @@ test.describe('at home, with the audio', () => {
     await page.evaluate(() => PP.ls.set('fadeFrom', 60)); expect([await fades(0.5), await fades(0.7)]).toEqual([false, true]);
     await page.evaluate(() => PP.ls.set('newSystem', 'fade')); expect(await fades(0)).toBe(true);
   });
+  test('the first system of the next page is a short way: smart scrolls there', async ({ page }) => {
+    // The last system of page 1, the first one of page 2, and one two pages further. The pages have margins, which the view keeps to.
+    const sys = y => ({ staves: [{ c: 'tr', p: 'SA', y, h: 0.08 }] }), at = [[0, 0.88], [1, 0.1], [3, 0.1]];
+    await start(page); await page.evaluate(() => PP.ls.set('newSystem', 'smart'));
+    const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics');
+    Object.assign(sc, { points: at.map(([n, y], i) => ({ id: 'q' + i, page: n, pt: [0.13, y] })), crop: { l: 0, r: 1, t: 0.05, b: 0.93 }, systems: { 0: [sys(0.84)], 1: [sys(0.06)], 3: [sys(0.06)] } });
+    await openSong(page, { ...p, score: sc, alt: undefined, split: false, layoutChosen: true, vstate: undefined, zoom: 1, anchors: at.map(([n, y], i) => ({ t: i * 3000, page: n, pt: [0.13, y], pid: 'q' + i })) });
+    await expect(page.locator('.page[data-p="0"] canvas')).toBeVisible();
+    const r = await inApp(page, `(() => {
+      // The example has one page: copies of it below stand in for the others.
+      const clip = scoreEl.querySelector('.pclip'); for (const n of [1, 2, 3]) { const c = clip.cloneNode(true); c.querySelector('.page').dataset.p = n; scoreEl.append(c); }
+      const pg = n => scoreEl.querySelector('.page[data-p="' + n + '"]'), a = piece.anchors, go = (i, v) => followSpot(main, pg(a[i].page), true, a[i].pt, v, null, null);
+      setZoom(1.2 * main.clientHeight / pg(0).offsetHeight * zoom); const v = restOf(main), one = go(0, v); main.scrollTop = one.top; main.scrollLeft = one.left;
+      const w = Object.assign(restOf(main), { top: main.scrollTop, left: main.scrollLeft, pk: spotKey('0', a[0].pt) }), two = go(1, w), far = go(2, w);
+      return { way: (two.top - main.scrollTop) / main.clientHeight, next: newSystem(main, pg(1), a[1].pt, w, two), far: newSystem(main, pg(3), a[2].pt, w, far) }; })()`);
+    expect(r.way).toBeGreaterThan(1);   // the views of the two pages are a whole screen apart, the systems are not
+    expect([r.next, r.far]).toEqual([false, true]);
+  });
   test('the whole system is in view when it fits, otherwise the singer’s part where they like it', async ({ page }) => {
     // Two systems of four staves; the singer is the bass, on the lowest staff.
     const sys = y => ({ staves: ['S', 'A', 'T', 'B'].map((p, i) => ({ c: i > 1 ? 'ba' : 'tr', p, y: y + i * 0.1, h: 0.09 })) });
