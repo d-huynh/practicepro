@@ -164,6 +164,22 @@ test.describe('in rehearsal, without sound', () => {
     await step(page, -1); expect(await now(page)).toBeLessThan(seen[4]);
     await inApp(page, 'setViewOnly(false)'); await expect(page.locator('#playBtn')).toBeVisible();
   });
+  test('choosing the track in view only lights up its part', async ({ page }) => {
+    await start(page); await page.evaluate(() => PP.ls.set('myPart', 'S'));
+    const p = await stored(page, EXAMPLE), [a, b] = p.tracks;
+    await openSong(page, song({ tracks: [{ ...a, label: 'Soprano', parts: ['S'] }, { ...b, label: 'Tenor', parts: ['T'] }] }));
+    await inApp(page, 'setViewOnly(true)');
+    const btn = page.locator('#viewRow #trackBtn'), part = () => inApp(page, 'practicePart()');
+    await expect(btn).toBeVisible(); expect(await part()).toBe('S');
+    await step(page, 1); await step(page, 1); const at = await now(page);
+    await btn.click(); await page.getByRole('button', { name: 'Tenor' }).click();
+    await expect.poll(part).toBe('T');
+    expect(await inApp(page, 'viewSrc && audio.paused')).toBe(true); await expect.poll(() => now(page)).toBeCloseTo(at, -2);
+    const other = await inApp(page, `[...document.querySelectorAll('[data-parts]:not(.dot)')].filter(e => e.dataset.parts).map(e => [e.dataset.parts.includes('T'), e.classList.contains('other')])`);
+    expect(other.length).toBeGreaterThan(0); for (const [mine, dim] of other) expect(dim).toBe(!mine);
+    // Back with the audio, the button is in the player again and the choice stays.
+    await inApp(page, 'setViewOnly(false)'); await expect(page.locator('.prog #trackBtn')).toBeVisible(); expect(await part()).toBe('T');
+  });
   test('view only works when the audio is not on the device', async ({ page }) => {
     await start(page);
     await page.evaluate(async id => { const p = await PP.idb.get('pieces', id); for (const t of p.tracks) await PP.idb.del('media', t.id); PP.ls.set('viewOnly', true); }, EXAMPLE);

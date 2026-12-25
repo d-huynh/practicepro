@@ -33,7 +33,8 @@ function renderVoiceBtn() {
   const name = cur ? (pc.length && pc[0] !== 'P' ? pc.map(c => c === 'F' ? tx('All') : partShort(c)).join('+').slice(0, 5) : cur.label.slice(0, 4)) : '♪';
   const tb = $('#trackBtn'), many = !videoOnly() && sources().length > 1;
   if (tb) {   // track button: one tap to the list of tracks
-    tb.hidden = !many; tb.textContent = '♪ ' + (cur?.label || name);
+    tb.hidden = !many;   // the short name is for View only's row on a phone
+    tb.replaceChildren(h('span', { class: 'tb-long' }, '♪ ' + (cur?.label || name)), h('span', { class: 'tb-short' }, name));
     tb.setAttribute('aria-label', tx('Track: {track}. Change', { track: cur?.label || '' }));
   }
   // With the track button showing, the playback button shows the verse, or a settings icon.
@@ -71,7 +72,7 @@ function applyBarSkin() {
     cr.prepend($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#recBtn'), $('#ffBtn'), $('#fwdBtn'), cr.querySelector('.ctlgap'));
     cr.append($('#trackBtn'), $('#voiceBtn'), $('#speedSel'), $('#undoIco'), $('#loopBtn'));
   }
-  if (viewOn()) $('#viewRow').append($('#skinBtn'));   // View only has its own row; the options button goes along
+  if (viewOn()) { $('#vAudio').after($('#trackBtn')); $('#viewRow').append($('#skinBtn')); }   // View only has its own row; the track (whose part lights up) and the options go along
   navMarks(); navSoon();   // the section buttons have another size and another bar to line up with
 }
 function skinPreview(large: boolean) {

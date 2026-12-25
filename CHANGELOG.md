@@ -7,6 +7,7 @@ The newest changes are on top.
 **Added**
 
 - To try out: practice bar by bar, also where the editor set no point. Choose **Highlight the bar** or **Follow the bars** in Settings, under Scrolling, then tap any bar to play from there. The times are estimated, and the score's bars must have been found in the editor.
+- In **View only**, choose the track with the button next to the headphones, so that your part lights up. The recording isn't needed.
 
 ## December 24, 2026
 
