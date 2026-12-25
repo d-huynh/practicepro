@@ -81,16 +81,19 @@ test('the message on top of the library changes the real settings and starts fol
   await expect(page.locator('#news-scrollDriftFrom')).toBeHidden();
   await page.locator('#news-scrollAlong').check(); await page.locator('#news-scrollDrift').check();
   await page.locator('#news-scrollDriftFrom').fill('50');
-  await expect(page.locator('#news-fadeFrom')).toHaveCount(0); await body.getByRole('radio', { name: 'Smart' }).click();
-  await expect(page.locator('#news-fadeFrom')).toHaveValue('30'); await page.locator('#news-fadeFrom').fill('50');
+  await body.getByRole('radio', { name: 'Smart' }).click(); await expect(body.locator('[id$=fadeFrom]')).toHaveCount(0);
   await body.getByRole('radio', { name: 'Fast' }).click();
-  expect(await kept(page)).toMatchObject({ newSystem: '"smart"', fadeFrom: '50', scrollAlong: 'true', scrollDrift: 'true', scrollDriftFrom: '50', scrollMsX: '200' });
+  expect(await kept(page)).toMatchObject({ newSystem: '"smart"', scrollAlong: 'true', scrollDrift: 'true', scrollDriftFrom: '50', scrollMsX: '200' });
   await expect(body).not.toContainText('Vertical');
   // Settings shows the same values, and a change there shows in the message.
   await page.locator('#settingsBtn').click();
   await expect(page.locator('#opt-scrollDrift')).toBeChecked(); await expect(page.locator('#opt-scrollDriftFrom')).toHaveValue('50');
   // The two speeds have sliders under Advanced (right = faster); the buttons follow the horizontal one.
   await page.locator('#sheet details.adv summary').click(); const x = page.locator('#opt-scrollMsX');
+  // So are the settings of the fade, for the choices that use them.
+  const fade = page.locator('#sheet details.adv').locator('#opt-fadeFrom, .fadeset'), to = name => page.locator('#sheet .nextsys').getByRole('radio', { name, exact: true }).click();
+  await expect(page.locator('#sheet .fadeset')).toHaveCount(2); await expect(fade).toHaveCount(3); await page.locator('#opt-fadeFrom').fill('50'); expect((await kept(page)).fadeFrom).toBe('50');
+  await to('Always fade'); await expect(fade).toHaveCount(2); await to('Scroll'); await expect(fade).toHaveCount(0); await to('Smart');
   await expect(x).toHaveValue('900'); await x.fill('500');
   await expect(page.locator('.speedx [aria-selected=true]')).toHaveCount(0);
   await page.locator('#sheet .speedx').getByRole('radio', { name: 'Normal' }).click(); await expect(x).toHaveValue('720');

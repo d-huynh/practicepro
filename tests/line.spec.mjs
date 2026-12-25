@@ -64,8 +64,8 @@ for (const [name, set] of [['scrolling along', { scrollAlong: true }], ['driftin
   expect(Math.abs(between(seen, 2100, 2800)[0].r[1][0])).toBeLessThan(0.03);   // there when the system begins
 });
 test('it has fade settings of its own, and who had chosen it before keeps it', async ({ page }) => {
-  await open(page); await inApp(page, 'sourceSheet(true)'); const box = page.locator('#sheetPanel');
-  await box.locator(`#opt-fadeMove`).fill('40'); await expect(box.locator('.nextsys')).toContainText('continuous view');
+  await open(page); await inApp(page, 'settingsSheet()'); await page.locator('#sheet details.adv summary').click();
+  await page.locator('#opt-fadeMove').fill('40'); await inApp(page, 'sourceSheet(true)'); const box = page.locator('#sheetPanel'); await expect(box.locator('.nextsys')).toContainText('continuous view');
   expect(await page.evaluate(() => [PP.ls.get('line.fadeMove'), PP.ls.get('fadeMove')])).toEqual([40, 15]);
   await page.locator('#opt-lineView').uncheck(); await expect(strips(page)).toHaveCount(0); await expect(box.locator('.nextsys')).not.toContainText('continuous view');
   await page.evaluate(() => { localStorage.setItem('pp.newSystem', '"line"'); localStorage.setItem('pp.settingsV', '3'); }); await page.reload();

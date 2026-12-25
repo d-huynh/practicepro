@@ -10,8 +10,7 @@
   import Sideways from './Sideways.svelte';
   import { now, refresh } from './state.svelte';
   let { compact, children }: { compact?: boolean; children?: Snippet } = $props();
-  // Continuous view is on, and the open score (if any) can show in it.
-  const line = $derived(now(() => ls.get('lineView') && (!piece || hasSystems(isPages() ? piece.score : piece.alt?.score))));
+  const line = $derived(now(lineShown));
   const items = $derived<[string, string][]>([['off', tx('Off')], ['needed', compact ? tx('When needed') : tx('Only when needed')], ['center', compact ? tx('Centered') : tx('Center each point')]]);
 </script>
 <div class="field"><span class="lbl2">{compact ? tx('Follow the music') : tx('Score scrolling')}</span>
@@ -22,7 +21,7 @@
 {#if now(() => !piece || isPages() || compPages())}
   <!-- Up and down (scroll or fade), then sideways, next to each other (Dan 2026-12-24). -->
   {#if !compact}<LineView />{/if}
-  {#key line}<NextSystem {line} />{/key}
+  <NextSystem {line} />
   <Speed k="scrollMsY" />
   <Speed />
   <FollowAgain />

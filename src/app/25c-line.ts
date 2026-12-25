@@ -19,6 +19,8 @@ interface Line { sc: Score; box: HTMLElement; strips: Strip[]; up: number; down:
 const lines = new Map<HTMLElement, Line>();   // by pane content (scoreEl, compEl)
 const lineOn = (sc: Score | null | undefined) => mode === 'practice' && ls.get('lineView') && isSheet(sc) && !videoOnly() && hasSystems(sc);
 const hasSystems = (sc: Score | null | undefined) => Object.values(sc?.systems || {}).some(l => l.some(sy => sy.staves?.length));
+// Whether the settings are about continuous view: it is on, and the open score (if any) can show in it.
+const lineShown = (): boolean => ls.get('lineView') && (!piece || hasSystems(isPages() ? piece.score : piece.alt?.score));
 const lineIn = (box: HTMLElement) => { const l = lines.get(box === main ? scoreEl : compEl); return l && (box === main ? scoreEl : compEl).classList.contains('oneline') ? l : null; };
 const isLine = (root: HTMLElement) => root.classList.contains('oneline');
 const LINE_AT = 0.33;   // the spot of the view (0 = left edge) that stays when the size changes
