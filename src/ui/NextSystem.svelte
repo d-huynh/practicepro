@@ -1,5 +1,5 @@
 <!-- Experiment (Dan 2026-12-24 and 25): how the score gets to the next system while practicing, and every setting of the fade.
-     pre: start of the ids, as in ScrollOpt.svelte. short: without the settings of the fade itself (the message in the library). -->
+     pre: start of the ids, as in ScrollOpt.svelte. short: without the numbers of Smart and the fade (the message in the library). -->
 <script lang="ts">
   import Range from './Range.svelte';
   import Segment from './Segment.svelte';
@@ -25,7 +25,7 @@
   <Segment class="wrap" label={tx('To the next system (trying out)')} {items} value={how} onpick={v => { set('newSystem', v); syncLine(); }} />
   <span class="muted small">{about[how]}</span>
   {#if how === 'line' && unknown}<span class="small">{tx('The systems of this score aren’t known yet, so it shows as pages. Find them in Edit › Systems.')}</span>{/if}
-  {#if how === 'smart'}{@render slide('fadeFrom', tx('Fade when the page moves back to the left by more than'), 5, 100, 5, tx('{n}% of the screen', { n: get('fadeFrom') }))}{/if}
+  {#if how === 'smart' && !short}{@render slide('fadeFrom', tx('Fade when the page moves back to the left by more than'), 5, 100, 5, tx('{n}% of the screen', { n: get('fadeFrom') }))}{/if}
 </div>
 {#if (how === 'smart' || how === 'fade') && !short}
   {#each halves as x (x.k)}
