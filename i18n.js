@@ -1134,6 +1134,7 @@ const S = {
   'Estimate time for bars (trying out)': { de: 'Zeiten für Takte schätzen (Test)', uk: 'Оцінювати час тактів (тест)' },
   'Highlight the bar': { de: 'Takt hervorheben', uk: 'Підсвічувати такт' },
   'The bar being played lights up': { de: 'Der gerade gespielte Takt leuchtet auf', uk: 'Такт, що звучить, підсвічується' },
+  'The bar being played lights up, in scores whose bars were found in Edit': { de: 'Der gespielte Takt leuchtet auf, in Noten, deren Takte unter „Bearbeiten“ gefunden wurden', uk: 'Такт, що звучить, підсвічується в нотах, де такти знайдено в редагуванні' },
   'Follow the bars': { de: 'Den Takten folgen', uk: 'Стежити за тактами' },
   'The score scrolls bar by bar instead of point by point': { de: 'Die Noten scrollen Takt für Takt statt Punkt für Punkt', uk: 'Ноти прокручуються такт за тактом, а не від точки до точки' },
   'With either one on, tap a bar to play from there. The times are estimated from the points around it.': { de: 'Ist eins davon an, spielt ein Tippen auf einen Takt ab dort. Die Zeiten sind aus den Punkten ringsum geschätzt.', uk: 'Якщо щось із цього ввімкнено, торкніться такту, щоб грати звідти. Час оцінюється за точками поруч.' },

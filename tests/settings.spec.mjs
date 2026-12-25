@@ -81,13 +81,15 @@ test('the message on top of the library changes the real settings and starts fol
   await expect(page.locator('#news-scrollDriftFrom')).toBeHidden();
   await page.locator('#news-scrollAlong').check(); await page.locator('#news-scrollDrift').check();
   await page.locator('#news-scrollDriftFrom').fill('50');
-  await body.getByRole('radio', { name: 'Smart' }).click(); await expect(body.locator('[id$=fadeFrom]')).toHaveCount(0);
+  await body.getByRole('radio', { name: 'Smart' }).click(); await expect(body.locator('[id$=fadeFrom], [id$=followAgain]')).toHaveCount(0);   // only in Settings
   await body.getByRole('radio', { name: 'Fast' }).click();
   expect(await kept(page)).toMatchObject({ newSystem: '"smart"', scrollAlong: 'true', scrollDrift: 'true', scrollDriftFrom: '50', scrollMsX: '200' });
   await expect(body).not.toContainText('Vertical');
+  await expect(page.locator('#news-barLit')).not.toBeChecked(); await page.locator('#news-barLit').check(); expect((await kept(page)).barLit).toBe('true');
   // Settings shows the same values, and a change there shows in the message.
   await page.locator('#settingsBtn').click();
-  await expect(page.locator('#opt-scrollDrift')).toBeChecked(); await expect(page.locator('#opt-scrollDriftFrom')).toHaveValue('50');
+  await expect(page.locator('#opt-scrollDrift')).toBeChecked(); await expect(page.locator('#opt-scrollDriftFrom')).toHaveValue('50'); await expect(page.locator('#opt-barLit')).toBeChecked();
+  await expect(page.locator('#opt-fadeFrom')).toHaveValue('30'); await expect(page.locator('#opt-followAgain')).toHaveValue('1000');
   // The two speeds have sliders under Advanced (right = faster); the buttons follow the horizontal one.
   await page.locator('#sheet details.adv summary').click(); const x = page.locator('#opt-scrollMsX');
   // So are the settings of the fade, for the choices that use them.
