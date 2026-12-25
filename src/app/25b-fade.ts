@@ -3,7 +3,7 @@
 // line), so scrolling by hand and zooming stay as they are.
 // - 'scroll' (default): it scrolls.
 // - 'smart': a short way back to the left scrolls, one longer than fadeFrom (percent of the view's width) fades, and so
-//   does a way up or down of more than a screen.
+//   does a way up or down of more than a screen, unless the two systems are close together (nearBy).
 // - 'fade': it always fades. A move within a system stays a scroll, unless it is a long one (after scrolling by hand).
 // - 'line': one long line without a next system to get to (25c-line.ts).
 // The fade itself, all settings to experiment with: fadeOutAt / fadeInAt = when the old system starts to fade out and the
@@ -14,12 +14,20 @@ const FADE_KEYS = ['fadeFrom', 'fadeOutAt', 'fadeInAt', 'fadeOutMs', 'fadeInMs',
 const fadesOn = () => ['smart', 'fade'].includes(ls.get('newSystem'));
 function newSystem(box: HTMLElement, el: HTMLElement, pt: number[], v: any, to: { top: number; left: number }) {
   // Measured from where the view is now: it may have moved along with the music.
-  if (ls.get('newSystem') === 'smart') return box.scrollLeft - to.left > box.clientWidth * ls.get('fadeFrom') / 100 || Math.abs(to.top - box.scrollTop) > box.clientHeight;
+  if (ls.get('newSystem') === 'smart') return box.scrollLeft - to.left > box.clientWidth * ls.get('fadeFrom') / 100 || (Math.abs(to.top - box.scrollTop) > box.clientHeight && !nearBy(box, el, pt, v));
   if (Math.abs(to.top - v.top) > box.clientHeight * 0.25 || v.left - to.left > box.clientWidth * 0.25) return true;
   if (v.pk == null) return false;
   const [page, at] = v.pk.split(':'), was: any = { page: +page, pt: at.split(',').map(Number) }, now: any = { page: +el.dataset.p!, pt };
   const sc = box === main ? piece.score : piece.alt?.score;
   return !(was.pt[0] < pt[0] ? laterOnSystem(was, now, sc) : laterOnSystem(now, was, sc)) && !(was.page === now.page && Math.abs(was.pt[1] - pt[1]) < 0.04);
+}
+// Up and down, the way between two systems counts, not only the view's: from the end of one page to the start of the next
+// the view goes a whole screen or more (it keeps to the pages' margins), but the systems stand close together.
+function nearBy(box: HTMLElement, el: HTMLElement, pt: number[], v: any) {
+  if (v.pk == null) return false;
+  const [n, at] = v.pk.split(':'), was = at.split(',').map(Number), pg = pageAt(box === main ? scoreEl : compEl, n, was); if (!pg) return false;
+  const y = (p: HTMLElement, q: number[]) => { const r = p.getBoundingClientRect(); return r.top + q[1] * r.height; };
+  return Math.abs(y(el, pt) - y(pg, was)) <= box.clientHeight * 1.5;
 }
 const fadeEase = (how: string, p: number) => how === 'in' ? p * p : how === 'out' ? 1 - (1 - p) ** 2 : how === 'both' ? p * p * (3 - 2 * p) : p;
 // How far a system is moved at the far end of its fade.
