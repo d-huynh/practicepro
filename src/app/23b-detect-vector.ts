@@ -203,7 +203,9 @@ function vectorSystems(p: VPage, x0: number, x1: number) {
   // Barlines set as signs of a music font.
   for (const g of p.glyphs) { const c = g.ch.codePointAt(0) || 0; if (c >= 0xe030 && c <= 0xe03b && g.b > g.t) vs.push({ at: (g.l + g.r) / 2, a: g.t, b: g.b, th: Math.min(4, g.r - g.l) }); }
   const { staves, used } = vectorStaves(p, hs, x0, x1), words = vectorWords(p.glyphs).filter(w => w.r > x0 && w.l < x1);
-  if (!staves.length) return { systems: [], words };
+  // Short level strokes: between two syllables one is a hyphen (23d-read-lyrics); most programs draw it instead of typing it.
+  const dashes = [...hs.map(l => ({ l: l.a, r: l.b, t: l.at - l.th / 2, b: l.at + l.th / 2 })), ...p.boxes].filter(b => b.r - b.l < 40 && b.b - b.t < 8 && b.r - b.l > b.b - b.t);
+  if (!staves.length) return { systems: [], words, dashes };
   // Staves are one system when an upright line runs from one to the next: at their left end or a barline through both.
   const joined = (A: any, B: any) => vs.some(v => v.a <= A.b + A.sp * 0.3 && v.b >= B.t - B.sp * 0.3 && v.at >= Math.min(A.lx, B.lx) - A.sp * 3 && v.at <= Math.max(A.rx, B.rx) + A.sp);
   const systems: any[][] = [];
@@ -223,7 +225,7 @@ function vectorSystems(p: VPage, x0: number, x1: number) {
   const plain = words.filter(w => !systems.some(sy => sy.some(st => st.lyr?.some((l: any) => l.words.includes(w)))));
   vectorCuts(systems, [...ink, ...plain]);
   for (const sys of systems) sys[0].edges = vectorBars(sys, vs, [...p.boxes, ...music]);
-  return { systems, words };
+  return { systems, words, dashes };
 }
 // Where the lines of held notes beside a row of words (l to r) end: [left, right], or null without any. After the last word
 // one starts close by; before the first word it comes from the system above, so it starts where the music does, or is
@@ -334,14 +336,14 @@ function vectorBars(sys: any[], vs: VLine[], heads: VBox[]) {
   return barEdges(bars.map(g => g.x), mid(sys.map(A => A.lx)), mid(sys.map(A => A.rx)), sp, Math.min(...sys.map(A => A.cx)));
 }
 // What a page's own data gives, inside its margins; picture = the page is (mostly) a scan or photo.
-interface VectorFound { systems: any[][]; words: VWord[]; picture: boolean; pdf: boolean }
+interface VectorFound { systems: any[][]; words: VWord[]; dashes: VBox[]; W: number; H: number; picture: boolean; pdf: boolean }
 const vecCache = new Map<string, VectorFound>();
 async function vectorOf(n: number): Promise<VectorFound> {
-  const e = pdfDoc?.find((t: any) => +t.pg.dataset.p === n); if (!e) return { systems: [], words: [], picture: true, pdf: false };
+  const e = pdfDoc?.find((t: any) => +t.pg.dataset.p === n); if (!e) return { systems: [], words: [], dashes: [], W: 0, H: 0, picture: true, pdf: false };
   const c = cropOf(piece.score, n), k = [piece.id, e.key, n, c.l, c.r].join(':'), old = vecCache.get(k); if (old) return old;
-  let v: VectorFound = { systems: [], words: [], picture: false, pdf: true };
+  let v: VectorFound = { systems: [], words: [], dashes: [], W: 0, H: 0, picture: false, pdf: true };
   // A PDF whose drawing can't be read still has its picture.
-  try { const p = await readVectors(await e.doc.getPage(e.n)); v = { ...vectorSystems(p, c.l * p.W, c.r * p.W), picture: p.picture > 0.5, pdf: true }; } catch (err) { console.warn('vector detection', err); }
+  try { const p = await readVectors(await e.doc.getPage(e.n)); v = { ...vectorSystems(p, c.l * p.W, c.r * p.W), W: p.W, H: p.H, picture: p.picture > 0.5, pdf: true }; } catch (err) { console.warn('vector detection', err); }
   vecCache.set(k, v); return v;
 }
 /* One result out of both: the PDF's own data first, the picture for what it lacks (Dan 2026-12-24). Per system:

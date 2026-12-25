@@ -1237,3 +1237,10 @@ body:has(#pieceView.learn.ctls:not([hidden])) #toast { margin-bottom: 60px; }
 .cmplay .ly { fill: none; stroke: var(--c); stroke-width: 1; } .cmplay .word { fill: var(--c); fill-opacity: .25; }
 .cmplay .lab { fill: var(--c); font: 700 24px system-ui, sans-serif; }
 .cmpkey { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; white-space: nowrap; } .cmpkey::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+/* Read lyrics (experimental): the words of the PDF per voice, above the page */
+.readout { max-height: 34vh; overflow-y: auto; padding: 6px 2px 2px; line-height: 1.4; user-select: text; -webkit-user-select: text; }
+.readout p { margin: 4px 0; } .readrow { display: flex; gap: 10px; padding: 3px 0; } .readrow > b { flex: none; min-width: 4.2em; color: var(--muted); font-weight: 600; } .readline { display: block; }
+.readrow.left { border-top: 1px dashed var(--line); margin-top: 4px; } .readrow.left > b { max-width: 7em; }
+.readlay { position: absolute; inset: 0; z-index: 6; mix-blend-mode: multiply; }
+.readsys { position: absolute; padding: 0; background: none; border: 1.5px dashed transparent; border-radius: 6px; cursor: pointer; } .readsys:is(:hover, :focus-visible) { border-color: var(--line); } .readsys[aria-pressed=true] { border-color: var(--accent); }
+.readbox { position: absolute; background: var(--hl); opacity: .35; border-radius: 3px; pointer-events: none; }

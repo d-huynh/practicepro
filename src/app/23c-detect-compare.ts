@@ -11,6 +11,7 @@ async function comparePage(n: number): Promise<PageCompare | null> {
   return { W: img.W, H: img.H, vector: V.systems, image: img.systems, final: combineSystems(V, img.systems), words: V.words.length, picture: V.picture, pdf: V.pdf };
 }
 function openCompare() {
+  closeRead();
   setTab(null); cmpPages = new Map(); cmpView = 'final';
   const tab = (v: CompareView, label: string) => h('button', { type: 'button', role: 'tab', 'data-v': v, onclick: () => { cmpView = v; renderCompare(); } }, label);
   const bar = h('div', { id: 'cmpBar', class: 'cmpbar' },
