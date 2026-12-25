@@ -279,6 +279,9 @@ function lySecs(sy: StaffSystem, k: any, l: WordLine, c: Crop) {
   return out;
 }
 const lyAll = (sy: StaffSystem) => [...(sy.ly || []).map((l: WordLine, j: number) => ({ l, k: '', j })), ...sy.staves.flatMap((s: Staff, k: LineOwner) => (s.ly || []).map((l: WordLine, j: number) => ({ l, k, j })))].sort((a, b) => a.l.y - b.l.y);
+// Show › Color all lyrics: one stripe per voice that sings a section, the highest voice on top;
+// words for everyone have one color of their own (four stripes on most lines would be too busy).
+const lyStripes = (p: Parts) => { const v = normParts(p) === 'SATB' ? ['All'] : [...normParts(p)]; return `linear-gradient(${v.map((c, i) => `var(--ly${c}) ${(i / v.length * 100).toFixed(2)}% ${((i + 1) / v.length * 100).toFixed(2)}%`).join(',')})`; };
 const lyPN = (p: Parts) => p === 'SATB' ? tx('All') : p ? partsLabel(p) : '?';
 // Every line of words the singer sings at the current point (Dan 2026-12-22): one per place in the system (above, between
 // or under the staves) and voices, so a line for S+A and one for S alone both light up; of several verses, the current one.
@@ -405,6 +408,9 @@ function syncPdfBar() {
   main.classList.toggle('stedit', st);
   // Systems › Show: labels that are switched off (the Bar tab always shows its numbers).
   for (const k of ['clef', 'lyr', 'bars']) main.classList.toggle('sthide-' + k, st && !stShow(k) && !(k === 'bars' && staffTab === 'bar') && !(k === 'lyr' && staffTab === 'lyrics'));
+  // Dan 2026-12-25: the staves' boxes can be hidden and all words colored by voice, in the tabs that have the Show button.
+  main.classList.toggle('sthide-staff', st && staffTab !== 'page' && !stShow('staff'));
+  main.classList.toggle('lyrfill', st && staffTab !== 'page' && ls.get('lyrFill'));
   // Dan 2026-12-23: the staves are only a faint background while something else is edited.
   main.classList.toggle('stfaint', st && staffTab !== 'systems');
   main.classList.toggle('lyronly', lyricsTab());   // Lyrics: only the boxes of words can be picked
@@ -425,7 +431,8 @@ function syncDetectBtn() {
 }
 let ctxRaf = 0;
 main.addEventListener('scroll', () => { if (ctxRaf || !ctxOn()) return; ctxRaf = requestAnimationFrame(() => { ctxRaf = 0; if (piece) { updatePointCtx(); placeLySel(); } }); }, { passive: true });
-// Systems › Show: 'clef' (staff labels), 'lyr' (labels of the lines of text), 'bars' (bar numbers); on unless switched off.
+// Systems › Show: 'clef' (staff labels), 'lyr' (labels of the lines of text), 'bars' (bar numbers), 'staff' (the staves'
+// colored boxes); on unless switched off.
 const stShow = (k: string) => !!ls.get('stShow.' + k);
 // Systems › Show › System handles (remembered on this device): every staff shows its handles, not only the picked one.
 const stHandles = () => ls.get('stHandles');
@@ -536,6 +543,7 @@ function renderStaves() {
         // which sit outside the box (top and bottom, apart sideways) so they don't crowd the lines next to it.
         // Each section shows who sings it (chips at its left end); the picked line's chips open its parts.
         pg.append(h('div', { class: 'lyline' + (k === '' ? ' all' : '') + (sel ? ' sel' : '') + (secs.some(x => !x.ps) ? ' noparts' : ''), ...a, 'aria-label': sel ? null : lbl + ' · ' + secs.map(x => lyPN(x.ps)).join(' | '), style: lyBox(l, pg, x0, x1) },
+          ...secs.filter(x => normParts(x.ps)).map(x => h('div', { class: 'lyfill', 'aria-hidden': 'true', style: `left:${at(x.a)};width:${((x.b - x.a) / w * 100).toFixed(2)}%;background:${lyStripes(x.ps)}` })),
           ...secs.filter(x => !sel || x.i).map(x => h('button', { class: 'lyps' + (x.auto ? ' auto' : '') + (x.ps ? '' : ' none') + (x.ps && x.ps !== 'SATB' ? ' p' + x.ps : ''), type: 'button', ...a, 'data-sec': x.i, 'aria-label': tx('Sung by {parts}. Tap to change.', { parts: lyPN(x.ps) }), style: sel ? `left:${at(x.a)}` : x.i || x0 < c.l + 0.06 ? `left:calc(${at(x.a)} + 3px)` : 'right:calc(100% + 3px)' }, lyPN(x.ps) + (l.v?.length && !x.i ? ' · ' + tx('V{n}', { n: l.v.join(',') }) : ''))),
           ...secs.slice(1).map(x => sel ? h('button', { type: 'button', class: 'lysplit', ...a, 'data-sp': x.i - 1, style: `left:${at(x.a)}`, 'aria-label': tx('Where the parts change: drag sideways') }) : h('span', { class: 'lydiv', style: `left:${at(x.a)}` })),
           // Split: the part whose voices are being picked.
@@ -1151,9 +1159,10 @@ $('#stDetectBtn').onclick = (e: UiEvent) => {
 };
 // The Bar tab always shows bar numbers and has no use for handles.
 $('#stShowBtn').onclick = (e: UiEvent) => {
-  const bar = staffTab === 'bar', label = (k: string, l: string) => [l, () => { ls.set('stShow.' + k, !stShow(k)); renderStaves(); }, stShow(k), true];
+  const bar = staffTab === 'bar', lyr = lyricsTab(), label = (k: string, l: string) => [l, () => { ls.set('stShow.' + k, !stShow(k)); renderStaves(); }, stShow(k), true];
   const times = [tx('Estimated bar times'), () => { ls.set('barTimes', !barTimesOn()); renderDots(); }, barTimesOn(), true];
-  toolMenu(e.currentTarget as HTMLButtonElement, [...(bar ? [times] : []), label('clef', tx('Staff labels')), label('lyr', tx('Lyrics labels')),
+  const fill = [tx('Color all lyrics by voice'), () => { ls.set('lyrFill', !ls.get('lyrFill')); syncPdfBar(); }, ls.get('lyrFill'), true], boxes = label('staff', tx('Staff highlights'));
+  toolMenu(e.currentTarget as HTMLButtonElement, lyr ? [fill, boxes] : [...(bar ? [times] : []), fill, boxes, label('clef', tx('Staff labels')), label('lyr', tx('Lyrics labels')),
     ...(bar ? [] : [label('bars', tx('Bar numbers')), times, [tx('System handles'), () => { ls.set('stHandles', !stHandles()); renderStaves(); }, stHandles(), true]])], tx('Choose what to show on the pages.'));
 };
 // Page › the list of pages with their locks; a tap jumps there.

@@ -874,6 +874,22 @@ test.describe('the voice picker', () => {
     l = await line(); expect(l.x0).toBeGreaterThan(was.x0 + .08); expect(l.x1 - l.x0).toBeCloseTo(.6, 2); expect(l.sp[0].x - l.x0).toBeCloseTo(.4, 2);
     await page.locator('#ptUndoBtn').click(); expect((await line()).x0).toBe(was.x0); await expect(page.locator('.lyline.sel')).toHaveCount(0);
   });
+  test('Show colors all lyrics by voice and hides the staves’ boxes', async ({ page }) => {
+    await start(page); await openExample(page); await page.locator('#editBtn').click();
+    await inApp(page, `isLyrics() && switchView()`);
+    await expect.poll(() => inApp(page, `isPages() && !!document.querySelector('.page')`)).toBe(true);
+    await page.locator('#ctxLyrBtn').click();
+    await inApp(page, `(piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: .16, h: .06, ly: [{ y: .23, h: .015, sp: [{ x: .6, ps: 'S' }] }] }, { c: 'ba', p: 'TB', y: .27, h: .06, ly: [{ y: .34, h: .015, ps: 'T' }] }], ly: [{ y: .25, h: .015 }] }] }, renderStaves())`);
+    const fills = page.locator('.lyfill:visible'), box = () => page.evaluate(() => getComputedStyle(document.querySelector('.staff'), '::before').opacity);
+    const choose = async name => { await page.locator('#stShowBtn').click(); await page.getByRole('menuitemcheckbox', { name }).click(); await inApp(page, 'closeToolMenu()'); };
+    await expect(fills).toHaveCount(0); expect(await box()).not.toBe('0');
+    await choose('Color all lyrics by voice'); await expect(fills).toHaveCount(4);   // the split line has two parts
+    await choose('Staff highlights'); expect(await box()).toBe('0');
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    await inApp(page, `setTab('systems')`); await expect(fills).toHaveCount(4); expect(await box()).toBe('0');
+    await inApp(page, `setTab('page')`); await expect(fills).toHaveCount(0); expect(await box()).not.toBe('0');   // no Show button there
+    await inApp(page, `setTab('lyrics')`); await choose('Color all lyrics by voice'); await choose('Staff highlights'); await expect(fills).toHaveCount(0); expect(await box()).not.toBe('0');
+  });
   test('the picked box keeps its label and handles in view', async ({ page }) => {
     await start(page); await openExample(page); await page.locator('#editBtn').click();
     await inApp(page, `(isLyrics() && switchView(), setTab('lyrics'))`);
