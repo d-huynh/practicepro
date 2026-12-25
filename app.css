@@ -438,19 +438,18 @@ button.lyps { pointer-events: auto; cursor: pointer; }
    (light-mode) accent --pa and a highlight --ph that shows on white. Settings > Look > Score highlight:
    Highlighter (default: highlight-colour bands) or Tinted (staff band in a light accent tint, next dot in highlight). */
 /* --pg-hl: each scheme's bright light-mode highlight, kept in dark mode (the darker dark-mode --hl looks muddy on white). */
-.page { --pa: var(--pt-ink, var(--accent)); --ph: var(--pg-hl, var(--hl)); }
-:root[data-hlstyle="tint"] .staffhl { background: color-mix(in srgb, var(--pa) 14%, transparent); }
+/* --bc, --bm: the band's color and how much of it, shared by the staff and the words so that both look the same (Dan 2026-12-25). */
+.page { --pa: var(--pt-ink, var(--accent)); --ph: var(--pg-hl, var(--hl)); --bc: var(--ph); --bm: 45%; }
+:root[data-hlstyle="tint"] .page { --bc: var(--pa); --bm: 14%; }
 :root[data-hlstyle="tint"] .practicing .dot::after { background: var(--ph); box-shadow: 0 0 0 2px var(--pa); }
 /* Singer's staff (Follow my staff): a pale band in the theme's highlight with an accent bar at the left edge.
    Multiplied onto the page, so notes and text stay true black (Dan, option 4). */
-.staffhl { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; border-radius: 4px; background: color-mix(in srgb, var(--ph) 45%, transparent); mix-blend-mode: multiply; }
-/* Practice: the printed line of words for the verse being sung (Detect's lyric lines). Lighter than the staff, so the
-   notes draw the eye first (Dan 2026-12-24). --ly-mix (themes.css) is set per scheme: pale highlights need more of it to
-   look equally strong on white. The preview in Edit keeps the stronger tint: no staff is lit there.
+.staffhl { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; border-radius: 4px; background: color-mix(in srgb, var(--bc) var(--bm), transparent); mix-blend-mode: multiply; }
+/* Practice: the printed line of words for the verse being sung (Detect's lyric lines), in the same color as the
+   staff. The preview in Edit has a stronger tint: no staff is lit there.
    An opaque tint with darken, not multiply: where two highlights meet, the stronger one shows instead of both added up. */
-.lyhl { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; --lc: color-mix(in srgb, var(--ph) var(--ly-mix, 27%), #fff); background: linear-gradient(to bottom, #fff 0%, var(--lc) 24%, var(--lc) 76%, #fff 100%); mix-blend-mode: darken; }
-.lyhl.ptlit { --ly-mix: 60%; }
-:root[data-hlstyle="tint"] .lyhl:not(.ptlit) { --lc: color-mix(in srgb, var(--pa) 9%, #fff); }
+.lyhl { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; --lc: color-mix(in srgb, var(--bc) var(--bm), #fff); background: linear-gradient(to bottom, #fff 0%, var(--lc) 24%, var(--lc) 76%, #fff 100%); mix-blend-mode: darken; }
+.lyhl.ptlit { --bc: var(--ph); --bm: 60%; }
 /* A small solid triangle on the line, its tip at the start of the word at the current point (--tx, set by the app). */
 .lyhl.tri::after { content: ""; position: absolute; left: calc(var(--tx) - 10px); top: 50%; transform: translateY(-50%); border-left: 9px solid var(--pa); border-top: 6px solid transparent; border-bottom: 6px solid transparent; }
 .ptghost.lytri { width: 0; height: 0; margin: -6px 0 0 -10px; border: 0; border-radius: 0; background: none; box-shadow: none; border-left: 9px solid color-mix(in srgb, var(--pa) 70%, transparent); border-top: 6px solid transparent; border-bottom: 6px solid transparent; mix-blend-mode: multiply; }

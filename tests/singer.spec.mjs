@@ -430,7 +430,7 @@ test.describe('preparing a song', () => {
     expect(await lit(7200)).toEqual([[36, true]]);
     expect(await lit(9700)).toEqual([[64, true], [85, false]]);
   });
-  test('the staff’s highlight stops at the words, and the words are lit more lightly in every color scheme', async ({ page }) => {
+  test('the staff’s highlight stops at the words, and the words are lit in the same color in every color scheme', async ({ page }) => {
     await start(page); await page.evaluate(() => PP.ls.set('myPart', 'S')); await openExample(page);
     // Two verses inside the staff's box, under its lines.
     const put = ly => inApp(page, `(${(b => { piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SATB', y: 0.35, h: 0.1, l: [0.02, 0.02], ly: b }] }] }; }).toString()})(${JSON.stringify(ly)}), seekTo(5300), highlight(true)`);
@@ -454,16 +454,17 @@ test.describe('preparing a song', () => {
       }, png.toString('base64'));
     })();
     expect(darkest).toBeLessThan(4);
-    // How far each tint is from white paper (alpha times the color's distance).
-    const strength = () => page.evaluate(() => ['.staffhl', '.lyhl'].map(s => {
+    // Each tint as it looks on white paper.
+    const tints = () => page.evaluate(() => ['.staffhl', '.lyhl'].map(s => {
       const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), st = getComputedStyle(document.querySelector('#score ' + s));
       c.fillStyle = '#fff'; c.fillRect(0, 0, 1, 1); c.fillStyle = s === '.lyhl' ? st.backgroundImage.match(/color\([^)]*\)|rgba?\([^)]*\)/g).find(x => x !== 'rgb(255, 255, 255)') : st.backgroundColor; c.fillRect(0, 0, 1, 1);
-      return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3).reduce((n, v) => n + 255 - v, 0);
+      return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3);
     }));
     for (const scheme of ['vespers', 'evergreen', 'rubric', 'nocturne']) for (const tint of [false, true]) {
       await page.evaluate(([s, t]) => { const r = document.documentElement; r.dataset.scheme = s; if (t) r.dataset.hlstyle = 'tint'; else delete r.dataset.hlstyle; }, [scheme, tint]);
-      const [staff, words] = await strength();
-      expect(words, scheme).toBeGreaterThan(8); expect(words, scheme).toBeLessThan(staff * 0.75);
+      const [staff, words] = await tints();
+      expect(Math.min(...staff), scheme).toBeLessThan(245);
+      staff.forEach((v, i) => expect(Math.abs(v - words[i]), scheme).toBeLessThanOrEqual(2));
     }
   });
   test('words for other voices light up from the point where they start', async ({ page }) => {
