@@ -131,7 +131,7 @@ function navRender() {
   if (!tabs.hidden) navSecs.forEach((x: any, k: any) => tabs.append(navBtn(k, 'navtab' + (x.t == null ? ' untimed' : ''), x.short)));
   document.querySelectorAll<HTMLElement>('.navmap').forEach(e => e.remove()); document.querySelectorAll<HTMLElement>('.pane.hasmap, .cpane.hasmap').forEach(e => e.classList.remove('hasmap'));
   const src = navSrc();
-  if (show && (learnOn ? ls.get('learnMap') : navOn('map'))) {   // full screen has its own button for it
+  if (show && navOn('map') && (!learnOn || ls.get('learnMap'))) {   // full screen has a button to show it
     const m = h('nav', { class: 'navmap', 'aria-label': tx('Sections') });
     navSecs.forEach((x: any, k: any) => { const b = navBtn(k, 'navmap-b', x.name); b.style.flexGrow = String(x.lines.length || 1); m.append(b); });
     const pane = src?.pane || main.parentNode; pane.append(m); pane.classList.add('hasmap');
