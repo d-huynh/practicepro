@@ -154,7 +154,7 @@ function renderBarTimes() {
     const small = p.small, most = small ? 1 : 3;   // a page on a phone
     p.els.push(h('button', { type: 'button', class: 'btime ' + cls + (small ? ' small' : '') + (ts.some(o => o.off) ? ' far' : ''), 'aria-label': label + (note ? '. ' + note : ''), title: note || label,
       style: pos,
-      onclick: (e: UiEvent) => { e.stopPropagation(); lastUserScroll = 0; seekTo(ts[0].t); highlight(true); if (note) toast(note, 5000); } },
+      onclick: (e: UiEvent) => { e.stopPropagation(); lastUserScroll = 0; seekTo(ts[0].t); holdView(); highlight(true); if (note) toast(note, 5000); } },
       before + (cls === 'est' ? '~' : '') + ts.slice(0, most).map(o => fmt(o.t, true)).join(' · ') + (ts.length > most ? ' +' + (ts.length - most) : '')));
   };
   const under = (n: number, y: number, x: number) => { const st = systemAt(sc, n, y, x)?.staves; return st?.length ? staffLines(st[st.length - 1], x)[1] : y + 0.012; };
