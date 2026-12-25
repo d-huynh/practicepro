@@ -1,18 +1,19 @@
 /* ---------- Fading to the next system (experimental, Dan 2026-12-24 and 25) ---------- */
-// newSystem: how follow-along gets to another system in practice. The page is the normal one (except in a
-// line), so scrolling by hand and zooming stay as they are.
+// newSystem: how follow-along gets to another system in practice. The page is the normal one, so scrolling by hand and zooming stay as they are.
 // - 'scroll' (default): it scrolls.
 // - 'smart': a short way back to the left scrolls, one longer than fadeFrom (percent of the view's width) fades, and so
 //   does a way up or down of more than a screen, unless the two systems are close together (nearBy).
 // - 'fade': it always fades. A move within a system stays a scroll, unless it is a long one (after scrolling by hand).
-// - 'line': one long line without a next system to get to (25c-line.ts).
+// Continuous view (25c-line.ts) has the same choices and settings of its own, under names that start with 'line.'.
 // The fade itself, all settings to experiment with: fadeOutAt / fadeInAt = when the old system starts to fade out and the
 // new one to fade in, in ms from the moment the new system starts in the music (below 0 = before it); fadeOutMs / fadeInMs
 // = how long each takes; fadeOutDir / fadeInDir = where the old one goes and where the new one comes from; fadeMove = how
 // far, in percent of the view; fadeOutEase / fadeInEase.
 const FADE_KEYS = ['fadeFrom', 'fadeOutAt', 'fadeInAt', 'fadeOutMs', 'fadeInMs', 'fadeOutDir', 'fadeInDir', 'fadeMove', 'fadeOutEase', 'fadeInEase'];
-const fadesOn = () => ['smart', 'fade'].includes(ls.get('newSystem'));
+const fadeOpt = (box: HTMLElement, k: string) => ls.get((lineIn(box) ? 'line.' : '') + k);
+const fadesOn = (box: HTMLElement) => !!lineIn(box) || ['smart', 'fade'].includes(ls.get('newSystem'));
 function newSystem(box: HTMLElement, el: HTMLElement, pt: number[], v: any, to: { top: number; left: number }) {
+  const line = lineIn(box); if (line) return lineFades(line, box, el, v, to);
   // Measured from where the view is now: it may have moved along with the music.
   if (ls.get('newSystem') === 'smart') return box.scrollLeft - to.left > box.clientWidth * ls.get('fadeFrom') / 100 || (Math.abs(to.top - box.scrollTop) > box.clientHeight && !nearBy(box, el, pt, v));
   if (Math.abs(to.top - v.top) > box.clientHeight * 0.25 || v.left - to.left > box.clientWidth * 0.25) return true;
@@ -32,7 +33,7 @@ function nearBy(box: HTMLElement, el: HTMLElement, pt: number[], v: any) {
 const fadeEase = (how: string, p: number) => how === 'in' ? p * p : how === 'out' ? 1 - (1 - p) ** 2 : how === 'both' ? p * p * (3 - 2 * p) : p;
 // How far a system is moved at the far end of its fade.
 function fadeShift(box: HTMLElement, dir: string, back: boolean) {
-  const f = stillMotion() ? 0 : ls.get('fadeMove') / 100, x = f * box.clientWidth, y = f * box.clientHeight * (back ? -1 : 1);   // going back in the song: the other way up and down
+  const f = stillMotion() ? 0 : fadeOpt(box, 'fadeMove') / 100, x = f * box.clientWidth * (back && lineIn(box) ? -1 : 1), y = f * box.clientHeight * (back ? -1 : 1);   // going back in the song: the other way round
   return dir === 'left' ? [-x, 0] : dir === 'right' ? [x, 0] : dir === 'up' ? [0, -y] : dir === 'down' ? [0, y] : [0, 0];
 }
 function fadeLook(pages: HTMLElement[], o: number, [x, y]: number[], k: number) {
@@ -43,17 +44,17 @@ function pagesInView(box: HTMLElement) {
   const m = box.getBoundingClientRect(); return [...box.querySelectorAll<HTMLElement>('.page')].filter(p => { const r = p.getBoundingClientRect(); return r.bottom > m.top && r.top < m.bottom; });
 }
 // How long before its due time a fade starts, and how long after it is over, in ms.
-function fadeSpan() {
-  const o = ls.get('fadeOutAt'), i = ls.get('fadeInAt'); return [Math.max(0, -Math.min(o, i)), Math.max(0, o + ls.get('fadeOutMs'), i + ls.get('fadeInMs'))];
+function fadeSpan(box: HTMLElement) {
+  const get = (k: string) => fadeOpt(box, k), o = get('fadeOutAt'), i = get('fadeInAt'); return [Math.max(0, -Math.min(o, i)), Math.max(0, o + get('fadeOutMs'), i + get('fadeInMs'))];
 }
 // due: when the new system starts in the music, on the clock of performance.now().
 function turnTo(box: HTMLElement, top: number, left: number, due = performance.now()) {
   const v = restOf(box); stopView(v); v.top = top; v.left = left; rests.set(box, v);
   if (document.hidden) return putView(box, v, top, left);
-  const back = top < box.scrollTop - 4, outBy = fadeShift(box, ls.get('fadeOutDir'), back), inBy = fadeShift(box, ls.get('fadeInDir'), back);
-  const outEase = ls.get('fadeOutEase'), inEase = ls.get('fadeInEase'), msOut = ls.get('fadeOutMs'), msIn = ls.get('fadeInMs');
+  const back = lineIn(box) ? left < box.scrollLeft : top < box.scrollTop - 4, outBy = fadeShift(box, fadeOpt(box, 'fadeOutDir'), back), inBy = fadeShift(box, fadeOpt(box, 'fadeInDir'), back);
+  const outEase = fadeOpt(box, 'fadeOutEase'), inEase = fadeOpt(box, 'fadeInEase'), msOut = fadeOpt(box, 'fadeOutMs'), msIn = fadeOpt(box, 'fadeInMs');
   // Too late for the start (a jump, or two systems close together): both move, so they keep their distance.
-  const at = [ls.get('fadeOutAt'), ls.get('fadeInAt')], late = Math.max(0, performance.now() - due - Math.min(...at)), out0 = due + at[0] + late, in0 = due + at[1] + late;
+  const at = [fadeOpt(box, 'fadeOutAt'), fadeOpt(box, 'fadeInAt')], late = Math.max(0, performance.now() - due - Math.min(...at)), out0 = due + at[0] + late, in0 = due + at[1] + late;
   // Only the pages in view: each fades on its white .pclip, so the paper itself doesn't flash.
   let pages = pagesInView(box), snap: HTMLElement | null = null;
   v.show = () => { fadeClear(pages); pages = []; snap?.remove(); snap = null; };

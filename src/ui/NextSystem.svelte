@@ -1,32 +1,31 @@
 <!-- Experiment (Dan 2026-12-24 and 25): how the score gets to the next system while practicing, and every setting of the fade.
-     pre: start of the ids, as in ScrollOpt.svelte. short: without the settings of the fade itself (the message in the library). -->
+     line: the same for continuous view, which has settings of its own. pre: start of the ids, as in ScrollOpt.svelte. short: without the settings of the fade itself (the message in the library). -->
 <script lang="ts">
   import Range from './Range.svelte';
   import Segment from './Segment.svelte';
   import { now, refresh } from './state.svelte';
-  let { pre = 'opt-', short }: { pre?: string; short?: boolean } = $props();
-  const get = (k: string) => now(() => ls.get(k)), set = (k: string, v: unknown) => { ls.set(k, v); refresh(); };
-  const items: [string, string][] = [['scroll', tx('Scroll')], ['smart', tx('Smart')], ['fade', tx('Always fade')], ['line', tx('Continuous horizontal scrolling')]];
+  let { pre = 'opt-', short, line }: { pre?: string; short?: boolean; line?: boolean } = $props();
+  const name = (k: string) => (line ? 'line.' : '') + k;
+  const get = (k: string) => now(() => ls.get(name(k))), set = (k: string, v: unknown) => { ls.set(name(k), v); refresh(); };
+  const items: [string, string][] = [['scroll', tx('Scroll')], ['smart', tx('Smart')], ['fade', tx('Always fade')]];
+  const title = $derived(line ? tx('To the next system in continuous view') : tx('To the next system (trying out)'));
   const how = $derived(get('newSystem'));
-  const about: Record<string, string> = { scroll: tx('The score scrolls to every new system.'), smart: tx('Short ways scroll, long ones fade.'), fade: tx('The music fades out and in again at every new system.'),
-    line: tx('Continuous horizontal scrolling: one system fits on the screen, all systems stand side by side, and the music moves along sideways. Edit still shows the pages.') };
-  const unknown = $derived(now(() => !!piece && [piece.score, piece.alt?.score].some(sc => isSheet(sc) && !hasSystems(sc))));
+  const about: Record<string, string> = { scroll: tx('The score scrolls to every new system.'), smart: tx('Short ways scroll, long ones fade.'), fade: tx('The music fades out and in again at every new system.') };
   const sec = (ms: number) => (Math.abs(ms) / 1000).toLocaleString(PPI.locale, { maximumFractionDigits: 2 });
   const when = (ms: number) => ms < 0 ? tx('{n} s before', { n: sec(ms) }) : ms > 0 ? tx('{n} s after', { n: sec(ms) }) : tx('When it starts');
   const eases: [string, string][] = [['none', tx('Even')], ['in', tx('Slow start')], ['out', tx('Slow end')], ['both', tx('Both')]];
   const halves: { k: string; title: string; dir: string; dirs: [string, string][] }[] = [
     { k: 'fadeOut', title: tx('Old system fades out'), dir: tx('Moves'), dirs: [['none', tx('Stays')], ['up', '↑'], ['down', '↓'], ['left', '←'], ['right', '→']] },
     { k: 'fadeIn', title: tx('New system fades in'), dir: tx('Comes from'), dirs: [['none', tx('Stays')], ['up', tx('above')], ['down', tx('below')], ['left', tx('left')], ['right', tx('right')]] }];
-  const reset = () => { PPS.reset(FADE_KEYS); refresh(); };
+  const reset = () => { PPS.reset(FADE_KEYS.map(name)); refresh(); };
 </script>
 {#snippet slide(k: string, label: string, min: number, max: number, step: number, text: string)}
   <div><label for={pre + k} class="small">{label}</label><Range id={pre + k} {min} {max} {step} value={get(k)} {text} width="9.5em" oninput={v => set(k, v)} /></div>
 {/snippet}
-<div class="field nextsys"><span class="lbl2">{tx('To the next system (trying out)')}</span>
-  <Segment class="wrap" label={tx('To the next system (trying out)')} {items} value={how} onpick={v => { set('newSystem', v); syncLine(); }} />
+<div class="field nextsys"><span class="lbl2">{title}</span>
+  <Segment class="wrap" label={title} {items} value={how} onpick={v => set('newSystem', v)} />
   <span class="muted small">{about[how]}</span>
-  {#if how === 'line' && unknown}<span class="small">{tx('The systems of this score aren’t known yet, so it shows as pages. Find them in Edit › Systems.')}</span>{/if}
-  {#if how === 'smart'}{@render slide('fadeFrom', tx('Fade when the page moves back to the left by more than'), 5, 100, 5, tx('{n}% of the screen', { n: get('fadeFrom') }))}{/if}
+  {#if how === 'smart'}{@render slide('fadeFrom', line ? tx('Fade when the way there is longer than') : tx('Fade when the page moves back to the left by more than'), 5, 100, 5, tx('{n}% of the screen', { n: get('fadeFrom') }))}{/if}
 </div>
 {#if (how === 'smart' || how === 'fade') && !short}
   {#each halves as x (x.k)}

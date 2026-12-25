@@ -4,6 +4,7 @@
   import Follow from './Follow.svelte';
   import Group from './Group.svelte';
   import SectionNav from './SectionNav.svelte';
+  import LineView from './LineView.svelte';
   import Show from './Show.svelte';
   import Skin from './Skin.svelte';
   import Tap from './Tap.svelte';
@@ -18,7 +19,7 @@
 <!-- Order: track, verses, then the view (Show + follow the music), then the player and the sections. -->
 <Group><TrackList />{#if vn > 1}<Verses {vn} label={tx('Verses')} mine />{/if}</Group>
 {#if full || now(() => piece.score)}
-  <Group title={tx('View')}>{#if full}<Show />{/if}{#if now(() => piece.score)}<Follow compact />{/if}</Group>
+  <Group title={tx('View')}>{#if full}<Show /><LineView />{/if}{#if now(() => piece.score)}<Follow compact />{/if}</Group>
 {/if}
 {#if (full && !view) || tap}<Group title={tx('Player')}>{#if full && !view}<Skin />{/if}{#if tap}<Tap />{/if}</Group>{/if}
 {#if practice}<SectionNav />{/if}

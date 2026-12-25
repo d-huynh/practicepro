@@ -4,7 +4,7 @@ import { test, expect, start, inApp, stored, openSong, EXAMPLE } from './helpers
 const PTS = [[0, 0.3, 0.2], [2000, 0.5, 0.25], [4000, 0.5, 0.3]];
 const sys = { staves: [{ c: 'tr', p: 'SA', y: 0.17, h: 0.05 }, { c: 'ba', p: 'TB', y: 0.24, h: 0.05 }], bars: [0.1, 0.5, 0.9] };
 async function open(page, more = {}) {
-  await start(page); if (more.line) await page.evaluate(() => PP.ls.set('newSystem', 'line'));
+  await start(page); if (more.line) await page.evaluate(() => PP.ls.set('lineView', true));
   const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s.kind !== 'lyrics'), text = [p.score, p.alt?.score].find(s => s.kind === 'lyrics');
   Object.assign(sc, { points: PTS.map(([, x, y], i) => ({ id: 'q' + i, page: 0, pt: [x, y] })), systems: { 0: [sys, { ...sys, bars: [0.1, 0.4, 0.9], staves: sys.staves.map(s => ({ ...s, y: s.y + 0.24 })) }] } });
   const anchors = PTS.map(([t, x, y], i) => ({ t, page: 0, pt: [x, y], pid: 'q' + i }));
@@ -30,7 +30,7 @@ test('a mouse drag moves the pages both ways and is no tap; a click still is', {
   await expect.poll(() => inApp(page, 'curIdx')).toBeGreaterThan(0);
 });
 test('while the mouse holds the score, follow-along waits', async ({ page }) => {
-  await open(page, { line: true }); await expect(page.locator('.oneline .strip')).toHaveCount(2);
+  await open(page, { line: true }); await expect(page.locator('.oneline .strip')).toHaveCount(2); await inApp(page, `(ls.set('follow', 'center'), 0)`);
   await page.locator('#playBtn').click(); await expect.poll(() => inApp(page, 'nowMs()')).toBeGreaterThan(300);
   await drag(page, '#scoreMain', -150, 0); const a = await at(page); expect(a[0]).toBeGreaterThan(100);
   await page.waitForTimeout(1500); expect(await at(page)).toEqual(a);   // longer than followAgain

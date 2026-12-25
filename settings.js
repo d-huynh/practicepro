@@ -16,7 +16,9 @@
     look: { scheme: 'rubric', themeMode: 'auto', shape: 'classic', hlStyle: 'deep', lyricRem: 1.5,
       hlStaff: 100, hlWords: 100, hlBar: 100, hlPos: 100, hlStaffEdge: 0, hlWordsEdge: 24, lyrSystem: true },
     layout: { layoutDefault: '', splitDir: '', splitSwap: false, splitPos: 0.5 },
-    scroll: { follow: 'needed', pageStop: true, scrollMsX: 380, scrollMsY: 380, followAgain: 1000, newSystem: 'scroll', fadeFrom: 30, fadeOutAt: 0, fadeInAt: 150, fadeOutMs: 150, fadeInMs: 250, fadeOutDir: 'up', fadeInDir: 'left', fadeMove: 15, fadeOutEase: 'in', fadeInEase: 'out', scrollAlong: false, scrollDrift: false, scrollDriftFrom: 30, scrollDriftPast: 40, barLit: false, barScroll: false, staffFollow: true },
+    scroll: { follow: 'needed', pageStop: true, scrollMsX: 380, scrollMsY: 380, followAgain: 1000, newSystem: 'scroll', fadeFrom: 30, fadeOutAt: 0, fadeInAt: 150, fadeOutMs: 150, fadeInMs: 250, fadeOutDir: 'up', fadeInDir: 'left', fadeMove: 15, fadeOutEase: 'in', fadeInEase: 'out', scrollAlong: false, scrollDrift: false, scrollDriftFrom: 30, scrollDriftPast: 40, barLit: false, barScroll: false, staffFollow: true,
+      // Continuous view, with its own way to the next system.
+      lineView: false, 'line.newSystem': 'fade', 'line.fadeFrom': 30, 'line.fadeOutAt': 0, 'line.fadeInAt': 150, 'line.fadeOutMs': 150, 'line.fadeInMs': 250, 'line.fadeOutDir': 'left', 'line.fadeInDir': 'right', 'line.fadeMove': 15, 'line.fadeOutEase': 'in', 'line.fadeInEase': 'out' },
     practice: { barSkin: 'large', tapMove: false, expandRepeats: true, showNotes: true, lastSec: 5,
       'nav.tabs': true, 'nav.map': false, 'nav.marks': true, 'nav.skip': false, 'nav.hold': true, 'nav.align': true, 'nav.lines': false, learnMap: false },
     edit: { offset: 150, ptShift: true, ptLit: true, ptPreview: true, ptPrevAll: false, stHandles: false, barTimes: false, 'stShow.clef': true, 'stShow.lyr': true, 'stShow.bars': true, 'stShow.staff': true, lyrFill: false },
@@ -40,7 +42,9 @@
       var how = read('newSystem');
       if (how === 'slide') set('newSystem', 'fade');
       if (how === 'fade') { set('fadeOutDir', 'none'); set('fadeInDir', 'none'); }
-    } }
+    } },
+    // "Continuous horizontal scrolling" was one of the ways to the next system; now it is a view of its own.
+    { to: 4, run: function () { if (read('newSystem') === 'line') { set('lineView', true); drop('newSystem'); } } }
   ];
 
   var DEF = {};

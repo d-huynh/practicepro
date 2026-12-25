@@ -22,22 +22,22 @@ test('the first start of this version keeps what people chose', { tag: '@key' },
   await put(page, { ...PERSONAL, settingsV: null, follow: 'center', pageStop: true, 'nav.map': true, 'nav.tabs': true, staffFollow: false, lyricSize: 4, scrollSpeed: 'slow' });
   await again(page);
   const s = await kept(page);
-  expect(s).toMatchObject({ settingsV: '3', scrollMsX: '700', scrollMsY: '700', follow: '"center"', 'nav.map': 'true', staffFollow: 'false', lyricRem: '2.05' });
+  expect(s).toMatchObject({ settingsV: '4', scrollMsX: '700', scrollMsY: '700', follow: '"center"', 'nav.map': 'true', staffFollow: 'false', lyricRem: '2.05' });
   for (const k of ['pageStop', 'nav.tabs', 'lyricSize', 'scrollSpeed']) expect(s[k]).toBeUndefined();
   for (const [k, v] of Object.entries(PERSONAL)) expect(JSON.parse(s[k]), k).toEqual(v);
 });
 
 test('a later version can reset a setting for everyone, once', async ({ page }) => {
   await start(page); await put(page, { ...PERSONAL, follow: 'off', scheme: 'vespers' });
-  const steps = [{ to: 3, reset: ['scheme'] }, { to: 4, reset: ['follow', 'myPart', 'playlists'] }];   // the last two are no settings
+  const steps = [{ to: 4, reset: ['scheme'] }, { to: 5, reset: ['follow', 'myPart', 'playlists'] }];   // the last two are no settings
   await page.evaluate(st => PPS.update(st), steps);
   let s = await kept(page);
-  expect(s.follow).toBeUndefined(); expect(s).toMatchObject({ scheme: '"vespers"', settingsV: '4' });
+  expect(s.follow).toBeUndefined(); expect(s).toMatchObject({ scheme: '"vespers"', settingsV: '5' });
   for (const [k, v] of Object.entries(PERSONAL)) expect(JSON.parse(s[k]), k).toEqual(v);
   await page.evaluate(st => { PP.ls.set('follow', 'off'); PPS.update(st); }, steps);
   s = await kept(page); expect(s.follow).toBe('"off"');
   // An older app version (after going back) leaves the number alone.
-  await again(page); expect((await kept(page)).settingsV).toBe('4');
+  await again(page); expect((await kept(page)).settingsV).toBe('5');
 });
 
 test('Settings resets one group or everything, with Undo', async ({ page }) => {

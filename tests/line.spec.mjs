@@ -1,11 +1,11 @@
-// Continuous horizontal scrolling (src/app/25c-line.ts): in practice the systems of a score stand side by side in one long line.
+// Continuous view (src/app/25c-line.ts): in practice the systems of a score stand side by side in one long line.
 import { test, expect, start, inApp, stored, openSong, EXAMPLE } from './helpers.mjs';
 
 // The example's score with two systems of two staves and one of a single staff, a point every second, and a repeat at the end.
 const sys = (y, two = true) => ({ staves: [{ c: 'tr', p: 'SA', y, h: 0.05 }, ...(two ? [{ c: 'ba', p: 'TB', y: y + 0.07, h: 0.05 }] : [])], bars: [0.1, 0.3, 0.5, 0.7, 0.9] });
 const PTS = [[0, 0.12, 0.2], [1000, 0.5, 0.2], [2000, 0.12, 0.44], [3000, 0.5, 0.44], [4000, 0.12, 0.7], [5000, 0.5, 0.7]];
 async function open(page, more = {}) {
-  await start(page); await page.evaluate(() => PP.ls.set('newSystem', 'line'));
+  await start(page); await page.evaluate(s => { for (const k in s) PP.ls.set(k, s[k]); }, { lineView: true, ...more.set }); delete more.set;
   const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s.kind !== 'lyrics'), text = [p.score, p.alt?.score].find(s => s.kind === 'lyrics');
   Object.assign(sc, { points: PTS.map(([, x, y], i) => ({ id: 'q' + i, page: 0, pt: [x, y] })), systems: { 0: [sys(0.17), sys(0.41), sys(0.68, false)] } });
   const at = i => ({ page: 0, pt: PTS[i].slice(1), pid: 'q' + i });
@@ -28,23 +28,48 @@ test('the systems stand side by side, each once, and fit the height', { tag: '@k
   await expect(page.locator('#score .pnum')).toHaveCount(6);
   await page.locator('#editBtn').click(); await expect(strips(page)).toHaveCount(3); await expect(page.locator('#score > .pclip:not(.strip)')).toHaveCount(0);
 });
-test('the line moves along with the music, also back at a repeat, and comes back after a finger moved it', async ({ page }) => {
-  await open(page); await expect(strips(page)).toHaveCount(3);
-  await inApp(page, `(window.seen = [], (function f() { seen.push([nowMs(), main.scrollLeft, main.scrollTop]); requestAnimationFrame(f); })(), 0)`);
+// Plays with a system twice as wide as the view; [time, where the view starts and ends in units of the view, opacity, system in front].
+async function watch(page, set, until) {
+  await open(page, { set }); await expect(strips(page)).toHaveCount(3);
+  await inApp(page, `(setZoom(2 * main.clientWidth / scoreEl.querySelector('.strip').offsetWidth), 0)`); await rests(page);
+  await inApp(page, `(window.seen = [], (function f() { const w = main.clientWidth, r = [...scoreEl.querySelectorAll('.strip')].map(e => { const b = e.getBoundingClientRect(), m = main.getBoundingClientRect(); return [(b.left - m.left) / w, (b.right - m.left) / w]; });
+    seen.push({ t: nowMs(), x: main.scrollLeft / w, y: main.scrollTop, r, o: Math.min(...[...scoreEl.querySelectorAll('.page')].map(e => +(e.style.opacity || 1))) }); requestAnimationFrame(f); })(), 0)`);
   await page.locator('#playBtn').click();
-  await expect.poll(() => inApp(page, 'nowMs()'), { timeout: 20000 }).toBeGreaterThan(5800);
-  const seen = (await page.evaluate(() => window.seen)).filter(x => x[0] > 1200 && x[0] < 5500);
-  expect(new Set(seen.map(x => x[2])).size).toBe(1);   // nothing up or down
-  expect(seen.every((x, i) => !i || x[1] >= seen[i - 1][1] - 1)).toBe(true);   // always onwards, over the ends of systems too
-  expect(new Set(seen.map(x => Math.round(x[1]))).size).toBeGreaterThan(20);   // in small steps
-  await expect.poll(() => inApp(page, 'nowMs()'), { timeout: 20000 }).toBeGreaterThan(8000);
-  const w = await inApp(page, 'main.clientWidth'); expect((await page.evaluate(() => window.seen)).some(x => x[0] > 7000 && x[1] < w)).toBe(true);   // the repeat
-  // It is there when the repeat begins, not on its way.
-  const back = (await page.evaluate(() => window.seen)).filter(x => x[0] >= 7000 && x[0] < 7300).map(x => x[1]); expect(Math.max(...back) - Math.min(...back)).toBeLessThan(w * 0.3);
-  // Scrolled by hand: it is left alone.
+  await expect.poll(() => inApp(page, 'nowMs()'), { timeout: 20000 }).toBeGreaterThan(until);
+  return page.evaluate(() => window.seen);
+}
+const between = (l, a, b) => l.filter(x => x.t >= a && x.t < b);
+const moves = l => new Set(l.map(x => x.x.toFixed(3))).size;
+test('the view rests, scrolls within a system up to its end, and fades to the start of the next one', { tag: '@key' }, async ({ page }) => {
+  const seen = await watch(page, {}, 7900);
+  expect(moves(between(seen, 300, 600))).toBe(1);   // it doesn't move along by itself
+  expect(moves(between(seen, 1050, 1900))).toBe(1);
+  for (const x of between(seen, 100, 2000)) expect(x.r[0][1]).toBeGreaterThan(0.98);   // not past the end of the first system
+  expect(Math.min(...between(seen, 100, 2000).map(x => x.o))).toBe(1);
+  expect(Math.min(...between(seen, 2000, 2400).map(x => x.o))).toBeLessThan(0.7);
+  const two = between(seen, 2600, 2700)[0]; expect(Math.abs(two.r[1][0])).toBeLessThan(0.02); expect(two.o).toBe(1);
+  expect(Math.min(...between(seen, 7000, 7400).map(x => x.o))).toBeLessThan(0.7);   // back at the repeat
+  expect(Math.abs(between(seen, 7600, 7900)[0].x)).toBeLessThan(0.02);
+  expect(new Set(seen.map(x => Math.round(x.y))).size).toBe(1);   // nothing up or down
+  // Scrolled by hand: it is left alone for a moment.
   await inApp(page, `(main.dispatchEvent(new Event('touchmove')), main.scrollLeft = 900, 0)`); const x = await inApp(page, 'main.scrollLeft');
   await page.waitForTimeout(400); expect(await inApp(page, 'main.scrollLeft')).toBe(x);
-  await expect.poll(() => spot(page, 0), { timeout: 5000 }).toBeGreaterThan(-0.7);   // a second later it follows again
+});
+for (const [name, set] of [['scrolling along', { scrollAlong: true }], ['drifting', { scrollDrift: true }]]) test(`${name} goes to the end of the system; the next one can scroll in`, async ({ page }) => {
+  const seen = await watch(page, { ...set, 'line.newSystem': 'scroll' }, 2900), before = between(seen, 1000, 1990);
+  for (const x of before) if (x.t < 1500) expect(x.r[0][1]).toBeGreaterThan(0.98);
+  expect(moves(before)).toBeGreaterThan(8);
+  expect(Math.abs(Math.min(...between(seen, 1300, 1700).map(x => x.r[0][1])) - 1)).toBeLessThan(set.scrollAlong ? 0.5 : 1.1);
+  expect(Math.min(...seen.map(x => x.o))).toBe(1);   // no fade
+  expect(Math.abs(between(seen, 2100, 2800)[0].r[1][0])).toBeLessThan(0.03);   // there when the system begins
+});
+test('it has fade settings of its own, and who had chosen it before keeps it', async ({ page }) => {
+  await open(page); await inApp(page, 'sourceSheet(true)'); const box = page.locator('#sheetPanel');
+  await box.locator(`#opt-fadeMove`).fill('40'); await expect(box.locator('.nextsys')).toContainText('continuous view');
+  expect(await page.evaluate(() => [PP.ls.get('line.fadeMove'), PP.ls.get('fadeMove')])).toEqual([40, 15]);
+  await page.locator('#opt-lineView').uncheck(); await expect(strips(page)).toHaveCount(0); await expect(box.locator('.nextsys')).not.toContainText('continuous view');
+  await page.evaluate(() => { localStorage.setItem('pp.newSystem', '"line"'); localStorage.setItem('pp.settingsV', '3'); }); await page.reload();
+  await page.waitForFunction(() => window.PP?.ls); expect(await page.evaluate(() => ['lineView', 'newSystem', 'line.newSystem'].map(k => PP.ls.get(k)))).toEqual([true, 'scroll', 'fade']);
 });
 test('a tap in the line plays from there, and the zoom of the pages stays its own', async ({ page }) => {
   await open(page); await expect(strips(page)).toHaveCount(3);
@@ -56,8 +81,8 @@ test('a tap in the line plays from there, and the zoom of the pages stays its ow
   await rests(page); const at = await spot(page, 2); expect(at).toBeGreaterThan(0); expect(at).toBeLessThan(0.75);
   const w = b.width; await inApp(page, '(setZoom(1.5), 0)'); expect((await page.locator('.strip').nth(1).boundingBox()).width / w).toBeCloseTo(1.5, 1);
   expect(await inApp(page, 'piece.zoom')).toBe(1);
-  await inApp(page, `(ls.set('newSystem', 'scroll'), syncLine(), 0)`); await expect(strips(page)).toHaveCount(0); expect(await inApp(page, 'zoom')).toBe(1);
-  await inApp(page, `(ls.set('newSystem', 'line'), syncLine(), 0)`); await expect(strips(page)).toHaveCount(3); expect(await inApp(page, 'zoom')).toBe(1.5);
+  await inApp(page, `(ls.set('lineView', false), syncLine(), 0)`); await expect(strips(page)).toHaveCount(0); expect(await inApp(page, 'zoom')).toBe(1);
+  await inApp(page, `(ls.set('lineView', true), syncLine(), 0)`); await expect(strips(page)).toHaveCount(3); expect(await inApp(page, 'zoom')).toBe(1.5);
 });
 test('it works beside the text, and with View only', async ({ page }) => {
   await open(page, { split: true }); await expect(page.locator('#score .strip, #comp .strip')).toHaveCount(3);
@@ -74,5 +99,5 @@ test('a score without known systems shows its pages, and the settings say why', 
   await open(page); await expect(strips(page)).toHaveCount(3);
   await page.evaluate(async id => { const p = await PP.idb.get('pieces', id); delete p.score.systems; await PP.idb.put('pieces', p); await PP.openPiece(id); }, EXAMPLE);
   await expect(page.locator('#score > .pclip')).toHaveCount(1); await expect(strips(page)).toHaveCount(0);
-  await inApp(page, 'sourceSheet(true)'); await expect(page.locator('#sheetPanel .nextsys')).toContainText('aren’t known yet');
+  await inApp(page, 'sourceSheet(true)'); await expect(page.locator('#sheetPanel .lineview')).toContainText('aren’t known yet');
 });
