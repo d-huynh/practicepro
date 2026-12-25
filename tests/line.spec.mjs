@@ -41,7 +41,7 @@ async function watch(page, set, until) {
 const between = (l, a, b) => l.filter(x => x.t >= a && x.t < b);
 const moves = l => new Set(l.map(x => x.x.toFixed(3))).size;
 test('the view rests, scrolls within a system up to its end, and fades to the start of the next one', { tag: '@key' }, async ({ page }) => {
-  const seen = await watch(page, {}, 7900);
+  const seen = await watch(page, { 'line.newSystem': 'fade' }, 7900);
   expect(moves(between(seen, 300, 600))).toBe(1);   // it doesn't move along by itself
   expect(moves(between(seen, 1050, 1900))).toBe(1);
   for (const x of between(seen, 100, 2000)) expect(x.r[0][1]).toBeGreaterThan(0.98);   // not past the end of the first system
@@ -56,7 +56,7 @@ test('the view rests, scrolls within a system up to its end, and fades to the st
   await page.waitForTimeout(400); expect(await inApp(page, 'main.scrollLeft')).toBe(x);
 });
 test('a fade ends before the scroll to a point soon after it starts', async ({ page }) => {
-  const seen = await watch(page, { scrollMsX: 700 }, 3200);
+  const seen = await watch(page, { scrollMsX: 700, 'line.newSystem': 'fade' }, 3200);
   expect(Math.min(...between(seen, 2000, 2400).map(x => x.o))).toBeLessThan(0.7);
   expect(between(seen, 2300, 3000).every(x => x.r[1][0] < 0.02)).toBe(true);   // it never scrolls through the first system
 });
@@ -70,6 +70,7 @@ for (const [name, set] of [['scrolling along', { scrollAlong: true }], ['driftin
 });
 test('it has fade settings of its own, and who had chosen it before keeps it', async ({ page }) => {
   await open(page); await inApp(page, 'settingsSheet()'); await page.locator('#sheet details.adv summary').click();
+  await expect(page.locator('#sheet .nextsys [aria-checked=true]')).toHaveText('Scroll'); await page.locator('#sheet .nextsys').getByRole('radio', { name: 'Always fade' }).click();
   await page.locator('#opt-fadeMove').fill('40'); await inApp(page, 'sourceSheet(true)'); const box = page.locator('#sheetPanel'); await expect(box.locator('.nextsys')).toContainText('continuous view');
   expect(await page.evaluate(() => [PP.ls.get('line.fadeMove'), PP.ls.get('fadeMove')])).toEqual([40, 5]);
   await page.locator('#opt-lineView').uncheck(); await expect(strips(page)).toHaveCount(0); await expect(box.locator('.nextsys')).not.toContainText('continuous view');

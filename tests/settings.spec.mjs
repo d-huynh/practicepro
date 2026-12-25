@@ -110,6 +110,15 @@ test('the message on top of the library changes the real settings and starts fol
   await expect(body).toBeVisible(); await again(page); await expect(news.locator('summary')).toBeVisible(); await expect(body).toBeHidden();
 });
 
+test('one tap goes to the recommended scrolling settings, with Undo', async ({ page }) => {
+  await start(page); await page.locator('#libNews summary').click();
+  const box = page.locator('#libNews .recommend'), btn = box.getByRole('button'); await expect(btn).toHaveCount(0);   // the defaults are the recommended ones
+  await page.evaluate(() => PP.ls.set('fadeMove', 30)); await page.locator('#libNews').getByRole('radio', { name: 'Fast' }).click(); await page.locator('#news-scrollDrift').check();
+  await btn.click(); let s = await kept(page); expect([s.fadeMove, s.scrollMsX, s.scrollDrift]).toEqual([undefined, undefined, 'true']);   // the rest stays
+  await expect(btn).toHaveText('Undo'); await btn.click(); s = await kept(page); expect([s.fadeMove, s.scrollMsX]).toEqual(['30', '200']);
+  await page.locator('#settingsBtn').click(); await page.locator('#sheet .recommend button').click(); await expect(btn).toHaveCount(0); expect((await kept(page)).fadeMove).toBeUndefined();
+});
+
 test('sideways and up/down scrolling keep their own speed', async ({ page }) => {
   await start(page);
   const r = await page.evaluate(() => window.__pp(`(async () => {

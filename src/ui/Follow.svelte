@@ -7,6 +7,7 @@
   import FollowAgain from './FollowAgain.svelte';
   import LineView from './LineView.svelte';
   import NextSystem from './NextSystem.svelte';
+  import Recommended from './Recommended.svelte';
   import Sideways from './Sideways.svelte';
   import { now, refresh } from './state.svelte';
   let { compact, children }: { compact?: boolean; children?: Snippet } = $props();
@@ -20,7 +21,7 @@
 <!-- For scores: with one open, and in Settings. -->
 {#if now(() => !piece || isPages() || compPages())}
   <!-- Up and down (scroll or fade), then sideways, next to each other (Dan 2026-12-24). -->
-  {#if !compact}<LineView />{/if}
+  {#if !compact}<Recommended /><LineView />{/if}
   <NextSystem {line} />
   <Speed k="scrollMsY" />
   <Speed />

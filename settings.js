@@ -18,7 +18,7 @@
     layout: { layoutDefault: '', splitDir: '', splitSwap: false, splitPos: 0.5 },
     scroll: { follow: 'needed', pageStop: true, scrollMsX: 700, scrollMsY: 700, followAgain: 700, newSystem: 'smart', fadeFrom: 20, fadeOutAt: 0, fadeInAt: 0, fadeOutMs: 200, fadeInMs: 300, fadeOutDir: 'none', fadeInDir: 'down', fadeMove: 5, fadeOutEase: 'none', fadeInEase: 'none', scrollAlong: false, scrollDrift: false, scrollDriftFrom: 30, scrollDriftPast: 40, barLit: false, barScroll: false, staffFollow: true,
       // Continuous view, with its own way to the next system.
-      lineView: false, 'line.newSystem': 'fade', 'line.fadeFrom': 30, 'line.fadeOutAt': 0, 'line.fadeInAt': 150, 'line.fadeOutMs': 150, 'line.fadeInMs': 250, 'line.fadeOutDir': 'left', 'line.fadeInDir': 'right', 'line.fadeMove': 15, 'line.fadeOutEase': 'in', 'line.fadeInEase': 'out' },
+      lineView: false, 'line.newSystem': 'scroll', 'line.fadeFrom': 30, 'line.fadeOutAt': 0, 'line.fadeInAt': 150, 'line.fadeOutMs': 150, 'line.fadeInMs': 250, 'line.fadeOutDir': 'left', 'line.fadeInDir': 'right', 'line.fadeMove': 15, 'line.fadeOutEase': 'in', 'line.fadeInEase': 'out' },
     practice: { barSkin: 'large', tapMove: false, expandRepeats: true, showNotes: true, lastSec: 5,
       'nav.tabs': true, 'nav.map': false, 'nav.marks': true, 'nav.skip': false, 'nav.hold': true, 'nav.align': true, 'nav.lines': false, learnMap: false },
     edit: { offset: 150, ptShift: true, ptLit: true, ptPreview: true, ptPrevAll: false, stHandles: false, barTimes: false, 'stShow.clef': true, 'stShow.lyr': true, 'stShow.bars': true, 'stShow.staff': true, lyrFill: false },

@@ -3,6 +3,7 @@
      Its controls are the real settings, so Settings and the playback sheet show the same values. -->
 <script lang="ts">
   import NextSystem from './NextSystem.svelte';
+  import Recommended from './Recommended.svelte';
   import ScrollOpt from './ScrollOpt.svelte';
   import Sideways from './Sideways.svelte';
   import Speed from './Speed.svelte';
@@ -10,6 +11,7 @@
 <summary>{tx('New experimental scrolling settings')}</summary>
 <div class="news-body">
   <span class="muted small">{tx('Try them out: they apply to all your songs. Scrolling along and drifting work while the music plays and the score is zoomed in.')}</span>
+  <Recommended />
   <NextSystem />
   <div class="field"><Sideways pre="news-" /></div>
   <Speed />
