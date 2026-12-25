@@ -34,6 +34,7 @@ function freeUnused(p: Piece) {
 async function openPiece(id: string) {
   const p = await idb.get('pieces', id); if (!p) return toast(tx('That piece is gone.'));
   await keepOld(p);
+  if (viewPos.piece !== p.id) viewPos = { piece: '', top: 0 };
   stopAudio(); piece = p; piece.anchors = (piece.anchors || []).sort((a, b) => a.t - b.t);
   if (piece.video) { piece.videos = getVideos(piece); delete piece.video; }
   if (autoTidy(() => PPF.splitVerses(piece) | (migrateSegs(piece) as any) | (migrateStaves(piece) as any) | (freeUnused(piece) as any))) idb.put('pieces', piece);

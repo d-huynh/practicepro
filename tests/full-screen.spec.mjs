@@ -54,3 +54,16 @@ test('View only and songs without audio get step buttons', async ({ page }) => {
   await expect(page.locator('#lnPlay')).toBeHidden(); await page.locator('#lnNext').click(); await page.locator('#lnNext').click();
   expect(await inApp(page, 'manSeg')).toBeGreaterThan(0);
 });
+test('Viewing options opens where it was left', async ({ page }) => {
+  await start(page); await openExample(page);
+  const top = () => page.locator('#sheetPanel').evaluate(e => e.scrollTop), open = () => page.locator('#skinBtn').click();
+  const close = () => page.locator('#sheetPanel .sheet-head button').evaluate(e => e.click());   // Playwright's own click scrolls the panel first
+  await open(); expect(await top()).toBe(0);
+  await page.locator('#sheetPanel').evaluate(e => { e.scrollTop = 150; }); await close();
+  await page.locator('#playBtn').click(); await page.locator('#playBtn').click();
+  await open(); expect(await top()).toBe(150); await page.goBack(); await expect(page.locator('#sheet')).toBeHidden();
+  await open(); expect(await top()).toBe(150); await close();
+  // Another sheet still opens at its top, and another song starts fresh.
+  await inApp(page, 'settingsSheet()'); expect(await top()).toBe(0); await close();
+  await inApp(page, "viewPos.piece = 'another song'"); await open(); expect(await top()).toBe(0);
+});

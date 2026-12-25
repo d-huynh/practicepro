@@ -164,16 +164,18 @@ function scoreMediaIds(sc: Score | null | undefined) { if (!sc) return []; if (s
 // Every sheet is a component of src/ui/ with its props. It is made when the sheet opens and taken away when it closes.
 let sheet: { view?: SheetView; c: Record<string, any> } | null = null;
 const sheetShows = (view: SheetView) => !!sheet && sheet.view === view;
-function clearSheet() { if (sheet) UI.unmount(sheet.c); sheet = null; $('#sheetPanel').textContent = ''; }
+// Viewing options opens where it was left, until another song is opened (Dan 2026-12-25).
+let viewPos = { piece: '', top: 0 };
+function clearSheet() { if (piece && sheetShows(UI.Playback)) viewPos = { piece: piece.id, top: $('#sheetPanel').scrollTop }; if (sheet) UI.unmount(sheet.c); sheet = null; $('#sheetPanel').textContent = ''; }
 function showSheet(title: string | (() => string), view?: SheetView, props: Record<string, unknown> = {}) {
   clearSheet(); const panel = $('#sheetPanel');
   sheet = { view, c: UI.mount(UI.Sheet, { target: panel, props: { title, view, props } }) }; UI.flushSync();
   if ($('#sheet').hidden && history.state?.pp !== 'sheet') navPush('sheet');
-  $('#sheet').hidden = false; panel.scrollTop = 0;
+  $('#sheet').hidden = false; panel.scrollTop = view === UI.Playback && piece?.id === viewPos.piece ? viewPos.top : 0;
 }
 // The same with ready-made elements (src/preview.js).
 function openSheet(title: string, ...content: (Node | null | undefined | false)[]) { showSheet(title); $('#sheetPanel').append(...content.filter(c => c != null && c !== false)); }
-function closeSheetNow() { $('#sheet').hidden = true; clearSheet(); pvStop(); renderNews(); if (piece?.fresh) { delete piece.fresh; savePiece(); } }
+function closeSheetNow() { clearSheet(); $('#sheet').hidden = true; pvStop(); renderNews(); if (piece?.fresh) { delete piece.fresh; savePiece(); } }
 // Closed by a button: also drop its back-button entry, unless another sheet opened right away (it reuses the entry).
 function closeSheet() { closeSheetNow(); setTimeout(() => { if ($('#sheet').hidden && history.state?.pp === 'sheet' && !histSkip) navBackTo(navD() - 1); }, 0); }
 // Back button (phones): one history entry for an open piece, one for an open sheet, so back steps out one level
