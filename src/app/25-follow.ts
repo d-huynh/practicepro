@@ -140,10 +140,15 @@ function laterOnSystem(c: Point, n: Point, sc: Score | null | undefined) {
 // they were scrolled. Only going somewhere (a seek, Prev/Next, a section, a view just opened) calls letFollow, which
 // allows it for a moment.
 const followOk = new Map();
-function letFollow(...boxes: undefined[]) { for (const b of boxes.length ? boxes : [main, compMain, $('#tpList')]) followOk.set(b, Date.now() + 400); }
+function letFollow(...boxes: undefined[]) { if (!boxes.length) heldAt = null; for (const b of boxes.length ? boxes : [main, compMain, $('#tpList')]) followOk.set(b, Date.now() + 400); }
 const viewHeld = (box = main) => !!piece && mode !== 'practice' && audio.paused && Date.now() > (followOk.get(box) || 0);
+// A tap on a time on the page itself (Dan 2026-12-25): what was tapped is in view already, and the last timed point can be
+// systems away from it. The score stays where it is until the music reaches another point, or someone goes elsewhere.
+let heldAt: number | null = null;   // curIdx while held
+function holdView() { dropView(main); heldAt = curIdx; }
 function follow(el: HTMLElement, horiz?: boolean, pt?: number[] | null, box = main, endX = null, band: Band | null = null) {
   if (ls.get('follow') === 'off' || viewHeld(box)) return;
+  if (box === main && heldAt != null && mode !== 'practice') { if (heldAt === curIdx) return; heldAt = null; }
   if (box === main && scoreEl.isContentEditable && scoreEl.contains(document.activeElement)) return;
   // Editing the page itself (Staves, Margins, Edit points): while paused the view stays where the editor put it
   // (a redraw on resize or focus change used to scroll it back to the current point, often the top of page 1).

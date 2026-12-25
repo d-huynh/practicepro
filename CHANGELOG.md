@@ -28,6 +28,7 @@ The newest changes are on top.
 
 **Fixed**
 
+- For editors: a tap on a bar's estimated time goes to that bar without scrolling the score away.
 - Songs without a recording no longer freeze the app in Safari.
 
 ## December 23, 2026

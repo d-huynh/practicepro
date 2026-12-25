@@ -223,6 +223,26 @@ test.describe('preparing a song', () => {
     expect(await inApp(page, `JSON.stringify(piece.anchors)`)).toBe(times);
     await page.locator('#doneBtn, #editBtn').first().click(); await expect(page.locator('.btime')).toHaveCount(0);
   });
+  test('a tap on a bar’s estimated time goes there without scrolling the score; the next point is followed again', async ({ page }) => {
+    await start(page); await openExample(page);
+    await page.locator('#editBtn').click();
+    // Two far apart points, with bars between them, on a page much taller than the view.
+    await inApp(page, `(() => { const pdf = [piece.score, piece.alt?.score].find(isSheet), sy = (y, n) => ({ staves: [{ y, h: .05, p: 'SATB' }], bars: [.1, .3, .5, .7, .9].slice(0, n) });
+      piece.score = { ...pdf, points: [[.12, .12], [.12, .92]].map((pt, i) => ({ id: 'q' + i, page: 0, pt })), systems: { 0: [.1, .3, .5, .7, .9].map((y, i) => sy(y, 5 - i % 2)) } };
+      piece.anchors = [[0, .12], [16000, .92]].map(([t, y], i) => ({ t, page: 0, pt: [.12, y], pid: 'q' + i })); piece.alt = null; piece.split = false; vCache = null; ls.set('barTimes', true); })()`);
+    await inApp(page, `renderScore()`); await inApp(page, `setTab('bar')`);
+    await inApp(page, `audio.play()`);
+    await page.locator('.btime.est').nth(8).evaluate(e => e.scrollIntoView({ block: 'center' }));
+    const top = () => inApp(page, 'main.scrollTop'), was = await top(); expect(was).toBeGreaterThan(100);
+    await page.locator('.btime.est').nth(8).click();
+    expect(await inApp(page, 'nowMs()')).toBeGreaterThan(5000);
+    await page.waitForTimeout(700); expect(Math.abs(await top() - was)).toBeLessThan(2);
+    await inApp(page, `highlight(true)`); await page.waitForTimeout(500); expect(Math.abs(await top() - was)).toBeLessThan(2);   // a redraw doesn't either
+    expect(await inApp(page, 'audio.paused')).toBe(false);
+    await inApp(page, `audio.currentTime = 15.8`); await expect.poll(top).toBeGreaterThan(was + 20);
+    // Going to a point the usual way still brings the score there.
+    await inApp(page, `seekTo(5)`); await expect.poll(top).toBeLessThan(was - 20);
+  });
   test('a key and a section on a bar; practice gets buttons for the sections', async ({ page }) => {
     await start(page); await openExample(page);
     // The score alone, without the sections of the text.
