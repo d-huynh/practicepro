@@ -76,10 +76,10 @@ test.describe('at home, with the audio', () => {
     expect(last(0)[1]).toBeLessThan(0.75);   // music past the next point shows before it comes
     expect(last(1)[2]).toBeLessThan(1.1);   // the end of the system is reached before the next one
   });
-  for (const how of ['fade', 'slide']) test(`the score can ${how} to the next system instead of scrolling`, async ({ page }) => {
+  for (const how of ['fade', 'slide']) test(`the score can ${how === 'fade' ? 'fade' : 'fade and move'} to the next system instead of scrolling`, async ({ page }) => {
     // Two points on the first system, the third on one far below.
     const pts = [[0, 0.125, 0.1], [1000, 0.5, 0.1], [2500, 0.13, 0.8]];
-    await start(page); await page.evaluate(h => PP.ls.set('newSystem', h), how);
+    await start(page); await page.evaluate(h => { PP.ls.set('newSystem', 'fade'); if (h === 'fade') { PP.ls.set('fadeOutDir', 'none'); PP.ls.set('fadeInDir', 'none'); } }, how);
     const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics');
     Object.assign(sc, { points: pts.map(([, x, y], i) => ({ id: 'q' + i, page: 0, pt: [x, y] })), systems: undefined });
     await openSong(page, { ...p, score: sc, alt: undefined, split: false, layoutChosen: true, vstate: undefined, zoom: 1, anchors: pts.map(([t, x, y], i) => ({ t, page: 0, pt: [x, y], pid: 'q' + i })) });
@@ -117,6 +117,38 @@ test.describe('at home, with the audio', () => {
     await inApp(page, `(main.scrollTop = 200, 0)`); const back = await tops(); expect(back[0]).toBeLessThan(10); expect(back[1]).toBe(back[0]);
     // Larger than the screen: it follows again.
     await inApp(page, `(setZoom(2), main.scrollTop = 0, 0)`); expect((await tops())[1]).toBeGreaterThan(100);
+  });
+  test('the fade can start before the new system, and blend the two', async ({ page }) => {
+    const pts = [[0, 0.13, 0.1], [3000, 0.13, 0.8]];
+    await start(page); await page.evaluate(() => { const s = { newSystem: 'fade', fadeOutAt: -1200, fadeInAt: -1000, fadeOutMs: 800, fadeInMs: 400 }; for (const k in s) PP.ls.set(k, s[k]); });
+    const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics');
+    Object.assign(sc, { points: pts.map(([, x, y], i) => ({ id: 'q' + i, page: 0, pt: [x, y] })), systems: undefined });
+    await openSong(page, { ...p, score: sc, alt: undefined, split: false, layoutChosen: true, vstate: undefined, zoom: 1, anchors: pts.map(([t, x, y], i) => ({ t, page: 0, pt: [x, y], pid: 'q' + i })) });
+    const wide = () => page.locator('.page[data-p="0"] canvas').evaluate(c => c.dataset.done ? c.width : 0);
+    await expect.poll(wide, { timeout: 15000 }).toBeGreaterThan(0); const w0 = await wide();
+    await inApp(page, '(setZoom(2), 0)'); await expect.poll(wide, { timeout: 15000 }).toBeGreaterThan(w0 * 1.3);
+    await inApp(page, '(lastUserScroll = 0, highlight(true), 0)');
+    const rests = () => inApp(page, `(v => !!v?.pk && !v.anim)(rests.get(main))`); await expect.poll(rests).toBe(true);
+    await inApp(page, `(window.seen = [], (function f() { seen.push([curIdx, Math.round(main.scrollTop), !!document.querySelector('.fadesnap canvas')]); requestAnimationFrame(f); })(), 0)`);
+    await page.locator('#playBtn').click(); await expect.poll(() => now(page), { timeout: 20000 }).toBeGreaterThan(3600); await inApp(page, '(audio.pause(), 0)');
+    const seen = await page.evaluate(() => window.seen), top = seen.at(-1)[1];
+    expect(top).toBeGreaterThan(seen[0][1]);
+    expect(seen.some(x => x[0] === 0 && x[1] === top)).toBe(true);   // there while the first point is still the current one
+    expect(seen.some(x => x[2])).toBe(true); await expect(page.locator('.fadesnap')).toHaveCount(0);
+    expect(new Set(seen.map(x => x[1])).size).toBe(2);   // one jump: it neither scrolls nor goes back
+    // Back to before the fade: the first system again.
+    await inApp(page, `(lastUserScroll = 0, seekTo(200), 0)`); await expect.poll(() => inApp(page, 'Math.round(main.scrollTop)')).toBe(seen[0][1]);
+  });
+  test('a short way back to the left scrolls, a longer one fades', async ({ page }) => {
+    await start(page); await openExample(page);
+    await page.evaluate(() => PP.ls.set('newSystem', 'smart'));
+    // back: how far the view goes back to the left, up: how far up or down, in parts of the view.
+    const fades = (back, up = 0.5) => inApp(page, `(() => {
+      const box = h('div', { style: 'position:fixed;top:0;left:0;width:200px;height:200px;overflow:auto' }, h('div', { style: 'width:900px;height:900px' })); document.body.append(box);
+      box.scrollLeft = 300; const v = restOf(box), r = newSystem(box, h('div', { 'data-p': '0' }), [0.1, 0.8], v, { top: box.clientHeight * ${up}, left: 300 - box.clientWidth * ${back} }); box.remove(); return r; })()`);
+    expect([await fades(0.25), await fades(0.35), await fades(0), await fades(0, 1.2)]).toEqual([false, true, false, true]);
+    await page.evaluate(() => PP.ls.set('fadeFrom', 60)); expect([await fades(0.5), await fades(0.7)]).toEqual([false, true]);
+    await page.evaluate(() => PP.ls.set('newSystem', 'fade')); expect(await fades(0)).toBe(true);
   });
   test('the whole system is in view when it fits, otherwise the singer’s part where they like it', async ({ page }) => {
     // Two systems of four staves; the singer is the bass, on the lowest staff.

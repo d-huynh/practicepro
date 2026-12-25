@@ -22,22 +22,22 @@ test('the first start of this version keeps what people chose', { tag: '@key' },
   await put(page, { ...PERSONAL, settingsV: null, follow: 'center', pageStop: true, 'nav.map': true, 'nav.tabs': true, staffFollow: false, lyricSize: 4, scrollSpeed: 'slow' });
   await again(page);
   const s = await kept(page);
-  expect(s).toMatchObject({ settingsV: '2', scrollMsX: '700', scrollMsY: '700', follow: '"center"', 'nav.map': 'true', staffFollow: 'false', lyricRem: '2.05' });
+  expect(s).toMatchObject({ settingsV: '3', scrollMsX: '700', scrollMsY: '700', follow: '"center"', 'nav.map': 'true', staffFollow: 'false', lyricRem: '2.05' });
   for (const k of ['pageStop', 'nav.tabs', 'lyricSize', 'scrollSpeed']) expect(s[k]).toBeUndefined();
   for (const [k, v] of Object.entries(PERSONAL)) expect(JSON.parse(s[k]), k).toEqual(v);
 });
 
 test('a later version can reset a setting for everyone, once', async ({ page }) => {
   await start(page); await put(page, { ...PERSONAL, follow: 'off', scheme: 'vespers' });
-  const steps = [{ to: 2, reset: ['scheme'] }, { to: 3, reset: ['follow', 'myPart', 'playlists'] }];   // the last two are no settings
+  const steps = [{ to: 3, reset: ['scheme'] }, { to: 4, reset: ['follow', 'myPart', 'playlists'] }];   // the last two are no settings
   await page.evaluate(st => PPS.update(st), steps);
   let s = await kept(page);
-  expect(s.follow).toBeUndefined(); expect(s).toMatchObject({ scheme: '"vespers"', settingsV: '3' });
+  expect(s.follow).toBeUndefined(); expect(s).toMatchObject({ scheme: '"vespers"', settingsV: '4' });
   for (const [k, v] of Object.entries(PERSONAL)) expect(JSON.parse(s[k]), k).toEqual(v);
   await page.evaluate(st => { PP.ls.set('follow', 'off'); PPS.update(st); }, steps);
   s = await kept(page); expect(s.follow).toBe('"off"');
   // An older app version (after going back) leaves the number alone.
-  await again(page); expect((await kept(page)).settingsV).toBe('3');
+  await again(page); expect((await kept(page)).settingsV).toBe('4');
 });
 
 test('Settings resets one group or everything, with Undo', async ({ page }) => {
@@ -81,8 +81,10 @@ test('the message on top of the library changes the real settings and starts fol
   await expect(page.locator('#news-scrollDriftFrom')).toBeHidden();
   await page.locator('#news-scrollAlong').check(); await page.locator('#news-scrollDrift').check();
   await page.locator('#news-scrollDriftFrom').fill('50');
+  await expect(page.locator('#news-fadeFrom')).toHaveCount(0); await body.getByRole('radio', { name: 'Smart' }).click();
+  await expect(page.locator('#news-fadeFrom')).toHaveValue('30'); await page.locator('#news-fadeFrom').fill('50');
   await body.getByRole('radio', { name: 'Fast' }).click();
-  expect(await kept(page)).toMatchObject({ scrollAlong: 'true', scrollDrift: 'true', scrollDriftFrom: '50', scrollMsX: '200' });
+  expect(await kept(page)).toMatchObject({ newSystem: '"smart"', fadeFrom: '50', scrollAlong: 'true', scrollDrift: 'true', scrollDriftFrom: '50', scrollMsX: '200' });
   await expect(body).not.toContainText('Vertical');
   // Settings shows the same values, and a change there shows in the message.
   await page.locator('#settingsBtn').click();

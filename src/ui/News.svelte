@@ -9,7 +9,7 @@
 <summary>{tx('New experimental scrolling settings')}</summary>
 <div class="news-body">
   <span class="muted small">{tx('Try them out: they apply to all your songs. Scrolling along and drifting work while the music plays and the score is zoomed in.')}</span>
-  <NextSystem />
+  <NextSystem pre="news-" short />
   <div class="field"><Sideways pre="news-" /></div>
   <Speed />
   <span class="muted small">{tx('You can also change them later in Settings.')}</span></div>

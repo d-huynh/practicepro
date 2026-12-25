@@ -185,6 +185,7 @@ function stretchTo(a: Anchor, l2: number) {
   const m = (x: number) => x <= f ? x : x <= l ? Math.round(f + (x - f) * (l2 - f) / (l - f)) : Math.round(x + l2 - l);
   pushUndoAll(); takeActive = false;
   for (const host of [piece, piece.alt]) if (host?.anchors) { for (const x of host.anchors) x.t = m(x.t); host.anchors.sort(byT); }
+  setBarTimes(piece, piece.bars?.map(b => ({ ...b, t: m(b.t) })));
   stretchFrom = a;   // the next stretch can go on from here
   deriveLinked(); vCache = null; savePiece(); curIdx = -2; compIdx = -2; tick(); highlight(true); refreshGutter(); navSoon(); if (tpOpen) renderTPanel();
   toast(tx('Stretched: {time} is now {time2}, the lines between scaled and the ones after moved with it. The next stretch starts here. Undo brings back the times before.', { time: fmt(l, true), time2: fmt(l2, true) }), 6000);
@@ -380,8 +381,9 @@ function shiftTimes(a0: Anchor, d: number) {
   if (!piece.anchors.includes(a0)) return closeSheet();
   const l = laterTimes(a0); if (!l.length || !d) return closeSheet();
   if (rerec) stopRerec();
-  pushUndo(); takeActive = false;
+  const from = a0.t; pushUndo(); takeActive = false;
   for (const a of l) a.t = Math.max(0, Math.round(a.t + d));
+  if (!editFor) setBarTimes(piece, piece.bars?.map(b => b.t >= from ? { ...b, t: Math.max(0, Math.round(b.t + d)) } : b));
   piece.anchors.sort(byT); closeSheet();
   deriveLinked(); vCache = null; savePiece(); curIdx = -2; compIdx = -2; tick(); highlight(true); refreshGutter(); navSoon(); if (tpOpen) renderTPanel();
   const nb = l.filter(a => badTimes().has(a)).length;
@@ -442,7 +444,7 @@ function tick() {
   if (!isLyrics() && piece.score) { const op = othPtAt(piece.anchors, curIdx, t); if (op !== othPt) { othPt = op; highlight(); } }
   tpFollow();
   compTick(t);
-  barTick(t);
+  barTick(t); recTick(t);
   scrollAhead(t);
   navTick(t);
   cdTick(t);
@@ -478,7 +480,7 @@ function updateTimes() {
   if (!seeking) { const sk = $('#seek'); sk.value = d ? Math.round(nowMs() / d * 1000) : 0; sk.style.setProperty('--p', sk.value / 1000); }
 }
 // still: the seek is part of an edit (nudging a time), so the views stay.
-function seekTo(ms: number, still?: boolean) { if (!audio.src) return; if (still) followOk.clear(); else letFollow(); if (rerec?.auto) { rerec = null; updateRerecUi(); } if (viewSrc) { manSeg = -1; clearSys(); } if (manPt >= 0) { manPt = -1; highlight(true); } audio.currentTime = Math.max(0, ms) / 1000; tick(); }
+function seekTo(ms: number, still?: boolean) { if (!audio.src) return; if (still) followOk.clear(); else letFollow(); if (rerec?.auto) { rerec = null; updateRerecUi(); } barRun = barGoal = null; if (viewSrc) { manSeg = -1; clearSys(); } if (manPt >= 0) { manPt = -1; highlight(true); } audio.currentTime = Math.max(0, ms) / 1000; tick(); }
 // Tapping a line, a dot or a section: go there and play, even when the player was paused, unless the singer
 // chose "Tap moves only" (to-do 65): then a tap while paused only moves the position. Practice mode only.
 const tapMovesOnly = () => viewOn() || pracLook() && ls.get('tapMove');

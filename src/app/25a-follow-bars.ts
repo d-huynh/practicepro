@@ -10,7 +10,7 @@ let barPlan: { key: unknown[]; sc: Score; bars: BarSpot[]; seq: BarPlay[]; a: An
 function barsPlayed() {
   const sv = barsOn() ? viewsOf(piece).sv : null; if (!sv) return barPlan = null;
   const an = viewAnchors(piece, sv), len = trackLen(piece.tracks.find(t => t.id === activeTrack)) || Infinity;
-  const key = [piece, sv.score, sv.score.systems, an, an.length, activeTrack, len, practicePart(), ls.get('staffFollow')];
+  const key = [piece, sv.score, sv.score.systems, an, an.length, piece.bars, activeTrack, len, practicePart(), ls.get('staffFollow')];
   if (barPlan && key.every((x, i) => x === barPlan!.key[i])) return barPlan;
   const { bars, est, pts } = barTimes(sv.score, an, len, true), all: { t: number; k: number; mq: number }[] = [];
   est.forEach((l, k) => l.forEach(e => all.push({ t: e.t, k, mq: e.mq })));

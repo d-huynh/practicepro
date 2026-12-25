@@ -17,7 +17,7 @@ async function renderLibrary() {
     // Short form (Dan): "SATB", "S1 S2 A T B", "Tutti SATB"; names only when the tracks have no voice parts.
     const sc = codes.filter(c => c !== 'F' && c !== 'P'), short = [codes.includes('F') ? tx(partName('F')) : null, sc.length ? sc.map(partShort).join(sc.every(c => c.length === 1) ? '' : ' ') : null].filter(Boolean).join(' ');
     const parts = codes.length ? [short, codes.includes('P') ? tx(partName('P')) : null].filter(Boolean) : srcs.length > 1 ? srcs : [];
-    const meta = [p.part, dur ? fmt(dur) : null, parts.length ? parts.join(', ') : null, size ? fmtSize(size) : null, p.anchors.length ? null : tx('Not synced yet')].filter(Boolean).join(' · ');
+    const meta = [p.part, dur ? fmt(dur) : null, parts.length ? parts.join(', ') : null, size ? fmtSize(size) : null, p.anchors.length || p.bars?.length ? null : tx('Not synced yet')].filter(Boolean).join(' · ');
     return { p, meta, updated: updText(p.updated), t: Math.max(p.used || 0, p.updated || 0) };
   });
   window.PP?.onLibrary?.();   // cloud.js: where the playlists stand among the songs

@@ -7,8 +7,14 @@ The newest changes are on top.
 **Added**
 
 - To try out: **full screen** in practice, with the button next to the viewing options in the player. Only the music stays, with three small buttons on it: the sections, play and pause, and the controls. The controls fade out by themselves after a few seconds. Tap the score to go to that spot, as always.
+- For editors: time the bars of a score along with the music. With the score in front, tap ●, press play, then **Next** as each bar starts. After a few bars the app estimates the others. Scroll to any bar and tap it as it starts to correct the times around it. The score's bars must have been found first (**Detect** on the **Bar** tab). To time points as before, open the **Point** tab.
+- For editors: tap a bar on the **Bar** tab, then **Start time**, to move or remove its time.
 - To try out: practice bar by bar, also where the editor set no point. Choose **Highlight the bar** or **Follow the bars** in Settings, under Scrolling, then tap any bar to play from there. The times are estimated, and the score's bars must have been found in the editor.
 - In **View only**, choose the track with the button next to the headphones, so that your part lights up. The recording isn't needed.
+
+**Changed**
+
+- To try out: to get to the next system, choose **Scroll**, **Smart** (short ways scroll, long ones fade; you set the distance) or **Always fade**. You can also set when the old and the new system start to fade, how long it takes, where they move and how smoothly. It is in Settings, under Scrolling, and in Viewing options.
 
 **Fixed**
 

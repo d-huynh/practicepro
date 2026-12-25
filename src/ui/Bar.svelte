@@ -1,4 +1,4 @@
-<!-- The picked bar: the section that starts there, its key, or its meter and tempo (what). All but the section hold until a
+<!-- The picked bar: the section that starts there, its key, its meter and tempo, or its tapped times (what). Key, meter and tempo hold until a
      later bar has its own. -->
 <script lang="ts">
   import Segment from './Segment.svelte';
@@ -10,7 +10,7 @@
   let unit = $derived(x.q ? x.u : beatOf(x.m));
   // What the points say about the tempo here (part of the estimates).
   const got = $derived(now(() => {
-    const live = barTimesOn() ? liveBarTimes() : null, at = live && live.est[live.bars.findIndex(o => o.n === x.n && o.si === x.home && o.i === x.i)]?.find(o => !o.off);
+    const live = barTimesOn() || piece.bars?.length ? liveBarTimes() : null, at = live && live.est[live.bars.findIndex(o => o.n === x.n && o.si === x.home && o.i === x.i)]?.find(o => !o.off);
     return at && live!.pts.filter(p => p.k >= 0).length > 1 ? Math.round(60000 / at.mq / unit) : 0;
   }));
   const set = (ch: Partial<BarMark>) => { setBarMark(ch); refresh(); };
@@ -20,6 +20,9 @@
   // Section: a pick closes the sheet.
   const names = barSectionNames(last), start = $derived(now(() => barSectionTimes(viewsOf(piece).sv!, '').find(o => o.n === x.n && o.si === x.home && o.i === x.i)));
   const setSec = (s: string | undefined) => { if (s) s = barSectionName(s); setBarMark({ s: s || undefined }); closeSheet(); };
+  // The bar's tapped times: one for each time it is sung.
+  const taps = $derived(now(() => barTimesOf(x)));
+  const edit = (o: BarTime, d: number | null) => { editBarTime(o, d); refresh(); };
   // Key: read off the score by its number of sharps or flats.
   const pair = $derived(KEY_TABLE.find(p => p.some(k => k.en === x.key))), minor = $derived(!!pair && pair[1].en === x.key);
   const signs = KEY_TABLE.map((p): [number, string] => [p[0].signs, p[0].signs ? Math.abs(p[0].signs) + (p[0].signs > 0 ? '♯' : '♭') : '♮']);
@@ -42,6 +45,13 @@
   <label class="small" for="barSec" style="display:flex;gap:8px;align-items:center">{tx('Another name')}<input type="text" id="barSec" maxlength="40" placeholder={tx('e.g. C2 or Solo')} value={x.sec && !names.includes(x.sec) ? labelDisp(x.sec) : ''} autocomplete="off" style="flex:1;min-width:0" onchange={e => { if (e.currentTarget.value.trim()) setSec(e.currentTarget.value); }}></label></div>
 <span class="muted small">{tx('It gets a button above the player. A letter, such as B, is a rehearsal letter.')}{#if start?.est}{' ' + tx('No timed point stands in this bar, so the button starts at its estimated time, about {t}.', { t: fmt(start.t!, true) })}{:else if start && start.t == null}{' ' + tx('No timed point stands in this bar yet, so the button plays from the point before it.')}{/if}</span>
 {#if x.sec}<button type="button" class="btn" onclick={() => setSec(undefined)}>{tx('Remove from this bar')}</button>{/if}
+{:else if what === 'start'}
+{#each taps as o (o)}<div class="row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="min-width:4.5em;font-variant-numeric:tabular-nums">{fmt(o.t, true)}</b>
+  <button type="button" class="btn" aria-label={tx('Earlier by a tenth of a second')} onclick={() => edit(o, -100)}>−0.1s</button><button type="button" class="btn" aria-label={tx('Later by a tenth of a second')} onclick={() => edit(o, 100)}>+0.1s</button>
+  <button type="button" class="btn" onclick={() => edit(o, null)}>{tx('Remove')}</button></div>{/each}
+<div class="row"><button type="button" class="btn primary" onclick={() => { recordBarAt(x); refresh(); }}>{tx('Now ({time})', { time: fmt(now(nowMs), true) })}</button></div>
+<span class="muted small">{tx('The times of the other bars are estimated from the bars that have one. To time bars along with the music, tap ●, then play and press Next as each bar starts.')}</span>
+{#if now(() => piece.bars?.length)}<button type="button" class="btn danger" onclick={() => { clearBarTimes(); closeSheet(); }}>{tx('Remove the times of all bars')}</button>{/if}
 {:else if what === 'key'}
 <div class="field"><span class="lbl2">{tx('Sharps or flats')}</span>
   <Segment class="wrap" label={tx('Sharps or flats')} items={signs} value={pair ? pair[0].signs : NaN} onpick={n => set({ k: KEY_TABLE.find(p => p[0].signs === n)![+minor].en })} /></div>
@@ -55,7 +65,7 @@
   <label class="small" for="barMeter" style="display:flex;gap:8px;align-items:center">{tx('Another meter')}<input type="text" id="barMeter" placeholder="5/4" value={other} autocomplete="off" style="width:5em" onchange={e => typeMeter(e.currentTarget)}></label></div>
 <div class="field"><label class="lbl2" for="barTempo">{tx('Tempo')}</label>
   <div class="segctl notes" role="radiogroup" aria-label={tx('Note the tempo counts')}>{#each BEATS as b (b)}<button type="button" role="radio" aria-checked={b === unit} aria-selected={b === unit} aria-label={beatLabel(b)} onclick={() => { unit = b; if (bpm.value) saveTempo(); }}>{beatName(b)}</button>{/each}</div>
-  <div class="small" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">=<input type="number" id="barTempo" min="20" max="400" step="any" inputmode="decimal" value={x.q || ''} style="width:6em" bind:this={bpm} onchange={saveTempo}>{tx('per minute')}{#if got >= 20 && got <= 400}<button type="button" class="btn" onclick={() => set({ q: got, u: unit })}>{tx('From the points: {n}', { n: got })}</button>{/if}</div></div>
+  <div class="small" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">=<input type="number" id="barTempo" min="20" max="400" step="any" inputmode="decimal" value={x.q || ''} style="width:6em" bind:this={bpm} onchange={saveTempo}>{tx('per minute')}{#if got >= 20 && got <= 400}<button type="button" class="btn" onclick={() => set({ q: got, u: unit })}>{tx('From the times: {n}', { n: got })}</button>{/if}</div></div>
 <span class="muted small">{tx('Meter and tempo hold from this bar on, until a later bar has its own.')}</span>
 {#if own?.m || own?.q}<button type="button" class="btn" onclick={() => { setBarMark({ m: undefined, q: undefined }); closeSheet(); }}>{tx('Remove from this bar')}</button>{/if}
 {/if}

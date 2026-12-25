@@ -76,6 +76,7 @@ function keepPersonal(p: any, old: Piece) {
   // "Text only" has the text as the main view.
   if (old.layoutChosen && old.alt?.score && p.alt?.score && (old.score?.kind === 'lyrics') !== (p.score?.kind === 'lyrics')) { const m = { score: p.score, anchors: p.anchors }; p.score = p.alt.score; p.anchors = p.alt.anchors || []; p.alt = m; }
 }
+const cleanBars = (l: any): BarTime[] | undefined => { const o = (Array.isArray(l) ? l : []).filter(b => b && typeof b.t === 'number' && Array.isArray(b.pt)).map(b => ({ t: b.t, page: b.page | 0, pt: [+b.pt[0], +b.pt[1]] })); return o.length ? o : undefined; };
 const cleanAnchors = (l: any) => (Array.isArray(l) ? l : []).filter(a => a && typeof a.t === 'number').map(a => ({ ...(a.page != null ? { t: a.t, page: a.page | 0, pt: [+a.pt[0], +a.pt[1]], pid: typeof a.pid === 'string' ? a.pid.slice(0, 20) : undefined } : { t: a.t, line: a.line | 0, ch: a.ch | 0 }), parts: typeof a.parts === 'string' && /^[SATB]{1,4}$/.test(a.parts) ? a.parts : undefined }));
 async function importFile(f: File, demo: boolean, quiet?: undefined, opt: any = {}) {
   try {
@@ -99,7 +100,7 @@ async function importFile(f: File, demo: boolean, quiet?: undefined, opt: any = 
     let existing = j.id ? await idb.get('pieces', j.id) : null;
     const p: any = {
       vp: 1, id: j.id || uid(), demo: demo || undefined, title: j.title || stripExt(f.name), part: j.part || '', note: typeof j.note === 'string' && j.note.trim() ? j.note.trim().slice(0, 4000) : undefined, created: existing?.created || Date.now(), updated: Date.now(),
-      tracks: (j.tracks || []).map(({ id, name, type, durationMs, label, parts, oneVerse, times, timingOf, more, segments }: any) => ({ id, name, type, durationMs, label: typeof label === 'string' ? label.slice(0, 60) : undefined, parts: Array.isArray(parts) ? sortParts(parts) : undefined, oneVerse: oneVerse === true || undefined, times: times && typeof times === 'object' ? { lyrics: cleanAnchors(times.lyrics), sheet: cleanAnchors(times.sheet) } : undefined, timingOf: typeof timingOf === 'string' ? timingOf : undefined, segments: cleanSegments(segments), more: Array.isArray(more) && more.length ? more.filter(m => m && typeof m.id === 'string').map(({ id, name, type, durationMs }) => ({ id, name, type, durationMs: +durationMs || undefined })) : undefined })), mapTrack: j.mapTrack,
+      tracks: (j.tracks || []).map(({ id, name, type, durationMs, label, parts, oneVerse, times, timingOf, more, segments }: any) => ({ id, name, type, durationMs, label: typeof label === 'string' ? label.slice(0, 60) : undefined, parts: Array.isArray(parts) ? sortParts(parts) : undefined, oneVerse: oneVerse === true || undefined, times: times && typeof times === 'object' ? { lyrics: cleanAnchors(times.lyrics), sheet: cleanAnchors(times.sheet), bars: cleanBars(times.bars) } : undefined, timingOf: typeof timingOf === 'string' ? timingOf : undefined, segments: cleanSegments(segments), more: Array.isArray(more) && more.length ? more.filter(m => m && typeof m.id === 'string').map(({ id, name, type, durationMs }) => ({ id, name, type, durationMs: +durationMs || undefined })) : undefined })), mapTrack: j.mapTrack,
       verses: Array.isArray(j.verses) && j.verses.length ? [...new Set(j.verses.filter((v: any) => Number.isInteger(v) && v >= 0 && v < 50))].sort((a: any, b: any) => a - b) : undefined, verseRow: j.verseRow === true || undefined,
       verseCount: Number.isInteger(j.verseCount) && j.verseCount > 0 && j.verseCount < 50 ? j.verseCount : undefined,
       segments: cleanSegments(j.segments),
@@ -107,7 +108,7 @@ async function importFile(f: File, demo: boolean, quiet?: undefined, opt: any = 
       score: j.score ? JSON.parse(JSON.stringify(j.score)) : null,
       alt: j.alt?.score ? { score: JSON.parse(JSON.stringify(j.alt.score)), anchors: (j.alt.anchors || []).filter((a: Anchor) => typeof a.t === 'number') } : undefined,
       videos: (() => { const vs = (j.videos || (j.video ? [j.video] : [])).filter((v: Video) => v?.id && /^[\w-]{11}$/.test(v.id)).map((v: Video, i: number) => ({ kind: 'youtube', id: v.id, url: ytUrl(v.id), name: String(v.name || tx('Video {n}', { n: i + 1 })).slice(0, 60), track: typeof v.track === 'string' && (j.tracks || []).some((t: Track) => t.id === v.track) ? v.track : undefined })); return vs.length ? vs : undefined; })(),
-      anchors: cleanAnchors(j.anchors),
+      anchors: cleanAnchors(j.anchors), bars: cleanBars(j.bars),
     };
     if (p.score?.kind === 'lyrics' && !Array.isArray(p.score.breaks)) p.score.breaks = [];
     if (p.tracks.some((t: Track) => t.segments)) delete p.segments; else migrateSegs(p);
