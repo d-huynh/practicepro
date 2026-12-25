@@ -40,6 +40,7 @@ async function openPiece(id: string) {
   rerec = null; editFor = recFor = ''; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; zoom = savedZoom(); selPoint = null; pointsUndo = []; pointsRedo = [];
   $('#libView').hidden = true; $('#pieceView').hidden = false;
   if (!history.state?.piece) { if (history.state?.pp === 'sheet') history.replaceState({ pp: 'piece', ppd: navD(), piece: true }, ''); else navPush('piece'); }
+  dropLearnEntry();   // left over from before the page was loaded again
   $('#pTitle').textContent = piece.title || tx('Untitled'); noteCue();
   viewBusy = true;   // the track is loaded below, not by setMode
   setMode('practice', true);

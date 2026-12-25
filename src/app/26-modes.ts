@@ -48,7 +48,7 @@ function setMode(m: string, silent?: boolean) {
   if ((m === 'points' || m === 'margins' || m === 'crop') && !isPages()) m = 'practice';
   if (m !== mode) rerec = null;
   const leftPrev = prevOn && m !== 'sync'; if (leftPrev) prevOn = false;
-  if (mode === 'practice' && m !== 'practice') letFollow();
+  if (mode === 'practice' && m !== 'practice') { letFollow(); setLearn(false); }
   const leftMargins = mode === 'margins' && m !== 'margins';
   if (m === 'points' && mode !== 'points') ptAdd = true;
   mode = m; takeActive = false; navSoon(); $('#pieceView').classList.toggle('practicing', m === 'practice');
