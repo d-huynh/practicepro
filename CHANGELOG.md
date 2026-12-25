@@ -2,6 +2,12 @@
 
 The newest changes are on top.
 
+## December 25, 2026
+
+**Added**
+
+- In **View only**, choose the track with the button next to the headphones, so that your part lights up. The recording isn't needed.
+
 ## December 24, 2026
 
 **Added**
