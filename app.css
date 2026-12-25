@@ -406,6 +406,12 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .lyronly :is(.stlbl, .stgrip, .stjoin, .sybar, .sybars, .sybaroff, .stlock) { display: none; }
 /* Systems › Show: labels switched off; a picked staff or line keeps its own. */
 .sthide-clef .staff:not(.sel) .stlbl, .sthide-lyr .lyline:not(.sel) :is(.lylbl, .lyps), .sthide-bars .sybars:not(.open) { display: none; }
+/* Show › Staff highlights off: a picked staff still shows its box, and a tap still picks one. */
+.sthide-staff .staff:not(.sel)::before { opacity: 0; }
+/* Show › Color all lyrics by voice. The page is white paper in every theme, so the colors are fixed. */
+.lyfill { display: none; position: absolute; top: 0; bottom: 0; opacity: .38; pointer-events: none; }
+.lyrfill .lyfill { display: block; }
+.lyline { --lyS: #e8407f; --lyA: #f59a1b; --lyT: #1fae72; --lyB: #2f78e6; --lyAll: #8a5cd6; }
 .pdfbar .tmore { width: auto; min-width: 30px; padding: 2px 6px; font-size: 1rem; }
 .stplus { position: absolute; z-index: 3; width: 28px; height: 28px; margin: -14px 0 0 4px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 700 1.1rem/28px var(--f-ui); box-shadow: 0 1px 4px rgba(0,0,0,.35); cursor: pointer; pointer-events: auto; }
 .stlbl { position: absolute; left: 40px; top: calc(50% + var(--rl, 0%)); transform: translateY(-50%); min-width: 24px; min-height: 0; padding: 3px 7px; border: 0; border-radius: 999px; font: 600 .7rem/1.1 var(--f-ui); background: var(--men-bg, #dbe8ff); color: var(--men-ink, #1d4aa8); opacity: .88; cursor: grab; touch-action: none; white-space: nowrap; }
