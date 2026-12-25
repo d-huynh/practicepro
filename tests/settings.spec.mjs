@@ -86,9 +86,10 @@ test('the message on top of the library changes the real settings and starts fol
   await body.getByRole('radio', { name: 'Fast' }).click();
   expect(await kept(page)).toMatchObject({ newSystem: '"smart"', fadeFrom: '50', scrollAlong: 'true', scrollDrift: 'true', scrollDriftFrom: '50', scrollMsX: '200' });
   await expect(body).not.toContainText('Vertical');
+  await expect(page.locator('#news-barLit')).not.toBeChecked(); await page.locator('#news-barLit').check(); expect((await kept(page)).barLit).toBe('true');
   // Settings shows the same values, and a change there shows in the message.
   await page.locator('#settingsBtn').click();
-  await expect(page.locator('#opt-scrollDrift')).toBeChecked(); await expect(page.locator('#opt-scrollDriftFrom')).toHaveValue('50');
+  await expect(page.locator('#opt-scrollDrift')).toBeChecked(); await expect(page.locator('#opt-scrollDriftFrom')).toHaveValue('50'); await expect(page.locator('#opt-barLit')).toBeChecked();
   // The two speeds have sliders under Advanced (right = faster); the buttons follow the horizontal one.
   await page.locator('#sheet details.adv summary').click(); const x = page.locator('#opt-scrollMsX');
   await expect(x).toHaveValue('900'); await x.fill('500');

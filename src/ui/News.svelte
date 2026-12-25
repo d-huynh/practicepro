@@ -4,6 +4,7 @@
 <script lang="ts">
   import FollowAgain from './FollowAgain.svelte';
   import NextSystem from './NextSystem.svelte';
+  import ScrollOpt from './ScrollOpt.svelte';
   import Sideways from './Sideways.svelte';
   import Speed from './Speed.svelte';
 </script>
@@ -14,4 +15,6 @@
   <div class="field"><Sideways pre="news-" /></div>
   <Speed />
   <FollowAgain pre="news-" />
+  <!-- Dan 2026-12-25: of the two bar experiments (BarFollow.svelte), only this one. -->
+  <div class="field"><ScrollOpt pre="news-" k="barLit" title={tx('Highlight the bar')} sub={tx('The bar being played lights up, in scores whose bars were found in Edit')} /></div>
   <span class="muted small">{tx('You can also change them later in Settings.')}</span></div>
