@@ -36,7 +36,8 @@ async function renderComp(soft?: any) {
   navSoon();
   // A redraw of the same PDF (e.g. after a text edit beside it) keeps the view where it is.
   // While paused, the redraw doesn't follow to the current point either (it is often at the top of page 1).
-  if (!soft && compShown && compShown === piece?.alt?.score && compEl.classList.contains('pages')) {
+  const line = lineOn(piece?.alt?.score);
+  if (!soft && compShown && compShown === piece?.alt?.score && compEl.classList.contains('pages') && line === isLine(compEl)) {
     soft = { comp: viewSpot(compMain), keep: [compMain.scrollTop, compMain.scrollLeft] };
     if (audio.paused) compUserScroll = Date.now();
   } else if (!soft && !compMain.hidden && piece?.alt?.score?.kind === 'lyrics' && compEl.classList.contains('editing') && viewHeld(compMain)) {
@@ -45,7 +46,7 @@ async function renderComp(soft?: any) {
   const fresh = !soft;   // a view that was not there before may go to the current spot
   const tok = ++compToken;
   compURLs.forEach(u => URL.revokeObjectURL(u)); compURLs = []; compPdf = null; compModel = null; compSegEls = []; compIdx = -2; compMarker = null;
-  const asc = piece?.alt?.score, aside = soft && (asc?.kind === 'pdf' || asc?.kind === 'images') && compEl.classList.contains('pages') ? h('div') : null;
+  const asc = piece?.alt?.score, aside = soft && (asc?.kind === 'pdf' || asc?.kind === 'images') && compEl.classList.contains('pages') && !line ? h('div') : null;
   if (!aside) { compShown = null; compEl.textContent = ''; compEl.className = 'gut'; }
   $('#compZoomPill').hidden = true;
   $('#cpane').hidden = $('#divider').hidden = compMain.hidden = !splitOn(); applySplitDir();
@@ -87,20 +88,22 @@ async function renderComp(soft?: any) {
     if (soft) putSpot(compMain, soft.comp);
     return compTick(nowMs(), true);
   }
-  const cvars = () => { compEl.classList.add('pages'); compZoom = piece.compZoom || 1; compEl.style.setProperty('--zoom', compZoom); compEl.style.setProperty('--fit', fitOf(sc).f); };
+  const cvars = () => { compEl.classList.add('pages'); compZoom = (line ? piece.vstate?.compLine?.z : piece.compZoom) || 1; compEl.style.setProperty('--zoom', compZoom); compEl.style.setProperty('--fit', fitOf(sc).f); };
   if (!aside) cvars();
   updateCompZoomLbl();
-  const todo = await buildPages(aside || compEl, sc, () => tok === compToken, compURLs, () => compTick(nowMs(), true), false, compEl);
+  if (line) lineLook(compEl);
+  const todo = line ? await buildLine(compEl, sc!, compMain, () => tok === compToken, compURLs) && [] : await buildPages(aside || compEl, sc, () => tok === compToken, compURLs, () => compTick(nowMs(), true), false, compEl);
   if (!todo) return;
+  if (line && soft?.keep) [compMain.scrollTop, compMain.scrollLeft] = soft.keep;
   if (aside) { cvars(); compEl.replaceChildren(...aside.childNodes); if (soft.keep) [compMain.scrollTop, compMain.scrollLeft] = soft.keep; else putSpot(compMain, soft.comp); }
   compShown = sc;
   compPdf = todo.length ? todo : null;
   if (compPdf) drawCompPdf(tok);
   if (tok !== compToken) return;
-  if (!compMain.scrollLeft && compZoom === 1) alignFit(compEl, compMain, fitOf(sc).l);
+  if (!line && !compMain.scrollLeft && compZoom === 1) alignFit(compEl, compMain, fitOf(sc).l);
   renderCompPoints();
   (piece.alt!.anchors || []).forEach((a, i) => {
-    if (a.page == null) return; const pg = compEl.querySelector(`.page[data-p="${a.page}"]`); if (!pg) return;
+    if (a.page == null) return; const pg = pageAt(compEl, a.page, a.pt); if (!pg) return;
     const mine = forPart(a, curPart(), null); if (!mine && mode === 'practice') return;
     pg.append(h('button', { class: 'dot' + (mine ? '' : ' other') + (a.parts ? ' tagged' : ''), 'data-a': i, 'data-parts': a.parts || '', 'aria-label': tx('Jump to {time}', { time: fmt(a.t) }) + (a.parts ? ' (' + partsLabel(a.parts) + ')' : ''), style: `left:${a.pt![0] * 100}%;top:${a.pt![1] * 100}%` }));
   });
@@ -161,7 +164,7 @@ function compTick(t: number, force?: boolean) {
   markSoon(compEl, a, nextFor(a, i, null), piece.alt?.score);
   if (!compStaffHlEl) compStaffHlEl = h('div', { class: 'staffhl' });
   if (!cur || cur.page == null) { compMarker.remove(); compStaffHlEl.remove(); compLyHlEls.forEach((e: any) => e.remove()); return; }
-  const pg = compEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
+  const pg = pageAt(compEl, cur.page, cur.pt); if (!pg) return;
   if (compMarker.parentNode !== pg) pg.append(compMarker);
   compMarker.classList.toggle('oth', oi >= 0);
   const end = phraseEnd(a, oi >= 0 ? oi : i, piece.alt?.score), band: any = oi >= 0 ? null : curStaff(cur, piece.alt?.score);

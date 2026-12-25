@@ -1,10 +1,11 @@
 /* ---------- Fading to the next system (experimental, Dan 2026-12-24 and 25) ---------- */
-// newSystem: how follow-along gets to another system in practice. The page is the normal one, so scrolling by hand and
-// zooming stay as they are.
+// newSystem: how follow-along gets to another system in practice. The page is the normal one (except in a
+// line), so scrolling by hand and zooming stay as they are.
 // - 'scroll' (default): it scrolls.
 // - 'smart': a short way back to the left scrolls, one longer than fadeFrom (percent of the view's width) fades, and so
 //   does a way up or down of more than a screen.
 // - 'fade': it always fades. A move within a system stays a scroll, unless it is a long one (after scrolling by hand).
+// - 'line': one long line without a next system to get to (25c-line.ts).
 // The fade itself, all settings to experiment with: fadeOutAt / fadeInAt = when the old system starts to fade out and the
 // new one to fade in, in ms from the moment the new system starts in the music (below 0 = before it); fadeOutMs / fadeInMs
 // = how long each takes; fadeOutDir / fadeInDir = where the old one goes and where the new one comes from; fadeMove = how

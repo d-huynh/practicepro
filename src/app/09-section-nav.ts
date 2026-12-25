@@ -98,8 +98,8 @@ function navToBar(x: any) {
   const { sv } = viewsOf(piece), t = x.t ?? x.near, { n, si, i } = x.bar, sy = pageSystems(sv?.score, n)[si]; if (!sy) return;
   letFollow();
   if (t != null) seekPlay(t + 5);
-  const box = sv!.active ? main : splitOn() ? compMain : null, pg: HTMLElement | null = box && (sv!.active ? scoreEl : compEl).querySelector(`.page[data-p="${n}"]`); if (!pg) return;
-  requestAnimationFrame(() => { if (!pg.isConnected) return; const to = followSpot(box!, pg, true, [sy.bars![i], (sysTop(sy) + sysBot(sy)) / 2], restOf(box!), null, null); glide(box!, to.top, to.left); });
+  const pt = [sy.bars![i], (sysTop(sy) + sysBot(sy)) / 2], box = sv!.active ? main : splitOn() ? compMain : null, pg = box && pageAt(sv!.active ? scoreEl : compEl, n, pt); if (!pg) return;
+  requestAnimationFrame(() => { if (!pg.isConnected) return; const to = followSpot(box!, pg, true, pt, restOf(box!), null, null); glide(box!, to.top, to.left); });
 }
 // Loop from a section's start to the next section that starts later. Rehearsal letters on bars don't cut a section of the
 // text short, nor the other way round.

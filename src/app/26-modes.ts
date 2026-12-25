@@ -83,6 +83,7 @@ function setMode(m: string, silent?: boolean) {
   markEditPane();
   renderStepRow(); ensureClock(); syncViewOnly();
   if (!silent) highlight(true);
+  syncLine();
 }
 $('#modeCtl').addEventListener('click', (e: UiEvent) => { const b = e.target.closest<HTMLElement>('button[data-mode]'); if (b) setMode((b as HTMLElement).dataset.mode!); });
 $('#editBtn').addEventListener('click', () => {

@@ -6,9 +6,11 @@
   import { now, refresh } from './state.svelte';
   let { pre = 'opt-', short }: { pre?: string; short?: boolean } = $props();
   const get = (k: string) => now(() => ls.get(k)), set = (k: string, v: unknown) => { ls.set(k, v); refresh(); };
-  const items: [string, string][] = [['scroll', tx('Scroll')], ['smart', tx('Smart')], ['fade', tx('Always fade')]];
+  const items: [string, string][] = [['scroll', tx('Scroll')], ['smart', tx('Smart')], ['fade', tx('Always fade')], ['line', tx('Continuous horizontal scrolling')]];
   const how = $derived(get('newSystem'));
-  const about: Record<string, string> = { scroll: tx('The score scrolls to every new system.'), smart: tx('Short ways scroll, long ones fade.'), fade: tx('The music fades out and in again at every new system.') };
+  const about: Record<string, string> = { scroll: tx('The score scrolls to every new system.'), smart: tx('Short ways scroll, long ones fade.'), fade: tx('The music fades out and in again at every new system.'),
+    line: tx('Continuous horizontal scrolling: one system fits on the screen, all systems stand side by side, and the music moves along sideways. Edit still shows the pages.') };
+  const unknown = $derived(now(() => !!piece && [piece.score, piece.alt?.score].some(sc => isSheet(sc) && !hasSystems(sc))));
   const sec = (ms: number) => (Math.abs(ms) / 1000).toLocaleString(PPI.locale, { maximumFractionDigits: 2 });
   const when = (ms: number) => ms < 0 ? tx('{n} s before', { n: sec(ms) }) : ms > 0 ? tx('{n} s after', { n: sec(ms) }) : tx('When it starts');
   const eases: [string, string][] = [['none', tx('Even')], ['in', tx('Slow start')], ['out', tx('Slow end')], ['both', tx('Both')]];
@@ -21,8 +23,9 @@
   <div><label for={pre + k} class="small">{label}</label><Range id={pre + k} {min} {max} {step} value={get(k)} {text} width="9.5em" oninput={v => set(k, v)} /></div>
 {/snippet}
 <div class="field nextsys"><span class="lbl2">{tx('To the next system (trying out)')}</span>
-  <Segment class="wrap" label={tx('To the next system (trying out)')} {items} value={how} onpick={v => set('newSystem', v)} />
+  <Segment class="wrap" label={tx('To the next system (trying out)')} {items} value={how} onpick={v => { set('newSystem', v); syncLine(); }} />
   <span class="muted small">{about[how]}</span>
+  {#if how === 'line' && unknown}<span class="small">{tx('The systems of this score aren’t known yet, so it shows as pages. Find them in Edit › Systems.')}</span>{/if}
   {#if how === 'smart'}{@render slide('fadeFrom', tx('Fade when the page moves back to the left by more than'), 5, 100, 5, tx('{n}% of the screen', { n: get('fadeFrom') }))}{/if}
 </div>
 {#if (how === 'smart' || how === 'fade') && !short}

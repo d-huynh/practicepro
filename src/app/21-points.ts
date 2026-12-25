@@ -139,7 +139,7 @@ function renumberLinks(ids0: any[]) {
 // Margins mode: whole pages, the cut-off parts shaded, a handle on each margin. Page 1 sets the default.
 function renderMargins() {
   scoreEl.querySelectorAll('.mg').forEach((e: any) => e.remove());
-  const sc = piece?.score; if (!isSheet(sc)) return;
+  const sc = piece?.score; if (!isSheet(sc) || isLine(scoreEl)) return;
   scoreEl.querySelectorAll('.pclip').forEach((clip: HTMLDivElement) => { const pg = clip.querySelector<HTMLElement>('.page'); if (pg) setClip(clip, cropOf(sc, +(pg as HTMLElement).dataset.p!)); });
   if (scoreEl.classList.contains('pages')) {
     const comp = scoreEl === compEl, box = comp ? compMain : main, ft = fitOf(sc); let cut = false, fit = false;

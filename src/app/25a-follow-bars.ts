@@ -48,7 +48,7 @@ function barTick(t: number, force?: boolean) {
   const p = piece ? barsPlayed() : null, pane = p && barPane(), i = pane && !manPtOn() ? barAt(p!, t) : -1;
   if (i < 0) { barNow = -1; barHlEl?.remove(); return; }
   if (i === barNow && !force) return;
-  const b = p!.bars[p!.seq[i].k], pg = pane![1].querySelector<HTMLElement>(`.page[data-p="${b.n}"]`); if (!pg) { barNow = -1; barHlEl?.remove(); return; }
+  const b = p!.bars[p!.seq[i].k], pg = pageAt(pane![1], b.n, p!.a[i].pt); if (!pg) { barNow = -1; barHlEl?.remove(); return; }
   barNow = i;
   if (ls.get('barLit')) {
     const l = barSystems(p!.sc, b), x0 = l[0].bars![b.i], x1 = l[0].bars![b.i + 1], A = l[0].staves[0], Z = l.at(-1)!.staves.at(-1)!, mid = A.sk?.[0] ?? (x0 + x1) / 2;

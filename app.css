@@ -198,6 +198,13 @@ button.ttl:hover { background: var(--raise); }
    may stand in the free space beside it. --vt/--vr/--vb: how much is hidden at the top, right and bottom. */
 .pclip.cut > .page { position: absolute; overflow: visible; background: none; }
 .pclip.cut > .page > :is(canvas, img) { clip-path: var(--cp); }
+/* One long line (25c-line.ts): the systems side by side. --lw: width of the first page at 100%, --h: height of the line and
+   --w: width of a system, both in widths of that page. */
+.pages.oneline, #compMain .pages.oneline { flex-direction: row; align-items: center; gap: 0; width: max-content; min-height: 100%; margin: 0; padding: 0 45vw 0 0; }
+.strip { width: calc(var(--lw) * var(--zoom, 1) * var(--w)); height: calc(var(--lw) * var(--zoom, 1) * var(--h)); box-shadow: none; border-radius: 0; }
+.strip > .page { position: absolute; overflow: visible; background: none; }
+.strip > .page > canvas { position: absolute; }
+.strip > .page > img { clip-path: var(--cp); height: 100%; }
 .pclip > .lbl, .page .lbl { position: absolute; right: 6px; bottom: 4px; font-size: .75rem; color: #555; background: rgba(255,255,255,.85); padding: 0 5px; border-radius: 4px; }
 .mode-sync .page { cursor: default; }
 .lyrics.editing { outline: none; caret-color: var(--accent); }

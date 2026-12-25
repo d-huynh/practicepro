@@ -8,12 +8,13 @@ async function renderScore() {
   const tok = ++renderToken; let soft = softSpots; softSpots = null;
   compReady = renderComp(soft); renderViewCtl();
   // The same view again while editing paused (text or files changed in Info): it keeps its scroll position.
-  const shown = piece.score ? piece.id + ':' + (piece.score.kind === 'lyrics' ? 'lyrics' : 'pages') : null;
+  const line = lineOn(piece.score), shown = piece.score ? piece.id + ':' + (piece.score.kind === 'lyrics' ? 'lyrics' : line ? 'line' : 'pages') : null;
+  if (isPages() && line !== isLine(scoreEl)) { zoom = savedZoom(); scoreEl.classList.toggle('oneline', line); }
   if (!soft && shown && shown === scoreShown && viewHeld()) soft = { keep: [main.scrollTop, main.scrollLeft] };
   scoreShown = shown;
   const putBack = () => { if (soft?.keep) [main.scrollTop, main.scrollLeft] = soft.keep; else if (soft) putSpot(main, soft.main); };
   imgURLs.forEach(u => URL.revokeObjectURL(u)); imgURLs = []; pdfDoc = null;
-  const sc = piece.score, aside = soft && (sc?.kind === 'pdf' || sc?.kind === 'images') && scoreEl.classList.contains('pages') ? h('div') : null;
+  const sc = piece.score, aside = soft && (sc?.kind === 'pdf' || sc?.kind === 'images') && scoreEl.classList.contains('pages') && !line ? h('div') : null;
   if (!aside) { scoreEl.textContent = ''; scoreEl.className = 'gut'; scoreEl.contentEditable = 'false'; }
   segEls = []; model = null!;
   $('#breaksTab').hidden = sc?.kind !== 'lyrics' || videoOnly();
@@ -25,6 +26,11 @@ async function renderScore() {
   }
   if (sc.kind === 'lyrics') { renderLyrics(); putBack(); return; }
   const vars = () => { scoreEl.classList.add('pages'); scoreEl.style.setProperty('--zoom', zoom); scoreEl.style.setProperty('--fit', cutMode() ? 1 : fitOf(sc).f); };
+  if (line) {
+    vars(); lineLook(scoreEl);
+    if (!await buildLine(scoreEl, sc, main, () => tok === renderToken, imgURLs)) return;
+    renderDots(); renderMargins(); highlight(true); return;
+  }
   if (!aside) vars();
   const todo = await buildPages(aside || scoreEl, sc, () => tok === renderToken, imgURLs, () => highlight(true), true, scoreEl);
   if (!todo) return;

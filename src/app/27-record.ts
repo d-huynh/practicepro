@@ -220,7 +220,7 @@ function showScoreAt(t: number) {
     for (const [a, root, box, sc, own] of views) {
       let k = -1; for (let j = 0; j < a.length && a[j].t <= t; j++) if (a[j].page != null && a[j].pt) k = j;
       if (k < 0 || k <= own()) continue;   // the singer's own spot is this one already, or a later one
-      const pg = root.querySelector(`.page[data-p="${a[k].page}"]`); if (!pg) continue;
+      const pg = pageAt(root, a[k].page, a[k].pt); if (!pg) continue;
       follow(pg, true, a[k].pt, box, phraseEnd(a, k, sc), curStaff(a[k], sc));
     }
   });

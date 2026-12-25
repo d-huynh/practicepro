@@ -9,6 +9,7 @@ The newest changes are on top.
 - For editors: time the bars of a score along with the music. With the score in front, tap ●, press play, then **Next** as each bar starts. After a few bars the app estimates the others. Scroll to any bar and tap it as it starts to correct the times around it. The score's bars must have been found first (**Detect** on the **Bar** tab). To time points as before, open the **Point** tab.
 - For editors: tap a bar on the **Bar** tab, then **Start time**, to move or remove its time.
 - To try out: practice bar by bar, also where the editor set no point. Choose **Highlight the bar** or **Follow the bars** in Settings, under Scrolling, then tap any bar to play from there. The times are estimated, and the score's bars must have been found in the editor.
+- To try out: **Continuous horizontal scrolling**. While you practice, all systems of the score stand side by side in one long line, one fits on the screen, and the line moves along with the music. Choose it in Viewing options or Settings, under **To the next system**. The score's systems must have been found in the editor. Your file stays as it is.
 - In **View only**, choose the track with the button next to the headphones, so that your part lights up. The recording isn't needed.
 
 **Changed**

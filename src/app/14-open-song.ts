@@ -37,7 +37,7 @@ async function openPiece(id: string) {
   stopAudio(); piece = p; piece.anchors = (piece.anchors || []).sort((a, b) => a.t - b.t);
   if (piece.video) { piece.videos = getVideos(piece); delete piece.video; }
   if (autoTidy(() => PPF.splitVerses(piece) | (migrateSegs(piece) as any) | (migrateStaves(piece) as any) | (freeUnused(piece) as any))) idb.put('pieces', piece);
-  rerec = null; editFor = recFor = ''; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; zoom = piece.vstate?.[orient()]?.z || piece.zoom || 1; selPoint = null; pointsUndo = []; pointsRedo = [];
+  rerec = null; editFor = recFor = ''; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; zoom = savedZoom(); selPoint = null; pointsUndo = []; pointsRedo = [];
   $('#libView').hidden = true; $('#pieceView').hidden = false;
   if (!history.state?.piece) { if (history.state?.pp === 'sheet') history.replaceState({ pp: 'piece', ppd: navD(), piece: true }, ''); else navPush('piece'); }
   $('#pTitle').textContent = piece.title || tx('Untitled'); noteCue();
@@ -77,21 +77,24 @@ async function applyLayout(k: string) {
 function layoutSheet() { showSheet(tx('How do you want to see it?'), UI.Layout); }
 // Zoom and scroll position of the score, remembered per song, separately for portrait and landscape.
 const orient = () => innerWidth > innerHeight ? 'land' : 'port';
+// A score shown as one long line (25c) has a zoom and a place of its own.
+const vsKey = () => (lineOn(piece?.score) ? 'line-' : '') + orient();
+const savedZoom = (): number => piece.vstate?.[vsKey()]?.z || (!lineOn(piece.score) && piece.zoom) || 1;
 let vsT: number | undefined, vsOrient: any = null, vsRestoring = false;
 function saveVState() {
   if (!piece || !isPages() || vsRestoring || main.hidden) return;
-  clearTimeout(vsT); vsT = setTimeout(() => {
-    if (!piece || !isPages() || vsRestoring) return;
+  const key = vsKey(); clearTimeout(vsT); vsT = setTimeout(() => {
+    if (!piece || !isPages() || vsRestoring || vsKey() !== key) return;
     const sw = main.scrollWidth, sh = main.scrollHeight;
     piece.vstate = piece.vstate || {};
-    piece.vstate[orient()] = { z: zoom, x: sw ? main.scrollLeft / sw : 0, y: sh ? main.scrollTop / sh : 0 };
+    piece.vstate[key] = { z: zoom, x: sw ? main.scrollLeft / sw : 0, y: sh ? main.scrollTop / sh : 0 };
     savePiece();
   }, 500);
 }
 function restoreVState() {
   vsOrient = orient();
   if (!piece || !isPages()) return;
-  const v = piece.vstate?.[vsOrient]; if (!v) return;
+  const v = piece.vstate?.[vsKey()]; if (!v) return;
   vsRestoring = true;
   if (v.z && v.z !== zoom) { zoom = v.z; scoreEl.style.setProperty('--zoom', zoom); updateZoomLbl(); if (pdfDoc) drawPdfPages(++renderToken); }
   requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -443,6 +446,7 @@ function sysPane() {
 }
 function sysRows(P: any) {
   const out = []; let any = false;
+  if (isLine(P.root)) return lines.get(P.root)!.strips.filter(s => !s.whole).map(s => ({ top: s.t, bot: s.b, pg: s.pg, n: s.n, l: s.l }));
   for (const pg of P.root.querySelectorAll('.page[data-p]')) {
     const n = +pg.dataset.p, c = pg.closest('.pclip')?.dataset, l = +(c?.cl ?? 0);
     let rows: { top: number; bot: number; y?: number }[] = pageSystems(P.sc, n).filter((sy: StaffSystem) => sy.staves?.length).map((sy: StaffSystem) => { const e = Math.abs(sy.staves[0].sk?.[1] || 0) / 2; return { top: sysTop(sy) - e, bot: sysBot(sy) + e }; });   // e: a tilted system reaches higher at one side and lower at the other
@@ -472,7 +476,8 @@ function viewSystem(dir: number) {
     const c = k < 0 ? P!.cur() : null;
     if (c?.pt) { const on = rows.map((r, i) => ({ i, d: r.n !== c.page ? 9 : Math.max(r.top - c.pt![1], c.pt![1] - r.bot, 0) })).sort((a, b) => a.d - b.d)[0]; if (on.d < 9) k = on.i; }
   }
-  if (k < 0) rows.forEach((r, i) => { if (yOf(r) <= br.height * 0.12) k = i; });
+  const line = lineIn(P!.box), xOf = (r: any) => { const q = r.pg.getBoundingClientRect(); return q.left + r.l * q.width - br.left; };
+  if (k < 0) rows.forEach((r, i) => { if (line ? xOf(r) <= br.width * 0.12 : yOf(r) <= br.height * 0.12) k = i; });
   k += dir;
   if (k < 0) return toast(tx('This is the first system.'));
   if (k >= rows.length) return toast(tx('That was the last system.'));
@@ -488,7 +493,8 @@ function viewSystem(dir: number) {
   sysBar = sysBar || h('div', { class: 'sysbar', 'aria-hidden': 'true' });
   Object.assign(sysBar.style, { left: r.l * 100 + '%', top: r.top * 100 + '%', height: (r.bot - r.top) * 100 + '%' }); r.pg.append(sysBar);
   const q = r.pg.getBoundingClientRect();
-  glide(P!.box, P!.box.scrollTop + yOf(r) - Math.min(40, br.height * 0.08), P!.box.scrollWidth > P!.box.clientWidth + 4 ? Math.max(0, P!.box.scrollLeft + q.left + r.l * q.width - br.left - 6) : 0);
+  if (line) glide(P!.box, P!.box.scrollTop, P!.box.scrollLeft + xOf(r) - Math.min(24, br.width * 0.04));
+  else glide(P!.box, P!.box.scrollTop + yOf(r) - Math.min(40, br.height * 0.08), P!.box.scrollWidth > P!.box.clientWidth + 4 ? Math.max(0, P!.box.scrollLeft + q.left + r.l * q.width - br.left - 6) : 0);
   sysAt = { pg: r.pg, top: r.top, key: posKey() }; viewScrolled = 0;
 }
 $('#vPrev').onclick = () => viewStep(-1);

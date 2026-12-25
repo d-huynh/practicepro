@@ -719,7 +719,7 @@ function renderDots() {
   }
   piece.anchors.forEach((a, i) => {
     if (a.page == null) return;
-    const pg = scoreEl.querySelector(`.page[data-p="${a.page}"]`); if (!pg) return;
+    const pg = pageAt(scoreEl, a.page, a.pt); if (!pg) return;
     const mine = forPart(a, curPart(), null); if (!mine && mode === 'practice') return;
     pg.append(h('button', { class: 'dot' + (mine ? '' : ' other') + (a.parts ? ' tagged' : ''), 'data-a': i, 'data-parts': a.parts || '', 'aria-label': tx('Jump to {time}', { time: fmt(a.t) }) + (a.parts ? ' (' + partsLabel(a.parts) + ')' : ''), style: `left:${a.pt![0] * 100}%;top:${a.pt![1] * 100}%` }));
   });

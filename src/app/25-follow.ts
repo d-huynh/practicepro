@@ -110,7 +110,7 @@ function highlight(force?: boolean) {
     if (mp) cur = { page: mp.page, pt: mp.pt, pid: mp.id } as Anchor;
     markerEl.classList.toggle('oth', oi >= 0);
     if (!cur || cur.page == null) { markerEl.remove(); staffHlEl.remove(); lyHlEls.forEach((e: any) => e.remove()); markSoon(scoreEl, a, nextFor(a, curIdx, null), piece.score); return; }
-    const pg = scoreEl.querySelector(`.page[data-p="${cur.page}"]`); if (!pg) return;
+    const pg = pageAt(scoreEl, cur.page, cur.pt); if (!pg) return;
     if (markerEl.parentNode !== pg) pg.append(markerEl);
     markerEl.classList.toggle('pulse', !audio.paused);
     markSoon(scoreEl, a, mp ? -1 : nextFor(a, curIdx, null), piece.score);
@@ -162,6 +162,7 @@ function follow(el: HTMLElement, horiz?: boolean, pt?: number[] | null, box = ma
   if (box === main && audio.paused && (staffOn() || mode === 'margins' || mode === 'crop' || ptOn())) return;
   if (Date.now() - (box === main ? lastUserScroll : compUserScroll) < 2500 || !el.isConnected || box.hidden) return;
   const v = restOf(box), to = followSpot(box, el, horiz!, pt!, v, endX, band), pk = pt ? spotKey(el.dataset.p, pt) : null;
+  if (pk && lineIn(box)) return lineFollow(box, to, v, pk);
   const same = pk != null && v.pk === pk, moved = Math.abs(to.top - v.top) > 4 || Math.abs(to.left - v.left) > 4;
   if (pk && v.early?.from === pk) return;   // the next system is on the screen (or coming) before its time
   v.early = null;
@@ -201,7 +202,8 @@ function followSpot(box: HTMLElement, el: HTMLElement, horiz: boolean, pt: numbe
         if (stop) { const pTop = rest.top + cr.top - mr.top, pBot = rest.top + cr.bottom - mr.top; top = Math.max(Math.min(top, pBot - mr.height + 6), pTop - 6); }
       }
     }
-    if (box.scrollWidth > box.clientWidth + 4) {
+    if (lineIn(box)) left = lineLeft(box, rest.left, r.left + pt[0] * r.width - mr.left);
+    else if (box.scrollWidth > box.clientWidth + 4) {
       const x = r.left + pt[0] * r.width - mr.left;
       // Music reads left to right: keep some room ahead of the point.
       // The phrase runs from the point to endX (next point on this system, or the end of the system).
@@ -234,13 +236,14 @@ function noteLiking(box: HTMLElement) {
   if (!piece || mode !== 'practice') return;
   const inMain = box === main; if (Date.now() - (inMain ? lastUserScroll : compUserScroll) < 600) return zoomedByHand(box);   // still moving
   const a = inMain ? piece.anchors : compAnchors(), c = a[inMain ? curIdx : compIdx], sc = inMain ? piece.score : piece.alt?.score;
-  const pg = c?.pt && isSheet(sc) && (inMain ? scoreEl : compEl).querySelector(`.page[data-p="${c.page}"]`); if (!pg) return;
+  const pg = c?.pt && isSheet(sc) && pageAt(inMain ? scoreEl : compEl, c.page, c.pt); if (!pg) return;
   const band = curStaff(c, sc), lean = band ? lyRise(band as any, c.pt![0]) : 0, b = pg.getBoundingClientRect(), y = band ? (band.top + band.bottom) / 2 + lean : c.pt![1];
   const at = (b.top + y * b.height - box.getBoundingClientRect().top) / box.clientHeight;
   if (at > 0.05 && at < 0.95) liked.set(box, { id: piece.id, at });
 }
 // From the top of the first page to the bottom of the last one, inside their margins.
 function wholeScore(el: HTMLElement) {
+  const line = el.closest('.oneline') && clipOf(el); if (line) return line.getBoundingClientRect();   // one long line: every system has the same height
   const pages = el.closest('.pages')?.querySelectorAll<HTMLElement>('.page'), a = pages?.[0] || el, z = pages?.[pages.length - 1] || el;
   return { top: pageArea(a, a.getBoundingClientRect()).top, bottom: pageArea(z, z.getBoundingClientRect()).bottom };
 }
@@ -323,9 +326,11 @@ let aheadAt = 0;
 function scrollAhead(t: number) {
   const now = performance.now(), dt = Math.min(100, now - aheadAt); aheadAt = now;
   if (mode !== 'practice' || audio.paused || document.hidden || ls.get('follow') === 'off') return;
+  const along = ls.get('scrollAlong'), drift = ls.get('scrollDrift'), b = barLeads(main) || barLeads(compMain);
+  const line = isPages() ? lineIn(main) : splitOn() && compPages() ? lineIn(compMain) : null;
+  if (line) return b ? lineAhead(line, b.p.a, b.i, -1, t, dt) : line.box === main ? lineAhead(line, piece.anchors, curIdx, othPt, t, dt) : lineAhead(line, compAnchors(), compIdx, compOth, t, dt);
   fadeAhead(t);
-  const along = ls.get('scrollAlong'), drift = ls.get('scrollDrift'); if (!along && !drift) return;
-  const b = barLeads(main) || barLeads(compMain);
+  if (!along && !drift) return;
   if (b) { const [box, root] = barPane()!; return aheadIn(box, root, b.p.a, b.p.sc, b.i, -1, t, dt, along, drift); }
   if (isPages()) aheadIn(main, scoreEl, piece.anchors, piece.score, curIdx, othPt, t, dt, along, drift);
   if (splitOn() && compPages()) aheadIn(compMain, compEl, compAnchors(), piece.alt!.score, compIdx, compOth, t, dt, along, drift);
