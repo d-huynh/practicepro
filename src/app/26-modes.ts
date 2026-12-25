@@ -26,6 +26,7 @@ const textHint = () => recording() ? tx('Press play, then Next as each underline
 function setRec(on: boolean) {
   if (on === recOn || (on && !canRec())) return;
   recOn = on; if (!on) rerec = null;
+  barRun = barGoal = null; if (on) lastUserScroll = 0;
   // “For” shows only while recording, so with recording off edits are for All; the choice comes back with the next recording.
   const f = on ? recFor : ''; if (!on) recFor = editFor;
   if (f !== editFor) setEditFor(f);
@@ -62,7 +63,7 @@ function setMode(m: string, silent?: boolean) {
   renderForBtn(); renderTrackRow();
   $('#loopBtn').hidden = m === 'sync';
   if (videoOnly()) $('#hint').textContent = piece.anchors.length ? '' : tx('Add timestamps like “0:45” at the start of lyric lines (⋯ › Edit lyrics) to link lines to the video.');
-  const stepper = kind === 'lyrics' || points().length > 0;
+  const stepper = kind === 'lyrics' || points().length > 0 || barRec();
   $('#nextBtn').hidden = !stepper;
   $('#undoBtn').innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>' + tx('Undo');
   $('#undoBtn').style.flex = stepper ? '' : '1';
@@ -71,6 +72,7 @@ function setMode(m: string, silent?: boolean) {
   if (m !== 'sync' && m !== 'points') ptEdit = false;
   if (kind === 'lyrics' && m === 'sync') $('#hint').textContent = textHint();
   if (kind === 'pages' && m === 'sync') $('#hint').textContent = points().length && !recOn ? tx('Tap ● to record times. To add, move or remove points, tap Point.') : points().length ? tx('Press Next as the music reaches each point. To add, move or remove points, tap Point.') : tx('Tap Point to add numbered points, then press play and Next at each one.');
+  if (barRec()) $('#hint').textContent = barHint();
   if (ptOn()) { if (selPoint == null || selPoint >= points().length) selPoint = points().length - 1; updatePointsHint(); }
   if (piece.score?.kind === 'lyrics' && (leftPrev || (scoreEl.isContentEditable || !!rawTa?.isConnected) !== lyricEditable())) renderLyrics();
   syncTextBtns();

@@ -181,7 +181,8 @@ try { navigator.mediaSession.setActionHandler('previoustrack', stepPrev); naviga
 $('#undoBtn').onclick = $('#undoIco').onclick = undo;
 $('#recBtn').onclick = () => setRec(!recOn);
 $('#rerecStop').onclick = () => stopRerec(tx('Re-recording ended.'));
-$('#nextBtn').onclick = () => isPages() ? nextPoint() : nextSeg();
+const pressNext = () => recBars() ? recNextBar() : isPages() ? nextPoint() : nextSeg();
+$('#nextBtn').onclick = pressNext;
 // Undo and Redo of point and staff edits: each step stores the state before it; stepping saves the current state
 // (same parts) on the other stack. A new edit clears Redo.
 function ptSnap(o: any) {
@@ -383,7 +384,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (e.key === ' ') { e.preventDefault(); togglePlay(); }
-  else if (recording() && (e.key === 'Enter' || e.key === 'ArrowDown' || e.key.toLowerCase() === 'n') && (piece.score?.kind === 'lyrics' || points().length)) { e.preventDefault(); isPages() ? nextPoint() : nextSeg(); }
+  else if (recording() && (e.key === 'Enter' || e.key === 'ArrowDown' || e.key.toLowerCase() === 'n') && (piece.score?.kind === 'lyrics' || points().length || recBars())) { e.preventDefault(); pressNext(); }
   else if (mode === 'sync' && (e.key === 'Backspace' || e.key === 'ArrowUp')) { e.preventDefault(); undo(); }
   else if (e.key === 'ArrowLeft') skip(-5); else if (e.key === 'ArrowRight') skip(5);
 });

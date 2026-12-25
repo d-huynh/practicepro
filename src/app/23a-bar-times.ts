@@ -3,6 +3,8 @@
    quarter notes long (0.5 eighth, 1 quarter, 1.5 dotted quarter, 2 half), and the key k ("D minor"). Each holds until a
    later bar has its own. s: a section or rehearsal letter starts at the bar ("Verse 2", "#B"), see barSections.
 
+   Bars tapped along with the music (piece.bars, 27a-record-bars.ts) are the firmest times; the others follow from them.
+
    Estimated times (Bar or Systems › Show, off by default; Dan 2026-12-23) are worked out from the bars Detect found and
    the points that have a time. They are shown in Edit, and a section marked on a bar without a point starts at one (Dan
    2026-12-25): never stored, never used as timings of points or lines. */
@@ -74,7 +76,8 @@ const median = (l: number[][]) => {   // [value, weight]
 // Between two points the time is shared out over the bars between them; before the first and after the last one, bars go on
 // at the nearest tempo. A point further back on the page than the one before it starts another time through.
 // again: also the later times of a point used more than once (verse 2 under the same notes); else only its first one.
-function barTimes(sc: Score, anchors: Anchor[], durMs = Infinity, again = false) {
+// taps: the bars' own tapped times. A point that disagrees with a tap right beside it is left out.
+function barTimes(sc: Score, anchors: Anchor[], durMs = Infinity, again = false, taps = piece?.bars || []) {
   const bars = barLine(sc), est: BarEst[][] = bars.map(() => []), of = new Map(bars.map((x, k): [string, number] => [`${x.n}:${x.si}:${x.i}`, k]));
   const byId = new Map((sc.points || []).map((q): [string, Point] => [q.id, q])), when = new Map<string, Anchor>(), more: [string, Anchor][] = [];
   for (const a of anchors) { if (!a.pid || !byId.has(a.pid)) continue; const o = when.get(a.pid); if (!o || (o.parts && !a.parts) || (!o.parts === !a.parts && a.t < o.t)) when.set(a.pid, a); }
@@ -88,8 +91,11 @@ function barTimes(sc: Score, anchors: Anchor[], durMs = Infinity, again = false)
       const x = bars[p.k]; p.f = Math.min(0.98, Math.max(0, (q.pt[0] - x.x0) / (x.x1 - x.x0)));
     }
     return p;
-  }).sort((a, b) => a.t - b.t);
-  const pos = (p: BarPoint) => bars[p.k].at + p.f * bars[p.k].len, runs: BarPoint[][] = [];
+  });
+  const pos = (p: BarPoint) => bars[p.k].at + p.f * bars[p.k].len, tapped = tapBars(sc, bars, taps).flatMap((k, i): BarPoint[] => k < 0 ? [] : [{ q: { id: '', page: taps[i].page, pt: taps[i].pt }, t: taps[i].t, k, f: 0, w: 0, off: 0, n: 0, tap: true }]);
+  if (tapped.length) for (const p of pts) if (p.k >= 0 && tapped.some(x => { const d = pos(p) - pos(x); return Math.abs(p.t - x.t) < 4000 && Math.abs(d) <= 1.5 * bars[x.k].len && d * (p.t - x.t) <= 0; })) p.k = -1;
+  pts.push(...tapped); pts.sort((a, b) => a.t - b.t);
+  const runs: BarPoint[][] = [];
   for (const p of pts) {
     if (p.k < 0) continue;
     const run = runs.at(-1), l = run?.at(-1);
@@ -103,7 +109,7 @@ function barTimes(sc: Score, anchors: Anchor[], durMs = Infinity, again = false)
   const gaps = runs.flatMap(r => r.slice(1).map((b, i): BarGap => ({ a: r[i], b, dt: b.t - r[i].t, q: pos(b) - pos(r[i]), w: 0, known: bars.slice(r[i].k, b.k + 1).every(x => x.mq), s: 1 })));
   // Bars without a tempo: the usual one between the points.
   const mq0 = median(gaps.map(g => [g.dt / g.q, g.q])) ?? bars.find(x => x.mq)?.mq ?? null;
-  if (mq0 == null) return { bars, est, pts };
+  if (mq0 == null) { for (const p of tapped) est[p.k].push({ t: p.t, mq: 60000 / 120, pt: true, tap: true }); return { bars, est, pts }; }   // one bar, no tempo: only that bar is known
   let w = 0; const cw = bars.map(x => { const c = w; w += x.len * (x.mq || mq0); return c; });
   for (const p of pts) if (p.k >= 0) p.w = cw[p.k] + p.f * bars[p.k].len * (bars[p.k].mq || mq0);
   for (const g of gaps) { g.w = g.b.w - g.a.w; g.s = g.dt / g.w; }
@@ -111,16 +117,20 @@ function barTimes(sc: Score, anchors: Anchor[], durMs = Infinity, again = false)
   // One vote per stretch between two points, so a single long wrong one doesn't outvote the rest; that takes three of them.
   const refOf = (g: BarGap, i: number) => { const near = gaps.slice(Math.max(0, i - 3), i + 4); return g.known ? 1 : near.length < 3 ? null : median(near.map(o => [o.s, 1])); };
   gaps.forEach((g, i) => {
+    if (g.a.tap && g.b.tap && g.b.k - g.a.k === 1) return;   // two bars tapped one after the other: that long it was
     const ref = refOf(g, i); if (ref == null) return;
     const off = g.dt - g.w * ref, one = g.w * ref / Math.max(0.01, g.b.k + g.b.f - g.a.k - g.a.f);
     if (Math.abs(off) > 0.75 * one && Math.abs(off) > 0.08 * g.dt) { g.b.off = off; g.b.n = off / one; }
   });
   const put = (k: number, t: number, s: number, o: Partial<BarEst> = {}) => est[k].push({ t: Math.max(0, Math.round(t)), mq: (bars[k].mq || mq0) * s, ...o });
+  // The tempo at one end of a run (list: its stretches from there on). Bars tapped one by one: about eight of them together, as
+  // a tap is a little early or late.
+  const pace = (list: BarGap[]) => { let n = 0, dt = 0, w = 0; for (const g of list) { if (n && (n >= 8 || !g.a.tap || !g.b.tap)) break; n += g.b.k - g.a.k; dt += g.dt; w += g.w; if (!g.a.tap || !g.b.tap) break; } return w > 0 ? dt / w : null; };
   runs.forEach((r, ri) => {
     const mine = gaps.filter(g => r.includes(g.a)), good = mine.filter(g => !g.b.off), all = median(gaps.filter(g => !g.b.off).map(g => [g.s, g.w])) ?? 1;
     const first = r[0], last = r.at(-1)!, blk = bars[first.k].blk, prev = runs[ri - 1]?.at(-1), next = runs[ri + 1]?.[0];
-    const s0 = good[0]?.s ?? all, s1 = good.at(-1)?.s ?? all;
-    for (const p of r) if (!p.f) put(p.k, p.t, (mine.find(g => g.a === p) || mine.find(g => g.b === p))?.s ?? all, { pt: true, off: !!p.off });
+    const s0 = pace(good) ?? all, s1 = pace([...good].reverse()) ?? all;
+    for (const p of r) if (!p.f) put(p.k, p.t, (mine.find(g => g.a === p) || mine.find(g => g.b === p))?.s ?? all, { pt: true, off: !!p.off, ...(p.tap ? { tap: true } : {}) });
     for (const g of mine) for (let k = g.a.k + 1; k <= g.b.k; k++) if (cw[k] < g.b.w - 1e-6) put(k, g.a.t + (cw[k] - g.a.w) * g.s, g.s, { off: !!g.b.off });
     // Before the first point; not after a jump back, where it isn't known which bar the repeat starts in.
     if (!prev || bars[prev.k].blk !== blk) for (let k = first.f ? first.k : first.k - 1; k >= 0 && bars[k].blk === blk; k--) {
@@ -136,14 +146,27 @@ function barTimes(sc: Score, anchors: Anchor[], durMs = Infinity, again = false)
   return { bars, est, pts };
 }
 
+// The bar (index in bars) each tapped time stands on; -1 = no bar found there any more.
+function tapBars(sc: Score, bars: BarSpot[], taps: BarTime[]) {
+  if (!taps.length) return [];
+  const of = new Map(bars.map((x, k): [string, number] => [`${x.n}:${x.si}:${x.i}`, k])), same = new Map<number, number[]>();
+  return taps.map(o => { if (!same.has(o.page)) same.set(o.page, sameSystems(sc, o.page)); return of.get(barKeyAt(sc, o.page, o.pt[0], o.pt[1], same.get(o.page)!) || '') ?? -1; });
+}
+// "page:system:bar" of the bar at a spot on a page.
+function barKeyAt(sc: Score, n: number, x: number, y: number, as = sameSystems(sc, n)) {
+  const sy = systemAt(sc, n, y, x), i = sy?.bars?.findIndex((v, j, b) => j + 1 < b.length && x >= v && x < b[j + 1]) ?? -1;
+  return i < 0 ? null : `${n}:${as[pageSystems(sc, n).indexOf(sy!)]}:${i}`;
+}
+
 /* Shown on the pages in Edit (Dan 2026-12-23): above each system the time every bar starts at, a little to the right of its
    barline, where scores print bar numbers ("~", dashed = estimated; solid = a point stands there), and under the system
    the times of its points (dark). Red = far off. +1 = one more time through. A tap plays from there. */
 const barTimesOn = () => !!ls.get('barTimes');
 const liveBarTimes = () => { const sv = viewsOf(piece).sv; return sv ? barTimes(sv.score, viewAnchors(piece, sv), trackLen(piece.tracks.find(t => t.id === activeTrack)) || Infinity) : null; };
 function renderBarTimes() {
+  recTick(nowMs(), true);   // the page was drawn again, or other tools opened
   scoreEl.querySelectorAll('.btime').forEach((e: any) => e.remove());
-  if (!barTimesOn() || !isPages() || (mode !== 'sync' && mode !== 'points') || lyricsTab()) return;
+  if (!(barTimesOn() || recBars()) || !isPages() || (mode !== 'sync' && mode !== 'points') || lyricsTab()) return;
   const r = liveBarTimes(); if (!r) return;
   const sc = piece.score!, all = sc.points || [];
   // Everything is measured first, then added at once: many bars, one layout.
@@ -164,12 +187,12 @@ function renderBarTimes() {
     // The first bar of a system has its number too: its label when the systems are shown, else as part of this one.
     const first = b.i === barNums(sc).get(sy).findIndex((_: any, i: number) => !sy.nc?.includes(i));
     const chip = chips.get(`${b.n}:${b.si}:${b.i}`);
-    pill(b.n, `left:calc(${x * 100}% + ${chip ? chip + 3 + 'px' : first ? '0px' : '2%'});bottom:${barLblY(sy, x) * 100}%`, known ? 'known' : 'est', ts, known ? tx('Bar {n}: start', { n: b.num }) : tx('Bar {n}: estimated start', { n: b.num }), far ? tx('This estimate may be wrong: the points around it don’t fit the number of bars.') : undefined,
-    first && !staffOn() && stShow('bars') ? tx('Bar {n}', { n: b.num }) + ' ' : '');
+    pill(b.n, `left:calc(${x * 100}% + ${chip ? chip + 3 + 'px' : first ? '0px' : '2%'});bottom:${barLblY(sy, x) * 100}%`, known ? 'known' + (ts[0].tap ? ' tap' : '') : 'est', ts, known ? tx('Bar {n}: start', { n: b.num }) : tx('Bar {n}: estimated start', { n: b.num }), far ? tx('This estimate may be wrong: the points around it don’t fit the number of bars.') : undefined,
+    first && !staffOn() && stShow('bars') && !(ts[0].tap && pages.get(b.n)?.small) ? tx('Bar {n}', { n: b.num }) + ' ' : '');
   });
   // Points on the same spot (repeats) share one label.
   const spots: BarPoint[][] = [];
-  for (const p of r.pts) { const s = spots.find(([o]) => o.q.page === p.q.page && Math.abs(o.q.pt[0] - p.q.pt[0]) < 0.01 && systemAt(sc, o.q.page, o.q.pt[1], o.q.pt[0]) === systemAt(sc, p.q.page, p.q.pt[1], p.q.pt[0]) && Math.abs(o.q.pt[1] - p.q.pt[1]) < 0.2); if (s) s.push(p); else spots.push([p]); }
+  for (const p of r.pts) { if (p.tap || !barTimesOn()) continue; const s = spots.find(([o]) => o.q.page === p.q.page && Math.abs(o.q.pt[0] - p.q.pt[0]) < 0.01 && systemAt(sc, o.q.page, o.q.pt[1], o.q.pt[0]) === systemAt(sc, p.q.page, p.q.pt[1], p.q.pt[0]) && Math.abs(o.q.pt[1] - p.q.pt[1]) < 0.2); if (s) s.push(p); else spots.push([p]); }
   for (const s of spots) {
     const { q } = s[0], far = s.find(p => p.off), num = (p: BarPoint) => all.indexOf(p.q) + 1;
     pill(q.page, `left:${q.pt[0] * 100}%;top:calc(${under(q.page, q.pt[1], q.pt[0]) * 100}% + 3px)`, 'set', s, s.map(p => tx('Point {n}', { n: num(p) })).join(', '), far && tx(far.off > 0 ? 'Point {n} comes {s} s (about {b} bars) later than the bars suggest. A repeat, a change of tempo or meter, or a bar that wasn’t found?' : 'Point {n} comes {s} s (about {b} bars) earlier than the bars suggest. A skipped ending, a change of tempo or meter, or a barline too many?',
@@ -177,11 +200,11 @@ function renderBarTimes() {
   }
   for (const { pg, els } of pages.values()) pg.append(...els);
   // On a small page the bars can be narrower than their times: a time that would cover the one before it is left out
-  // (zoomed in, they are all there). A point's time gives way to those of the system below it.
+  // (zoomed in, they are all there), unless it is a tapped one and that isn't. A point's time gives way to those of the system below it.
   const drop: HTMLElement[] = [], move: [HTMLElement, number][] = [];
   for (const { els } of pages.values()) {
     const box = els.map(el => ({ el, l: el.offsetLeft, t: el.offsetTop, r: el.offsetLeft + el.offsetWidth, b: el.offsetTop + el.offsetHeight })), top: typeof box = [];
-    for (const o of box) if (!o.el.classList.contains('set')) { const p = top.at(-1); if (p && o.l < p.r && o.r > p.l && o.t < p.b && o.b > p.t) drop.push(o.el); else top.push(o); }
+    for (const o of box) if (!o.el.classList.contains('set')) { const p = top.at(-1); if (p && o.l < p.r && o.r > p.l && o.t < p.b && o.b > p.t) { const tap = (x: typeof o) => x.el.classList.contains('tap'); if (tap(o) && !tap(p)) { drop.push(p.el); top[top.length - 1] = o; } else drop.push(o.el); } else top.push(o); }
     for (const o of box) if (o.el.classList.contains('set')) { const hit = top.find(p => o.l < p.r && o.r > p.l && o.t < p.b && o.b > p.t); if (hit) move.push([o.el, Math.min(o.b - hit.t + 1, o.b - o.t)]); }
   }
   drop.forEach(el => el.remove()); move.forEach(([el, d]) => { el.style.marginTop = -d + 'px'; });
@@ -200,6 +223,7 @@ function pickBar(n: number, si: number, i: number) { staffTab = 'bar'; stSel = b
 // A tap on the page in the Bar tab: the bar there; next to the bars, or on the picked one: nothing picked.
 function tapBar(e: UiEvent) {
   const pg = e.target.closest<HTMLElement>('.page'), was = barPick; barPick = stSel = null;
+  if (pg && recBars()) return tapRecBar(pg, e);
   if (pg) {
     const r = pg.getBoundingClientRect(), n = +pg.dataset.p!, x = (e.clientX - r.left) / r.width, sy = systemAt(piece.score, n, (e.clientY - r.top) / r.height, x), b = sy?.bars || [];
     const i = b.findIndex((v, j) => j + 1 < b.length && x >= v && x < b[j + 1]), si = pageSystems(piece.score, n).indexOf(sy!);
@@ -222,6 +246,7 @@ function renderBarCtx() {
     btn(x.key ? keyLabel(x.key) : tx('Key'), () => barSheet('key'), { 'aria-label': tx('Key') + (x.key ? ': ' + keyLabel(x.key) : '') }),
     btn(x.m || tx('Meter'), () => barSheet(), { 'aria-label': tx('Meter') + (x.m ? ': ' + x.m : '') }),
     btn(x.q ? tempoText(x.q, x.u) : tx('Tempo'), () => barSheet(), { 'aria-label': tx('Tempo') + (x.q ? ': ' + tempoText(x.q, x.u) : '') }),
+    btn(barTimeText(x) || tx('Start time'), () => barSheet('start'), { 'aria-label': tx('Start time') + (barTimeText(x) ? ': ' + barTimeText(x) : '') }),
     btn(tx('Not counted'), () => toggleBar(x.n, x.si, x.i), { class: 'btn tog', 'aria-pressed': String(x.off) }),
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Close'), onclick: (e: UiEvent) => { e.stopPropagation(); barPick = null; renderStaves(); } }, '✕')), pg, x.n, top, bot, up, gap, (b[x.i] + b[x.i + 1]) / 2);
 }
@@ -275,12 +300,13 @@ function barSectionTimes(sv: View, part: Parts) {
     return [{ t: a.t, x: a.pt[0], p: pos({ n, si: same.get(n)![pageSystems(sc, n).indexOf(sy!)], i }) }];
   }).sort((a, b) => a.t - b.t);
   let bt: ReturnType<typeof barTimes> | null = null;
+  const tapped = new Set(piece.bars?.length ? piece.bars.map(o => barKeyAt(sc, o.page, o.pt[0], o.pt[1])) : []);   // a tapped bar starts at its own time
   return secs.flatMap((s): (BarSection & { t?: number; est?: boolean; near?: number })[] => {
     const p = pos(s), t = at.filter((a, k) => { const o = at[k - 1]; return a.p === p && !(o?.p === p && (a.x > o.x + 0.005 || a.t - o.t < 2000)); }).map(a => a.t);
-    if (t.length) return t.map(t => ({ ...s, t }));
+    if (t.length && !tapped.has(`${s.n}:${s.si}:${s.i}`)) return t.map(t => ({ ...s, t }));
     bt ??= barTimes(sc, viewAnchors(piece, sv).filter(a => forPart(a, part, null)), trackLen(piece.tracks.find(x => x.id === activeTrack)) || Infinity);
     const est = bt.est[bt.bars.findIndex(o => o.n === s.n && o.si === s.si && o.i === s.i)] || [];
-    if (est.length) return est.map(e => ({ ...s, t: e.t, est: true }));
+    if (est.length) return est.map(e => ({ ...s, t: e.t, est: !e.tap }));
     const before = at.reduce<typeof at[0] | null>((m, a) => a.p < p && (!m || a.p > m.p || (a.p === m.p && a.x > m.x)) ? a : m, null);
     return [{ ...s, near: before?.t }];
   });

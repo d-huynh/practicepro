@@ -1,6 +1,6 @@
 /* ---------- Sync: stamping anchors ---------- */
 // Both views' timings (copy and stretch change them all).
-const timesSnap = (more?: any) => JSON.stringify({ m: piece.anchors, a: piece.alt?.anchors || [], l: piece.loose || [], ...more });
+const timesSnap = (more?: any) => JSON.stringify({ m: piece.anchors, a: piece.alt?.anchors || [], l: piece.loose || [], b: piece.bars || [], ...more });
 function pushUndoAll() { undoStack.push(timesSnap()); }
 function pushUndo() { undoStack.push(timesSnap()); if (undoStack.length > 200) { undoStack.shift(); takeDepth = Math.max(0, takeDepth - 1); } syncUndoIco(); }
 function stamp(make: any) {
@@ -35,7 +35,7 @@ function undo() {
   commitLyricEdits();
   if (!undoStack.length) return toast(tx('Nothing to undo.'));
   const u = JSON.parse(undoStack.pop()); syncUndoIco();
-  piece.anchors = u.m; if (piece.alt) piece.alt.anchors = u.a; if (u.l) piece.loose = u.l; vCache = null; compIdx = -2; forgetTimes();
+  piece.anchors = u.m; if (piece.alt) piece.alt.anchors = u.a; if (u.l) piece.loose = u.l; if (u.b) setBarTimes(piece, u.b); barRun = barGoal = null; vCache = null; compIdx = -2; forgetTimes();
   // Filling a section with points also added lines, and picking a point changed links: they go back too, unless the text was changed since.
   const back = u.s && isLyrics() && piece.score!.text === u.now; if (back) { piece.score = { ...piece.score, ...u.s }; if (!u.s.links) delete piece.score!.links; vCache = null; altMd = null; opCache = {}; model = lyricModel(piece.score!); }
   if (undoStack.length <= takeDepth) takeActive = false;
@@ -270,6 +270,7 @@ scoreEl.addEventListener('click', (e: UiEvent) => {
   }
   if (mode === 'margins' || mode === 'crop' || staffOn() || e.target.closest<HTMLElement>('.staff')) return;
   const pg = e.target.closest<HTMLElement>('.page');
+  if (recBars()) return pg ? tapRecBar(pg, e) : undefined;
   const pn = e.target.closest<HTMLElement>('.pnum');
   if (ptOn()) {
     if (pn) { const i = +(pn as HTMLElement).dataset.q!; selPoint = selPoint === i ? points().length - 1 : i; renderDots(); updatePointsHint(); return; }

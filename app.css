@@ -271,6 +271,12 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .btime.small { padding: 0 2px; font-size: .56rem; line-height: 11px; }
 .btime:is(.est, .known) { margin-bottom: 3px; } .btime.known { border-style: solid; }
 .btime.set { z-index: 3; border: 1px solid #222; background: #222; color: #fff; font-weight: 700; }
+.btime.known.tap { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+/* Recording bars (27a): the bar Next times; a tap anywhere on the page is a tap on its bar. */
+.barnext { position: absolute; z-index: 1; box-sizing: border-box; pointer-events: none; border: 2px dashed var(--accent); border-radius: 5px; background: color-mix(in srgb, var(--hl) 55%, transparent); mix-blend-mode: multiply; }
+.recbars :is(.btime, .pnum, .dot, .sybars) { pointer-events: none; }
+.recbars .pnum { opacity: .35; }
+.recbars .page { cursor: pointer; }
 .btime.far { border-color: #b3261e; color: #b3261e; } .btime.set.far { background: #b3261e; color: #fff; }
 .sybaroff { position: absolute; z-index: 1; pointer-events: none; background: repeating-linear-gradient(135deg, rgba(90,90,90,.34) 0 3px, transparent 3px 8px); }
 .stfaint .staff:not(.sel)::before { border-width: 1px; opacity: .42; }
