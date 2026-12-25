@@ -1,12 +1,14 @@
 <!-- How strong the marks on the score are and how softly they end (Dan 2026-12-25). 100% is the look the colour scheme gives
      them; theme.js passes the numbers on to app.css. The sample shows them, because the sheet covers the score. -->
 <script lang="ts">
+  import OptCheck from './OptCheck.svelte';
   import Range from './Range.svelte';
   import { now, refresh } from './state.svelte';
   const T = window.PPTheme, KEYS: string[] = T.marks;
   const get = (k: string): number => now(() => ls.get(k));
   const set = (k: string, v: number) => { T.set(k, v); refresh(); };
   const reset = () => { PPS.reset(KEYS); T.apply(); refresh(); };
+  const whole = (on: boolean) => { ls.set('lyrSystem', on); if (piece) { highlight(true); compTick(nowMs(), true); } refresh(); };
   const pct = (n: number) => (n / 100).toLocaleString(PPI.locale, { style: 'percent' });
   const same = $derived(now(() => KEYS.every(k => !PPS.changed().includes(k))));
 </script>
@@ -17,6 +19,7 @@
   <div class="staffhl"></div><div class="lyhl tri"></div><div class="barhl"></div><div class="marker"></div>
   <i class="lines"></i><span>{tx('When the morning comes')}</span>
 </div>
+<OptCheck id="lyrSystem" title={tx('Light up all words of the system')} sub={tx('Your words in the whole system light up at once. Off: only the words at the current point, up to the next one.')} checked={now(() => ls.get('lyrSystem'))} onchange={whole} />
 <div class="field"><span class="lbl2">{tx('Opacity')}</span>
   {@render slide('hlStaff', tx('My staff'), 200, 5)}
   {@render slide('hlWords', tx('Words on the score'), 200, 5)}

@@ -88,6 +88,8 @@ test('words right above a staff belong to that staff', async ({ page }) => {
   expect(await inApp(page, `piece.score.systems[0].every(sy => sy.staves.every(s => (s.ly || []).every(l => lyMid(l) > s.y && lyMid(l) < s.y + s.h)))`)).toBe(true);
   // At a point where the soprano has no words of her own, the words under her staff light up; at "dat dat" her own do.
   const lit = (part, x) => inApp(page, `(() => { const sy = piece.score.systems[0][0], s = sy.staves[0]; return lyricBands({ t: 0, page: 0, pt: [${x} / 612, s.y + s.h / 2] }, piece.score, 0, null, { mix: false, part: '${part}' }).map(b => lyAll(sy).findIndex(o => Math.abs(lyMid(o.l) - (b.top + b.bottom) / 2) < 0.004)); })()`);
+  // In practice, the whole system's: the soprano's own, and the words she shares.
+  expect(await inApp(page, `(() => { const was = mode; mode = 'practice'; ls.set('myPart', 'S'); const sy = piece.score.systems[0][0], s = sy.staves[0], at = x => lyricBands({ t: 0, page: 0, pt: [x / 612, s.y + s.h / 2] }, piece.score, 0, 1).map(b => lyAll(sy).findIndex(o => Math.abs(lyMid(o.l) - (b.top + b.bottom) / 2) < 0.004)).sort(); const r = [at(105), at(295)]; mode = was; return r; })()`)).toEqual([[0, 1], [0, 1]]);
   expect(await lit('S', 105)).toEqual([1]); expect(await lit('S', 295)).toEqual([0]); expect(await lit('A', 295)).toEqual([1]); expect(await lit('T', 295)).toEqual([2]);
 });
 test('detecting again keeps what was set by hand on lyrics boxes, and drawn boxes', async ({ page }) => {

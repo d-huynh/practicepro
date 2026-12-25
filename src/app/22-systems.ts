@@ -288,6 +288,7 @@ const lyPN = (p: Parts) => p === 'SATB' ? tx('All') : p ? partsLabel(p) : '?';
 // With the full mix, every part's lines.
 // endX = where the next point sits on this system (1 = none, up to the system's end): boxes (or sections of a split box)
 // that start between the current point and that one light up too (Dan 2026-12-23), without the triangle.
+// Setting lyrSystem (Dan 2026-12-25, on by default): in practice, all the singer's words of the system at once instead.
 // who: whose lines, when not the singer's: { mix: everyone's, part: voices } (Edit).
 function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: number | null = null, who?: { mix: boolean; part: Parts }) {
   if (!cur?.pt || cur.page == null || !sc || sc.kind === 'lyrics' || (mode !== 'practice' && !who)) return [];
@@ -346,6 +347,19 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
     const pad = l.h * 0.55; return { top: l.y - pad, bottom: l.y + l.h + pad, x: near ? near[0] : null, ahead, sk: l.sk, ...(part1 && { l: Math.max(a, sec.a), r: Math.min(b, sec.b) }) };
   };
   const now = linesAt(x0), out = now.map(o => band(o, x0, false));
+  if (!who && ls.get('lyrSystem')) {
+    // Where the upper voice's own words sit in the middle of the words it shares, the shared ones count by any of their words.
+    const shared = (o: any) => o.l.ps == null && !o.l.sp && !!splitPart(sy, o.l) && (o.l.w || []).some(([p, q]: number[]) => linesAt((p + q) / 2, 0).includes(o));
+    for (const o of all) {
+      const cur = now.includes(o) ? secAt(o, x0, 0.02) : null; if (cur && !sings(cur.ps)) continue;   // lit as a whole already
+      for (const s of lySecs(sy, o.k, o.l, c)) {
+        if (cur?.i === s.i) continue;
+        const mid = (s.a + s.b) / 2;
+        if (sings(s.ps) && linesAt(mid, 0).includes(o) || shared(o)) out.push(band(o, mid, true));
+      }
+    }
+    return out;
+  }
   if (endX == null) return out;
   // Judged at the middle of each box, so that side by side they don't count as verses of each other. One that starts
   // right at the next point (same slack as above) waits for it.

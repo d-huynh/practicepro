@@ -438,7 +438,7 @@ test.describe('preparing a song', () => {
     expect(await inApp(page, `[[0.9, 0.405], [0.1, 0.395], [0.5, 0.405]].map(([x, y]) => pageSystems(piece.score, 0).indexOf(systemAt(piece.score, 0, y, x)))`)).toEqual([0, 1, 1]);
   });
   test('all of the singer’s text boxes that start before the next point light up', async ({ page }) => {
-    await start(page); await page.evaluate(() => PP.ls.set('myPart', 'B')); await openExample(page);
+    await start(page); await page.evaluate(() => { PP.ls.set('myPart', 'B'); PP.ls.set('lyrSystem', false); }); await openExample(page);
     // Points on this system at x 0.125, 0.377 and 0.625. The box at 0.36 starts at the second point; the second row is verse 2.
     const box = (x0, x1, more) => ({ y: 0.45, h: 0.012, x0, x1, ps: 'TB', ...more });
     const ly = [box(0.1, 0.2), box(0.22, 0.32), box(0.225, 0.33, { y: 0.465 }), box(0.24, 0.3, { y: 0.4, ps: 'SA' }), box(0.36, 0.5), box(0.64, 0.8), box(0.85, 0.95)];
@@ -447,6 +447,24 @@ test.describe('preparing a song', () => {
     expect(await lit(5300)).toEqual([[10, true], [22, false]]);
     expect(await lit(7200)).toEqual([[36, true]]);
     expect(await lit(9700)).toEqual([[64, true], [85, false]]);
+  });
+  test('all of the singer’s words in the system light up at once, unless that is turned off', { tag: '@key' }, async ({ page }) => {
+    await start(page); await page.evaluate(() => PP.ls.set('myPart', 'B')); await openExample(page);
+    // The same points; a row for verse 2, words for S+A only, a line that changes voices, and a second system below.
+    const box = (x0, x1, more) => ({ y: 0.45, h: 0.012, x0, x1, ps: 'TB', ...more });
+    const ly = [box(0.1, 0.2), box(0.22, 0.32), box(0.225, 0.33, { y: 0.465 }), box(0.24, 0.3, { y: 0.4, ps: 'SA' }), box(0.36, 0.6, { ps: 'S', sp: [{ x: 0.5, ps: 'SATB' }] }), box(0.64, 0.8), box(0.85, 0.95)];
+    await inApp(page, `(${(b => { const st = d => [{ c: 'tr', p: 'SA', y: 0.35 + d, h: 0.05 }, { c: 'ba', p: 'TB', y: 0.41 + d, h: 0.035 }]; piece.score.systems = { 0: [{ staves: st(0), ly: b }, { staves: st(0.2), ly: [{ ...b[0], y: 0.65 }] }] }; }).toString()})(${JSON.stringify(ly)})`);
+    const lit = async ms => { await inApp(page, `(seekTo(${ms}), highlight(true))`); return page.locator('.page .lyhl').evaluateAll(els => els.map(e => [Math.round(parseFloat(e.style.left)), e.classList.contains('tri')]).sort((a, b) => a[0] - b[0])); };
+    const all = tri => [10, 22, 50, 64, 85].map(x => [x, x === tri]);
+    expect(await lit(5300)).toEqual(all(10)); expect(await lit(7200)).toEqual(all()); expect(await lit(9700)).toEqual(all(64));
+    // Another voice: only its words. The full mix: everyone's.
+    const track = parts => inApp(page, `(piece.tracks.find(t => t.id === activeTrack).parts = ${JSON.stringify(parts)}, 1)`);
+    await track(['S']);
+    expect((await lit(5300)).map(x => x[0])).toEqual([24, 36, 50]);
+    await track(['F']); expect((await lit(5300)).map(x => x[0])).toEqual([10, 22, 24, 36, 50, 64, 85]);
+    await track(['B']);
+    await inApp(page, '(settingsSheet(), 0)'); const opt = page.locator('#lyrSystem'); await expect(opt).toBeChecked();
+    await opt.evaluate(b => b.click()); expect(await lit(5300)).toEqual([[10, true], [22, false]]);
   });
   test('the staff’s highlight stops at the words, and the words are lit in the same color in every color scheme', async ({ page }) => {
     await start(page); await page.evaluate(() => PP.ls.set('myPart', 'S')); await openExample(page);
@@ -486,7 +504,7 @@ test.describe('preparing a song', () => {
     }
   });
   test('words for other voices light up from the point where they start', async ({ page }) => {
-    await start(page); await page.evaluate(() => PP.ls.set('myPart', 'S')); await openExample(page);
+    await start(page); await page.evaluate(() => { PP.ls.set('myPart', 'S'); PP.ls.set('lyrSystem', false); }); await openExample(page);
     // Points at x 0.125, 0.377 and 0.625: the words for S+A+T start just after the second one.
     const box = (x0, x1, ps, more) => ({ y: 0.45, h: 0.012, x0, x1, ps, ...more });
     const put = ly => inApp(page, `(${(b => { piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: 0.35, h: 0.05 }, { c: 'ba', p: 'TB', y: 0.41, h: 0.035 }], ly: b }] }; }).toString()})(${JSON.stringify(ly)})`);

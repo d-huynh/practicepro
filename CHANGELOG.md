@@ -21,6 +21,7 @@ The newest changes are on top.
 - **Viewing options** opens where you left it, until you open another song.
 - Drag the score with the mouse: press and move, in practice and in Edit. A short click still goes to that spot.
 - On the score, the words you sing are now highlighted in the same color as your staff.
+- On the score, all your words in the current system now light up at once. To light them up point by point as before, turn off **Light up all words of the system** in Settings, under Advanced.
 - For editors: **Detect** gives words right above a staff to that staff, for example tenor words above the T+B staff or soprano words above the top staff. This works in PDFs made with a notation program, not in scans. Detect a song again to get it.
 - For editors: the ⋮ menu above the score is shorter. **Add staves** is now on the **Systems** tab and **Margins** on the **Page** tab. To draw a text box, use **Draw** on the **Lyrics** tab.
 - For editors: **Section** moved from the **Point** tab to the **Bar** tab. Tap a bar, then **Section**. If the bar has a point, the section starts there in the text.

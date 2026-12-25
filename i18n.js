@@ -1108,6 +1108,8 @@ const S = {
   'How far they move': { de: 'Wie weit sie sich bewegen', uk: 'Наскільки вони рухаються' },
   'The start is counted from the moment the new system begins in the music. If the new one starts before the old one is gone, they blend.': { de: 'Der Beginn zählt ab dem Moment, in dem das neue System in der Musik beginnt. Beginnt das neue, bevor das alte weg ist, gehen sie ineinander über.', uk: 'Початок рахується від моменту, коли нова система починається в музиці. Якщо нова починається раніше, ніж зникла стара, вони накладаються.' },
   'Score highlights': { de: 'Markierungen in den Noten', uk: 'Підсвічування в нотах' },
+  'Light up all words of the system': { de: 'Den Text des ganzen Systems hervorheben', uk: 'Підсвічувати всі слова системи' },
+  'Your words in the whole system light up at once. Off: only the words at the current point, up to the next one.': { de: 'Dein Text im ganzen System leuchtet auf einmal auf. Aus: nur der Text am aktuellen Punkt, bis zum nächsten.', uk: 'Ваші слова в усій системі підсвічуються одразу. Вимкнено: лише слова в поточній точці, до наступної.' },
   'Opacity': { de: 'Deckkraft', uk: 'Непрозорість' },
   'My staff': { de: 'Mein Notensystem', uk: 'Мій нотний стан' },
   'Words on the score': { de: 'Text in den Noten', uk: 'Слова в нотах' },
