@@ -159,11 +159,14 @@ test.describe('at home, with the audio', () => {
       expect(Math.abs(own[0][1] - rest[1]) + Math.abs(own[0][2] - rest[2])).toBeLessThan(6);   // there when it begins
       expect(Math.abs(was[0][1] - rest[1]) + Math.abs(was[0][2] - rest[2])).toBeGreaterThan(50);   // and it had a way to go
     }
-    // Zoomed and scrolled away by hand: it is left alone while the zoom control shows, then the music is back in view, still at the same point.
-    const at = await inApp(page, `curIdx`); await inApp(page, `(setZoom(2.5), main.scrollTop = 0, 0)`); await page.waitForTimeout(1500);
-    expect(await inApp(page, 'main.scrollTop')).toBe(0); await expect(page.locator('#zoomPill')).toHaveCSS('opacity', '0.92');
+    // Zoomed and scrolled away by hand: the music is back in view after the time in the settings, still at the same point; not while a finger is down.
+    const at = await inApp(page, `curIdx`), touch = (ev, n) => `scoreEl.dispatchEvent(Object.assign(new Event('${ev}', { bubbles: true }), { touches: Array(${n}).fill({}) }))`;
+    await inApp(page, `(${touch('touchstart', 1)}, setZoom(2.5), main.scrollTop = 0, 0)`); await page.waitForTimeout(1500);
+    expect(await inApp(page, 'main.scrollTop')).toBe(0);
+    const ms = await inApp(page, `new Promise(done => { const t = performance.now(); ${touch('touchend', 0)}; (function f() { main.scrollTop > 0 ? done(performance.now() - t) : requestAnimationFrame(f); })(); })`);
+    expect(ms).toBeGreaterThan(900); expect(ms).toBeLessThan(2000);
     await expect.poll(() => inApp(page, 'main.scrollTop'), { timeout: 4000 }).toBeGreaterThan(300);
-    await expect(page.locator('#zoomPill')).toHaveCSS('opacity', '0'); expect(await inApp(page, 'curIdx')).toBe(at);
+    expect(await inApp(page, 'curIdx')).toBe(at);
   });
   test('a short way back to the left scrolls, a longer one fades', async ({ page }) => {
     await start(page); await openExample(page);
