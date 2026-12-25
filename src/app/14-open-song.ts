@@ -463,7 +463,7 @@ function sysRows(P: any) {
   return any ? out : [];
 }
 let sysAt: any = null, sysBar: HTMLDivElement | null = null, viewScrolled = 0;   // sysAt: the system Up / Down went to last { pg, top, key }
-for (const box of [main, compMain]) for (const ev of ['touchmove', 'wheel']) box.addEventListener(ev, () => { viewScrolled = Date.now(); }, { passive: true });
+for (const box of [main, compMain]) for (const ev of ['touchmove', 'wheel', 'handmove']) box.addEventListener(ev, () => { viewScrolled = Date.now(); }, { passive: true });
 const posKey = () => Math.round(nowMs()) + '|' + manPt + '|' + manSeg;
 function clearSys() { sysAt = null; sysBar?.remove(); viewScrolled = 0; }
 function viewSystem(dir: number) {

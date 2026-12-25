@@ -1042,12 +1042,12 @@ scoreEl.addEventListener('click', (e: UiEvent) => {
   else if (sf) { const [n, si, k] = stIdx(sf); pickSt({ n, si, k }); }
   else if (stSel || barSel) { stSel = barSel = null; renderStaves(); }
 }, true);
-/* Draw a text box (for a line of words detection missed): armed from ⋮, or with a mouse just drag on the page.
+/* Draw a text box (for a line of words detection missed): armed from ⋮, or with a mouse just drag on the page (Systems and Lyrics tabs).
    The box goes to the staff it sits in (lyrics under a staff are inside its band), else the staff above it. */
 let lyDraw: any = null, drawEnd = 0;
 scoreEl.addEventListener('pointerdown', (e: UiEvent) => {
   if (!staffOn() || e.button > 0 || e.target.closest<HTMLElement>('button, .stctx')) return;
-  if (!stDraw && e.pointerType !== 'mouse') return;
+  if (!stDraw && (e.pointerType !== 'mouse' || !/systems|lyrics/.test(staffTab))) return;   // on the other tabs the mouse moves the page
   const pg = e.target.closest<HTMLElement>('.page'); if (!pg) return;
   const r = pg.getBoundingClientRect();
   lyDraw = { pg, n: +(pg as HTMLElement).dataset.p!, y0: (e.clientY - r.top) / r.height, x0: (e.clientX - r.left) / r.width, cy: e.clientY, id: e.pointerId, el: null, armed: stDraw };

@@ -375,7 +375,7 @@ scoreWrapEl.addEventListener('pointermove', (e: UiEvent) => {
 applySize();
 let resizeT: number | undefined, lastW = 0; window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => {
   if (piece && vsOrient && orient() !== vsOrient) { clearTimeout(vsT); restoreVState(); } if (pdfDoc) drawPdfPages(++renderToken); if (compPdf) drawCompPdf(++compToken); }, 400); });
-['touchmove', 'wheel'].forEach(ev => compMain.addEventListener(ev, () => { compUserScroll = Date.now(); dropView(compMain); regrip.add(compMain); }, { passive: true }));
+['touchmove', 'wheel', 'handmove'].forEach(ev => compMain.addEventListener(ev, () => { compUserScroll = Date.now(); dropView(compMain); regrip.add(compMain); }, { passive: true }));
 document.addEventListener('keydown', e => {
   if (!piece || !$('#sheet').hidden || /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName) || (e.target as HTMLElement).isContentEditable) return;
   if (viewOn()) {   // also what page-turner pedals send

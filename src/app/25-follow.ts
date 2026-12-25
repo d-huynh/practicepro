@@ -332,7 +332,7 @@ let aheadAt = 0;
 // follow-along takes over, also in the middle of a point (Dan 2026-12-25: soon, and to be set). While nothing plays, a
 // fixed time counts.
 const holdMs = () => mode === 'practice' && !audio.paused ? ls.get('followAgain') : 2500;
-let fingers = 0;   // on the screen
+let fingers = 0;   // on the screen; 1 while the mouse drags the score (25d-mouse-drag.ts)
 for (const ev of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(ev, e => { fingers = (e as TouchEvent).touches?.length || 0; }, { passive: true, capture: true });
 const byHand = (box: HTMLElement) => (fingers > 0 && regrip.has(box)) || Date.now() - (box === main ? lastUserScroll : compUserScroll) < holdMs();
 const movedAt = new Map<HTMLElement, { t: number; y: number; x: number }>();   // while in regrip: when it last moved
@@ -422,5 +422,5 @@ function aheadIn(box: HTMLElement, root: any, a: any, sc: Score | null | undefin
   v.ahead = true;
   putView(box, v, v.y, v.x + (want - v.x) * (1 - Math.exp(-dt / 120)));   // smooths a jump in time (a loop, a seek)
 }
-['touchmove', 'wheel'].forEach(ev => main.addEventListener(ev, () => { lastUserScroll = Date.now(); dropView(main); regrip.add(main); }, { passive: true }));
+['touchmove', 'wheel', 'handmove'].forEach(ev => main.addEventListener(ev, () => { lastUserScroll = Date.now(); dropView(main); regrip.add(main); }, { passive: true }));
 
