@@ -21,14 +21,20 @@ test('only the music from the start; a tap on the score jumps and leaves them aw
   await page.locator('#lnCtl').click(); await page.locator('#lnExit').click();
   expect(await full(page)).toBe(false); await expect(dock(page)).toBeVisible(); await expect(page.locator('#learnBar')).toBeHidden();
 });
-test('the sections open and close, and a tap on one goes there', async ({ page }) => {
-  await start(page); await openExample(page); await page.locator('#learnBtn').click();
-  const map = page.locator('.navmap'); await expect(map).toHaveCount(0);
-  await page.locator('#lnMap').click(); await expect(map).toBeVisible();
-  await map.getByText('Chorus').first().click(); await expect.poll(() => inApp(page, 'nowMs()')).toBeGreaterThan(5000);
-  await expect(dock(page)).toBeHidden();
-  await page.locator('#lnMap').click(); await expect(map).toHaveCount(0);
-  await page.locator('#lnMap').click(); await inApp(page, 'setLearn(false)'); await expect(map).toHaveCount(0);   // as set for the normal view
+test('the sections show as chosen: buttons in a row, the list, or both', async ({ page }) => {
+  await start(page); await openExample(page); await page.locator('#learnBtn').click(); await expect(dock(page)).toBeHidden();
+  const map = page.locator('.navmap'), tabs = page.locator('#navTabs'), chosen = (t, m) => inApp(page, `(ls.set('nav.tabs', ${t}), ls.set('nav.map', ${m}), navRender())`);
+  await page.locator('#lnMap').click(); await expect(tabs).toBeVisible(); await expect(map).toHaveCount(0); await expect(page.locator('#seek')).toBeHidden();
+  await tabs.locator('.navtab').nth(1).click(); await expect.poll(() => inApp(page, 'nowMs()')).toBeGreaterThan(5000);
+  // With the controls back, the buttons are part of the player again; afterwards they stand alone.
+  await page.locator('#lnCtl').click(); await expect(page.locator('#seek')).toBeVisible(); await expect(tabs).toBeVisible();
+  await page.locator('#lnCtl').click(); await expect(page.locator('#seek')).toBeHidden(); await expect(tabs).toBeVisible();
+  await chosen(true, true); await expect(map).toBeVisible(); await expect(tabs).toBeVisible();
+  await chosen(false, true); await expect(map).toBeVisible(); await expect(tabs).toBeHidden();
+  await inApp(page, 'seekTo(0)'); await map.getByText('Chorus').first().click(); await expect.poll(() => inApp(page, 'nowMs()')).toBeGreaterThan(5000);
+  await page.locator('#lnMap').click(); await expect(map).toHaveCount(0); await expect(dock(page)).toBeHidden();
+  await chosen(false, false); await expect(page.locator('#lnMap')).toBeHidden();
+  await chosen(true, false); await inApp(page, 'setLearn(false)'); await expect(tabs).toBeVisible(); await expect(page.locator('#seek')).toBeVisible();
 });
 test('Back, Escape, Edit and the library leave full screen without extra steps', async ({ page }) => {
   await start(page); await openExample(page);

@@ -1174,13 +1174,19 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 #pieceView.learn > header.bar { top: 0; }
 #pieceView.learn > .dock { bottom: 0; }
 #pieceView.learn:not(.ctls) > header.bar, #pieceView.learn:not(.ctls) > .dock { opacity: 0; visibility: hidden; pointer-events: none; }
+/* The section buttons alone: the player around them goes, so the dock is one slim row. */
+#pieceView.learn.lntabs:not(.ctls) > .dock { opacity: 1; visibility: visible; pointer-events: auto; transition: none; }
+#pieceView.learn.lntabs:not(.ctls) > .dock > :not(#navTabs) { display: none !important; }
 #pieceView.learn > #banner, #pieceView.learn .splitctl, #pieceView.learn .rawfab { display: none !important; }
 #pieceView.learn .navmap { padding-top: 8px; }
 #pieceView.learn.ctls .navmap { top: var(--head-h, 0px); bottom: var(--dock-h, 0px); }
+#pieceView.learn.lntabs .navmap { bottom: var(--dock-h, 0px); }
 #pieceView.learn .zoompill { bottom: 74px; }
+#pieceView.learn.lntabs .zoompill { bottom: calc(var(--dock-h, 0px) + 74px); }
 .learnbar { position: absolute; z-index: 11; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--surface) 88%, transparent); box-shadow: 0 2px 10px rgba(0,0,0,.22); }
 .learnbar[hidden] { display: none; }
-.learn.ctls .learnbar { bottom: calc(var(--dock-h, 0px) + 10px); background: var(--surface); }
+.learn.ctls .learnbar, .learn.lntabs .learnbar { bottom: calc(var(--dock-h, 0px) + 10px); }
+.learn.ctls .learnbar { background: var(--surface); }
 .lnbtn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 48px; height: 48px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--ink); touch-action: manipulation; white-space: nowrap; }
 .lnbtn[hidden], .learn.ctls .lnbtn.ctloff, .learn:not(.ctls) .lnexit { display: none; }
 .lnbtn:active, .lnbtn[aria-expanded="true"] { background: var(--raise); }
@@ -1195,8 +1201,8 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
   .lnexit { padding: 0; } .lnexit span { display: none; }
 }
 /* Messages sit above those buttons. */
-body:has(#pieceView.learn:not(.ctls):not([hidden])) #toast { --dock-h: 60px; }
-body:has(#pieceView.learn.ctls:not([hidden])) #toast { margin-bottom: 60px; }
+body:has(#pieceView.learn:not(.ctls, .lntabs):not([hidden])) #toast { --dock-h: 60px; }
+body:has(#pieceView.learn:is(.ctls, .lntabs):not([hidden])) #toast { margin-bottom: 60px; }
 
 /* View only: the player gives way to one row of step buttons. */
 .dock.viewonly .prog, .dock.viewonly .steprow, .dock.viewonly #ytBar { display: none !important; }
