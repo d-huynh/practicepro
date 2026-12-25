@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Fade from './Fade.svelte';
   import Follow from './Follow.svelte';
   import Group from './Group.svelte';
   import Highlights from './Highlights.svelte';
@@ -60,6 +61,7 @@
   <Group title={tx('Scrolling')}>
     <OptCheck id="pageStop" title={tx('Don’t scroll past the end of the page')} checked={get('pageStop')} onchange={on => set('pageStop', on)} />
     <SpeedSliders />
+    <Fade />
   </Group>
   {#if window.PPTheme}<Group title={tx('Score highlights')}><Highlights /></Group>{/if}
   <Group title={tx('Library and playlists')}>

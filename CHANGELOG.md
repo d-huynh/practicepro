@@ -28,7 +28,7 @@ The newest changes are on top.
 - For editors: detecting again keeps the voices, verses and splits you set on lyrics boxes, and the boxes you drew.
 - The score scrolls early during playback, sideways and up or down: it is already there when the next point or bar begins, so you can read ahead.
 - After you scroll or zoom by hand, the score follows the music again after one second. Before, it waited for the next point. To try out: set the time yourself in Settings, under Scrolling, and in Viewing options.
-- To try out: to get to the next system, choose **Scroll**, **Smart** (short ways scroll, long ones fade; you set the distance) or **Always fade**. You can also set when the old and the new system start to fade, how long it takes, where they move and how smoothly. It is in Settings, under Scrolling, and in Viewing options.
+- To get to the next system, choose **Scroll**, **Smart** (short ways scroll, long ones fade) or **Always fade**. It is in Settings, under Scrolling, and in Viewing options. To try out, in Settings under **Advanced**: from which distance **Smart** fades, when the old and the new system start to fade, how long it takes, where they move and how smoothly.
 
 **Fixed**
 
