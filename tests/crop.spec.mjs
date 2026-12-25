@@ -92,3 +92,27 @@ test('a crop can be changed by hand, taken back and removed', async ({ page }) =
   await expect.poll(() => cut(page)).toBeUndefined();
   await page.locator('#crDoneBtn').click(); await expect(page.locator('#ctxCropBtn')).toBeVisible();
 });
+
+test('The ⋮ menu left Add staves to Systems, Margins to Page and text boxes to Lyrics; the tools fit on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await open(page); await page.locator('#crDoneBtn').click();
+  for (const lang of ['en', 'de', 'uk']) {
+    await page.evaluate(l => localStorage.setItem('pp.lang', JSON.stringify(l)), lang); await page.reload();
+    await page.waitForFunction(() => window.PPBoot?.started()); await page.evaluate(() => PP.openPiece('crop-song'));
+    await expect(page.locator('#score .page canvas').nth(3)).toBeAttached();
+    await page.locator('#editBtn').click();
+    for (const tab of ['#ctxPageBtn', '#ctxSysBtn']) {
+      await page.locator(tab).click();
+      const over = await page.locator('#ctxScroll').evaluate(e => e.scrollWidth - e.clientWidth);
+      expect(over, `${lang} ${tab}`).toBeLessThanOrEqual(0);
+      if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/${lang}-${tab.slice(1)}.png`, clip: { x: 0, y: 0, width: 360, height: 220 } });
+    }
+  }
+  await page.locator('#stAddBtn').click();
+  expect(await inApp(page, 'piece.score.systems[0].length')).toBe(1);
+  await page.locator('#ptMoreBtn').click(); await expect(page.locator('#toolMenu button')).toHaveCount(2); await page.keyboard.press('Escape');
+  await page.locator('#ctxPageBtn').click(); await page.locator('#ctxMarginsBtn').click();
+  await expect(page.locator('#marginRow')).toBeVisible(); await page.locator('#mgDoneBtn').click();
+  await expect(page.locator('#ctxMarginsBtn')).toBeVisible();
+  await page.locator('#ctxLyrBtn').click(); await expect(page.locator('#lyDrawBtn')).toBeVisible();
+});

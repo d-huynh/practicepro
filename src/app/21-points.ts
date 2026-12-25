@@ -67,7 +67,9 @@ function updatePointCtx() {
   $('#ptCtxRow').dataset.tab = tab || ''; $('#ptCtxRow').classList.toggle('many', many);
   const open = nums.filter(n => !pageLocked(n)).length;
   if (!many) $('#ctxPagesBtn').hidden = true;
-  setTool($('#ctxPagesBtn'), (open ? tx('{n} unlocked', { n: open }) : tx('All locked')) + ' ▾', null, txn('{n} of {m} pages unlocked. Show the list of pages.', open, { m: nums.length }));
+  // Phones: only how many are unlocked, with the open lock.
+  setTool($('#ctxPagesBtn'), (narrow.matches ? open : open ? tx('{n} unlocked', { n: open }) : tx('All locked')) + ' ▾', narrow.matches ? 'unlock' : 'page', txn('{n} of {m} pages unlocked. Show the list of pages.', open, { m: nums.length }));
+  setTool($('#stAddBtn'), narrow.matches ? tx('Staves') : tx('Add staves'), null, tx('Add staves'));
   setTool($('#ctxLockBtn'), (locked ? tx('Unlock') : tx('Lock')) + (many ? ' ▾' : ''), locked ? 'unlock' : 'lock', locked ? tx('Unlock') : tx('Lock'));
   $('#ctxLockBtn').title = locked ? tx('Locked: Detect leaves this page alone') : tx('Lock this page so Detect leaves it alone');
   $('#ptAddBtn').setAttribute('aria-pressed', String(adding())); main.classList.toggle('ptadd', adding());
@@ -199,7 +201,8 @@ const mgDrop = (e: UiEvent) => {
   if (d.moved) mode === 'crop' ? setCut(d.n, d.c) : setPageCrop(d.n, d.c);
 };
 scoreEl.addEventListener('pointerup', mgDrop); scoreEl.addEventListener('pointercancel', mgDrop);
-$('#mgDoneBtn').onclick = () => setMode(videoOnly() ? 'points' : 'sync');
+$('#ctxMarginsBtn').onclick = () => { staffEdit = false; setMode('margins'); };
+$('#mgDoneBtn').onclick = () => { setMode(videoOnly() ? 'points' : 'sync'); setTab('page'); };
 $('#mgAllBtn').onclick = () => { const sc = piece.score; if (!sc!.pageCrop) return toast(tx('All pages already use page 1’s margins.')); delete sc!.pageCrop; savePiece(); renderMargins(); toast(tx('Every page now uses page 1’s margins.')); };
 // Voice staves (to-do 26): the staff layout belongs to the score's pages, not to points.
 // sc.systems = { page: [ { staves: [{ c, p, y, h }] } ] }: the systems of each page, top to bottom, each with its

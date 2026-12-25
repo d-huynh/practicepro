@@ -496,8 +496,8 @@ function renderStaves() {
     : barSel ? tx('Tap the number of a bar that should not count, such as a pickup bar. Tap it again to count it. Tap the page when done.')
     : any && staffTab === 'bar' ? tx('Tap a bar to set its section, key, meter and tempo.')
     : any && lyricsTab() ? tx('Tap a line of words for its tools, then drag it to move it. Draw adds a line that was missed.')
-    : any ? tx('Tap a staff or a dashed line of text for its tools; tap it again for all its settings. Drag a label to move it. A missed line of words: ⋮ › Draw a text box.')
-    : tx('No staves yet. Tap Page › Detect, or use ⋮ to add a treble and bass staff.');
+    : any ? tx('Tap a staff or a dashed line of text for its tools; tap it again for all its settings. Drag a label to move it. A missed line of words: Lyrics › Draw.')
+    : tx('No staves yet. Tap Page › Detect, or Systems › Add staves for a treble and bass staff.');
   // Lines of text nobody sings yet (no voices on their staves or picked): flagged red with '?'.
   const noP = Object.entries(sc!.systems || {}).reduce((m, [key, list]) => m + list.reduce((m2, sy) => m2 + lyAll(sy).filter((o) => lySecs(sy, o.k, o.l, cropOf(sc, +key)).some(x => !x.ps)).length, 0), 0);
   if (noP && !stDraw && !barSel) $('#hint').textContent = txn('{n} lines of text have no voices yet (red ?): tap one, then its chip.', noP) + ' ' + $('#hint').textContent;
@@ -1042,7 +1042,7 @@ scoreEl.addEventListener('click', (e: UiEvent) => {
   else if (sf) { const [n, si, k] = stIdx(sf); pickSt({ n, si, k }); }
   else if (stSel || barSel) { stSel = barSel = null; renderStaves(); }
 }, true);
-/* Draw a text box (for a line of words detection missed): armed from ⋮, or with a mouse just drag on the page (Systems and Lyrics tabs).
+/* Draw a text box (for a line of words detection missed): armed with Lyrics › Draw, or with a mouse just drag on the page (Systems and Lyrics tabs).
    The box goes to the staff it sits in (lyrics under a staff are inside its band), else the staff above it. */
 let lyDraw: any = null, drawEnd = 0;
 scoreEl.addEventListener('pointerdown', (e: UiEvent) => {
@@ -1125,6 +1125,7 @@ $('#barDetectBtn').onclick = (e: UiEvent) => {
   if (pageNums().length < 2) return runBars([v.n]);
   toolMenu(e.currentTarget as HTMLButtonElement, pageRanges(v, runBars), tx('Find the bars and their numbers in the systems.'));
 };
+$('#stAddBtn').onclick = () => addStaves();
 $('#lyDrawBtn').onclick = () => { stDraw = !stDraw; stSel = null; renderStaves(); };
 $('#barOffBtn').onclick = () => { if (barSel) { barSel = null; renderStaves(); } else uncountedBars(); };
 // Point preview (dashed markers on each staff): of the selected point, of every point, or off; remembered on this
@@ -1172,20 +1173,14 @@ function pageRanges(v: any, fn: any, one?: string | null | undefined, all = tx('
   return [[one || tx('This page ({n})', { n: v.n + 1 }), () => fn([v.n])],
     ...(v.n > 0 && on.length > 1 ? [[tx('From this page on'), () => fn(on)]] : []), [all, () => fn(nums)]];
 }
-// ⋮ menu of the score toolbar: the tools needed now and then. Those that work on the systems show them first.
+// ⋮ menu of the score toolbar: the tools needed now and then; the others are on their tabs (Dan 2026-12-25).
 $('#ptMoreBtn').onclick = (e: UiEvent) => {
-  const drawBox = () => { if (!staffOn()) setTab('lyrics'); stDraw = true; stSel = null; renderStaves(); };
-  const sys = (fn: () => void) => () => { if (!staffOn()) setTab('systems'); fn(); };
-  const items = [
-    [tx('Draw a text box'), drawBox],
-    [tx('Add staves'), sys(addStaves)]
-  ];
+  const items: any[] = [];
   const sel = stSel && stSel.j == null && piece.score!.systems?.[stSel.n]?.[stSel.si];
   if (sel) {
     const cnt = sel.staves.length, others = Object.values(piece.score!.systems!).flat().filter(sy => sy.staves.length === cnt).length - 1;
     if (others > 0) { const { n, si } = stSel; items.push([txn('Same voices on {n} other systems like this one', others), () => copyVoices(n, si)]); }
   }
-  items.push([tx('Margins'), () => { staffEdit = false; setMode('margins'); }]);
   items.push([tx('Compare detection (experimental)'), openCompare]);
   items.push([tx('Read lyrics (experimental)'), openRead]);
   toolMenu(e.currentTarget as HTMLButtonElement, items);

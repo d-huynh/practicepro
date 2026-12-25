@@ -370,7 +370,7 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 /* Phones: Systems and Lyrics are spelled out only while open. */
 @media (max-width: 420px) { #tabRow .tab:is(#ctxSysBtn, #ctxLyrBtn):not([aria-pressed="true"]) .tl { display: none; } }
 .pdfbar .tab { font-variant-numeric: tabular-nums; }
-@media (max-width: 420px) { #ctxCropBtn .tl { display: none; } .pdfctx .btn, .pdfbar .btn { padding: 2px 7px; } .pdfctx .btn.icon, .pdfbar .btn.icon { min-width: 30px; } }
+@media (max-width: 420px) { :is(#ctxCropBtn, #ctxMarginsBtn) .tl { display: none; } .pdfctx .btn, .pdfbar .btn { padding: 2px 7px; } .pdfctx .btn.icon, .pdfbar .btn.icon { min-width: 30px; } }
 /* Phones, Point tab: tighter, and Add, Remove and Section show only their icon (screen readers still get the name), so Preview
    fits. Where the words are longer (German, Ukrainian) or the phone is narrower, Starts shows only its icon too. */
 @media (max-width: 420px) {
@@ -380,6 +380,9 @@ button.lyps { pointer-events: auto; cursor: pointer; }
   #ptCtxRow[data-tab="point"] .btn:has(.ti) { padding: 2px 5px; gap: 3px; font-size: .78rem; }
   #ptCtxRow[data-tab="point"] :is(#ptAddBtn, #ptDelBtn) { padding: 2px 7px; }
 }
+/* Phones, Page and Systems tabs: tighter, so all their tools fit; Ukrainian is the longest. */
+@media (max-width: 420px) { #ptCtxRow:is([data-tab="page"], [data-tab="systems"]) { gap: 3px; } #ptCtxRow:is([data-tab="page"], [data-tab="systems"]) .ctxscroll { gap: 3px; } #ptCtxRow:is([data-tab="page"], [data-tab="systems"]) .btn:has(.ti) { padding: 2px 5px; gap: 3px; font-size: .78rem; } }
+@media (max-width: 385px) { :root:lang(uk) #stDetectBtn .tl { display: none; } :root:lang(uk) #ptCtxRow.many #stDetectBtn::after { content: "▾"; } }
 @media (max-width: 385px) { #ptSysBtn .tl { display: none; } #ptSysBtn::after { content: "▾"; } }
 /* Edit › Systems: a tap on a band or a dashed box picks it (handles + a small tool bar); drags on it still scroll. */
 .staff::before, .lyline { pointer-events: auto; cursor: pointer; }
