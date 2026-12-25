@@ -160,12 +160,12 @@ function follow(el: HTMLElement, horiz?: boolean, pt?: number[] | null, box = ma
   // Editing the page itself (Staves, Margins, Edit points): while paused the view stays where the editor put it
   // (a redraw on resize or focus change used to scroll it back to the current point, often the top of page 1).
   if (box === main && audio.paused && (staffOn() || mode === 'margins' || mode === 'crop' || ptOn())) return;
-  if (Date.now() - (box === main ? lastUserScroll : compUserScroll) < 2500 || !el.isConnected || box.hidden) return;
+  if (byHand(box) || !el.isConnected || box.hidden) return;
   const v = restOf(box), to = followSpot(box, el, horiz!, pt!, v, endX, band), pk = pt ? spotKey(el.dataset.p, pt) : null;
   if (pk && lineIn(box)) return lineFollow(box, to, v, pk);
   const same = pk != null && v.pk === pk, moved = Math.abs(to.top - v.top) > 4 || Math.abs(to.left - v.left) > 4;
-  if (pk && v.early?.from === pk) return;   // the next system is on the screen (or coming) before its time
-  v.early = null;
+  if (pk && v.early?.from === pk) return;   // the next point is on the screen (or coming) before its time
+  v.early = v.goal = null;
   if (same && !moved) return;   // redrawn at the same point: a scroll on its way there, or ahead of it, goes on
   const ahead = v.ahead, turn = pt && moved && fadesOn() && mode === 'practice' && newSystem(box, el, pt, v, to); regrip.delete(box); v.pk = pk; v.ahead = false; rests.set(box, v);
   if (!moved && !ahead) return;
@@ -271,16 +271,20 @@ function restOf(box: HTMLElement) {
   return { top: box.scrollTop, left: box.scrollLeft, y: box.scrollTop, x: box.scrollLeft, anim: 0, pk: null, ahead: false };
 }
 function putView(box: HTMLElement, v: any, y: number, x: number) { box.scrollTop = v.y = y; box.scrollLeft = v.x = x; }
-function glide(box: HTMLElement, top: number, left: number, k = 1) {
+// How long scrolling takes sideways and up or down. A long way takes a little longer than a short one, but not in proportion.
+function glideMs(box: HTMLElement, dy: number, dx: number, k = 1) {
+  const far = Math.max(Math.abs(dy) / (box.clientHeight || 1), Math.abs(dx) / (box.clientWidth || 1)), f = k * Math.min(1.3, 0.7 + 0.4 * far);
+  const x = ls.get('scrollMsX') * f, y = ls.get('scrollMsY') * f; return { x, y, all: Math.max(dx ? x : 0, dy ? y : 0) || 1 };
+}
+// most: it takes no longer than this, in ms.
+function glide(box: HTMLElement, top: number, left: number, k = 1, most = Infinity) {
   const v = restOf(box); stopView(v);
   v.top = Math.max(0, Math.min(top, box.scrollHeight - box.clientHeight)); v.left = Math.max(0, Math.min(left, box.scrollWidth - box.clientWidth));
   rests.set(box, v);
   const y0 = box.scrollTop, x0 = box.scrollLeft, dy = v.top - y0, dx = v.left - x0;
   if (stillMotion() || document.hidden) return putView(box, v, v.top, v.left);
-  // A long way takes a little longer than a short one, but not in proportion.
-  const far = Math.max(Math.abs(dy) / (box.clientHeight || 1), Math.abs(dx) / (box.clientWidth || 1));
-  const f = k * Math.min(1.3, 0.7 + 0.4 * far), msX = ls.get('scrollMsX') * f, msY = ls.get('scrollMsY') * f;
-  const ms = Math.max(dx ? msX : 0, dy ? msY : 0) || 1, ease = (p: number) => p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2;
+  const full = glideMs(box, dy, dx, k), q = Math.min(1, Math.max(120, most) / full.all), msX = full.x * q, msY = full.y * q, ms = full.all * q;
+  const ease = (p: number) => p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2;
   let t0 = 0;
   const step = (now: number) => {
     v.anim = 0; if (rests.get(box) !== v) return;
@@ -323,27 +327,70 @@ function musicX(bars: any, x0: number, x1: number, p: number) {
   return x1;
 }
 let aheadAt = 0;
+// Moved by hand (scrolled or zoomed), a view stays where it is until the zoom control is out of sight again: it rests
+// ZOOM_IDLE ms and then takes ZOOM_FADE to fade out. Then follow-along takes over (Dan 2026-12-25).
+const ZOOM_IDLE = 2500, ZOOM_FADE = 400;   // .zoompill's transition in app.css
+const byHand = (box: HTMLElement) => Date.now() - (box === main ? lastUserScroll : compUserScroll) < ZOOM_IDLE + ZOOM_FADE;
+const movedAt = new Map<HTMLElement, { t: number; y: number; x: number }>();   // while in regrip: when it last moved
+function takeOver(t: number) {
+  let due = false;
+  for (const box of [main, compMain]) {
+    const v = rests.get(box), y = box.scrollTop, x = box.scrollLeft, now = Date.now();
+    // Moved without a finger or the wheel (scroll bar, keys), or still rolling after a swipe: the same.
+    if (v && !v.anim && !ownView(box, v)) { dropView(box); regrip.add(box); movedAt.set(box, { t: now, y, x }); }
+    if (!regrip.has(box)) { movedAt.delete(box); continue; }
+    const m = movedAt.get(box); if (!m) movedAt.set(box, { t: 0, y, x }); else if (m.y !== y || m.x !== x) { movedAt.set(box, { t: now, y, x }); continue; }
+    if (!byHand(box) && now - (m?.t || 0) >= ZOOM_IDLE + ZOOM_FADE) { regrip.delete(box); movedAt.delete(box); due = true; }
+  }
+  if (due) refollow(t);
+}
+function refollow(t: number) { highlight(true); compTick(t, true); barTick(t, true); }
+
+// Musicians read ahead (Dan 2026-12-25): the view starts on its way to the next point as long before its time as the way
+// takes, so it is there when the point begins. Fades start when fadeOutAt and fadeInAt say.
+const EARLY = 50;   // ms to spare
+function early(t: number) {
+  const b = barLeads(main) || barLeads(compMain);
+  if (b) { const [box, root] = barPane()!; return earlyIn(box, root, b.p.a, b.p.sc, b.i, -1, t, j => b.p.bars[b.p.seq[j].k].x1); }
+  if (isPages()) earlyIn(main, scoreEl, piece.anchors, piece.score, curIdx, othPt, t);
+  if (splitOn() && compPages()) earlyIn(compMain, compEl, compAnchors(), piece.alt!.score, compIdx, compOth, t);
+}
+function earlyIn(box: HTMLElement, root: HTMLElement, a: Anchor[], sc: Score | null | undefined, cur: number, oth: number, t: number, endOf = (j: number) => phraseEnd(a, j, sc)) {
+  const c = a[oth >= 0 ? oth : cur], n = a[nextShown(a, cur, oth)], had = rests.get(box); if (!c?.pt) return;
+  const here = spotKey(String(c.page), c.pt);
+  if (had?.early?.from === here) {
+    // Gone back to before it started: the point being sung comes back.
+    if (t < had.early.at - 300) { had.early = null; had.pk = null; had.goal = null; refollow(t); }
+    return;
+  }
+  const wait = n?.pt && n.page != null ? (n.t - t) / (audio.playbackRate || 1) : -1, lead = fadesOn() ? fadeSpan()[0] : 0;
+  if (!(wait > 0 && wait <= Math.max(lead, 1.3 * Math.max(ls.get('scrollMsX'), ls.get('scrollMsY')) + EARLY)) || (loopB != null && n.t >= loopB) || byHand(box)) return;
+  const pg = root.querySelector<HTMLElement>(`.page[data-p="${n.page}"]`); if (!pg) return;
+  const v = restOf(box); rests.set(box, v);
+  if (v.goal?.t !== n.t) v.goal = { t: n.t, ...followSpot(box, pg, true, n.pt!, v, endOf(a.indexOf(n)), curStaff(n, sc)) };   // once per point
+  const to = v.goal; if (Math.abs(to.top - v.top) <= 4 && Math.abs(to.left - v.left) <= 4) return;
+  const turn = fadesOn() && newSystem(box, pg, n.pt!, v, to), k = v.ahead ? 0.6 : 1;
+  if (wait > (turn ? lead : stillMotion() ? 0 : glideMs(box, to.top - box.scrollTop, to.left - box.scrollLeft, k).all + EARLY)) return;
+  v.early = { from: here, t: n.t, at: t }; v.pk = spotKey(String(n.page), n.pt!); v.ahead = false;
+  if (turn) turnTo(box, to.top, to.left, performance.now() + wait); else glide(box, to.top, to.left, k, wait - EARLY / 2);
+}
 function scrollAhead(t: number) {
   const now = performance.now(), dt = Math.min(100, now - aheadAt); aheadAt = now;
   if (mode !== 'practice' || audio.paused || document.hidden || ls.get('follow') === 'off') return;
+  takeOver(t);
   const along = ls.get('scrollAlong'), drift = ls.get('scrollDrift'), b = barLeads(main) || barLeads(compMain);
   const line = isPages() ? lineIn(main) : splitOn() && compPages() ? lineIn(compMain) : null;
   if (line) return b ? lineAhead(line, b.p.a, b.i, -1, t, dt) : line.box === main ? lineAhead(line, piece.anchors, curIdx, othPt, t, dt) : lineAhead(line, compAnchors(), compIdx, compOth, t, dt);
-  fadeAhead(t);
+  early(t);
   if (!along && !drift) return;
   if (b) { const [box, root] = barPane()!; return aheadIn(box, root, b.p.a, b.p.sc, b.i, -1, t, dt, along, drift); }
   if (isPages()) aheadIn(main, scoreEl, piece.anchors, piece.score, curIdx, othPt, t, dt, along, drift);
   if (splitOn() && compPages()) aheadIn(compMain, compEl, compAnchors(), piece.alt!.score, compIdx, compOth, t, dt, along, drift);
 }
 function aheadIn(box: HTMLElement, root: any, a: any, sc: Score | null | undefined, cur: number, oth: number, t: number, dt: number, along: any, drift: any) {
-  const i = oth >= 0 ? oth : cur, c = a[i]; let v = rests.get(box);
+  const i = oth >= 0 ? oth : cur, c = a[i], v = rests.get(box);
   if (!c?.pt || box.scrollWidth <= box.clientWidth + 4) return;
   const pg = root.querySelector(`.page[data-p="${c.page}"]`); if (!pg) return;
-  if (!v && regrip.has(box) && Date.now() - (box === main ? lastUserScroll : compUserScroll) >= 2500) {
-    regrip.delete(box);
-    const y = pg.getBoundingClientRect().top + c.pt[1] * pg.offsetHeight - box.getBoundingClientRect().top; if (y < 0 || y > box.clientHeight) return;
-    v = restOf(box); v.left = followSpot(box, pg, true, c.pt, v, phraseEnd(a, i, sc), null).left; v.pk = spotKey(c.page, c.pt); v.ahead = true; rests.set(box, v);
-  }
   if (!v || v.anim || v.pk !== spotKey(c.page, c.pt)) return;
   if (!ownView(box, v)) return dropView(box);   // scrolled by hand: it stays there until the next point
   const n = a[nextShown(a, cur, oth)], t1 = n ? n.t : (audio.duration || 0) * 1000, p = (t - c.t) / (t1 - c.t);
@@ -371,5 +418,5 @@ function aheadIn(box: HTMLElement, root: any, a: any, sc: Score | null | undefin
   v.ahead = true;
   putView(box, v, v.y, v.x + (want - v.x) * (1 - Math.exp(-dt / 120)));   // smooths a jump in time (a loop, a seek)
 }
-['touchmove', 'wheel'].forEach(ev => main.addEventListener(ev, () => { lastUserScroll = Date.now(); dropView(main); }, { passive: true }));
+['touchmove', 'wheel'].forEach(ev => main.addEventListener(ev, () => { lastUserScroll = Date.now(); dropView(main); regrip.add(main); }, { passive: true }));
 

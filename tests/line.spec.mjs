@@ -28,7 +28,7 @@ test('the systems stand side by side, each once, and fit the height', { tag: '@k
   await expect(page.locator('#score .pnum')).toHaveCount(6);
   await page.locator('#editBtn').click(); await expect(strips(page)).toHaveCount(3); await expect(page.locator('#score > .pclip:not(.strip)')).toHaveCount(0);
 });
-test('the line moves along with the music, also back at a repeat, and stays where a finger put it', async ({ page }) => {
+test('the line moves along with the music, also back at a repeat, and comes back after a finger moved it', async ({ page }) => {
   await open(page); await expect(strips(page)).toHaveCount(3);
   await inApp(page, `(window.seen = [], (function f() { seen.push([nowMs(), main.scrollLeft, main.scrollTop]); requestAnimationFrame(f); })(), 0)`);
   await page.locator('#playBtn').click();
@@ -39,9 +39,12 @@ test('the line moves along with the music, also back at a repeat, and stays wher
   expect(new Set(seen.map(x => Math.round(x[1]))).size).toBeGreaterThan(20);   // in small steps
   await expect.poll(() => inApp(page, 'nowMs()'), { timeout: 20000 }).toBeGreaterThan(8000);
   const w = await inApp(page, 'main.clientWidth'); expect((await page.evaluate(() => window.seen)).some(x => x[0] > 7000 && x[1] < w)).toBe(true);   // the repeat
+  // It is there when the repeat begins, not on its way.
+  const back = (await page.evaluate(() => window.seen)).filter(x => x[0] >= 7000 && x[0] < 7300).map(x => x[1]); expect(Math.max(...back) - Math.min(...back)).toBeLessThan(w * 0.3);
   // Scrolled by hand: it is left alone.
   await inApp(page, `(main.dispatchEvent(new Event('touchmove')), main.scrollLeft = 900, 0)`); const x = await inApp(page, 'main.scrollLeft');
   await page.waitForTimeout(400); expect(await inApp(page, 'main.scrollLeft')).toBe(x);
+  await expect.poll(() => spot(page, 0), { timeout: 5000 }).toBeGreaterThan(-0.7);   // once the zoom control would be gone, it follows again
 });
 test('a tap in the line plays from there, and the zoom of the pages stays its own', async ({ page }) => {
   await open(page); await expect(strips(page)).toHaveCount(3);

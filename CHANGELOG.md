@@ -16,6 +16,8 @@ The newest changes are on top.
 
 **Changed**
 
+- The score scrolls early during playback, sideways and up or down: it is already there when the next point or bar begins, so you can read ahead.
+- After you scroll or zoom by hand, the score follows the music again as soon as the zoom control has faded out. Before, it waited for the next point.
 - To try out: to get to the next system, choose **Scroll**, **Smart** (short ways scroll, long ones fade; you set the distance) or **Always fade**. You can also set when the old and the new system start to fade, how long it takes, where they move and how smoothly. It is in Settings, under Scrolling, and in Viewing options.
 
 **Fixed**

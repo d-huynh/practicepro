@@ -152,6 +152,8 @@ function syncLine() {
 // The view was brought to a point. While the music plays the line keeps moving by itself (lineAhead); here only a jump.
 function lineFollow(box: HTMLElement, to: { top: number; left: number }, v: any, pk: string) {
   const w = box.clientWidth, far = Math.abs(to.left - v.x), y = Math.abs(to.top - v.y) > 4;
+  if (v.early?.from === pk) return;   // already on its way to the next point
+  v.early = null;
   if (v.pk === pk && v.anim) return;
   regrip.delete(box); v.pk = pk; v.ahead = false; rests.set(box, v);
   if (!audio.paused && !stillMotion() && !y && far < w * 0.5) return;
@@ -181,18 +183,30 @@ function lineSpot(l: Line, a: Anchor[], i: number, n: Anchor | undefined, t: num
   if (x1 != null && x1 >= x0 && (!pace || x1 - x0 < 0.5 || (x1 - x0) / dt < pace * 4)) return x1 - x0 < 0.001 ? x0 : musicX(l.bars, x0, x1, p);
   return Math.min(end, x0 + pace * p * dt);   // it goes back (a repeat), skips something, or was the last point
 }
-// Every frame while the music plays. Moved by hand, the line rests until the next point.
+// Every frame while the music plays. Moved by hand, the line rests until takeOver().
 function lineAhead(l: Line, a: Anchor[], cur: number, oth: number, t: number, dt: number) {
   const box = l.box, w = box.clientWidth, i = oth >= 0 ? oth : cur, k = l.lw * lineZoom(box === main ? scoreEl : compEl);
   if (stillMotion() || l.strips.at(-1)!.at * k + l.strips.at(-1)!.w * k <= w) return;
   let v = rests.get(box);
   if (!v) {
-    if ((i >= 0 && !regrip.has(box)) || Date.now() - (box === main ? lastUserScroll : compUserScroll) < 2500) return;
+    if ((i >= 0 && !regrip.has(box)) || byHand(box)) return;
     regrip.delete(box); v = restOf(box); rests.set(box, v);
   }
-  if (v.anim) return;
+  if (v.early && t >= v.early.at - 300 && t < v.early.t) return;
+  v.early = null; if (v.anim) return;
   if (!ownView(box, v)) return dropView(box);
-  const x = lineSpot(l, a, i, a[nextShown(a, cur, oth)], t + 150); if (x == null) return;
+  const n = a[nextShown(a, cur, oth)], c = a[i], wait = n && c?.pt ? (n.t - t) / (audio.playbackRate || 1) : -1;
+  if (wait > 0 && wait < 2500 && !(loopB != null && n.t >= loopB)) {
+    // The next point is a jump away (a repeat, something skipped): the line gets there by its time, as pages do.
+    const u = lineU(l, n), end = lineSpot(l, a, i, n, n.t - 1), go = u == null ? v.x : Math.max(0, Math.min(u * k - w * linePlace(), box.scrollWidth - w)), d = Math.abs(go - v.x);
+    if (u != null && end != null && Math.abs(u - end) * k > w * 0.25 && d > w * 0.25) {
+      const turn = d > w * 1.5, [before, all] = fadeSpan(); if (wait <= (turn ? before + all : glideMs(box, 0, d).all) + EARLY) {
+        v.early = { from: spotKey(String(c.page), c.pt!), t: n.t, at: t }; v.pk = spotKey(String(n.page), n.pt!); v.ahead = false;
+        return turn ? turnTo(box, v.y, go, performance.now() + wait - all - EARLY / 2) : glide(box, v.y, go, 1, wait - EARLY / 2);
+      }
+    }
+  }
+  const x = lineSpot(l, a, i, n, t + 150); if (x == null) return;
   const want = Math.max(0, Math.min(x * k - w * linePlace(), box.scrollWidth - w)), d = want - v.x;
   if (Math.abs(d) > w * 1.5) return turnTo(box, v.y, want);
   if (Math.abs(d) > w * 0.25) return glide(box, v.y, want);

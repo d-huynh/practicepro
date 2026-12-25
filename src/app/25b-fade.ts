@@ -34,6 +34,10 @@ function fadeClear(pages: HTMLElement[]) { for (const p of pages) { p.classList.
 function pagesInView(box: HTMLElement) {
   const m = box.getBoundingClientRect(); return [...box.querySelectorAll<HTMLElement>('.page')].filter(p => { const r = p.getBoundingClientRect(); return r.bottom > m.top && r.top < m.bottom; });
 }
+// How long before its due time a fade starts, and how long after it is over, in ms.
+function fadeSpan() {
+  const o = ls.get('fadeOutAt'), i = ls.get('fadeInAt'); return [Math.max(0, -Math.min(o, i)), Math.max(0, o + ls.get('fadeOutMs'), i + ls.get('fadeInMs'))];
+}
 // due: when the new system starts in the music, on the clock of performance.now().
 function turnTo(box: HTMLElement, top: number, left: number, due = performance.now()) {
   const v = restOf(box); stopView(v); v.top = top; v.left = left; rests.set(box, v);
@@ -82,30 +86,4 @@ function pictureOf(box: HTMLElement, pages: HTMLElement[]) {
     el.append(h('div', { class: 'page', style: `left:${r.left - m.left}px;top:${r.top - m.top}px;width:${r.width}px;height:${r.height}px` }, cv));
   }
   host.append(el); return el;
-}
-// Fades that start before the new system does: looks ahead for the next point, a little before its time.
-function fadeAhead(t: number) {
-  const lead = -Math.min(ls.get('fadeOutAt'), ls.get('fadeInAt')); if (!fadesOn() || lead <= 0) return;
-  const b = barLeads(main) || barLeads(compMain);
-  if (b) { const [box, root] = barPane()!; return fadeAheadIn(box, root, b.p.a, b.p.sc, b.i, -1, t, lead); }
-  if (isPages()) fadeAheadIn(main, scoreEl, piece.anchors, piece.score, curIdx, othPt, t, lead);
-  if (splitOn() && compPages()) fadeAheadIn(compMain, compEl, compAnchors(), piece.alt!.score, compIdx, compOth, t, lead);
-}
-function fadeAheadIn(box: HTMLElement, root: HTMLElement, a: Anchor[], sc: Score | null | undefined, cur: number, oth: number, t: number, lead: number) {
-  const c = a[oth >= 0 ? oth : cur], n = a[nextShown(a, cur, oth)], had = rests.get(box), rate = audio.playbackRate || 1; if (!c?.pt) return;
-  const here = spotKey(String(c.page), c.pt);
-  if (had?.early?.from === here) {
-    // Gone back to before the fade: the system being sung comes back.
-    if (t < had.early.t - lead * rate - 300) { had.early = null; had.pk = null; had.asked = null; highlight(true); compTick(t, true); barTick(t, true); }
-    return;
-  }
-  const wait = n?.pt && n.page != null ? (n.t - t) / rate : -1; if (!(wait > 0 && wait <= lead) || (loopB != null && n.t >= loopB)) return;
-  if (Date.now() - (box === main ? lastUserScroll : compUserScroll) < 2500) return;
-  const pg = root.querySelector<HTMLElement>(`.page[data-p="${n.page}"]`); if (!pg) return;
-  const v = restOf(box); if (v.asked === n.t) return;
-  v.asked = n.t; rests.set(box, v);   // once per point
-  const to = followSpot(box, pg, true, n.pt!, v, phraseEnd(a, a.indexOf(n), sc), curStaff(n, sc));
-  if ((Math.abs(to.top - v.top) <= 4 && Math.abs(to.left - v.left) <= 4) || !newSystem(box, pg, n.pt!, v, to)) return;
-  v.early = { from: here, t: n.t }; v.pk = spotKey(String(n.page), n.pt!); v.ahead = false;
-  turnTo(box, to.top, to.left, performance.now() + wait);
 }
