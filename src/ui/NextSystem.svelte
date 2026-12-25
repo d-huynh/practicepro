@@ -11,8 +11,7 @@
   const title = $derived(line ? tx('To the next system in continuous view') : tx('To the next system (trying out)'));
   const how = $derived(get('newSystem'));
   const about: Record<string, string> = { scroll: tx('The score scrolls to every new system.'), smart: tx('Short ways scroll, long ones fade.'), fade: tx('The music fades out and in again at every new system.') };
-  const sec = (ms: number) => (Math.abs(ms) / 1000).toLocaleString(PPI.locale, { maximumFractionDigits: 2 });
-  const when = (ms: number) => ms < 0 ? tx('{n} s before', { n: sec(ms) }) : ms > 0 ? tx('{n} s after', { n: sec(ms) }) : tx('When it starts');
+  const when = (ms: number) => ms < 0 ? tx('{n} ms before', { n: -ms }) : ms > 0 ? tx('{n} ms after', { n: ms }) : tx('When it starts');
   const eases: [string, string][] = [['none', tx('Even')], ['in', tx('Slow start')], ['out', tx('Slow end')], ['both', tx('Both')]];
   const halves: { k: string; title: string; dir: string; dirs: [string, string][] }[] = [
     { k: 'fadeOut', title: tx('Old system fades out'), dir: tx('Moves'), dirs: [['none', tx('Stays')], ['up', '↑'], ['down', '↓'], ['left', '←'], ['right', '→']] },
@@ -31,7 +30,7 @@
   {#each halves as x (x.k)}
     <div class="field fadeset"><span class="lbl2">{x.title}</span>
       {@render slide(x.k + 'At', tx('Starts'), -2000, 1000, 50, when(get(x.k + 'At')))}
-      {@render slide(x.k + 'Ms', tx('Takes'), 0, 1500, 50, tx('{n} s', { n: sec(get(x.k + 'Ms')) }))}
+      {@render slide(x.k + 'Ms', tx('Takes'), 0, 1500, 50, tx('{offsetMs} ms', { offsetMs: get(x.k + 'Ms') }))}
       <span class="small">{x.dir}</span><Segment class="wrap" label={x.title + ': ' + x.dir} items={x.dirs} value={get(x.k + 'Dir')} onpick={v => set(x.k + 'Dir', v)} />
       <span class="small">{tx('Easing')}</span><Segment class="wrap" label={x.title + ': ' + tx('Easing')} items={eases} value={get(x.k + 'Ease')} onpick={v => set(x.k + 'Ease', v)} /></div>
   {/each}
