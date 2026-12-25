@@ -1191,7 +1191,7 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 .lnbtn[hidden], .learn.ctls .lnbtn.ctloff, .learn:not(.ctls) .lnexit { display: none; }
 .lnbtn:active, .lnbtn[aria-expanded="true"] { background: var(--raise); }
 .lnbtn[aria-pressed="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-#lnCtl { min-width: 58px; }
+#lnCtl[aria-expanded="true"], #lnCtl:active { --lnbg: var(--raise); }   /* the gap between its two overlapping symbols */
 .lnplay { background: var(--accent); color: var(--accent-ink); }
 .lnplay:active { background: var(--accent); }
 .lnplay svg { width: 24px; height: 24px; }
@@ -1200,7 +1200,6 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 @media (orientation: landscape) and (max-height: 520px) {
   .learnbar { flex-direction: column; left: max(8px, env(safe-area-inset-left, 0px)); transform: none; }
   .lnexit { padding: 0; } .lnexit span { display: none; }
-  .learnbar { align-items: center; } #lnCtl { min-width: 48px; } #lnCtl svg { width: 36px; }
 }
 /* Messages sit above those buttons. */
 body:has(#pieceView.learn:not(.ctls, .lntabs):not([hidden])) #toast { --dock-h: 60px; }
