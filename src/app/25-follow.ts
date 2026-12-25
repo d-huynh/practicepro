@@ -232,9 +232,10 @@ function systemSpan(box: HTMLElement, el: HTMLElement, pt: number[]) {
 const liked = new Map<HTMLElement, { id: string; at: number }>(), likeT = new Map<HTMLElement, number>();
 const liking = (box: HTMLElement) => { const l = liked.get(box); return l && l.id === piece?.id ? l.at : 0.3; };
 function zoomedByHand(box: HTMLElement) { clearTimeout(likeT.get(box)); likeT.set(box, window.setTimeout(() => noteLiking(box), 700)); }
-function noteLiking(box: HTMLElement) {
+function noteLiking(box: HTMLElement, done = false) {
+  clearTimeout(likeT.get(box)); likeT.delete(box);
   if (!piece || mode !== 'practice') return;
-  const inMain = box === main; if (Date.now() - (inMain ? lastUserScroll : compUserScroll) < 600) return zoomedByHand(box);   // still moving
+  const inMain = box === main; if (!done && Date.now() - (inMain ? lastUserScroll : compUserScroll) < 600) return zoomedByHand(box);   // still moving
   const a = inMain ? piece.anchors : compAnchors(), c = a[inMain ? curIdx : compIdx], sc = inMain ? piece.score : piece.alt?.score;
   const pg = c?.pt && isSheet(sc) && pageAt(inMain ? scoreEl : compEl, c.page, c.pt); if (!pg) return;
   const band = curStaff(c, sc), lean = band ? lyRise(band as any, c.pt![0]) : 0, b = pg.getBoundingClientRect(), y = band ? (band.top + band.bottom) / 2 + lean : c.pt![1];
@@ -327,10 +328,13 @@ function musicX(bars: any, x0: number, x1: number, p: number) {
   return x1;
 }
 let aheadAt = 0;
-// Moved by hand (scrolled or zoomed), a view stays where it is until the zoom control is out of sight again: it rests
-// ZOOM_IDLE ms and then takes ZOOM_FADE to fade out. Then follow-along takes over (Dan 2026-12-25).
-const ZOOM_IDLE = 2500, ZOOM_FADE = 400;   // .zoompill's transition in app.css
-const byHand = (box: HTMLElement) => Date.now() - (box === main ? lastUserScroll : compUserScroll) < ZOOM_IDLE + ZOOM_FADE;
+// Moved by hand (scrolled or zoomed), a view stays where it is until followAgain ms after the last touch. Then
+// follow-along takes over, also in the middle of a point (Dan 2026-12-25: soon, and to be set). While nothing plays, a
+// fixed time counts.
+const holdMs = () => mode === 'practice' && !audio.paused ? ls.get('followAgain') : 2500;
+let fingers = 0;   // on the screen
+for (const ev of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(ev, e => { fingers = (e as TouchEvent).touches?.length || 0; }, { passive: true, capture: true });
+const byHand = (box: HTMLElement) => (fingers > 0 && regrip.has(box)) || Date.now() - (box === main ? lastUserScroll : compUserScroll) < holdMs();
 const movedAt = new Map<HTMLElement, { t: number; y: number; x: number }>();   // while in regrip: when it last moved
 function takeOver(t: number) {
   let due = false;
@@ -339,8 +343,8 @@ function takeOver(t: number) {
     // Moved without a finger or the wheel (scroll bar, keys), or still rolling after a swipe: the same.
     if (v && !v.anim && !ownView(box, v)) { dropView(box); regrip.add(box); movedAt.set(box, { t: now, y, x }); }
     if (!regrip.has(box)) { movedAt.delete(box); continue; }
-    const m = movedAt.get(box); if (!m) movedAt.set(box, { t: 0, y, x }); else if (m.y !== y || m.x !== x) { movedAt.set(box, { t: now, y, x }); continue; }
-    if (!byHand(box) && now - (m?.t || 0) >= ZOOM_IDLE + ZOOM_FADE) { regrip.delete(box); movedAt.delete(box); due = true; }
+    const m = movedAt.get(box); if (!m) movedAt.set(box, { t: 0, y, x }); else if (fingers || m.y !== y || m.x !== x) { movedAt.set(box, { t: now, y, x }); continue; }
+    if (!byHand(box) && now - (m?.t || 0) >= holdMs()) { if (likeT.has(box)) noteLiking(box, true); regrip.delete(box); movedAt.delete(box); due = true; }
   }
   if (due) refollow(t);
 }

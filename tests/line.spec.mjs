@@ -44,7 +44,7 @@ test('the line moves along with the music, also back at a repeat, and comes back
   // Scrolled by hand: it is left alone.
   await inApp(page, `(main.dispatchEvent(new Event('touchmove')), main.scrollLeft = 900, 0)`); const x = await inApp(page, 'main.scrollLeft');
   await page.waitForTimeout(400); expect(await inApp(page, 'main.scrollLeft')).toBe(x);
-  await expect.poll(() => spot(page, 0), { timeout: 5000 }).toBeGreaterThan(-0.7);   // once the zoom control would be gone, it follows again
+  await expect.poll(() => spot(page, 0), { timeout: 5000 }).toBeGreaterThan(-0.7);   // a second later it follows again
 });
 test('a tap in the line plays from there, and the zoom of the pages stays its own', async ({ page }) => {
   await open(page); await expect(strips(page)).toHaveCount(3);

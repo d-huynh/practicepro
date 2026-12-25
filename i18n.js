@@ -1069,6 +1069,8 @@ const S = {
   'Follow the music': { de: 'Der Musik folgen', uk: 'Слідувати за музикою' },
   'Off: the page stays where you put it. Only when needed: the page moves when the current point is about to leave the screen. Center each point: every point is brought to the middle.': { de: 'Aus: Die Seite bleibt, wo du sie hinlegst. Nur bei Bedarf: Die Seite bewegt sich, wenn der aktuelle Punkt gleich den Bildschirm verlässt. Jeden Punkt zentrieren: Jeder Punkt wird in die Mitte geholt.', uk: 'Вимк.: сторінка лишається там, де ви її поставили. Лише за потреби: сторінка рухається, коли поточна точка от-от вийде за екран. Центрувати кожну точку: кожна точка переміщується в центр.' },
   'Horizontal scroll speed': { de: 'Scrolltempo waagerecht', uk: 'Швидкість горизонтального прокручування' },
+  'Follow again after scrolling or zooming by hand (trying out)': { de: 'Nach dem Scrollen oder Zoomen von Hand wieder mitlaufen (zum Ausprobieren)', uk: 'Знову стежити після ручного прокручування чи масштабування (проба)' },
+  'Counted from the moment you let go. While your finger is on the screen, nothing moves by itself.': { de: 'Gezählt ab dem Loslassen. Solange dein Finger auf dem Bildschirm ist, bewegt sich nichts von selbst.', uk: 'Відлік починається, коли ви відпускаєте екран. Поки палець на екрані, нічого не рухається само.' },
   'Vertical scroll speed': { de: 'Scrolltempo senkrecht', uk: 'Швидкість вертикального прокручування' },
   'How long one scroll takes. Further to the right is faster.': { de: 'So lange dauert ein Scrollen. Weiter rechts ist schneller.', uk: 'Скільки триває одне прокручування. Що правіше, то швидше.' },
   'Slow': { de: 'Langsam', uk: 'Повільно' },

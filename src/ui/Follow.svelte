@@ -4,6 +4,7 @@
   import BarFollow from './BarFollow.svelte';
   import Segment from './Segment.svelte';
   import Speed from './Speed.svelte';
+  import FollowAgain from './FollowAgain.svelte';
   import NextSystem from './NextSystem.svelte';
   import Sideways from './Sideways.svelte';
   import { now, refresh } from './state.svelte';
@@ -20,6 +21,7 @@
   <NextSystem />
   <Speed k="scrollMsY" />
   <Speed />
+  <FollowAgain />
   <div class="field sideways"><span class="lbl2">{tx('Zoomed-in score (trying out)')}</span><Sideways /></div>
   <BarFollow />
 {/if}
