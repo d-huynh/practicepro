@@ -52,7 +52,7 @@ function litTop(els: any, cs: number, also: any[], box: HTMLElement) {
 }
 function highlight(force?: boolean) {
   if (!piece || !piece.score) return;
-  barTick(nowMs(), force);
+  barTick(nowMs(), force); recTick(nowMs(), force);
   const a = piece.anchors; let cur = curIdx >= 0 ? a[curIdx] : null;
   if (piece.score.kind === 'lyrics') {
     if (!model) return;
@@ -80,6 +80,11 @@ function highlight(force?: boolean) {
     $('#nextLbl').textContent = rr && !rerec.auto && ns >= 0 ? tx('Re-record: {text}', { text: model.segs[ns].text }) : ns >= 0 ? model.segs[ns].text : (model.segs.length ? (mode === 'sync' && onePassEnd() < model.segs.length ? tx('End of the verse') : tx('End of lyrics')) : '');
   } else {
     if (!markerEl) markerEl = h('div', { class: 'marker' });
+    if (recBars()) {   // the bars are what is timed: only the next one is marked (recTick)
+      scoreEl.querySelectorAll('.pnum.next').forEach((e: any) => e.classList.remove('next'));
+      if (scoreEl.querySelector('.ptsys')) showPtGhosts(null);
+      markerEl.remove(); staffHlEl?.remove(); lyHlEls.forEach((e: any) => e.remove()); return;
+    }
     if (mode === 'sync' && !recOn) {
       scoreEl.querySelectorAll('.pnum.next').forEach((e: any) => e.classList.remove('next'));
       if (!ptOn() && scoreEl.querySelector('.ptsys')) showPtGhosts(null);
@@ -149,8 +154,8 @@ let heldAt: number | null = null;   // curIdx while held
 function holdView() { dropView(main); heldAt = curIdx; }
 function follow(el: HTMLElement, horiz?: boolean, pt?: number[] | null, box = main, endX: number | null = null, band: Band | null = null, bar = false) {
   if (ls.get('follow') === 'off' || viewHeld(box)) return;
-  if (pt && !bar && barLeads(box)) return;   // the score follows the bars (25a)
-  if (box === main && heldAt != null && mode !== 'practice') { if (heldAt === curIdx) return; heldAt = null; }
+  if (pt && !bar && (barLeads(box) || (box === main && recBars()))) return;   // the score follows the bars (25a, 27a)
+  if (box === main && !bar && heldAt != null && mode !== 'practice') { if (heldAt === curIdx) return; heldAt = null; }
   if (box === main && scoreEl.isContentEditable && scoreEl.contains(document.activeElement)) return;
   // Editing the page itself (Staves, Margins, Edit points): while paused the view stays where the editor put it
   // (a redraw on resize or focus change used to scroll it back to the current point, often the top of page 1).

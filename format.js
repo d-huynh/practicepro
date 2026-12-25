@@ -13,9 +13,10 @@ const segOut = l => l?.length ? l.map(({ from, to, file }) => ({ from, ...(to !=
 function mapJSON(p) {
   const scoreRef = sc => !sc ? null : sc.kind === 'lyrics' ? { kind: 'lyrics', text: sc.text, breaks: sc.breaks || [], links: sc.links || undefined, name: sc.name || undefined } : sc.kind === 'pdf' ? { kind: 'pdf', id: sc.id, name: sc.name, type: sc.type, points: sc.points || [], ...cropOut(sc) } : { kind: 'images', items: sc.items.map(({ id, name, type, pages }) => ({ id, name, type, pages })), points: sc.points || [], ...cropOut(sc) };
   const anchorsOut = list => (list || []).filter(a => !a.via).map(a => ({ ...(a.page != null ? { t: a.t, page: a.page, pt: a.pt, pid: a.pid } : { t: a.t, line: a.line, ch: a.ch }), parts: a.parts || undefined }));
+  const barsOut = l => l?.length ? l.map(({ t, page, pt }) => ({ t, page, pt })) : undefined;   // tapped bar times
   const j = {
     format: 'practicepro-map', version: 1, id: p.id, title: p.title, part: p.part || '', note: p.note || undefined, updated: new Date(p.updated || Date.now()).toISOString(),
-    tracks: p.tracks.map(({ id, name, type, durationMs, label, parts, oneVerse, times, timingOf, more, segments }) => ({ id, name, type, durationMs, label, parts: Array.isArray(parts) ? parts : undefined, oneVerse, timingOf, segments: segOut(segments), more: more?.length ? more.map(({ id, name, type, durationMs }) => ({ id, name, type, durationMs })) : undefined, times: times ? { lyrics: times.lyrics?.length ? anchorsOut(times.lyrics) : undefined, sheet: times.sheet?.length ? anchorsOut(times.sheet) : undefined } : undefined })),
+    tracks: p.tracks.map(({ id, name, type, durationMs, label, parts, oneVerse, times, timingOf, more, segments }) => ({ id, name, type, durationMs, label, parts: Array.isArray(parts) ? parts : undefined, oneVerse, timingOf, segments: segOut(segments), more: more?.length ? more.map(({ id, name, type, durationMs }) => ({ id, name, type, durationMs })) : undefined, times: times ? { lyrics: times.lyrics?.length ? anchorsOut(times.lyrics) : undefined, sheet: times.sheet?.length ? anchorsOut(times.sheet) : undefined, bars: barsOut(times.bars) } : undefined })),
     linked: p.linked === false ? false : undefined, loose: p.loose?.length ? p.loose.map(a => ({ t: a.t, pid: a.pid || undefined })) : undefined,
     mapTrack: p.mapTrack || p.tracks[0]?.id || null,
     // Play order (repeat) per track: ranges of its audio file, played back to back. Timings are on that joined timeline.
@@ -25,7 +26,7 @@ function mapJSON(p) {
     alt: p.alt?.score ? { score: scoreRef(p.alt.score), anchors: anchorsOut(p.alt.anchors) } : undefined,
     videos: getVideos(p).length ? getVideos(p).map(({ id, url, name, track }) => ({ kind: 'youtube', id, url, name, track })) : undefined,
     ...suggested(p), verseCount: p.verseCount || undefined,
-    anchors: anchorsOut(p.anchors),
+    anchors: anchorsOut(p.anchors), bars: barsOut(p.bars),
   };
   // The version's name travels with it only while the content is still that version.
   if (p.sync?.rev && unchanged(p, j)) j.rev = p.sync.rev;
@@ -98,7 +99,7 @@ function copyName(title, ms) {
 }
 // How the copy here differs from the other version (online or in a file): short lines, other → mine. For the review before
 // an upload (Dan 2026-12-13) and the two-versions sheet (2026-12-23). lab: a track's name as shown.
-const timingCount = m => (m.anchors || []).length + (m.tracks || []).reduce((a, t) => a + (t.times?.lyrics?.length || 0) + (t.times?.sheet?.length || 0), 0) + (m.alt?.anchors?.length || 0);
+const timingCount = m => (m.anchors || []).length + (m.bars?.length || 0) + (m.tracks || []).reduce((a, t) => a + (t.times?.lyrics?.length || 0) + (t.times?.sheet?.length || 0) + (t.times?.bars?.length || 0), 0) + (m.alt?.anchors?.length || 0);
 const pointCount = m => [m.score, m.alt?.score].reduce((a, sc) => a + (sc?.points?.length || 0), 0);
 function diff(mine, on, lab) {
   const out = [];

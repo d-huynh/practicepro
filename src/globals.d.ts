@@ -29,8 +29,11 @@ interface PlayRow { from?: number; to?: number; src?: string; dur?: number }
 interface LaidRow { from: number; to: number; at: number; src?: string }
 
 /** Times per kind of view: the text and the PDF each have their own list. */
-interface TimingSets { lyrics?: Anchor[]; sheet?: Anchor[] }
-type ViewKind = keyof TimingSets;
+interface TimingSets { lyrics?: Anchor[]; sheet?: Anchor[]; bars?: BarTime[] }
+type ViewKind = 'lyrics' | 'sheet';
+/** A bar's start, tapped along with the music (27a-record-bars.ts). pt: a spot in the middle of the bar, so that it still
+    finds its bar when the bars are detected again. A bar sung several times has several. */
+interface BarTime { t: number; page: number; pt: number[] }
 
 interface Track {
   id: string; name?: string; type?: string; label?: string; durationMs?: number;
@@ -81,8 +84,9 @@ interface BarMark { i: number; m?: string; q?: number; u?: number; k?: string; s
 interface BarSpot { n: number; si: number; i: number; num: number; off: boolean; blk: number; x0: number; x1: number; at: number; len: number; m: string; q: number; u: number; mq: number | null; key: string }
 /** A bar where a section starts; si, i: the system on page n and its bar. */
 interface BarSection { n: number; si: number; i: number; s: string }
-interface BarEst { t: number; mq: number; pt?: boolean; off?: boolean }
-interface BarPoint { q: Point; t: number; k: number; f: number; w: number; off: number; n: number }
+/** tap: the time was tapped for this bar; pt: that, or a point's own time. */
+interface BarEst { t: number; mq: number; pt?: boolean; tap?: boolean; off?: boolean }
+interface BarPoint { q: Point; t: number; k: number; f: number; w: number; off: number; n: number; tap?: boolean }
 interface BarGap { a: BarPoint; b: BarPoint; dt: number; q: number; w: number; known: boolean; s: number }
 /** Systems per page number. */
 type Systems = Record<number, StaffSystem[]>;
@@ -108,6 +112,8 @@ interface Video { kind?: string; id: string; url?: string; name?: string; track?
 interface AltView { score?: Score | null; anchors?: Anchor[] }
 interface Piece {
   id: string; title: string; score?: Score | null; anchors: Anchor[]; alt?: AltView;
+  /** Tapped bar times of the PDF, for every voice. */
+  bars?: BarTime[];
   tracks: Track[]; segments?: unknown; linked?: boolean; verseCount?: number;
   /** Times that lost to another one on the same line and point, until someone settles it. */
   loose?: { t: number; pid?: string }[];
