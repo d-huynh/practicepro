@@ -15,7 +15,7 @@
   var GROUPS = {
     look: { scheme: 'rubric', themeMode: 'auto', shape: 'classic', hlStyle: 'deep', lyricRem: 1.5 },
     layout: { layoutDefault: '', splitDir: '', splitSwap: false, splitPos: 0.5 },
-    scroll: { follow: 'needed', pageStop: true, scrollMsX: 380, scrollMsY: 380, newSystem: 'scroll', scrollAlong: false, scrollDrift: false, scrollDriftFrom: 30, scrollDriftPast: 40, staffFollow: true },
+    scroll: { follow: 'needed', pageStop: true, scrollMsX: 380, scrollMsY: 380, newSystem: 'scroll', scrollAlong: false, scrollDrift: false, scrollDriftFrom: 30, scrollDriftPast: 40, barLit: false, barScroll: false, staffFollow: true },
     practice: { barSkin: 'large', tapMove: false, expandRepeats: true, showNotes: true, lastSec: 5,
       'nav.tabs': true, 'nav.map': false, 'nav.marks': true, 'nav.skip': false, 'nav.hold': true, 'nav.align': true, 'nav.lines': false },
     edit: { offset: 150, ptShift: true, ptLit: true, ptPreview: true, ptPrevAll: false, stHandles: false, barTimes: false, 'stShow.clef': true, 'stShow.lyr': true, 'stShow.bars': true },

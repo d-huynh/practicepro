@@ -52,6 +52,7 @@ function litTop(els: any, cs: number, also: any[], box: HTMLElement) {
 }
 function highlight(force?: boolean) {
   if (!piece || !piece.score) return;
+  barTick(nowMs(), force);
   const a = piece.anchors; let cur = curIdx >= 0 ? a[curIdx] : null;
   if (piece.score.kind === 'lyrics') {
     if (!model) return;
@@ -142,8 +143,9 @@ function laterOnSystem(c: Point, n: Point, sc: Score | null | undefined) {
 const followOk = new Map();
 function letFollow(...boxes: undefined[]) { for (const b of boxes.length ? boxes : [main, compMain, $('#tpList')]) followOk.set(b, Date.now() + 400); }
 const viewHeld = (box = main) => !!piece && mode !== 'practice' && audio.paused && Date.now() > (followOk.get(box) || 0);
-function follow(el: HTMLElement, horiz?: boolean, pt?: number[] | null, box = main, endX = null, band: Band | null = null) {
+function follow(el: HTMLElement, horiz?: boolean, pt?: number[] | null, box = main, endX: number | null = null, band: Band | null = null, bar = false) {
   if (ls.get('follow') === 'off' || viewHeld(box)) return;
+  if (pt && !bar && barLeads(box)) return;   // the score follows the bars (25a)
   if (box === main && scoreEl.isContentEditable && scoreEl.contains(document.activeElement)) return;
   // Editing the page itself (Staves, Margins, Edit points): while paused the view stays where the editor put it
   // (a redraw on resize or focus change used to scroll it back to the current point, often the top of page 1).
@@ -350,6 +352,8 @@ function scrollAhead(t: number) {
   const now = performance.now(), dt = Math.min(100, now - aheadAt); aheadAt = now;
   if (mode !== 'practice' || audio.paused || document.hidden || ls.get('follow') === 'off') return;
   const along = ls.get('scrollAlong'), drift = ls.get('scrollDrift'); if (!along && !drift) return;
+  const b = barLeads(main) || barLeads(compMain);
+  if (b) { const [box, root] = barPane()!; return aheadIn(box, root, b.p.a, b.p.sc, b.i, -1, t, dt, along, drift); }
   if (isPages()) aheadIn(main, scoreEl, piece.anchors, piece.score, curIdx, othPt, t, dt, along, drift);
   if (splitOn() && compPages()) aheadIn(compMain, compEl, compAnchors(), piece.alt!.score, compIdx, compOth, t, dt, along, drift);
 }

@@ -442,6 +442,7 @@ function tick() {
   if (!isLyrics() && piece.score) { const op = othPtAt(piece.anchors, curIdx, t); if (op !== othPt) { othPt = op; highlight(); } }
   tpFollow();
   compTick(t);
+  barTick(t);
   scrollAhead(t);
   navTick(t);
   cdTick(t);

@@ -2,6 +2,12 @@
 
 The newest changes are on top.
 
+## December 25, 2026
+
+**Added**
+
+- To try out: practice bar by bar, also where the editor set no point. Choose **Highlight the bar** or **Follow the bars** in Settings, under Scrolling, then tap any bar to play from there. The times are estimated, and the score's bars must have been found in the editor.
+
 ## December 24, 2026
 
 **Added**

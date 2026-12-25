@@ -298,6 +298,7 @@ scoreEl.addEventListener('click', (e: UiEvent) => {
     stamp((t: number) => ({ t, page: +(pg as HTMLElement).dataset.p!, pt: [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000] }));
     return;
   }
+  if (tapToBar(pg, e)) return;
   const dot = e.target.closest<HTMLElement>('.dot') || (mode === 'practice' && pg ? nearDot(pg, e, piece.score) : null);
   if (dot) { const k = +(dot as HTMLElement).dataset.a!; if (videoOnly()) { curIdx = k; highlight(true); setYtLink(piece.anchors[k].t, tx('Page {page}', { page: piece.anchors[k].page! + 1 })); return; } lastUserScroll = 0; compUserScroll = 0; seekPlay(piece.anchors[k].t + 5); }
 });

@@ -1,6 +1,7 @@
 <!-- How the score follows the music. compact: in the playback and Info sheets. children: more settings, after the first. -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import BarFollow from './BarFollow.svelte';
   import Segment from './Segment.svelte';
   import Speed from './Speed.svelte';
   import NextSystem from './NextSystem.svelte';
@@ -20,4 +21,5 @@
   <Speed k="scrollMsY" />
   <Speed />
   <div class="field sideways"><span class="lbl2">{tx('Zoomed-in score (trying out)')}</span><Sideways /></div>
+  <BarFollow />
 {/if}

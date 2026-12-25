@@ -1,0 +1,75 @@
+/* ---------- Practice by estimated bars (experimental, Dan 2026-12-25) ---------- */
+// Two settings, both off by default (Settings › Scrolling and the playback sheet), for scores whose bars were found in Edit:
+// - barLit: the bar being played lights up.
+// - barScroll: the score follows bar by bar instead of point by point, in the way "Follow the music" says.
+// With either one on, a tap on a bar plays from its start. The times are those of barTimes: worked out, never stored.
+const barsOn = () => mode === 'practice' && (ls.get('barLit') || ls.get('barScroll')) && !!audio.src && !viewOn() && !videoOnly();
+// seq: the bars in the order they are played. a: the same as if each were a point, for the scrolling code.
+interface BarPlay { t: number; end: number; k: number; pass: number }
+let barPlan: { key: unknown[]; sc: Score; bars: BarSpot[]; seq: BarPlay[]; a: Anchor[] } | null = null;
+function barsPlayed() {
+  const sv = barsOn() ? viewsOf(piece).sv : null; if (!sv) return barPlan = null;
+  const an = viewAnchors(piece, sv), len = trackLen(piece.tracks.find(t => t.id === activeTrack)) || Infinity;
+  const key = [piece, sv.score, sv.score.systems, an, an.length, activeTrack, len, practicePart(), ls.get('staffFollow')];
+  if (barPlan && key.every((x, i) => x === barPlan!.key[i])) return barPlan;
+  const { bars, est, pts } = barTimes(sv.score, an, len, true), all: { t: number; k: number; mq: number }[] = [];
+  est.forEach((l, k) => l.forEach(e => all.push({ t: e.t, k, mq: e.mq })));
+  // A timed point is in its bar for sure, also where a repeat starts in the middle of one (no estimate for that bar).
+  for (const p of pts) if (p.k >= 0) all.push({ t: p.t, k: p.k, mq: est[p.k][0]?.mq ?? est[p.k + 1]?.[0]?.mq ?? 600 });
+  all.sort((a, b) => a.t - b.t || a.k - b.k);
+  const seq: BarPlay[] = []; let pass = 0;
+  for (const x of all) {
+    const l = seq.at(-1); if (l?.k === x.k) continue;
+    if (l && x.k < l.k) pass++;
+    seq.push({ t: x.t, end: x.t + 1.5 * x.mq * bars[x.k].len, k: x.k, pass });   // nothing is known for longer than that: no bar then
+  }
+  seq.forEach((x, i) => { if (seq[i + 1]) x.end = Math.min(x.end, seq[i + 1].t); });
+  const spot = new Map<number, number[]>();
+  const spotOf = (k: number) => { if (!spot.has(k)) spot.set(k, barSpotPt(sv.score, bars[k])); return spot.get(k)!; };
+  return barPlan = { key, sc: sv.score, bars, seq, a: seq.map(x => ({ t: x.t, page: bars[x.k].n, pt: spotOf(x.k) })) };
+}
+// The systems of a bar: more than one when the staves were taken for systems of their own (sameSystems).
+const barSystems = (sc: Score, b: BarSpot) => { const as = sameSystems(sc, b.n); return pageSystems(sc, b.n).filter((_: StaffSystem, i: number) => as[i] === b.si); };
+// Where the view goes for a bar: its start, on the singer's staff if it is known, else in the middle of the system.
+function barSpotPt(sc: Score, b: BarSpot) {
+  const x = b.i ? sc.systems![b.n][b.si].bars![b.i] : b.x0, list = barSystems(sc, b).map((sy: StaffSystem) => [x, (sysTop(sy) + sysBot(sy)) / 2 + lyRise(sy.staves[0], x)]);
+  return list.find((pt: number[]) => curStaff({ t: 0, page: b.n, pt }, sc)) || list[0];
+}
+// The bar at time t, as an index into seq; -1 = none.
+function barAt(p: { seq: BarPlay[] }, t: number) {
+  let lo = 0, hi = p.seq.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (p.seq[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
+  return r >= 0 && t < p.seq[r].end ? r : -1;
+}
+const barPane = (): [HTMLElement, HTMLElement] | null => isPages() ? [main, scoreEl] : splitOn() && compPages() ? [compMain, compEl] : null;
+// While a bar is known, the score follows the bars, not its points.
+const barLeads = (box: HTMLElement) => { if (!barsOn() || !ls.get('barScroll') || barPane()?.[0] !== box) return null; const p = barsPlayed(), i = p ? barAt(p, nowMs()) : -1; return i < 0 ? null : { p: p!, i }; };
+let barHlEl: HTMLElement | null = null, barNow = -1;
+function barTick(t: number, force?: boolean) {
+  const p = piece ? barsPlayed() : null, pane = p && barPane(), i = pane && !manPtOn() ? barAt(p!, t) : -1;
+  if (i < 0) { barNow = -1; barHlEl?.remove(); return; }
+  if (i === barNow && !force) return;
+  const b = p!.bars[p!.seq[i].k], pg = pane![1].querySelector<HTMLElement>(`.page[data-p="${b.n}"]`); if (!pg) { barNow = -1; barHlEl?.remove(); return; }
+  barNow = i;
+  if (ls.get('barLit')) {
+    const l = barSystems(p!.sc, b), x0 = l[0].bars![b.i], x1 = l[0].bars![b.i + 1], A = l[0].staves[0], Z = l.at(-1)!.staves.at(-1)!, mid = A.sk?.[0] ?? (x0 + x1) / 2;
+    const top = staffLines(A, mid)[0] - 0.006, bot = staffLines(Z, mid)[1] + 0.006;
+    barHlEl ??= h('div', { class: 'barhl', 'aria-hidden': 'true' });
+    barHlEl!.setAttribute('style', `left:${x0 * 100}%;width:${(x1 - x0) * 100}%;top:${top * 100}%;height:${(bot - top) * 100}%` + lySkew(A, pg, x0, x1));
+    if (barHlEl!.parentNode !== pg) pg.append(barHlEl!);
+  } else barHlEl?.remove();
+  if (ls.get('barScroll')) { const c = p!.a[i]; requestAnimationFrame(() => { if (barsOn() && pg.isConnected) follow(pg, true, c.pt, pane![0], b.x1, curStaff(c, p!.sc) as Band | null, true); }); }
+}
+// A tap on a page: plays from the start of the bar there, in the time through the song that is playing now. False = no bar
+// with a time there, so the tap goes to the nearest point as usual.
+function tapToBar(pg: HTMLElement | null, e: UiEvent) {
+  const p = pg && barsOn() ? barsPlayed() : null; if (!p) return false;
+  const r = pg!.getBoundingClientRect(), n = +pg!.dataset.p!, x = (e.clientX - r.left) / r.width, sy = systemAt(p.sc, n, (e.clientY - r.top) / r.height, x); if (!sy) return false;
+  const i = (sy.bars || []).findIndex((v, j) => j + 1 < sy.bars!.length && x >= v && x < sy.bars![j + 1]), si = sameSystems(p.sc, n)[pageSystems(p.sc, n).indexOf(sy)];
+  const k = i < 0 ? -1 : p.bars.findIndex(b => b.n === n && b.si === si && b.i === i), now = nowMs(), pass = p.seq.findLast(s => s.t <= now)?.pass ?? 0;
+  const to = p.seq.filter(s => s.k === k).sort((a, b) => Math.abs(a.pass - pass) - Math.abs(b.pass - pass))[0]; if (!to) return false;
+  // The bar is on the screen already. Unless the score follows the bars, it stays where it is: the point before the bar may be out of view.
+  const inMain = barPane()?.[0] === main, hold = ls.get('barScroll') ? 0 : Date.now();
+  lastUserScroll = inMain ? hold : 0; compUserScroll = inMain ? 0 : hold;
+  seekPlay(to.t + 5); barTick(to.t + 5, true);
+  return true;
+}

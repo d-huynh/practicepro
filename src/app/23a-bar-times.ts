@@ -73,11 +73,13 @@ const median = (l: number[][]) => {   // [value, weight]
 // (mq); pt = that time is a point's own. pts = the timed points, with how far (ms) each is from where the bars before it lead.
 // Between two points the time is shared out over the bars between them; before the first and after the last one, bars go on
 // at the nearest tempo. A point further back on the page than the one before it starts another time through.
-function barTimes(sc: Score, anchors: Anchor[], durMs = Infinity) {
+// again: also the later times of a point used more than once (verse 2 under the same notes); else only its first one.
+function barTimes(sc: Score, anchors: Anchor[], durMs = Infinity, again = false) {
   const bars = barLine(sc), est: BarEst[][] = bars.map(() => []), of = new Map(bars.map((x, k): [string, number] => [`${x.n}:${x.si}:${x.i}`, k]));
-  const byId = new Map((sc.points || []).map((q): [string, Point] => [q.id, q])), when = new Map<string, Anchor>();
+  const byId = new Map((sc.points || []).map((q): [string, Point] => [q.id, q])), when = new Map<string, Anchor>(), more: [string, Anchor][] = [];
   for (const a of anchors) { if (!a.pid || !byId.has(a.pid)) continue; const o = when.get(a.pid); if (!o || (o.parts && !a.parts) || (!o.parts === !a.parts && a.t < o.t)) when.set(a.pid, a); }
-  const pts: BarPoint[] = [...when].map(([id, a]) => {
+  if (again) for (const a of [...anchors].sort((x, y) => x.t - y.t)) if (a.pid && when.has(a.pid) && [when.get(a.pid)!, ...more.filter(m => m[0] === a.pid).map(m => m[1])].every(o => Math.abs(o.t - a.t) > 2000)) more.push([a.pid, a]);   // closer: another voice's time
+  const pts: BarPoint[] = [...when, ...more].map(([id, a]) => {
     const q = byId.get(id)!, si = pageSystems(sc, q.page).indexOf(systemAt(sc, q.page, q.pt[1], q.pt[0])!), b = pageSystems(sc, q.page)[si]?.bars;
     const p: BarPoint = { q, t: a.t, k: -1, f: 0, w: 0, off: 0, n: 0 };
     if (b?.length! > 1) {

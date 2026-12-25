@@ -223,6 +223,33 @@ test.describe('preparing a song', () => {
     expect(await inApp(page, `JSON.stringify(piece.anchors)`)).toBe(times);
     await page.locator('#doneBtn, #editBtn').first().click(); await expect(page.locator('.btime')).toHaveCount(0);
   });
+  test('practice by estimated bars: the bar lights up, the score follows it, a tap plays from it', async ({ page }) => {
+    // Two systems of four bars, sung twice: points at the start of each system only, 8 s apart, used again for verse 2.
+    const sys = y => ({ staves: [{ c: 'tr', p: 'SATB', y, h: 0.1 }], bars: [0.1, 0.3, 0.5, 0.7, 0.9] }), pts = [[0.1, 0.15], [0.1, 0.75]];
+    await start(page);
+    const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics');
+    Object.assign(sc, { points: pts.map((pt, i) => ({ id: 'q' + i, page: 0, pt })), systems: { 0: [sys(0.1), sys(0.7)] } });
+    await openSong(page, { ...p, score: sc, alt: undefined, split: false, layoutChosen: true, vstate: undefined, zoom: 1, anchors: [0, 8000, 16000, 24000].map((t, i) => ({ t, page: 0, pt: pts[i % 2], pid: 'q' + i % 2 })) });
+    await expect(page.locator('.page[data-p="0"] canvas')).toBeVisible();
+    const lit = async ms => { await inApp(page, `(seekTo(${ms}), highlight(true))`); return page.locator('.barhl').evaluateAll(l => l.map(e => [Math.round(parseFloat(e.style.left)), parseFloat(e.style.top) > 50 ? 2 : 1])); };
+    expect(await lit(3000)).toEqual([]);   // off by default
+    expect(await inApp(page, 'barLeads(main)')).toBeNull();
+    await inApp(page, '(settingsSheet(), 0)'); await page.locator('#opt-barLit').evaluate(b => b.click()); await inApp(page, 'closeSheet()');
+    expect(await lit(1000)).toEqual([[10, 1]]); expect(await lit(3000)).toEqual([[30, 1]]); expect(await lit(13000)).toEqual([[50, 2]]);
+    expect(await lit(19000)).toEqual([[30, 1]]);   // verse 2
+    // A tap plays from the start of the bar, in the verse that is playing.
+    const tap = async (x, y) => { await page.evaluate(([x, y]) => { const pg = document.querySelector('.page[data-p="0"]'), r = pg.getBoundingClientRect(); pg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + x * r.width, clientY: r.top + y * r.height })); }, [x, y]); await expect.poll(() => inApp(page, 'audio.paused')).toBe(false); await inApp(page, 'audio.pause()'); return now(page); };
+    const near = (t, want) => { expect(t).toBeGreaterThanOrEqual(want); expect(t).toBeLessThan(want + 1500); };
+    near(await tap(0.6, 0.15), 20000); await lit(1000); near(await tap(0.6, 0.15), 4000);
+    // Following the bars: the view goes to the bar, not to the point at the start of the system.
+    await inApp(page, `(ls.set('barLit', false), ls.set('barScroll', true), setZoom(3), 0)`);
+    const at = x => inApp(page, `(() => { const m = main.getBoundingClientRect(), g = scoreEl.querySelector('.page').getBoundingClientRect(); return (g.left + ${x} * g.width - m.left) / main.clientWidth; })()`);
+    const go = async ms => { await inApp(page, `(lastUserScroll = 0, seekTo(${ms}), highlight(true))`); await expect.poll(() => inApp(page, `(v => !!v?.pk && !v.anim)(rests.get(main))`)).toBe(true); };
+    await go(7000); expect(await lit(7000)).toEqual([]);
+    await expect.poll(() => at(0.7)).toBeGreaterThan(0); expect(await at(0.7)).toBeLessThan(0.8);
+    await inApp(page, `(ls.set('barScroll', false), 0)`); await go(7000);
+    await expect.poll(() => at(0.1)).toBeGreaterThan(-0.01);
+  });
   test('a key and a section on a bar; practice gets buttons for the sections', async ({ page }) => {
     await start(page); await openExample(page);
     // The score alone, without the sections of the text.

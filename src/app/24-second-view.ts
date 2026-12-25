@@ -137,6 +137,7 @@ function compAnchors() { const a = piece.alt!.anchors || []; for (let i = 1; i <
 function compTick(t: number, force?: boolean) {
   if (piece && videoShown() && Math.floor(t / 1000) !== Math.floor(ytMs / 1000)) setYtLink(t, tx('Same spot as the track. Embedded playback needs the hosted app.'));
   if (!splitOn() || compMain.hidden) return;
+  if (force) barTick(t, true);
   const a = compAnchors(); let lo = 0, hi = a.length - 1, i = -1;
   while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { i = m; lo = m + 1; } else hi = m - 1; }
   { const p = partIn(compModel!); while (i >= 0 && !forPart(a[i], p, compModel!)) i--; }
@@ -268,6 +269,7 @@ $('#editOther').addEventListener('click', (e: UiEvent) => { e.stopPropagation();
 compEl.addEventListener('click', (e: UiEvent) => {
   if (!splitOn()) return;
   const a = compAnchors(), cpg = e.target.closest<HTMLElement>('.page');
+  if (tapToBar(cpg, e)) return;
   const d = e.target.closest<HTMLElement>('.dot') || (mode === 'practice' && cpg && isSheet(piece.alt!.score) ? nearDot(cpg, e, piece.alt!.score) : null);
   if (d) { const x = a[+(d as HTMLElement).dataset.a!]; if (x) { lastUserScroll = 0; compUserScroll = 0; seekPlay(x.t + 5); } return; }
   const sg = e.target.closest<HTMLElement>('.seg'); if (!sg || !compModel) return;
