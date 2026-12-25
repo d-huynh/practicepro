@@ -222,7 +222,7 @@ function vectorSystems(p: VPage, x0: number, x1: number) {
     st.bars = [];
   }
   vectorLyrics(systems, words, p, hs.filter(l => !used.has(l)));
-  const plain = words.filter(w => !systems.some(sy => sy.some(st => st.lyr?.some((l: any) => l.words.includes(w)))));
+  const plain = words.filter(w => !systems.some(sy => sy.some(st => [...(st.lyr || []), ...(st.lyrUp || [])].some((l: any) => l.words.includes(w)))));
   vectorCuts(systems, [...ink, ...plain]);
   for (const sys of systems) sys[0].edges = vectorBars(sys, vs, [...p.boxes, ...music]);
   return { systems, words, dashes };
@@ -239,10 +239,11 @@ function heldLines(l: number, r: number, lines: VLine[], sp: number, cx: number)
 /* The lines of words. A lyric line is a row of words on one baseline below a staff, in the lettering (font and size) most
    of the words between the staves have; that keeps out dynamics, tempo marks, chord symbols, page numbers and the like,
    and finds a lone "Yes!" as surely as a full line. Belonging as in lyricCuts: to the staff above; under a system's last
-   staff to that system. */
+   staff to that system. Between two staves a lower row clearly apart from the one above it, and nearer to the staff below,
+   is that staff's (Dan 2026-12-25): the upper voice's words (st.lyrUp), as are words right above a system's first staff. */
 // level: the page's level lines that are no staff lines; one at the foot of the words is a held note's.
 function vectorLyrics(systems: any[][], words: VWord[], p: VPage, level: VLine[]) {
-  const letters = (s: string) => /\p{L}/u.test(s), chord = /^[A-H](#|b|♯|♭)?(maj|min|m|M|dim|aug|sus|add)?[0-9]*([#b♯♭][0-9]+)?(\/[A-H][#b♯♭]?)?$/;
+  const letters = (s: string) => /\p{L}/u.test(s) && !/^x$/i.test(s) /* a lone x marks notes, it is not sung */, chord = /^[A-H](#|b|♯|♭)?(maj|min|m|M|dim|aug|sus|add)?[0-9]*([#b♯♭][0-9]+)?(\/[A-H][#b♯♭]?)?$/;
   const gaps: { A: any; a: number; e: number; below: boolean; sys: any[] }[] = [];
   systems.forEach((sys, si) => sys.forEach((A, i) => {
     const B = sys[i + 1] || systems[si + 1]?.[0];
@@ -258,6 +259,31 @@ function vectorLyrics(systems: any[][], words: VWord[], p: VPage, level: VLine[]
   for (const rs of rows) for (const r of rs) { const m = new Map<string, number>(); for (const w of r) if (letters(w.s) && !chord.test(w.s)) m.set(key(w), (m.get(key(w)) || 0) + 1); for (const [k, n] of m) if (n >= 3) count.set(k, (count.get(k) || 0) + n); }
   const main = [...count].sort((a, b) => b[1] - a[1])[0]; if (!main) return;
   const size = +main[0].split('|')[1], isLy = (w: VWord) => key(w) === main[0];
+  // Of the rows above staff B (down to it), the lowest ones that are B's own; A: the staff above them, if any.
+  const upper = (rs: VWord[][], A: any, B: any, only: boolean) => {
+    const ly = rs.filter(r => r.some(w => letters(w.s) && !chord.test(w.s) && isLy(w)));
+    if (!ly.length || ly.some(r => r.some(w => /^\d{1,2}[.)]$/.test(w.s)))) return [];   // printed verse numbers
+    const y = (r: VWord[]) => r[0].y, wide = ly.map((r, i) => i > 0 && y(r) - y(ly[i - 1]) > size * 1.7);
+    // Rows all equally far apart are verses in a loose layout, not words of another voice.
+    if (ly.length > 2 && wide.filter(Boolean).length > 1) { const d = ly.slice(1).map((r, i) => y(r) - y(ly[i])); if (Math.max(...d) - Math.min(...d) < size * 0.3) return []; }
+    const i = wide.lastIndexOf(true), at = i > 0 ? i : only ? 0 : -1; if (at < 0) return [];
+    const down = B.t - y(ly[ly.length - 1]), up = A ? y(ly[at]) - size * 0.6 - A.b : Infinity;
+    return down < up * (i > 0 ? 1 : 0.6) && down < B.sp * 8 ? ly.slice(at) : [];
+  };
+  const inPiano = (sys: any[], i: number) => (sys.length === 3 || sys.length === 6) && i >= sys.length - 2;
+  systems.forEach((sys, si) => sys.forEach((B, i) => {
+    if (inPiano(sys, i)) return;
+    const gi = gaps.findIndex(g => g.A === B) - 1, first = !i && !si;
+    let rs: VWord[][] = first ? [] : rows[gi];
+    if (first) for (const w of words.filter(w => w.y < B.t - B.sp * 0.3 && w.y > B.t - B.sp * 8 && w.l > B.lx).sort((a, b) => a.y - b.y)) { const r = rs[rs.length - 1]; if (r && w.y - r[0].y <= B.sp * 0.25) r.push(w); else rs.push([w]); }
+    const mine = upper(rs, first ? null : gaps[gi].A, B, !i); if (!mine.length) return;
+    if (!first) rows[gi] = rs.filter(r => !mine.includes(r));
+    B.lyrUp = mine.map(r => {
+      const ws = r.filter(w => isLy(w) && !/^x$/i.test(w.s)).sort((a, b) => a.l - b.l), w = ws.filter(o => /[\p{L}\p{N}]/u.test(o.s)), pad = B.sp * 0.25;
+      return { a: Math.min(...ws.map(o => o.t)) - pad, e: Math.min(B.t - 1, Math.max(...ws.map(o => o.b)) + pad), w: w.map(o => [o.l, o.r]), text: w.map(o => o.s), words: ws };
+    });
+    if (first) B.high = B.lyrUp[0].a;
+  }));
   gaps.forEach((g, gi) => {
     const sp = g.A.sp, out: any[] = []; let end = g.a;
     for (const r of rows[gi]) {
@@ -297,9 +323,10 @@ function vectorCuts(systems: any[][], ink: (VBox & { curve?: boolean })[]) {
     const add = (h: Float64Array, b: VBox) => { for (let y = Math.max(0, Math.floor(b.t) - a); y <= Math.min(n - 1, Math.ceil(b.b) - a); y++) h[y] += Math.max(1, b.r - b.l); };
     el.forEach((b, i) => add((own[i] || ((b.t + b.b) / 2 < (A.b + B.t) / 2 ? 1 : 2)) === 1 ? hA : hB, b));
     for (const l of A.lyr || []) add(hA, { l: 0, r: 1e4, t: l.a, b: l.e });
+    for (const l of B.lyrUp || []) add(hB, { l: 0, r: 1e4, t: l.a, b: l.e });
     const run = bestCut(hA, hB); let endA = A.b, startB = B.t;
     for (let y = 0; y < n; y++) { if (hA[y]) endA = a + y; if (hB[y] && startB === B.t) startB = a + y; }
-    return { cut: Math.max(end + 1, a + (run[0] + run[1]) / 2), endA, startB };
+    return { cut: Math.min(B.lyrUp ? Math.max(end + 1, B.lyrUp[0].a - 1) : Infinity, Math.max(end + 1, a + (run[0] + run[1]) / 2)), endA, startB };
   };
   systems.forEach((sys, si) => {
     const endOf = (A: any) => A.lyr?.length ? A.lyr[A.lyr.length - 1].e : A.b;

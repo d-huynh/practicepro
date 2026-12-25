@@ -253,11 +253,13 @@ function splitPart(sy: StaffSystem, l: WordLine) {
   const sides = new Set(all.filter(o => !o.l.own && lyStaffOf(sy, o) === k).map(o => side(o.l)));
   return sides.size === 2 ? p[side(l)] : null;
 }
+// Words above their own staff's lines leave the line beside them in the gap to everyone, unless both are sung at once.
+const beside = (x: WordLine, l: WordLine) => { const a = (o: WordLine) => o.x0 ?? o.w?.[0]?.[0] ?? 0, b = (o: WordLine) => o.x1 ?? o.w?.at(-1)?.[1] ?? 1; return a(x) < b(l) && a(l) < b(x); };
 function autoParts(sy: StaffSystem, k: LineOwner, l: WordLine) {
   const one = splitPart(sy, l); if (one) return one;
   if (k !== '') return ownP(sy.staves[k]) || sysParts(sy);
   const all = sysParts(sy); if (!l || sy.staves.filter((s: Staff) => ownP(s)).length < 2) return all;
-  const gaps = [...new Set([...(sy.ly || []).map(x => lyGap(sy, x)), ...sy.staves.flatMap((s: Staff, i) => s.ly?.length ? [i] : [])])].sort((a, b) => a - b);
+  const gaps = [...new Set([...(sy.ly || []).map(x => lyGap(sy, x)), ...sy.staves.flatMap((s: Staff, i) => s.ly?.some(x => lyMid(x) > staffMid(s) || beside(x, l)) ? [i] : [])])].sort((a, b) => a - b);
   if (gaps.length < 2) return all;
   const g = Math.max(0, lyGap(sy, l)), prev = gaps.filter(x => x < g).pop() ?? -1;
   return normParts(sy.staves.slice(prev + 1, g + 1).map((s: Staff) => ownP(s)).join('')) || all;
@@ -318,6 +320,13 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
       mine = shared.length ? shared : new Set(here.map(o => o.k)).size === 1 ? here : [];
     }
     mine = mine.filter(o => !mine.some(q => q !== o && over(o, q, x)));
+    // Two voices on one staff with words of their own only here and there ("dat dat" above the alto's words): where the
+    // singer's own have none, the staff's other words are for both.
+    const on = (o: any) => { const [a, b] = lySpan(o.l, c); return x >= a - 0.02 && x <= b + 0.01; };
+    if (!mix && part.length === 1 && mine.length && !mine.some(on)) {
+      const both = here.filter(o => { if (o.l.ps != null || o.l.sp || !on(o) || !splitPart(sy, o.l)) return false; const k = lyStaffOf(sy, o); return ownP(sy.staves[k]).includes(part); });
+      if (both.length) mine = both;
+    }
     // The verse: a line numbered for it, else the unnumbered lines by order (one line = every verse).
     const v = verseNow(t) + 1, places = new Map();
     for (const o of mine) { const g = lyGap(sy, o.l) + pt(o); places.set(g, [...(places.get(g) || []), o]); }
@@ -731,7 +740,7 @@ function lyStep(d: number, test?: boolean) {
 }
 // The new line takes the parts, splits and width of the one above (the next verse of the same words, usually).
 const addLineBelow = (n: number, si: number, k: LineOwner, j: number) => { addBelow(n, si, k, j); suggestWords(); };
-const addBelow = (n: number, si: number, k: LineOwner, j: number) => editStaff(n, si, (st: Staff[], s2: any) => { const list = k === '' ? s2.ly : st[k]?.ly, l = list?.[j]; if (!l) return; list.splice(j + 1, 0, { y: r3(Math.min(0.995 - l.h, l.y + l.h + 0.002)), h: l.h, ...(l.sk && { sk: l.sk }), ...(l.ps != null && { ps: l.ps }), ...(l.sp && { sp: l.sp.map((x: any) => ({ ...x })) }), ...(l.x0 != null && { x0: l.x0 }), ...(l.x1 != null && { x1: l.x1 }) }); stSel = { n, si, k, j: j + 1 }; });
+const addBelow = (n: number, si: number, k: LineOwner, j: number) => editStaff(n, si, (st: Staff[], s2: any) => { const list = k === '' ? s2.ly : st[k]?.ly, l = list?.[j]; if (!l) return; list.splice(j + 1, 0, { y: r3(Math.min(0.995 - l.h, l.y + l.h + 0.002)), h: l.h, hand: 1, ...(l.sk && { sk: l.sk }), ...(l.ps != null && { ps: l.ps }), ...(l.sp && { sp: l.sp.map((x: any) => ({ ...x })) }), ...(l.x0 != null && { x0: l.x0 }), ...(l.x1 != null && { x1: l.x1 }) }); stSel = { n, si, k, j: j + 1 }; });
 // Split a line where the parts change; the new section starts with the same parts. Returns which one it is (0 = not split).
 function lySplit(n: number, si: number, k: LineOwner, j: number) {
   const c = cropOf(piece.score, n), sy = piece.score!.systems?.[n]?.[si], [, l] = lyLine(n, si, k, j); if (!sy || !l) return 0;
@@ -863,7 +872,7 @@ function addLyricLine(n: number, si: number, k: LineOwner) {
     const s = st[k]; if (!s) return;
     const [, bot] = staffLines(s), lh = r3(Math.max(0.008, (bot - staffLines(s)[0]) * 0.55)), last = s.ly?.[s.ly.length - 1];
     const y = r3(Math.min(0.995 - lh, last ? last.y + last.h + 0.002 : bot + lh * 0.6));
-    const nl = { y, h: lh, ...(s.sk && { sk: s.sk }) };
+    const nl = { y, h: lh, hand: 1, ...(s.sk && { sk: s.sk }) };
     s.ly = [...(s.ly || []), nl].sort((a, b) => a.y - b.y); stSel = { n, si, k, j: s.ly.indexOf(nl) };
   });
   suggestWords();
@@ -1080,7 +1089,7 @@ function addDrawnLine(n: number, y: number, hh: number, xs: any[]) {
   // Inside a staff's band: that staff's words; outside all of them: the whole system's (same rule as lyResort).
   const k = st.findIndex(s => mid >= s.y && mid <= s.y + s.h);
   stDraw = false;
-  const c = cropOf(piece.score, n), line: any = { y, h: hh, ...(xs && xs[0] > c.l + 0.006 && { x0: xs[0] }), ...(xs && xs[1] < c.r - 0.006 && { x1: xs[1] }) };
+  const c = cropOf(piece.score, n), line: any = { y, h: hh, hand: 1, ...(xs && xs[0] > c.l + 0.006 && { x0: xs[0] }), ...(xs && xs[1] < c.r - 0.006 && { x1: xs[1] }) };
   if (tilt) line.sk = tilt;
   const to = k < 0 ? '' : k;
   editStaff(n, si, (list: any[], sy: StaffSystem) => { const s = to === '' ? sy : list[k]; s.ly = [...(s.ly || []), line].sort((a, b) => a.y - b.y); stSel = { n, si, k: to, j: s.ly.indexOf(line) }; });

@@ -58,7 +58,7 @@ function cmpInfo(n: number, r?: PageCompare | null) {
   const el = $('#cmpBar .cmpinfo');
   if (!r) { const p = cmpPages.get(cmpKey(n)); el.textContent = tx('Page {n}', { n: n + 1 }) + ': …'; p?.then(q => { if (q && cmpView && (pageInView()?.n ?? 0) === n) cmpInfo(n, q); }); return; }
   const list = cmpView === 'final' ? r.final.map(f => f.sys) : cmpView === 'image' ? r.image : r.vector, flat = list.flat();
-  const lines = flat.flatMap((s: any) => s.lyr || []), bars = list.reduce((m, sy) => m + Math.max(0, (sy[0].edges?.length || 0) - 1), 0);
+  const lines = flat.flatMap((s: any) => [...(s.lyrUp || []), ...(s.lyr || [])]), bars = list.reduce((m, sy) => m + Math.max(0, (sy[0].edges?.length || 0) - 1), 0);
   const count = [txn('{n} systems', list.length), txn('{n} staves', flat.length), txn('{n} bars', bars), txn('{n} lyrics lines', lines.length), txn('{n} words', lines.reduce((m: number, l: any) => m + (l.w?.length || 0), 0))].join(' · ');
   const none = r.pdf && !r.picture ? tx('no staves in the PDF’s own data') : tx('this page is a picture (a scan or photo), so there is nothing to read');
   el.replaceChildren(tx('Page {n}', { n: n + 1 }) + ': ' + (cmpView === 'vector' && !list.length ? none : count));
@@ -80,7 +80,7 @@ function compareLayer(r: PageCompare, view: CompareView) {
     // On a tilted scan the bars' x are those at the middle of the system.
     const t = sys[0].t, b = sys[sys.length - 1].b, lean = sk ? sk[1] * r.H / r.W * (b - t) / 2 : 0;
     for (const x of sys[0].edges || []) { const dy = sk ? (x / r.W - sk[0]) * sk[1] * r.H : 0; svg.append(el('line', { class: 'bar ' + from.bars, x1: x + lean, x2: x - lean, y1: t + dy - 6, y2: b + dy + 6 })); }
-    for (const s of sys) for (const l of s.lyr || []) {
+    for (const s of sys) for (const l of [...(s.lyrUp || []), ...(s.lyr || [])]) {
       if (l.w?.length) { const p = Math.min(l.w[0][0], l.ext?.[0] ?? Infinity), q = Math.max(l.w[l.w.length - 1][1], l.ext?.[1] ?? 0); put('ly ' + from.words, { x: p - 6, width: q - p + 12, y: l.a, height: l.e - l.a + 1 }, sk); }
       for (const [p, q] of l.w || []) put('word ' + from.words, { x: p, width: q - p, y: l.a + 2, height: l.e - l.a - 3 }, sk);
     }

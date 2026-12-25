@@ -40,7 +40,7 @@ async function readLyrics(n: number): Promise<ReadPage> {
       let ws = [...free].filter(w => { const x = (w.l + w.r) / 2 / W, y = (w.y - w.size * 0.3) / H - lyRise(o.l, x); return x >= sec.a && x <= sec.b && y >= o.l.y && y <= o.l.y + o.l.h; });
       // One lettering: a dynamic, a bar number or a direction ("tenor melody") that sits in the box is not sung.
       const sizes = new Map<string, number>(); for (const w of ws) { const k = face(w); sizes.set(k, (sizes.get(k) || 0) + w.s.length); }
-      const main = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0]; ws = ws.filter(w => { if (face(w) === main || !letters(w.s)) return true; out.push(w); return false; });
+      const main = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0]; ws = ws.filter(w => { if (/^x$/i.test(w.s) || (/^\d+$/.test(w.s) && face(w) !== main)) return false; if (face(w) === main || !letters(w.s)) return true; out.push(w); return false; });
       if (!ws.some(w => wordy(w.s))) continue;
       ws.forEach(w => free.delete(w)); read.push(...ws);
       const { toks, lead } = readTokens(ws, V.dashes); let verse = o.l.v?.[0] || 0;
@@ -55,7 +55,7 @@ async function readLyrics(n: number): Promise<ReadPage> {
     return { rows, left: [], box: { l: Math.min(...(sy.bars || [c.l])) * W, r: Math.max(...(sy.bars || [c.r])) * W, t: sysTop(sy) * H, b: sysBot(sy) * H } };
   }) : [];
   // Words lettered like the lyrics that no box holds (most likely lyrics the detection missed), and those taken out above.
-  const like = new Set(read.map(face)), rest = [...out, ...[...free].filter(w => letters(w.s) && like.has(face(w)))];
+  const like = new Set(read.map(face)), rest = [...out, ...[...free].filter(w => letters(w.s) && !/^x$/i.test(w.s) && like.has(face(w)))];
   const near = new Map<ReadSystem, VWord[]>();
   for (const w of rest) {
     const d = (s: ReadSystem) => Math.max(s.box.t - w.y, w.y - s.box.b, 0), s = [...systems].sort((a, b) => d(a) - d(b))[0];

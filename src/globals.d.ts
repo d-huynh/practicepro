@@ -62,6 +62,8 @@ interface WordLine {
   ps?: Parts; sp?: { x: number; ps?: Parts }[];
   /** The verses it holds, and whether its staff was picked by hand. */
   v?: number[]; own?: boolean | number;
+  /** 1 = the box was drawn or added by hand: detecting again keeps it. */
+  hand?: number;
 }
 interface Staff {
   y: number; h: number; sk?: Slant;
