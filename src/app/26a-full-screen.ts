@@ -1,6 +1,6 @@
 /* ---------- Full screen in practice (Dan 2026-12-25) ----------
    For learning a passage: only the music, with three round buttons on it: sections, play / pause, and the controls (header
-   and player), which lie over the music and fade out again after a few seconds. A tap on the music only does
+   and player). Those are away from the start (Dan); called back, they lie over the music and fade out after a few seconds. A tap on the music only does
    what it always does (go there), so it never brings the controls back. Only the app's own panels are hidden, as in Edit
    (syncPdfFull): the browser's full screen breaks zooming on Samsung DeX. */
 const LEARN_FADE = 4000;   // ms without a touch on the controls
@@ -11,7 +11,7 @@ function setLearn(on: boolean) {
   if (on === learnOn || (on && (mode !== 'practice' || !piece?.score || videoOnly()))) return;
   learnOn = on; applyFullClass('learn', on);
   if (on) navPush('learn'); else dropLearnEntry();
-  $('#learnBar').hidden = !on; showLearnCtls(on);
+  $('#learnBar').hidden = !on; showLearnCtls(false);   // starts with only the music and the buttons on it
   navSoon(); syncLearn();
 }
 // Back leaves full screen first. Left in another way, its entry goes too (at once, or when a sheet above it has closed).
