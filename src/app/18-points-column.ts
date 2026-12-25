@@ -327,8 +327,18 @@ function sectionFromPoint(k: number, name: string) {
 function textBesideChanged() {
   vCache = null; altMd = null; opCache = {}; compIdx = -2; deriveLinked('sheet'); savePiece(); renderViewCtl(); renderComp(); curIdx = -2; tick(); navSoon();
 }
+// Bar tab › Section (Dan 2026-12-25: moved from the Point tab). The section of the text starts at the first point in the
+// picked bar, or with no bar picked at the selected point. A bar without a point gets the section itself (setBarMark).
+function pointInPickedBar(x: NonNullable<ReturnType<typeof pickedBar>>) {
+  const sc = piece.score, sys = sameSystems(sc!, x.n);
+  return points().findIndex((q: Point) => { const sy = q.page === x.n && systemAt(sc, x.n, q.pt[1], q.pt[0]); return !!sy && sys[pageSystems(sc, x.n).indexOf(sy)] === x.home && barAtPoint(sc, q) === x.num; });
+}
 $('#ptSecBtn').onclick = (e: UiEvent) => {
-  const k = selPoint; if (k == null || !points()[k]) return;
+  const x = pickedBar(), k = x ? x.off ? -1 : pointInPickedBar(x) : selPoint;
+  if (x && k === -1) return toolMenu(e.currentTarget as HTMLButtonElement, barSectionNames(x).map(s => [labelDisp(s), () => {
+    setBarMark({ s }); toast(x.off ? tx('Section set.') : tx('{name} starts at bar {n}.', { name: labelDisp(s), n: x.num }));
+  }]), tx('Start a new section at the picked bar') + '.');
+  if (k == null || !points()[k]) return;
   const { lv, sv } = viewsOf(piece), md = lv ? lyricModel(lv.score) : null;
   const names = sectionNames(md, md ? sectionPlace(k, md, linkMaps(sv!, lv!.score, md)).at : 0);
   toolMenu(e.currentTarget as HTMLButtonElement, names.map(n => [n, () => sectionFromPoint(k, n)]), tx('Start a new section of the text at point {n}', { n: k + 1 }) + '.');

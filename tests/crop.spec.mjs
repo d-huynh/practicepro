@@ -101,7 +101,7 @@ test('The ⋮ menu left Add staves to Systems, Margins to Page and text boxes to
     await page.waitForFunction(() => window.PPBoot?.started()); await page.evaluate(() => PP.openPiece('crop-song'));
     await expect(page.locator('#score .page canvas').nth(3)).toBeAttached();
     await page.locator('#editBtn').click();
-    for (const tab of ['#ctxPageBtn', '#ctxSysBtn']) {
+    for (const tab of ['#ctxPageBtn', '#ctxBarBtn', '#ctxSysBtn']) {
       await page.locator(tab).click();
       const over = await page.locator('#ctxScroll').evaluate(e => e.scrollWidth - e.clientWidth);
       expect(over, `${lang} ${tab}`).toBeLessThanOrEqual(0);

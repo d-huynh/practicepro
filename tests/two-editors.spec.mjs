@@ -19,7 +19,7 @@ async function open(page, over = {}, pts = 6) {
 const text = page => inApp(page, 'viewsOf(piece).lv?.score.text');
 // Which point each line of the text stands on: "words>point".
 const onPoints = page => inApp(page, `(() => { const { lv, sv } = viewsOf(piece), md = lyricModel(lv.score), mp = linkMaps(sv, lv.score, md); return md.segs.filter(s => !s.fin).map(s => s.text + '>' + (mp.segPt[s.index] + 1)); })()`);
-const section = async (page, k, name) => { await inApp(page, `(setPtEdit(true), selPoint = ${k - 1}, renderDots(), updatePointsHint())`); await page.locator('#ptSecBtn').click(); await page.getByRole('menuitem', { name, exact: true }).click(); };
+const section = async (page, k, name) => { await inApp(page, `(setPtEdit(true), selPoint = ${k - 1}, renderDots(), updatePointsHint())`); await page.locator('#ctxBarBtn').click(); await page.locator('#ptSecBtn').click(); await page.getByRole('menuitem', { name, exact: true }).click(); };
 // Taps in the other editor and waits until the app has finished switching: vsOrient is set again once both views are redrawn.
 const switchBy = async (page, tap) => {
   await inApp(page, 'void (vsOrient = null)'); await tap();
@@ -100,7 +100,7 @@ test.describe('one tap in the other editor', () => {
     await open(page); await switchBy(page, () => words(page, 'four').click()); expect(await inApp(page, 'isLyrics()')).toBe(true);
     const b = await page.locator('#comp .pnum[data-q="1"]').boundingBox();
     await switchBy(page, () => page.mouse.click(b.x + b.width / 2, b.y + b.height / 2));
-    await expect(page.locator('#score .pnum.sel')).toHaveText('2'); await expect(page.locator('#ptSecBtn')).toBeEnabled();
+    await expect(page.locator('#score .pnum.sel')).toHaveText('2'); await expect(page.locator('#ptDelBtn')).toBeEnabled();
     expect(await inApp(page, 'points().length')).toBe(6);
     // a tap beside the points only switches
     await switchBy(page, () => words(page, 'four').click()); expect(await inApp(page, 'isLyrics()')).toBe(true);
@@ -144,4 +144,14 @@ test.describe('Previous and Next in Edit', () => {
     await prev(page); await expect(page.locator('#score .seg.pick')).toContainText('three'); expect(await now(page)).toBe(0);
     expect(await text(page)).toBe(T);
   });
+});
+test('Section on the Bar tab: the point in the tapped bar, else the bar itself', async ({ page }) => {
+  await open(page); await page.locator('#ctxPointBtn').click(); await expect(page.locator('#ptSecBtn')).toBeHidden();
+  // Bars around the first point, and one with no point
+  const spot = await inApp(page, `(() => { const q = points()[0], y = q.pt[1]; piece.score.points = [q]; piece.score.systems = { [q.page]: [{ staves: [{ c: 'tr', p: 'SA', y: Math.max(0, y - 0.03), h: 0.06 }], bars: [0.02, q.pt[0] + 0.3, 0.98] }] }; setTab('bar'); return q.page; })()`);
+  await inApp(page, `pickBar(${spot}, 0, 0)`); await page.locator('#ptSecBtn').click(); await page.getByRole('menuitem', { name: 'Bridge', exact: true }).click();
+  await expect(page.locator('#toast')).toContainText('Bridge starts at point 1'); expect(await text(page)).toContain('[Bridge]');
+  await inApp(page, `pickBar(${spot}, 0, 1)`); const was = await text(page); await page.locator('#ptSecBtn').click(); await page.getByRole('menuitem', { name: 'Outro', exact: true }).click();
+  await expect(page.locator('#toast')).toContainText('Outro starts at bar 2'); expect(await text(page)).toBe(was);
+  expect(await inApp(page, `piece.score.systems[${spot}][0].mt`)).toEqual([{ i: 1, s: 'Outro' }]);
 });

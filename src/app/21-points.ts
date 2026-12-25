@@ -73,8 +73,8 @@ function updatePointCtx() {
   setTool($('#ctxLockBtn'), (locked ? tx('Unlock') : tx('Lock')) + (many ? ' ▾' : ''), locked ? 'unlock' : 'lock', locked ? tx('Unlock') : tx('Lock'));
   $('#ctxLockBtn').title = locked ? tx('Locked: Detect leaves this page alone') : tx('Lock this page so Detect leaves it alone');
   $('#ptAddBtn').setAttribute('aria-pressed', String(adding())); main.classList.toggle('ptadd', adding());
-  $('#ptDelBtn').disabled = $('#ptSecBtn').disabled = !q;
-  $('#ptSecBtn').title = q ? tx('Start a new section of the text at point {n}', { n: selPoint! + 1 }) : tx('Start a new section of the text at this point');
+  $('#ptDelBtn').disabled = !q; $('#ptSecBtn').disabled = !barPick && !q;
+  $('#ptSecBtn').title = tx('Start a new section at the picked bar');
   $('#ptDelBtn').setAttribute('aria-label', q ? tx('Remove point {n}', { n: selPoint! + 1 }) : tx('Remove point'));
   $('#barOffBtn').setAttribute('aria-pressed', String(!!barSel)); $('#lyDrawBtn').setAttribute('aria-pressed', String(stDraw));
   if (barArm && (tab !== 'bar' || (barArm.pages.length === 1 && barArm.pages[0] !== page))) disarmBars();
