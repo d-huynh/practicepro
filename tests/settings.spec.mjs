@@ -19,10 +19,10 @@ test('only values that differ from the default are stored', async ({ page }) => 
 
 test('the first start of this version keeps what people chose', { tag: '@key' }, async ({ page }) => {
   await start(page);
-  await put(page, { ...PERSONAL, settingsV: null, follow: 'center', pageStop: true, 'nav.map': true, 'nav.tabs': true, staffFollow: false, lyricSize: 4, scrollSpeed: 'slow' });
+  await put(page, { ...PERSONAL, settingsV: null, follow: 'center', pageStop: true, 'nav.map': true, 'nav.tabs': true, staffFollow: false, lyricSize: 4, scrollSpeed: 'fast' });
   await again(page);
   const s = await kept(page);
-  expect(s).toMatchObject({ settingsV: '4', scrollMsX: '700', scrollMsY: '700', follow: '"center"', 'nav.map': 'true', staffFollow: 'false', lyricRem: '2.05' });
+  expect(s).toMatchObject({ settingsV: '4', scrollMsX: '200', scrollMsY: '200', follow: '"center"', 'nav.map': 'true', staffFollow: 'false', lyricRem: '2.05' });
   for (const k of ['pageStop', 'nav.tabs', 'lyricSize', 'scrollSpeed']) expect(s[k]).toBeUndefined();
   for (const [k, v] of Object.entries(PERSONAL)) expect(JSON.parse(s[k]), k).toEqual(v);
 });
@@ -81,27 +81,28 @@ test('the message on top of the library changes the real settings and starts fol
   await expect(page.locator('#news-scrollDriftFrom')).toBeHidden();
   await page.locator('#news-scrollAlong').check(); await page.locator('#news-scrollDrift').check();
   await page.locator('#news-scrollDriftFrom').fill('50');
-  await body.getByRole('radio', { name: 'Smart' }).click(); await expect(body.locator('[id$=fadeFrom], [id$=followAgain]')).toHaveCount(0);   // only in Settings
+  await expect(body.getByRole('radio', { name: 'Smart' })).toBeChecked(); await body.getByRole('radio', { name: 'Always fade' }).click(); await expect(body.locator('[id$=fadeFrom], [id$=followAgain]')).toHaveCount(0);   // only in Settings
   await body.getByRole('radio', { name: 'Fast' }).click();
-  expect(await kept(page)).toMatchObject({ newSystem: '"smart"', scrollAlong: 'true', scrollDrift: 'true', scrollDriftFrom: '50', scrollMsX: '200' });
+  expect(await kept(page)).toMatchObject({ newSystem: '"fade"', scrollAlong: 'true', scrollDrift: 'true', scrollDriftFrom: '50', scrollMsX: '200' });
   await expect(body).not.toContainText('Vertical');
   await expect(page.locator('#news-barLit')).not.toBeChecked(); await page.locator('#news-barLit').check(); expect((await kept(page)).barLit).toBe('true');
   // Settings shows the same values, and a change there shows in the message.
   await page.locator('#settingsBtn').click();
   await expect(page.locator('#opt-scrollDrift')).toBeChecked(); await expect(page.locator('#opt-scrollDriftFrom')).toHaveValue('50'); await expect(page.locator('#opt-barLit')).toBeChecked();
-  await expect(page.locator('#opt-fadeFrom')).toHaveValue('30'); await expect(page.locator('#opt-followAgain')).toHaveValue('1000');
+  await expect(page.locator('#opt-followAgain')).toHaveValue('700');
   // The two speeds have sliders under Advanced (right = faster); the buttons follow the horizontal one.
   await page.locator('#sheet details.adv summary').click(); const x = page.locator('#opt-scrollMsX');
   // So are the settings of the fade, for the choices that use them.
   const fade = page.locator('#sheet details.adv').locator('#opt-fadeFrom, .fadeset'), to = name => page.locator('#sheet .nextsys').getByRole('radio', { name, exact: true }).click();
-  await expect(page.locator('#sheet .fadeset')).toHaveCount(2); await expect(fade).toHaveCount(3); await page.locator('#opt-fadeFrom').fill('50'); expect((await kept(page)).fadeFrom).toBe('50');
+  await expect(page.locator('#sheet .fadeset')).toHaveCount(2); await expect(fade).toHaveCount(2); await to('Smart'); await expect(fade).toHaveCount(3);
+  await expect(page.locator('#opt-fadeFrom')).toHaveValue('20'); await page.locator('#opt-fadeFrom').fill('50'); expect((await kept(page)).fadeFrom).toBe('50');
   await to('Always fade'); await expect(fade).toHaveCount(2); await to('Scroll'); await expect(fade).toHaveCount(0); await to('Smart');
   await expect(x).toHaveValue('900'); await x.fill('500');
   await expect(page.locator('.speedx [aria-selected=true]')).toHaveCount(0);
   await page.locator('#sheet .speedx').getByRole('radio', { name: 'Normal' }).click(); await expect(x).toHaveValue('720');
   await page.locator('#sheet .speedy').getByRole('radio', { name: 'Slow' }).click(); await expect(page.locator('#opt-scrollMsY')).toHaveValue('400');
   await page.locator('#opt-scrollMsY').fill('1000');
-  s2 = await kept(page); expect(s2.scrollMsX).toBeUndefined(); expect(s2.scrollMsY).toBe('100');
+  s2 = await kept(page); expect(s2.scrollMsX).toBe('380'); expect(s2.scrollMsY).toBe('100');
   await page.locator('label[for=opt-scrollAlong]').click(); await page.locator('#sheet .sheet-head button').click();
   await expect(page.locator('#news-scrollAlong')).not.toBeChecked(); await expect(page.locator('#news-scrollDrift')).toBeChecked();
   // Folded again at the next start.

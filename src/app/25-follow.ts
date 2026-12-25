@@ -377,6 +377,7 @@ function earlyIn(box: HTMLElement, root: HTMLElement, a: Anchor[], sc: Score | n
   if (v.goal?.t !== n.t) v.goal = { t: n.t, ...followSpot(box, pg, true, n.pt!, v, endOf(a.indexOf(n)), curStaff(n, sc)) };   // once per point
   const to = v.goal; if (Math.abs(to.top - v.top) <= 4 && Math.abs(to.left - v.left) <= 4) return;
   const turn = fadesOn(box) && newSystem(box, pg, n.pt!, v, to), k = v.ahead ? 0.6 : 1;
+  if (v.show && !turn) return;   // a fade is on its way: it ends first, then the scroll is quicker
   if (wait > (turn ? lead : stillMotion() ? 0 : glideMs(box, to.top - box.scrollTop, to.left - box.scrollLeft, k).all + EARLY)) return;
   v.early = { from: here, t: n.t, at: t }; v.pk = spotKey(String(n.page), n.pt!); v.ahead = false;
   if (turn) turnTo(box, to.top, to.left, performance.now() + wait); else glide(box, to.top, to.left, k, wait - EARLY / 2);

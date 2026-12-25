@@ -30,7 +30,7 @@ test('the systems stand side by side, each once, and fit the height', { tag: '@k
 });
 // Plays with a system twice as wide as the view; [time, where the view starts and ends in units of the view, opacity, system in front].
 async function watch(page, set, until) {
-  await open(page, { set }); await expect(strips(page)).toHaveCount(3);
+  await open(page, { set: { scrollMsX: 380, ...set } }); await expect(strips(page)).toHaveCount(3);
   await inApp(page, `(setZoom(2 * main.clientWidth / scoreEl.querySelector('.strip').offsetWidth), 0)`); await rests(page);
   await inApp(page, `(window.seen = [], (function f() { const w = main.clientWidth, r = [...scoreEl.querySelectorAll('.strip')].map(e => { const b = e.getBoundingClientRect(), m = main.getBoundingClientRect(); return [(b.left - m.left) / w, (b.right - m.left) / w]; });
     seen.push({ t: nowMs(), x: main.scrollLeft / w, y: main.scrollTop, r, o: Math.min(...[...scoreEl.querySelectorAll('.page')].map(e => +(e.style.opacity || 1))) }); requestAnimationFrame(f); })(), 0)`);
@@ -55,6 +55,11 @@ test('the view rests, scrolls within a system up to its end, and fades to the st
   await inApp(page, `(main.dispatchEvent(new Event('touchmove')), main.scrollLeft = 900, 0)`); const x = await inApp(page, 'main.scrollLeft');
   await page.waitForTimeout(400); expect(await inApp(page, 'main.scrollLeft')).toBe(x);
 });
+test('a fade ends before the scroll to a point soon after it starts', async ({ page }) => {
+  const seen = await watch(page, { scrollMsX: 700 }, 3200);
+  expect(Math.min(...between(seen, 2000, 2400).map(x => x.o))).toBeLessThan(0.7);
+  expect(between(seen, 2300, 3000).every(x => x.r[1][0] < 0.02)).toBe(true);   // it never scrolls through the first system
+});
 for (const [name, set] of [['scrolling along', { scrollAlong: true }], ['drifting', { scrollDrift: true }]]) test(`${name} goes to the end of the system; the next one can scroll in`, async ({ page }) => {
   const seen = await watch(page, { ...set, 'line.newSystem': 'scroll' }, 2900), before = between(seen, 1000, 1990);
   for (const x of before) if (x.t < 1500) expect(x.r[0][1]).toBeGreaterThan(0.98);
@@ -66,10 +71,10 @@ for (const [name, set] of [['scrolling along', { scrollAlong: true }], ['driftin
 test('it has fade settings of its own, and who had chosen it before keeps it', async ({ page }) => {
   await open(page); await inApp(page, 'settingsSheet()'); await page.locator('#sheet details.adv summary').click();
   await page.locator('#opt-fadeMove').fill('40'); await inApp(page, 'sourceSheet(true)'); const box = page.locator('#sheetPanel'); await expect(box.locator('.nextsys')).toContainText('continuous view');
-  expect(await page.evaluate(() => [PP.ls.get('line.fadeMove'), PP.ls.get('fadeMove')])).toEqual([40, 15]);
+  expect(await page.evaluate(() => [PP.ls.get('line.fadeMove'), PP.ls.get('fadeMove')])).toEqual([40, 5]);
   await page.locator('#opt-lineView').uncheck(); await expect(strips(page)).toHaveCount(0); await expect(box.locator('.nextsys')).not.toContainText('continuous view');
   await page.evaluate(() => { localStorage.setItem('pp.newSystem', '"line"'); localStorage.setItem('pp.settingsV', '3'); }); await page.reload();
-  await page.waitForFunction(() => window.PP?.ls); expect(await page.evaluate(() => ['lineView', 'newSystem', 'line.newSystem'].map(k => PP.ls.get(k)))).toEqual([true, 'scroll', 'fade']);
+  await page.waitForFunction(() => window.PP?.ls); expect(await page.evaluate(() => ['lineView', 'newSystem', 'line.newSystem'].map(k => PP.ls.get(k)))).toEqual([true, 'smart', 'fade']);
 });
 test('a tap in the line plays from there, and the zoom of the pages stays its own', async ({ page }) => {
   await open(page); await expect(strips(page)).toHaveCount(3);

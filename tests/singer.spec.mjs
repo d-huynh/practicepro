@@ -79,7 +79,7 @@ test.describe('at home, with the audio', () => {
   for (const how of ['fade', 'slide']) test(`the score can ${how === 'fade' ? 'fade' : 'fade and move'} to the next system instead of scrolling`, async ({ page }) => {
     // Two points on the first system, the third on one far below.
     const pts = [[0, 0.125, 0.1], [1000, 0.5, 0.1], [2500, 0.13, 0.8]];
-    await start(page); await page.evaluate(h => { PP.ls.set('newSystem', 'fade'); if (h === 'fade') { PP.ls.set('fadeOutDir', 'none'); PP.ls.set('fadeInDir', 'none'); } }, how);
+    await start(page); await page.evaluate(h => { PP.ls.set('newSystem', 'fade'); PP.ls.set('fadeInDir', h === 'fade' ? 'none' : 'left'); }, how);
     const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics');
     Object.assign(sc, { points: pts.map(([, x, y], i) => ({ id: 'q' + i, page: 0, pt: [x, y] })), systems: undefined });
     await openSong(page, { ...p, score: sc, alt: undefined, split: false, layoutChosen: true, vstate: undefined, zoom: 1, anchors: pts.map(([t, x, y], i) => ({ t, page: 0, pt: [x, y], pid: 'q' + i })) });
@@ -142,7 +142,7 @@ test.describe('at home, with the audio', () => {
   for (const bars of [false, true]) test(`the view is at the next ${bars ? 'bar' : 'point'} by the time it begins, and takes over again after zooming by hand`, async ({ page }) => {
     // Sideways to the second point, down and back to the third, sideways to the fourth.
     const pts = [[0, 0.12, 0.2], [2000, 0.7, 0.2], [4000, 0.12, 0.7], [6000, 0.7, 0.7], [30000, 0.8, 0.7]], sys = y => ({ staves: [{ c: 'tr', p: '', y, h: 0.06 }], bars: [0.1, 0.4, 0.68, 0.9] });
-    await start(page); await page.evaluate(b => { const s = { scrollMsX: 700, scrollMsY: 700, follow: 'center', barScroll: b }; for (const k in s) PP.ls.set(k, s[k]); }, bars);
+    await start(page); await page.evaluate(b => { const s = { newSystem: 'scroll', followAgain: 1000, follow: 'center', barScroll: b }; for (const k in s) PP.ls.set(k, s[k]); }, bars);
     const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics');
     Object.assign(sc, { points: pts.map(([, x, y], i) => ({ id: 'q' + i, page: 0, pt: [x, y] })), systems: { 0: [sys(0.17), sys(0.67)] } });
     await openSong(page, { ...p, score: sc, alt: undefined, split: false, layoutChosen: true, vstate: undefined, zoom: 1, bars: undefined, anchors: pts.map(([t, x, y], i) => ({ t, page: 0, pt: [x, y], pid: 'q' + i })) });
@@ -170,7 +170,7 @@ test.describe('at home, with the audio', () => {
   });
   test('a short way back to the left scrolls, a longer one fades', async ({ page }) => {
     await start(page); await openExample(page);
-    await page.evaluate(() => PP.ls.set('newSystem', 'smart'));
+    await page.evaluate(() => { PP.ls.set('newSystem', 'smart'); PP.ls.set('fadeFrom', 30); });
     // back: how far the view goes back to the left, up: how far up or down, in parts of the view.
     const fades = (back, up = 0.5) => inApp(page, `(() => {
       const box = h('div', { style: 'position:fixed;top:0;left:0;width:200px;height:200px;overflow:auto' }, h('div', { style: 'width:900px;height:900px' })); document.body.append(box);

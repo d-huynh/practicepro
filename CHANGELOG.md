@@ -27,7 +27,8 @@ The newest changes are on top.
 - For editors: **Section** moved from the **Point** tab to the **Bar** tab. Tap a bar, then **Section**. If the bar has a point, the section starts there in the text.
 - For editors: detecting again keeps the voices, verses and splits you set on lyrics boxes, and the boxes you drew.
 - The score scrolls early during playback, sideways and up or down: it is already there when the next point or bar begins, so you can read ahead.
-- After you scroll or zoom by hand, the score follows the music again after one second. Before, it waited for the next point. To try out: set the time yourself in Settings, under Scrolling, and in Viewing options.
+- After you scroll or zoom by hand, the score follows the music again after 0.7 seconds. Before, it waited for the next point. To try out: set the time yourself in Settings, under Scrolling, and in Viewing options.
+- New default settings: the score gets to the next system with **Smart**, so short ways scroll and long ones fade. Scrolling is slower and calmer, and the fade is softer. Settings you changed yourself stay as they are. To go back, choose **Scroll** and the speed **Normal** in Settings, under Scrolling.
 - To get to the next system, choose **Scroll**, **Smart** (short ways scroll, long ones fade) or **Always fade**. It is in Settings, under Scrolling, and in Viewing options. To try out, in Settings under **Advanced**: from which distance **Smart** fades, when the old and the new system start to fade, how long it takes, where they move and how smoothly.
 
 **Fixed**
