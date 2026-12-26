@@ -34,6 +34,8 @@ The newest changes are on top.
 
 **Fixed**
 
+- Now and then an iPhone could not open the audio of a song, and Play did nothing. The app now tries again by itself, and once more when you tap Play.
+- For editors: the tools above the score fit on narrow phones in German and Ukrainian too.
 - On a phone held sideways or a tablet, the full screen button no longer covers **Viewing options** in **View only**.
 
 ## December 25, 2026
