@@ -12,7 +12,7 @@
 <div class="news-body">
   <span class="muted small">{tx('Try them out: they apply to all your songs. Scrolling along and drifting work while the music plays and the score is zoomed in.')}</span>
   <Recommended />
-  <NextSystem />
+  <NextSystem short />
   <div class="field"><Sideways pre="news-" /></div>
   <Speed />
   <!-- Dan 2026-12-25: of the two bar experiments (BarFollow.svelte), only this one. -->

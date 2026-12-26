@@ -92,10 +92,10 @@ test('the message on top of the library changes the real settings and starts fol
   await expect(page.locator('#opt-followAgain')).toHaveValue('700');
   // The two speeds have sliders under Advanced (right = faster); the buttons follow the horizontal one.
   await page.locator('#sheet details.adv summary').click(); const x = page.locator('#opt-scrollMsX');
-  // So are the settings of the fade, for the choices that use them.
-  const fade = page.locator('#sheet details.adv').locator('#opt-fadeFrom, .fadeset'), to = name => page.locator('#sheet .nextsys').getByRole('radio', { name, exact: true }).click();
-  await expect(page.locator('#sheet .fadeset')).toHaveCount(2); await expect(fade).toHaveCount(2); await to('Smart'); await expect(fade).toHaveCount(3);
-  await expect(page.locator('#opt-fadeFrom')).toHaveValue('20'); await page.locator('#opt-fadeFrom').fill('50'); expect((await kept(page)).fadeFrom).toBe('50');
+  // So are the settings of the fade, for the choices that use them. From where on Smart fades stands beside Smart.
+  const fade = page.locator('#sheet details.adv').locator('.fadeset'), from = page.locator('#sheet .nextsys #opt-fadeFrom'), to = name => page.locator('#sheet .nextsys').getByRole('radio', { name, exact: true }).click();
+  await expect(fade).toHaveCount(2); await expect(from).toHaveCount(0); await to('Smart'); await expect(fade).toHaveCount(2);
+  await expect(from).toHaveValue('20'); await from.fill('50'); expect((await kept(page)).fadeFrom).toBe('50');
   await to('Always fade'); await expect(fade).toHaveCount(2); await to('Scroll'); await expect(fade).toHaveCount(0); await to('Smart');
   await expect(x).toHaveValue('900'); await x.fill('500');
   await expect(page.locator('.speedx [aria-selected=true]')).toHaveCount(0);

@@ -1,5 +1,5 @@
 <!-- Every setting of the fade to the next system (experimental), in Settings › Advanced (Dan 2026-12-25). Which way the score
-     gets there is chosen in NextSystem.svelte; what does not apply to it is hidden.
+     gets there, and from where on Smart fades, is chosen in NextSystem.svelte; what does not apply to it is hidden.
      Continuous view has settings of its own: they show here while it is on. -->
 <script lang="ts">
   import Range from './Range.svelte';
@@ -19,7 +19,6 @@
   <div><label for={pre + k} class="small">{label}</label><Range id={pre + k} {min} {max} {step} value={get(k)} {text} width="9.5em" oninput={v => set(k, v)} /></div>
 {/snippet}
 {#if line && how !== 'scroll'}<span class="muted small">{tx('These fade settings are for continuous view.')}</span>{/if}
-{#if how === 'smart'}<div class="field">{@render slide('fadeFrom', line ? tx('Fade when the way there is longer than') : tx('Fade when the page moves back to the left by more than'), 5, 100, 5, tx('{n}% of the screen', { n: get('fadeFrom') }))}</div>{/if}
 {#if how === 'smart' || how === 'fade'}
   {#each halves as x (x.k)}
     <div class="field fadeset"><span class="lbl2">{x.title}</span>

@@ -20,6 +20,7 @@ The newest changes are on top.
 
 **Changed**
 
+- With **Smart**, you set right below it from which distance the score fades, in Settings and in **Viewing options**.
 - **Viewing options** has more of what you need while singing: the paper of the score, light or dark, **Follow my staff**, and showing notes when the text has some. They are the same settings as in Settings. Finer ones are folded, under **More scrolling options** and **More navigation options**.
 - Settings and Viewing options have drawings, so you find an option faster.
 - For editors: **Starts** puts the points in the middle of the singers' staves, no longer on the top staff.
