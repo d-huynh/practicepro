@@ -9,10 +9,12 @@ The newest changes are on top.
 - For editors: set the bars of a score by hand where **Detect** missed one or found one too many. Tap a bar on the **Bar** tab, then **Split** or **Join with next**, or drag its barlines. In a system without bars, tap it and choose **Add bars by hand**. Detecting again keeps your changes.
 - For editors: on the **Lyrics** tab, tap **Draw** and then the words that were missed. The new box is as high as the others. You can still drag to draw one.
 - For editors: the ends of a lyrics box snap to the barlines when you draw or drag them. Turn this off with **Snap** on the **Lyrics** tab.
+- For editors: when you upload a playlist made on your device, choose a password and which songs to encrypt before anything goes online.
 - For editors: choose S1, S2, A1 and so on for the words of a divided voice. In practice, a Soprano 1 no longer sees the words of Soprano 2 light up.
 
 **Changed**
 
+- The app remembers the password of a protected playlist more safely: other scripts in the browser can't copy it any more. Nobody has to enter a password again.
 - For editors: **Detect** no longer takes the notes of a staff it missed for words. Detect a song again to remove such boxes.
 
 ## December 25, 2026

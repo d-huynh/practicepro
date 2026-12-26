@@ -5,8 +5,8 @@
 const { h, idb, ls, toast, openSheet, closeSheet, fmtSize, renderLibrary } = window.PP;
 const LIVE_DB = 'practice' + 'pro', LIVE_KEYS = 'p' + 'p.';   // written in two halves, so the build leaves these two names alone
 // Opening a database that doesn't exist would create an empty one and break the current app, so that is called off.
-const openLive = () => new Promise(res => {
-  const r = indexedDB.open(LIVE_DB); let made = false;
+const openLive = (name = LIVE_DB) => new Promise(res => {
+  const r = indexedDB.open(name); let made = false;
   r.onupgradeneeded = () => { made = true; r.transaction.abort(); };
   r.onsuccess = () => res(r.result);
   r.onerror = () => { if (!made) console.warn(r.error); res(null); };
@@ -27,6 +27,11 @@ function copySettings() {
     localStorage.setItem('pp.' + k.slice(3), localStorage.getItem(k));
   }
 }
+async function copyKeys() {
+  const db = await openLive(LIVE_DB + '-keys'); if (!db) return;
+  for (const k of await read(db, 'keys', s => s.getAll())) if (!k.visit) await window.PPF.keys.set(k.code, k, true);
+  db.close();
+}
 async function copySheet() {
   const db = await openLive();
   if (!db) { toast('There are no songs in the current app on this device.', 5000); return; }
@@ -42,7 +47,7 @@ async function copySheet() {
           for (const id of filesOf(p)) if (!(await idb.get('media', id))) { const m = await read(db, 'media', s => s.get(id)); if (m) await idb.put('media', { ...m, added: Date.now() }); }
           await idb.put('pieces', p);
         }
-        copySettings(); db.close(); location.reload();
+        copySettings(); await copyKeys(); db.close(); location.reload();
       } catch (e) { go.disabled = false; go.textContent = 'Try again'; renderLibrary(); toast('Copying stopped: ' + (e?.message || e), 6000); }
     } }, `Copy ${songs.length} ${songs.length === 1 ? 'song' : 'songs'} (${fmtSize(size)})`);
     openSheet('Copy my songs', h('p', { style: 'margin:0' }, 'Copies the songs, playlists and settings of the current app into this preview version. The current app stays as it is, and changes made here don’t go back.'), go, h('button', { class: 'btn', type: 'button', onclick: closeSheet }, 'Cancel'));

@@ -134,3 +134,28 @@ test('when storing the new files fails, the song keeps its old ones', async ({ p
   expect(media(files)).toEqual(before);
   expect(Object.values(json(files, [...files.keys()].find(k => k.startsWith('s/'))).files).sort()).toEqual(before);
 });
+
+test('a playlist made on the device is protected from the start: password and encryption per song', { tag: '@key' }, async ({ page }) => {
+  const files = new Map(), puts = []; let broken = true;
+  await setUp(page, files, { fail: (m, k) => { if (m === 'PUT') puts.push(k); return broken && m === 'PUT' && /^m\/big-hit/.test(k); } });
+  await page.evaluate(() => localStorage.setItem('pp.localPls', JSON.stringify([{ id: 'lpx', title: 'Mine', songs: ['one', 'two'], updated: 1 }])));
+  await page.goto('about:blank'); await page.goto('admin.html#localpl=lpx'); await expect(page.locator('#plTitle')).toBeFocused();
+  await expect(page.locator('#plPw1')).toBeHidden();
+  await page.getByLabel('Protect with a password').check(); await expect(page.locator('#plPw1')).toBeFocused();
+  await page.locator('#plPw1').fill('password1'); await page.locator('#plPw2').fill('password2');
+  await page.locator('#panel form button.primary').click(); await expect(page.locator('#panel [role=alert]')).toContainText('match'); expect(puts).toEqual([]);
+  await page.locator('#plPw2').fill('password1'); await page.locator('#encp-two').uncheck();
+  await button(page, 'Upload 2 songs · 1 song encrypted').click();
+  // The second song fails: the playlist is already locked, and the next try carries on in it with the same password.
+  await expect(button(page, 'Try again')).toBeEnabled({ timeout: 20000 }); await expect(page.locator('#lpProtect')).toBeDisabled(); await expect(page.locator('#plPw1')).toBeHidden();
+  broken = false; await button(page, 'Try again').click();
+  await expect(button(page, 'Copy link with password')).toBeVisible({ timeout: 20000 });
+  const pls = [...files.keys()].filter(k => k.startsWith('pl/')); expect(pls).toHaveLength(1);
+  const raw = json(files, pls[0]); expect(Object.keys(raw).sort()).toEqual(['ct', 'format', 'iv', 'lock', 'version']);
+  const pl = await page.evaluate(async r => PPF.crypt.openPlaylist(r, await PPF.crypt.passKey('password1', r.lock.salt, r.lock.iter)), raw);
+  expect(pl.songs.map(s => [s.title, !!s.k])).toEqual([['Let It Go', true], ['Big Hit', false]]);
+  expect(media(files).map(k => k.replace(/-[a-z0-9]{12}\./, '.'))).toEqual(['m/big-hit-bass.wav', 'm/big-hit-soprano.wav', 'm/let-it-go-bass.enc', 'm/let-it-go-soprano.enc']);
+  // The app in this tab opens it without asking, and its key isn't readable text.
+  expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain('plKey.');
+  await page.goto('./'); await expect(page.locator('.lib-inner').first()).toContainText('Mine'); await expect(page.locator('.lib-inner').first()).not.toContainText('Enter the password');
+});
