@@ -63,7 +63,7 @@ function updatePointCtx() {
     setTool($(`#tabRow [data-tab="${k}"]`), tab === k && k === 'page' && many ? (narrow.matches ? ((name + nums.length).length > 7 ? n : name) + '/' + nums.length : tx('Page {n} of {m}', { n, m: nums.length })) : tab === k || none ? name : String(n), icon, k === 'page' && locked ? name + ' 🔒' : name);
   }
   for (const b of $('#tabRow').querySelectorAll('.tab')) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
-  for (const b of $('#ctxScroll').children) b.hidden = !tab || !b.dataset.for.split(' ').includes(tab);
+  for (const b of $('#ctxScroll').children) b.hidden = !tab || !b.dataset.for.split(' ').includes(tab) || (b.id === 'syOddBtn' && !odd.length);
   $('#ptCtxRow').dataset.tab = tab || ''; $('#ptCtxRow').classList.toggle('many', many);
   const open = nums.filter(n => !pageLocked(n)).length;
   if (!many) $('#ctxPagesBtn').hidden = true;

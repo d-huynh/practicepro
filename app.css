@@ -427,6 +427,11 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .lyronly :is(.stlbl, .stgrip, .stjoin, .sybar, .sybars, .sybaroff, .stlock) { display: none; }
 /* While a box is drawn or its ends are dragged with Snap on: the barlines its ends go to. */
 .lyronly.lysnapping .sybar { display: block; }
+/* Systems that differ from the song's others, and what is unusual about them. */
+.syodd { position: absolute; z-index: 1; pointer-events: none; border: 3px dashed #d97706; border-radius: 6px; }
+.syoddlbl { position: absolute; z-index: 5; transform: translateY(-60%); max-width: 70%; padding: 3px 8px; border: 1px solid #b45309; border-radius: 999px; background: #fff3d6; color: #7a3d00; font: inherit; font-size: .75rem; font-weight: 600; line-height: 1.3; text-align: left; cursor: pointer; }
+.syoddlbl::after { content: ""; position: absolute; inset: -8px 0; }
+.oddrow { display: grid; } .oddrow small { color: var(--muted); }
 /* Systems › Show: labels switched off; a picked staff or line keeps its own. */
 .sthide-clef .staff:not(.sel) .stlbl, .sthide-lyr .lyline:not(.sel) :is(.lylbl, .lyps), .sthide-bars .sybars:not(.open) { display: none; }
 /* Show › Staff highlights off: a picked staff still shows its box, and a tap still picks one. */

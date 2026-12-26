@@ -208,7 +208,8 @@ $('#ptUndoBtn').onclick = () => ptStep(pointsUndo, pointsRedo);
 $('#ptRedoBtn').onclick = () => ptStep(pointsRedo, pointsUndo);
 $('#ptDelBtn').onclick = () => { if (selPoint == null || !points().length) return; editPoints((list: any) => { list.splice(selPoint, 1); selPoint = list.length ? Math.max(0, Math.min(selPoint! - 1, list.length - 1)) : null; }); };
 // Dan (Dec 21): Edit points › "+ System starts" adds a point where the music starts on each detected system (after the
-// clef and key, read from the page; else a little right of the left margin), at the middle of its top staff's lines.
+// clef and key, read from the page; else a little right of the left margin), at the middle of its sung staves (PDF-13):
+// halfway between the top line of the first and the bottom line of the last; with nobody singing, of all its staves.
 // Systems that already have a point near their start, and locked pages, are skipped. New points go in reading
 // order (page, system, x) before the first point that comes after them, so links to later points are renumbered.
 // One Undo step takes them all away. The view does not move.
@@ -238,7 +239,7 @@ async function addSystemPoints(every: any[]) {
         let x = d?.[0].cx != null ? d[0].cx / det.W : c.l + (c.r - c.l) * 0.08;
         x = Math.round(Math.min(c.r - 0.01, Math.max(c.l, x)) * 1000) / 1000;
         if (points().some(q => q.page === n && systemAt(sc, n, q.pt[1], q.pt[0]) === sy && q.pt[0] < x + 0.08)) continue;
-        const l = staffLines(sy.staves[0], x), y = Math.round((l[0] + l[1]) / 2 * 1000) / 1000;
+        const sung = sy.staves.filter(s => ownP(s)), st = sung.length ? sung : sy.staves, y = r3((staffLines(st[0], x)[0] + staffLines(st.at(-1)!, x)[1]) / 2);
         add.push({ id: 'q' + Math.random().toString(36).slice(2, 9), page: n, pt: [x, y] });
       }
     }

@@ -62,7 +62,7 @@ async function redetectIn(n: number, si: number, old: StaffSystem | undefined) {
   } catch (e: any) { toast(tx('Could not read the page: {error}', { error: e.message || e }), 5000); return; }
   if (!got) { toast(tx('No staves found here. Adjust this system by hand.'), 4000); return; }
   if (piece.score!.systems?.[n]?.[si] !== old) return;
-  for (const sy of got) { keepVoices(sy, old); keepLines(sy, old); keepBarEdits(sy, old); keepUncounted(sy, old!.bars, old!.nc!); keepBarMarks(sy, old!.bars, old!.mt); }
+  for (const sy of got) { keepGroups(sy, old); if (old!.ok) sy.ok = old!.ok; keepVoices(sy, old); keepLines(sy, old); keepBarEdits(sy, old); keepUncounted(sy, old!.bars, old!.nc!); keepBarMarks(sy, old!.bars, old!.mt); }
   stSel = null;
   // The new systems replace the picked one and any other old system they now cover (a system that was split in two,
   // or a stray staff from an earlier detection), so no old staves are left lying under the new ones.
@@ -302,7 +302,9 @@ function bestCut(hA: Float64Array, hB: Float64Array) {
 // goes to the nearer staff. The split is the row that leaves the least ink on the wrong side, in the middle of the
 // widest such stretch, so a band never takes the next staff's clef or the notes above it.
 // Returns cut (row to split at), endA (lowest ink of the upper staff), startB (highest ink of the lower staff).
-function gapCut(dark: any, w: number, x0: number, x1: number, A: any, B: any) {
+// words: the lowest row of the upper staff's words, when they were found: loose pieces below them (8va and its dashes, "cresc.")
+// stand above the lower staff and are its own (PDF-8).
+function gapCut(dark: any, w: number, x0: number, x1: number, A: any, B: any, words?: number) {
   const a = A.b + 1, n = B.t - a, span = x1 - x0, sp = (A.sp + B.sp) / 2;
   if (n < 2) return { cut: (A.b + B.t) / 2, endA: A.b, startB: B.t };
   const lab = new Int32Array(n * span), comps: any = [0], stack = [];
@@ -324,7 +326,7 @@ function gapCut(dark: any, w: number, x0: number, x1: number, A: any, B: any) {
   const reach = Math.max(2, sp * 0.6);
   for (let id = 1; id < comps.length; id++) {
     const c: any = comps[id], nearA = c.t <= reach, nearB = c.b >= n - 1 - reach;
-    c.o = nearA && nearB ? (c.r - c.l <= sp * 1.5 ? 0 : (c.sy / c.px < n / 2 ? 1 : 2)) : nearA ? 1 : nearB ? 2 : -1;
+    c.o = nearA && nearB ? (c.r - c.l <= sp * 1.5 ? 0 : (c.sy / c.px < n / 2 ? 1 : 2)) : nearA ? 1 : nearB ? 2 : words != null && a + c.t > words ? 2 : -1;
   }
   const BINS = 48, bw = span / BINS, hA = new Float64Array(n), hB = new Float64Array(n), loose = new Float64Array(n), bins = new Uint8Array(n * BINS);
   for (let y = 0; y < n; y++) for (let x = 0; x < span; x++) {
@@ -471,21 +473,27 @@ function lyricCuts(systems: any, dark: any, w: number, H: number, x0: number, x1
       }
       return rows > 1;
     };
+    // An octave line, "8va - - - -" (PDF-8): next to no words and a long row of even dashes after them.
+    const octave = (l: any) => {
+      if (l.w.length > 2) return false;
+      const from = l.w.length ? l.w[l.w.length - 1][1] + 1 : xs, runs: number[][] = [];
+      for (let x = from, s = -1; x <= x1; x++) { let c = 0; if (x < x1) for (let y = l.a; y <= l.e; y++) c += dark[y * w + x]; if (c && c < (l.e - l.a + 1) * 0.5) { if (s < 0) s = x; } else if (s >= 0) { runs.push([s, x]); s = -1; } }
+      const near = runs.filter(([a, b], i) => b - a < sp * 2.5 && i > 0 && a - runs[i - 1][1] < sp * 2); return near.length >= 9;
+    };
     // Syllables are a few spaces wide; a row of beamed notes reads as "words" ten spaces wide. Drop such lines.
-    return out.filter(l => { if (onStaff(l)) return false; const ws = l.w.map(([p, q]: number[]) => q - p).sort((p: number, q: any) => p - q); return ws.length < 3 || ws[ws.length >> 1] <= sp * 7; });
+    return out.filter(l => { if (onStaff(l) || octave(l)) return false; const ws = l.w.map(([p, q]: number[]) => q - p).sort((p: number, q: any) => p - q); return ws.length < 3 || ws[ws.length >> 1] <= sp * 7; });
   };
   const touch = (b: any, row: any, sp: number) => Math.min(Math.abs(b.a - row), Math.abs(b.e - row)) <= sp * 0.6;
+  const setLy = (A: any, B: any, ly: any[]) => { A.lyr = ly; const e = ly[ly.length - 1].e; A.cut = gapCut(dark, w, x0, x1, A, B, e).cut; if (!(A.cut > e)) A.cut = Math.min(B.t - 1, e + Math.max(1, Math.min(A.sp * 0.6, (B.t - e) / 2))); };
   systems.forEach((sys: any, si: number) => {
     sys.forEach((A: any, i: number) => {
       const B = sys[i + 1]; if (!B) return;
-      A.cut = gapCut(dark, w, x0, x1, A, B).cut;
       // Its lyrics: lines of text under A (one per verse); the split stays below them.
       const ly = textLines(A.b + 1, B.t - 1, A.sp, Math.max(A.lx, B.lx), true);
-      if (ly.length) { A.lyr = ly; const e = ly[ly.length - 1].e; if (!(A.cut > e)) A.cut = Math.min(B.t - 1, e + Math.max(1, Math.min(A.sp * 0.6, (B.t - e) / 2))); }
+      if (ly.length) setLy(A, B, ly); else A.cut = gapCut(dark, w, x0, x1, A, B).cut;
     });
     // No words found anywhere in the system: they may start after some bars' rest, so they cross less than half the
     // width. Look again with 20%; lines at the same height under at least two staves are words.
-    const setLy = (A: any, B: any, ly: any[]) => { A.lyr = ly; const e = ly[ly.length - 1].e; if (!(A.cut > e)) A.cut = Math.min(B.t - 1, e + Math.max(1, Math.min(A.sp * 0.6, (B.t - e) / 2))); };
     const pfGap = (i: number) => (sys.length === 3 || sys.length === 6) && i === sys.length - 2;   // inside the piano's grand staff (guessStaves)
     if (sys.length > 2 && !sys.some((A: any) => A.lyr)) {
       const cand = sys.map((A: any, i: number) => { const B = sys[i + 1]; return B && !pfGap(i) ? textLines(A.b + 1, B.t - 1, A.sp, Math.max(A.lx, B.lx), true, 'any', 0.2) : []; });
@@ -500,17 +508,24 @@ function lyricCuts(systems: any, dark: any, w: number, H: number, x0: number, x1
     if (sib.length) sys.forEach((A: any, i: number) => {
       const B = sys[i + 1]; if (!B || A.lyr || pfGap(i)) return;
       const ly = textLines(A.b + 1, B.t - 1, A.sp, Math.max(A.lx, B.lx), true, at[at.length >> 1], nearCov);
-      if (ly.length) { A.lyr = ly; const e = ly[ly.length - 1].e; if (!(A.cut > e)) A.cut = Math.min(B.t - 1, e + Math.max(1, Math.min(A.sp * 0.6, (B.t - e) / 2))); }
+      if (ly.length) setLy(A, B, ly);
+    });
+    // A second line that no other staff of the system has, with a few words only and closer to the next staff: directions
+    // above that staff ("(Shout:)", "div."), not words.
+    sys.forEach((A: any, i: number) => {
+      const B = sys[i + 1], n = A.lyr?.length; if (!B || !(n > 1) || sys.length < 3) return;
+      const l = A.lyr[n - 1], p = A.lyr[n - 2];
+      if (l.w.length <= 3 && l.w.length < p.w.length / 3 && B.t - l.e < l.a - A.b && !sys.some((o: any) => o !== A && o.lyr?.length >= n)) setLy(A, B, A.lyr.slice(0, -1));
     });
     const L = sys[sys.length - 1], N = systems[si + 1]?.[0];
     // Lyrics under a system's last staff: text lines that follow on from it (each within 5 spaces of the one above).
     const lastLy = (lim: number, stop: number, staffBelow?: boolean) => { const ly = []; let end = L.b; for (const t of textLines(L.b + 1, lim, L.sp, L.lx, staffBelow!)) { if (t.a - end > L.sp * 5 || t.e >= stop) break; ly.push(t); end = t.e; } if (ly.length) { L.lyr = ly; L.lyrBelow = true; } return end; };
     if (N) {
-      const g = gapCut(dark, w, x0, x1, L, N);
+      let g = gapCut(dark, w, x0, x1, L, N); lastLy(N.t - 1, g.cut, true);
+      if (L.lyr) g = gapCut(dark, w, x0, x1, L, N, L.lyr[L.lyr.length - 1].e);
       L.down = g.cut; N.up = g.cut;
       if (g.endA > L.b) L.low = g.endA;
       if (g.startB < N.t) N.high = g.startB;
-      lastLy(N.t - 1, g.cut, true);
       return;
     }
     const lim = Math.min(H - 1, L.b + L.sp * 12);
@@ -521,9 +536,43 @@ function lyricCuts(systems: any, dark: any, w: number, H: number, x0: number, x1
     low = Math.max(low, lastLy(lim, H));
     if (low > L.b) L.low = low;
   });
+  evenLines(systems, dark, w);
+}
+/* A page's lyrics have one size of letters, so their boxes have one height (PDF-27, Dan 2026-12-24). On a scan a line can come out
+   low: a line without tall letters, one whose words sit a little askew, or one read as two thin lines. Those thin ones
+   become one again, and a low line grows to the height of the others around the feet of its letters. */
+function evenLines(systems: any[], dark: any, w: number) {
+  const staves = systems.flat().filter((A: any) => A.lyr), hOf = (l: any) => l.e - l.a + 1, mid = (v: number[]) => v.sort((p, q) => p - q)[v.length >> 1];
+  const all = () => staves.flatMap((A: any) => A.lyr); if (all().length < 4) return;
+  const usual = mid(all().map(hOf));
+  for (const A of staves) for (let i = A.lyr.length - 1; i > 0; i--) {
+    const p = A.lyr[i - 1], l = A.lyr[i]; if (Math.min(hOf(p), hOf(l)) > usual * 0.7 || l.a - p.e > A.sp * 0.3 || l.e - p.a + 1 > usual * 1.3) continue;
+    const ws: number[][] = [];   // words of both, those above each other as one
+    for (const [a, b] of [...p.w, ...l.w].sort((x: number[], y: number[]) => x[0] - y[0])) { const z = ws[ws.length - 1]; if (z && a <= z[1] + A.sp * 0.4) z[1] = Math.max(z[1], b); else ws.push([a, b]); }
+    const ext = [p.ext, l.ext].filter(Boolean); A.lyr.splice(i - 1, 2, { ...p, e: l.e, w: ws, ext: ext.length ? [Math.min(...ext.map(x => x[0])), Math.max(...ext.map(x => x[1]))] : undefined });
+  }
+  // Where the letters stand: the lowest of the rows with much of the words' ink (tails reach below it).
+  const foot = (l: any) => {
+    const rows = []; for (let y = l.a; y <= l.e; y++) { let c = 0; for (const [a, b] of l.w) for (let x = a; x <= b; x++) c += dark[y * w + x]; rows.push(c); }
+    const m = Math.max(...rows); let i = rows.length - 1; while (i > 0 && rows[i] < m / 2) i--; return l.a + i;
+  };
+  const good = all().filter(l => l.w.length && Math.abs(hOf(l) - usual) <= usual * 0.12); if (good.length < 3) return;
+  const up = mid(good.map(l => foot(l) - l.a)), down = mid(good.map(l => l.e - foot(l)));
+  systems.forEach((sys: any, si: number) => sys.forEach((A: any, k: number) => {
+    const B = sys[k + 1] || systems[si + 1]?.[0], end = sys[k + 1] ? A.cut - 1 : A.down ?? Infinity;
+    A.lyr?.forEach((l: any, i: number) => {
+      if (!l.w.length || hOf(l) > usual * 0.85) return;
+      const f = foot(l), above = A.lyr[i - 1]?.e ?? A.b, below = Math.min(A.lyr[i + 1]?.a ?? Infinity, end, B ? B.t : Infinity);
+      l.a = Math.max(above + 1, Math.min(l.a, f - up)); l.e = Math.max(l.e, Math.min(below - 1, f + down));
+    });
+  }));
 }
 // Guess kind and voices from the number of staves in a system.
-function guessStaves(n: number) {
+// Three staves, or the last two of six, each with words of its own are voices, not a piano (PDF-20).
+function guessStaves(sys: any[]) {
+  const n = sys.length, sung = (A: any) => A.lyr?.some((l: any) => l.w.length > 2);
+  if (n === 3 && sung(sys[1]) && sung(sys[2])) return [['tr', 'S'], ['tr', 'A'], ['ba', 'B']];
+  if (n === 6 && sung(sys[4]) && sung(sys[5])) return sys.map((): string[] => ['tr', '']);
   const G: any = { 1: [['tr', 'SATB']], 2: [['tr', 'SA'], ['ba', 'TB']], 3: [['tr', 'SATB'], ['pf', '']], 4: [['tr', 'S'], ['tr', 'A'], ['tr', 'T'], ['ba', 'B']], 6: [['tr', 'S'], ['tr', 'A'], ['tr', 'T'], ['ba', 'B'], ['pf', '']] };
   return G[n] || Array.from({ length: n }, () => ['tr', '']);
 }
@@ -536,7 +585,7 @@ function systemLayout(sys: any, H: number, W: number) {
 function staffLayout(sys: any, H: number, W: number) {
   const r = lowerWords(sys, H, W);
   // Words right above a staff that are its own (its upper voice's): they join it last, so that they don't change whose the others are.
-  if (sys.some((x: any) => x.lyrUp)) guessStaves(sys.length).reduce((i: number, [c]: string[], k: number) => {
+  if (sys.some((x: any) => x.lyrUp)) guessStaves(sys).reduce((i: number, [c]: string[], k: number) => {
     const up = sys[i].lyrUp, s = r.staves[k];
     if (up && s) {
       const ly = up.map((l: any) => ({ y: r3(l.a / H), h: r3((l.e - l.a + 1) / H), w: l.w.map(([p, q]: number[]) => [r3(p / W), r3(q / W)]) })), y = Math.max(0, r3(ly[0].y - 0.002));
@@ -553,7 +602,7 @@ function lowerWords(sys: any, H: number, W: number): { staves: any[]; ly?: any[]
   // On a tilted scan the line keeps its true height and carries the tilt (sk, as on staves) instead of growing to cover it.
   const lyOut = (l: any) => ({ y: r3(l.a / H), h: r3((l.e - l.a + 1) / H), ...(W && l.w?.length && { w: l.w.map(([p, q]: number[]) => [r3(p / W), r3(q / W)]) }), ...(W && l.ext && { ext: l.ext.map((x: number) => r3(x / W)) }), ...(sk && { sk }) });
   // Two staves with no words under either: a piano part (grand staff), not S+A and T+B.
-  const kinds = sys.length === 2 && !sys.some((x: any) => x.lyr?.length || x.lyrUp?.length) ? [['pf', '']] : guessStaves(sys.length), out = [];
+  const kinds = sys.length === 2 && !sys.some((x: any) => x.lyr?.length || x.lyrUp?.length) ? [['pf', '']] : guessStaves(sys), out = [];
   let i = 0;
   for (const [c, p] of kinds) {
     const parts = c === 'pf' ? sys.slice(i, i + 2) : [sys[i]]; i += parts.length;
@@ -575,8 +624,9 @@ function lowerWords(sys: any, H: number, W: number): { staves: any[]; ly?: any[]
   // system's only words they are the whole system's (Dan), and so are lines in a system's only gap with words. Practice falls back to the system's lines, or to the one staff
   // that has lines, for a singer whose staff has none.
   const L = sys[sys.length - 1];
-  const below = L.lyrBelow ? L.lyr.map(lyOut) : [];
   const Z = out[out.length - 1];
+  // Under a piano whose singers have their words under their own staves, nothing is sung: notes and accents read as words.
+  const below = L.lyrBelow && !(Z.c === 'pf' && out.some(s => s.ly)) ? L.lyr.map(lyOut) : [];
   if (below.length && Z.c !== 'pf' && (out.length === 1 || out.some(s => s.ly))) {
     const last = below[below.length - 1]; Z.ly = below; Z.h = r3(Math.min(1, Math.max(Z.y + Z.h, last.y + last.h + 0.002)) - Z.y);
     return { staves: out };
@@ -693,6 +743,7 @@ async function detectStaves(every: number[], one: boolean) {
         const old = sys[n] || [];
         for (const sy of list) {
           const t = sysTop(sy), b = sysBot(sy);
+          const was = old.find((x: StaffSystem) => Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0.5 * Math.min(b - t, sysBot(x) - sysTop(x))); keepGroups(sy, was); if (was?.ok) sy.ok = was.ok;
           keepVoices(sy, old.find((x: StaffSystem) => x.staves.length === sy.staves.length && Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0));
           for (const x of old) if (Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0.5 * Math.min(b - t, sysBot(x) - sysTop(x))) keepLines(sy, x);
           const same = old.find((x: StaffSystem) => (x.nc || x.mt || x.be) && Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0.5 * Math.min(b - t, sysBot(x) - sysTop(x)));

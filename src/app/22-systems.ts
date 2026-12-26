@@ -540,7 +540,7 @@ function renderStaves() {
   if (mode === 'practice') staffEdit = ptEdit = false;
   // Let go of a box with a suggestion for where its words are: use it (it redraws).
   if (lySug && (!staffOn() || stSelEl() !== lySug.l)) { const sg = lySug; lySug = null; if (applySug(sg)) return; }
-  scoreEl.querySelectorAll('.staff, .sybar, .sybars, .sybaroff, .sybarpick, .barhx, .lyline, .stjoin, .stctx, .lydraft, .stlock').forEach((e: any) => e.remove());
+  scoreEl.querySelectorAll('.staff, .sybar, .sybars, .sybaroff, .sybarpick, .barhx, .lyline, .stjoin, .stctx, .lydraft, .stlock, .syodd, .syoddlbl').forEach((e: any) => e.remove());
   if (!staffOn()) { stSel = null; stDraw = false; }
   if (stSel && (!stSelEl() || (lyricsTab() && stSel.j == null))) stSel = null;
   if (!staffOn() || stSel || stDraw || !(piece.score!.systems?.[barSel?.n]?.[barSel?.si]?.bars?.length! > 1)) barSel = null;
@@ -626,7 +626,7 @@ function renderStaves() {
   }
   placeLySel();
   renderBarTimes();   // after the bar numbers: they stand beside them
-  renderStCtx(); renderBarCtx();
+  renderOdd(); renderStCtx(); renderBarCtx();
 }
 // Bar labels sit a little above the top staff, like printed bar numbers (Dan 2026-12-23), not on its lines: how far above,
 // and where that is from the bottom of the page (page fractions).
@@ -678,6 +678,8 @@ function renderStCtx() {
   const items = lyBar ? partsBarItems(piece.score!.systems![n][si], el, c) : j == null ? [
     b(tx('Add text line'), () => addLyricLine(n, si, k)),
     b(tx('Voices…'), () => staffSheet(n, si, k)),
+    bigStaff(el as Staff) ? b(tx('Split in two'), (t: HTMLButtonElement) => askArrange(t, 'split', n, si, k)) : null,
+    pianoMate(piece.score!.systems![n][si].staves, k) >= 0 ? b(tx('Piano staff'), (t: HTMLButtonElement) => askArrange(t, 'merge', n, si, k)) : null,
     b(tx('Remove'), () => { stSel = null; delStaff(n, si, k); }, 'danger')
   ] : [
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Previous line of text'), title: tx('Previous line of text'), disabled: !lyStep(-1, true), onclick: (e: UiEvent) => { e.stopPropagation(); lyStep(-1); } }, '‹'),
@@ -1257,8 +1259,8 @@ $('#stShowBtn').onclick = (e: UiEvent) => {
   const bar = staffTab === 'bar', lyr = lyricsTab(), label = (k: string, l: string) => [l, () => { ls.set('stShow.' + k, !stShow(k)); renderStaves(); }, stShow(k), true];
   const times = [tx('Estimated bar times'), () => { ls.set('barTimes', !barTimesOn()); renderDots(); }, barTimesOn(), true];
   const fill = [tx('Color all lyrics by voice'), () => { ls.set('lyrFill', !ls.get('lyrFill')); syncPdfBar(); }, ls.get('lyrFill'), true], boxes = label('staff', tx('Staff highlights'));
-  toolMenu(e.currentTarget as HTMLButtonElement, lyr ? [fill, boxes] : [...(bar ? [times] : []), fill, boxes, label('clef', tx('Staff labels')), label('lyr', tx('Lyrics labels')),
-    ...(bar ? [] : [label('bars', tx('Bar numbers')), times, [tx('System handles'), () => { ls.set('stHandles', !stHandles()); renderStaves(); }, stHandles(), true]])], tx('Choose what to show on the pages.'));
+  toolMenu(e.currentTarget as HTMLButtonElement, lyr ? [fill, boxes, label('odd', tx('Unusual systems'))] : [...(bar ? [times] : []), fill, boxes, label('clef', tx('Staff labels')), label('lyr', tx('Lyrics labels')),
+    ...(bar ? [] : [label('bars', tx('Bar numbers')), times, label('odd', tx('Unusual systems')), [tx('System handles'), () => { ls.set('stHandles', !stHandles()); renderStaves(); }, stHandles(), true]])], tx('Choose what to show on the pages.'));
 };
 // Page › the list of pages with their locks; a tap jumps there.
 function jumpPage(n: number) {

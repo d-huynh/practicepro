@@ -82,6 +82,8 @@ interface StaffSystem {
   be?: { add: number[]; del: number[] };
   /** Bars where a section, key, meter or tempo starts. */
   mt?: BarMark[];
+  /** 1 = staves joined or split by hand (23f-staff-tools). ok: what is unusual here and was marked as right. */
+  gr?: number; ok?: string;
 }
 /** From bar i on: the meter, the tempo as q beats per minute of u quarter notes each, and the key k by its English name
     ("D minor"). s: a section starts at the bar, written as its label in the text ("Verse 2", "#B"). */

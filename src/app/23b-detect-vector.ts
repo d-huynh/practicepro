@@ -236,6 +236,11 @@ function heldLines(l: number, r: number, lines: VLine[], sp: number, cx: number)
   for (const v of lines) if (v.b <= l + sp * 0.5 && (v.a <= cx + sp * 3 || v.b - v.a > sp * 2.2)) a = Math.min(a, v.a);
   return a < l || b > r ? [a, b] : null;
 }
+// The room a line of words takes around its baseline, tall letters and tails included: the same for every line of one size,
+// whichever letters it has (PDF-27).
+const lineTop = (ws: VWord[], size: number) => Math.min(...ws.map(w => w.t), ws[0].y - size * 0.72);
+const lineEnd = (ws: VWord[], size: number) => Math.max(...ws.map(w => w.b), ws[0].y + size * 0.22);
+const OCTAVE = /^\(?(8|15|22)(v[ab]|m[ab])\)?$/i;   // 8va, 15ma … belong to the notes, also in the lyrics' lettering
 /* The lines of words. A lyric line is a row of words on one baseline below a staff, in the lettering (font and size) most
    of the words between the staves have; that keeps out dynamics, tempo marks, chord symbols, page numbers and the like,
    and finds a lone "Yes!" as surely as a full line. Belonging as in lyricCuts: to the staff above; under a system's last
@@ -243,7 +248,7 @@ function heldLines(l: number, r: number, lines: VLine[], sp: number, cx: number)
    is that staff's (Dan 2026-12-25): the upper voice's words (st.lyrUp), as are words right above a system's first staff. */
 // level: the page's level lines that are no staff lines; one at the foot of the words is a held note's.
 function vectorLyrics(systems: any[][], words: VWord[], p: VPage, level: VLine[]) {
-  const letters = (s: string) => /\p{L}/u.test(s) && !/^x$/i.test(s) /* a lone x marks notes, it is not sung */, chord = /^[A-H](#|b|♯|♭)?(maj|min|m|M|dim|aug|sus|add)?[0-9]*([#b♯♭][0-9]+)?(\/[A-H][#b♯♭]?)?$/;
+  const letters = (s: string) => /\p{L}/u.test(s) && !OCTAVE.test(s) && !/^x$/i.test(s) /* a lone x marks notes, it is not sung */, chord = /^[A-H](#|b|♯|♭)?(maj|min|m|M|dim|aug|sus|add)?[0-9]*([#b♯♭][0-9]+)?(\/[A-H][#b♯♭]?)?$/;
   const gaps: { A: any; a: number; e: number; below: boolean; sys: any[] }[] = [];
   systems.forEach((sys, si) => sys.forEach((A, i) => {
     const B = sys[i + 1] || systems[si + 1]?.[0];
@@ -280,7 +285,7 @@ function vectorLyrics(systems: any[][], words: VWord[], p: VPage, level: VLine[]
     if (!first) rows[gi] = rs.filter(r => !mine.includes(r));
     B.lyrUp = mine.map(r => {
       const ws = r.filter(w => isLy(w) && !/^x$/i.test(w.s)).sort((a, b) => a.l - b.l), w = ws.filter(o => /[\p{L}\p{N}]/u.test(o.s)), pad = B.sp * 0.25;
-      return { a: Math.min(...ws.map(o => o.t)) - pad, e: Math.min(B.t - 1, Math.max(...ws.map(o => o.b)) + pad), w: w.map(o => [o.l, o.r]), text: w.map(o => o.s), words: ws };
+      return { a: lineTop(ws, size) - pad, e: Math.min(B.t - 1, lineEnd(ws, size) + pad), w: w.map(o => [o.l, o.r]), text: w.map(o => o.s), words: ws };
     });
     if (first) B.high = B.lyrUp[0].a;
   }));
@@ -292,7 +297,7 @@ function vectorLyrics(systems: any[][], words: VWord[], p: VPage, level: VLine[]
       // Another lettering (a verse in italics, a second language) only as a real line: many words across the page.
       const other = !own.length && real.length >= 5 && Math.abs(real[0].size - size) <= size * 0.2 && Math.max(...real.map(w => w.r)) - Math.min(...real.map(w => w.l)) > p.W * 0.35;
       if (!own.length && !other) continue;
-      const main1 = (other ? r.filter(w => Math.abs(w.size - real[0].size) < 1) : r.filter(w => Math.abs(w.size - size) <= size * 0.06)).sort((a, b) => a.l - b.l), t = Math.min(...main1.map(w => w.t)), b = Math.max(...main1.map(w => w.b));
+      const main1 = (other ? r.filter(w => Math.abs(w.size - real[0].size) < 1) : r.filter(w => Math.abs(w.size - size) <= size * 0.06)).filter(w => !OCTAVE.test(w.s)).sort((a, b) => a.l - b.l), lsize = other ? real[0].size : size, t = lineTop(main1, lsize), b = lineEnd(main1, lsize);
       if (g.below && t - end > sp * 6) break;   // what follows further down (copyright, page number) is not sung
       end = b;
       const w = main1.filter(o => /[\p{L}\p{N}]/u.test(o.s));
@@ -314,14 +319,14 @@ function vectorCuts(systems: any[][], ink: (VBox & { curve?: boolean })[]) {
     const a = Math.round(A.b) + 1, n = Math.round(B.t) - a, sp = (A.sp + B.sp) / 2;
     if (n < 2) return { cut: (A.b + B.t) / 2, endA: A.b, startB: B.t };
     const el = ink.filter(b => b.b > A.b + 0.5 && b.t < B.t - 0.5 && !(b.r - b.l <= sp && b.t <= A.b + sp * 0.3 && b.b >= B.t - sp * 0.3));   // a line through the whole gap: neither
-    const own = el.map(b => { const up = b.t <= A.b + sp * 0.5, dn = b.b >= B.t - sp * 0.5; return up && dn ? ((b.t + b.b) / 2 < (A.b + B.t) / 2 ? 1 : 2) : up ? 1 : dn ? 2 : 0; });
+    const own = el.map(b => { const up = b.t <= A.b + sp * 0.5, dn = b.b >= B.t - sp * 0.5; return up && dn ? ((b.t + b.b) / 2 < (A.b + B.t) / 2 ? 1 : 2) : up ? 1 : dn ? 2 : 0; }), under = A.lyr?.length ? A.lyr[A.lyr.length - 1].e : Infinity;
     const pad = sp * 0.15, touch = (p: VBox, q: VBox) => p.l <= q.r + pad && q.l <= p.r + pad && p.t <= q.b + pad && q.t <= p.b + pad;
     // Slurs and hairpins cover a wide box of mostly nothing: they get an owner but pass none on.
     const link = el.map(b => !(b.curve && b.r - b.l > sp * 3)), todo = el.map((_, i) => i).filter(i => own[i] && link[i]);
     while (todo.length) { const i = todo.pop()!; for (let j = 0; j < el.length; j++) if (!own[j] && touch(el[i], el[j])) { own[j] = own[i]; if (link[j]) todo.push(j); } }
     const hA = new Float64Array(n), hB = new Float64Array(n);
     const add = (h: Float64Array, b: VBox) => { for (let y = Math.max(0, Math.floor(b.t) - a); y <= Math.min(n - 1, Math.ceil(b.b) - a); y++) h[y] += Math.max(1, b.r - b.l); };
-    el.forEach((b, i) => add((own[i] || ((b.t + b.b) / 2 < (A.b + B.t) / 2 ? 1 : 2)) === 1 ? hA : hB, b));
+    el.forEach((b, i) => add((own[i] || (b.t > under ? 2 : (b.t + b.b) / 2 < (A.b + B.t) / 2 ? 1 : 2)) === 1 ? hA : hB, b));   // loose below the upper staff's words (8va, cresc.): the lower staff's (PDF-8)
     for (const l of A.lyr || []) add(hA, { l: 0, r: 1e4, t: l.a, b: l.e });
     for (const l of B.lyrUp || []) add(hB, { l: 0, r: 1e4, t: l.a, b: l.e });
     const run = bestCut(hA, hB); let endA = A.b, startB = B.t;
