@@ -19,30 +19,23 @@ function switchView(noRender?: boolean) {
   setMode(mode); updateLoopBtn();
   (async () => { await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); main.scrollTop = 0; letFollow(); tick(); highlight(true); restoreVState(); navSoon(); })();
 }
-// The title sheet (track, verse, offline). With full = true it is the playback sheet of the player bar's
-// voice button, used when the header is hidden (phone in landscape): it also has the views and the way out.
+// The title sheet (verses, follow the music). With full = true it is Viewing options
+// in the player bar, also for when the header is hidden (phone in landscape): it also has the views and the way out.
 function sourceSheet(full = false) { showSheet(full ? tx('Viewing options') : tx('Playback'), UI.Playback, { full }); }
 const trackSheet = () => showSheet(videoOnly() ? tx('Video') : tx('Track'), UI.TrackList, { always: true });
 const HEADPHONES = '<path d="M4 17v-4a8 8 0 0 1 16 0v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="3" y="14" width="4.5" height="7" rx="1.8" fill="currentColor"/><rect x="16.5" y="14" width="4.5" height="7" rx="1.8" fill="currentColor"/>';
 const NO_AUDIO = HEADPHONES + '<path d="M4 3l17 18" stroke="var(--surface)" stroke-width="5"/><path d="M4 3l17 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
-// Short label for the player bar's voice button: the part letter (S, A, T, B) or the start of the track name, plus the verse.
-function renderVoiceBtn() {
-  const b = $('#voiceBtn'); if (!b || !piece) return;
-  const cur = sources().find(x => x.cur), vc = verses(), vn = vc ? vc.vi.count : 1;
-  const pc = cur?.parts || [];
+// The player bar's track button: one tap to the list of tracks. The short name (S, S+A, All) is for View only's row on a phone.
+function renderTrackBtn() {
+  const tb = $('#trackBtn'); if (!tb || !piece) return;
+  const all = sources(), cur = all.find(x => x.cur), pc = cur?.parts || [];
   const name = cur ? (pc.length && pc[0] !== 'P' ? pc.map(c => c === 'F' ? tx('All') : partShort(c)).join('+').slice(0, 5) : cur.label.slice(0, 4)) : '♪';
-  const tb = $('#trackBtn'), many = !videoOnly() && sources().length > 1;
-  if (tb) {   // track button: one tap to the list of tracks
-    tb.hidden = !many;   // the short name is for View only's row on a phone
-    tb.replaceChildren(h('span', { class: 'tb-long' }, '♪ ' + (cur?.label || name)), h('span', { class: 'tb-short' }, name));
-    tb.setAttribute('aria-label', tx('Track: {track}. Change', { track: cur?.label || '' }));
-  }
-  // With the track button showing, the playback button shows the verse, or a settings icon.
-  b.textContent = many ? (vn > 1 ? 'V' + ((piece.verse || 0) % vn + 1) : '☰') : name + (vn > 1 ? ' · V' + ((piece.verse || 0) % vn + 1) : '');
-  b.setAttribute('aria-label', tx('Playback: {what}', { what: [cur?.label, vn > 1 ? tx('verse {verse}', { verse: (piece.verse || 0) % vn + 1 }) : ''].filter(Boolean).join(', ') }));
+  tb.hidden = videoOnly() || all.length < 2;
+  tb.replaceChildren(h('span', { class: 'tb-long' }, '♪ ' + (cur?.label || name)), h('span', { class: 'tb-short' }, name));
+  tb.setAttribute('aria-label', tx('Track: {track}. Change', { track: cur?.label || '' }));
 }
 function renderTracks() {
-  renderVoiceBtn();
+  renderTrackBtn();
   const btn = $('#ttlBtn'), sub = $('#pPart');
   btn.disabled = false;
   btn.setAttribute('aria-label', tx('{title}. Info, tracks and verses', { title: piece.title || tx('Untitled') }));
@@ -63,14 +56,14 @@ function applyBarSkin() {
   pc.hidden = large; pl.hidden = !large;
   if (large) {
     $('#seekRowL').append($('#speedSel'), $('#navMarks'), $('#seek'), $('#timesBox'), $('#undoIco'), $('#skinBtn'), $('#learnBtn'));
-    $('#trackGrpL').append($('#trackBtn'), $('#voiceBtn'));
+    $('#trackGrpL').append($('#trackBtn'));
     $('#transportL').append($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#recBtn'), $('#ffBtn'), $('#fwdBtn'));
     $('#loopGrpL').append($('#loopBtn'));
   } else {
     const sr = pc.querySelector('.seekrow'), cr = pc.querySelector('.ctlrow');
     sr.prepend($('#navMarks'), $('#seek')); sr.append($('#timesBox'), $('#skinBtn'), $('#learnBtn'));
     cr.prepend($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#recBtn'), $('#ffBtn'), $('#fwdBtn'), cr.querySelector('.ctlgap'));
-    cr.append($('#trackBtn'), $('#voiceBtn'), $('#speedSel'), $('#undoIco'), $('#loopBtn'));
+    cr.append($('#trackBtn'), $('#speedSel'), $('#undoIco'), $('#loopBtn'));
   }
   if (viewOn()) { $('#vAudio').after($('#trackBtn')); $('#viewRow').append($('#skinBtn'), $('#learnBtn')); }   // View only has its own row; the track (whose part lights up) and the options go along
   navMarks(); navSoon();   // the section buttons have another size and another bar to line up with

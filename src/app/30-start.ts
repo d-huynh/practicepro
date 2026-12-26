@@ -5,7 +5,6 @@ $('#backBtn').onclick = goLibrary;
 $('#newBtn').onclick = newPieceSheet;
 $('#importBtn').onclick = () => pickFile('.zip,.ppro,.json,application/zip,application/json', importFile);
 $('#ttlBtn').onclick = () => { openTr.delete('#edit'); editToolsSheet(); };   // Edit details starts folded each time
-$('#voiceBtn').onclick = () => sourceSheet(true);
 $('#skinBtn').onclick = () => sourceSheet(true);
 $('#trackBtn').onclick = () => trackSheet();
 $('#rwBtn').onclick = () => skip(-5);

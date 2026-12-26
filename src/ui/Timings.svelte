@@ -44,5 +44,6 @@
           {/if}
         {/each}</div></div>
   {/each}
+  <button class="btn" type="button" onclick={() => pickFile('.json,application/json,.zip,application/zip', importTimesSheet)}>{tx('Import timings…')}</button>
   <span class="muted small">{tx('Tracks on one timing follow the same times; editing it changes it for all of them. New audio within 1.5 s of a track’s length joins that track’s timing.')}</span>
 </Section>

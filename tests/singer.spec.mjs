@@ -996,3 +996,15 @@ test.describe('the voice picker', () => {
     expect(rows).toEqual([[true, true], [true, true], [true, true]]);
   });
 });
+test('phone in landscape: one button for Viewing options, with the way out of the song', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 }); await start(page); await openExample(page);
+  await expect(page.locator('#pieceView > header.bar')).toBeHidden(); await expect(page.locator('#dock .prog').getByRole('button', { name: /Viewing options|Playback/ })).toHaveCount(1);
+  const box = page.locator('#sheetPanel');
+  for (const view of [false, true]) {   // with the player, and in View only: the track has its own button, so it isn't in Viewing options
+    await inApp(page, `setViewOnly(${view})`);
+    await page.locator('#trackBtn').click(); await expect(box.locator('.trkpick')).not.toHaveCount(0); await inApp(page, 'closeSheet()'); await expect(box).toBeHidden();
+    await page.locator('#skinBtn').click(); await expect(box.locator('.trkpick')).toHaveCount(0);
+    for (const name of ['‹ Library', 'Info', 'Edit']) await expect(box.getByRole('button', { name, exact: true })).toBeVisible();
+    await inApp(page, 'closeSheet()'); await expect(box).toBeHidden();
+  }
+});

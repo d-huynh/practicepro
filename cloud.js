@@ -148,11 +148,11 @@ async function songState(s) {
   // started from is an update: not this device's own upload, and not an older version.
   if (isZip(s) || !navigator.onLine) return 'update';
   try {
-    const j = await fetchMap(s.key, s.v, s.k);
+    const j = await fetchMap(s.key, s.v, s.k, s.next);
     if (j.id === have.id && !PPF.newer(have, j)) {
       const v = songVers(); v[s.key] = s.v; P.ls.set('plSongs', v);
       // Same version, but its files may have moved (e.g. the playlist got a password): stream from the new ones.
-      if (have.src?.key === s.key && j.files && (JSON.stringify(have.src.files) !== JSON.stringify(j.files) || have.src.k !== s.k)) { have.src = { ...have.src, files: j.files, sizes: j.sizes, k: s.k }; await P.idb.put('pieces', have); }
+      if (have.src?.key === s.key && j.files && (JSON.stringify(have.src.files) !== JSON.stringify(j.files) || have.src.k !== j.k)) { have.src = { ...have.src, files: j.files, sizes: j.sizes, k: j.k }; await P.idb.put('pieces', have); }
       return 'ok';
     }
   } catch {}
@@ -164,11 +164,15 @@ function refOf(j, id) {
   for (const sc of [j.score, j.alt?.score]) { if (sc?.kind === 'pdf' && sc.id === id) return sc; if (sc?.kind === 'images') for (const i of sc.items) if (i.id === id) return i; }
   return {};
 }
-async function fetchMap(key, v, k) {
+// next: a run in Online storage is changing the song's key (admin.js, runRekey): either key may be the current one. j.k = the one that is.
+async function fetchMap(key, v, k, next) {
   const r = await fetch(`${base()}/${key}?v=${encodeURIComponent(v || Date.now())}`, v ? {} : { cache: 'no-store' });
   if (!r.ok) throw new Error(r.status === 404 ? tx('the piece is gone from the server') : tx('download failed ({status})', { status: r.status }));
-  const j = await C.readMap(await r.json(), k);
-  if (k) j.k = k;
+  const raw = await r.json(); let j = raw;
+  if (C.isSealed(raw)) {
+    const ks = [k, next?.k].filter(Boolean); if (!ks.length) await C.readMap(raw);   // says that it is locked
+    for (const [i, x] of ks.entries()) try { j = await C.readMap(raw, x); j.k = x; break; } catch (e) { if (i === ks.length - 1) throw e; }
+  }
   seen(key, j);
   return j;
 }
@@ -198,10 +202,11 @@ async function streamBlob(src, id) {
 async function refreshSrc(pid) {
   const p = await P.idb.get('pieces', pid), s = p?.src;
   if (!s?.files || !/\.json$/.test(s.key || '') || !navigator.onLine) return null;
-  const j = await fetchMap(s.key, null, s.k).catch(() => null);
+  const entry = saved().flatMap(x => P.ls.get('plCache.' + x.code, null)?.songs || []).find(x => x.key === s.key);   // it may have a new key by now
+  const j = await fetchMap(s.key, null, s.k, entry).catch(() => null);
   if (!j?.files || !Object.keys(s.files).some(id => j.files[id] && j.files[id] !== s.files[id])) return null;
   const now = await P.idb.get('pieces', pid); if (!now) return null;
-  now.src = { ...now.src, files: { ...s.files, ...j.files }, sizes: { ...s.sizes, ...j.sizes } };
+  now.src = { ...now.src, files: { ...s.files, ...j.files }, sizes: { ...s.sizes, ...j.sizes }, k: j.k };
   await P.idb.put('pieces', now);
   return now.src;
 }
@@ -224,7 +229,7 @@ async function download(s, onProgress, opt) {
     if (!r.ok) throw new Error(r.status === 404 ? tx('the file is gone from the server') : tx('download failed ({status})', { status: r.status }));
     id = await P.importFile(new File([await r.blob()], (s.title || 'piece') + '.zip', { type: 'application/zip' }), false, true);
   } else {
-    const j = await fetchMap(s.key, s.v, s.k);
+    const j = await fetchMap(s.key, s.v, s.k, s.next);
     // Score now; audio streams when played. Parts saved offline before are refreshed if they changed.
     const prev = j.id ? await P.idb.get('pieces', j.id) : null, had = new Set();
     if (prev) for (const t of prev.tracks || []) if (await P.idb.get('media', t.id)) had.add(P.trackLabel(t));
@@ -234,8 +239,8 @@ async function download(s, onProgress, opt) {
     id = await P.importFile(new File([JSON.stringify(map)], 'piece.json', { type: 'application/json' }), false, true, opt);
     const p = await P.idb.get('pieces', id); if (p) {
       // A copy that was kept may still use files the new version no longer lists.
-      const was = p.src?.k === s.k ? p.src : null;
-      p.src = { key: s.key, files: { ...was?.files, ...j.files }, sizes: { ...was?.sizes, ...j.sizes }, k: s.k }; await P.idb.put('pieces', p); }
+      const was = p.src?.k === k ? p.src : null;
+      p.src = { key: s.key, files: { ...was?.files, ...j.files }, sizes: { ...was?.sizes, ...j.sizes }, k }; await P.idb.put('pieces', p); }
   }
   if (/\.zip$/.test(s.key)) { const p = await P.idb.get('pieces', id); if (p) { p.src = { key: s.key }; await P.idb.put('pieces', p); } }
   const v = songVers(); v[s.key] = s.v; P.ls.set('plSongs', v);
@@ -268,7 +273,7 @@ const trackFiles = (tracks, sizes) => P.byVoice(tracks || []).map(t => { const i
 async function songManifest(s) {
   if (isZip(s)) return null;
   try {
-    const j = await fetchMap(s.key, s.v, s.k);
+    const j = await fetchMap(s.key, s.v, s.k, s.next);
     return { tracks: trackFiles(j.tracks, j.sizes), score: scoreIds(j).reduce((a, id) => a + (j.sizes?.[id] || 0), 0) };
   } catch {
     const tracks = P.byVoice((s.tracks || []).map(t => ({ id: t.id, label: t.label ? P.trackLabel(t) : '', codes: P.trackParts({ parts: t.parts, label: t.label, name: '' }), ids: [t.id], bytes: t.size || 0 })), x => x.codes);
