@@ -133,6 +133,26 @@ function showPtLyrics(pg: HTMLElement, i: number | undefined, sy: StaffSystem, c
       ...secs.slice(1).map(x => h('span', { class: 'lydiv', style: `left:${at(x.a)}` }))));
   }
 }
+// Where a point sits in the words can be moved by hand (Dan 2026-12-26, PDF-10): q.lx = [[y, x], …], one for each line
+// moved. y = the middle of that line, x = the new spot (page fractions). It counts for the box it was set in, so it
+// outlives a new detection, but not a point moved further than to the next word or to another system.
+const lxHolds = (q: Point, page: number, pt: number[], sc = piece?.score) => q.page === page && Math.abs(q.pt[0] - pt[0]) <= 0.04 && systemAt(sc, page, q.pt[1], q.pt[0]) === systemAt(sc, page, pt[1], pt[0]);
+function lxLine(sy: StaffSystem, c: Crop, [y, x]: number[]) {
+  let best = null, bd = Infinity;
+  for (const { l } of lyAll(sy)) {
+    const dy = Math.abs(lyMid(l) - y); if (dy > l.h * 0.6) continue;
+    const [a, b] = lySpan(l, c), d = Math.max(0, a - x, x - b) + dy; if (d < bd) { bd = d; best = l; }
+  }
+  return best;
+}
+const lxOf = (q: Point | undefined, sy: StaffSystem, l: WordLine, c: Crop) => q?.lx?.find(e => lxLine(sy, c, e) === l)?.[1];
+// The spot on a line of words for a point at x: set by hand, else the start of the word there; none = the point's own x.
+const lyricX = (q: Point | undefined, sy: StaffSystem, l: WordLine, c: Crop, x: number): number | null => lxOf(q, sy, l, c) ?? wordAt(l.w, x)?.[0] ?? null;
+// A handle that would sit under the point's number stands left of it, with a line to its triangle.
+function clearOfNumber(pg: HTMLElement, x: number, l: WordLine, pt: number[]) {
+  const dx = (x - pt[0]) * pg.offsetWidth, dy = (lyMid(l) + lyRise(l, x) - pt[1]) * pg.offsetHeight;
+  return Math.abs(dy) < 30 && dx > -17 && dx < 48 ? `;--far:max(0px, ${((x - pt[0]) * 100).toFixed(2)}% + 19px)` : '';
+}
 // The preview markers of one point: the middle of each sung staff's lines at its x, and the triangle on each line of text.
 function ghostsFor(pg: HTMLElement, i: number, page: number, pt: number[], sy: StaffSystem, cls: string) {
   const sung = sy.staves.filter((s: Staff) => s.p), list = sung.length ? sung : sy.staves;
@@ -142,11 +162,13 @@ function ghostsFor(pg: HTMLElement, i: number, page: number, pt: number[], sy: S
     const l = staffLines(s, pt[0]), y = (l[0] + l[1]) / 2;
     pg.append(h('span', { class: 'ptghost' + cls, 'data-q': i, 'data-p': s.p || 'acc', 'data-v': s.p && !cls ? staffVoices(s) : '', title: tx('Where point {n} sits on each staff in practice', { n: i + 1 }), style: `left:${pt[0] * 100}%;top:${y * 100}%` }));
   }
-  const c = cropOf(piece.score, page);
-  for (const { l } of lyAll(sy)) {
+  const c = cropOf(piece.score, page), q = points()[i], held = q && lxHolds(q, page, pt) ? q : undefined;
+  for (const [j, { l }] of lyAll(sy).entries()) {
     const [a, b] = lyReach(l, c); if (pt[0] < a - 0.02 || pt[0] > b + 0.01) continue;
-    const wd = wordAt(l.w, pt[0]);
-    pg.append(h('span', { class: 'ptghost lytri' + cls, 'data-q': i, 'aria-hidden': 'true', style: `left:${(wd ? wd[0] : pt[0]) * 100}%;top:${(l.y + l.h / 2 + lyRise(l, wd ? wd[0] : pt[0])) * 100}%` }));
+    const x = lyricX(held, sy, l, c, pt[0]) ?? pt[0], place = `left:${x * 100}%;top:${(l.y + l.h / 2 + lyRise(l, x)) * 100}%`;
+    // The selected point's triangles have a handle, to move them sideways.
+    pg.append(cls ? h('span', { class: 'ptghost lytri' + cls, 'data-q': i, 'aria-hidden': 'true', style: place })
+      : h('button', { type: 'button', class: 'ptghost lytri lxgrip', 'data-q': i, 'data-l': j, 'aria-label': tx('Lyrics position of point {n}', { n: i + 1 }), title: tx('Drag left or right to move the lyrics position'), style: place + clearOfNumber(pg, x, l, pt) }));
   }
 }
 // Edit points, "All points" on (remembered on this device): every point shows its preview, fainter than the selected one's.
@@ -164,10 +186,12 @@ function showAllGhosts(pts: Point[]) {
 // current point is in view and gets a thin highlight. Spots with no staves, or no staff for the part, follow as before.
 const staffFollowOn = () => ls.get('staffFollow') && mode === 'practice';
 function curStaff(cur: Anchor, sc: Score | null | undefined) { return staffFollowOn() ? singerStaff(cur, sc) : null; }
+// The point an anchor belongs to: by its id, else the one at its spot.
+const pointOf = (a: Anchor, pts: Point[]) => (a.pid && pts.find(x => x.id === a.pid)) || pts.find(x => x.page === a.page && Math.abs(x.pt[0] - a.pt![0]) < 0.005 && Math.abs(x.pt[1] - a.pt![1]) < 0.005);
 function singerStaff(cur: Anchor, sc: Score | null | undefined) {
   if (!cur?.pt || cur.page == null || !sc || sc.kind === 'lyrics') return null;
   const pts = sc.points || [];
-  const q: any = (cur.pid && pts.find(x => x.id === cur.pid)) || pts.find(x => x.page === cur.page && Math.abs(x.pt[0] - cur.pt![0]) < 0.005 && Math.abs(x.pt[1] - cur.pt![1]) < 0.005) || cur;
+  const q: any = pointOf(cur, pts) || cur;
   const part = practicePart(); return staffBand(q, part, sc, practiceDiv(part));
 }
 // The verse's line of words: its band, and a small triangle pointing at the current point's spot on it.
@@ -303,6 +327,7 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
   if (!cur?.pt || cur.page == null || !sc || sc.kind === 'lyrics' || (mode !== 'practice' && !who)) return [];
   const sy = systemAt(sc, cur.page, cur.pt[1], cur.pt[0]); if (!sy) return [];
   const x0 = cur.pt[0], c = cropOf(sc, cur.page), mix = who ? who.mix : fullMix(), part = who ? who.part : mix ? '' : practicePart(), div = practiceDiv(part), full = sysParts(sy) || 'SATB';
+  const own = pointOf(cur, sc.points || []), held = own && lxHolds(own, cur.page, cur.pt, sc) ? own : undefined;
   const all = lyAll(sy), sings = (s: { ps: Parts; vs?: string[]; auto?: boolean }) => overlaps(s.ps || full, part || full) && !otherHalf(s);
   // Words set by hand for the other half of a divided voice (S2, for a Soprano 1).
   const otherHalf = (s: { ps: Parts; vs?: string[]; auto?: boolean }) => { if (s.auto || !part || !/^[12]$/.test(div)) return false; const l = lineCodes(s).filter(c => c[0] === part); return l.length > 0 && l.every(c => /^.[12]$/.test(c) && c[1] !== div); };
@@ -353,9 +378,9 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
   const band = (hit: any, x: number, ahead: boolean) => {
     const l = hit.l, at = secAt(hit, x, ahead ? 0 : 0.02), sec = sings(at) ? at : { a: lySpan(l, c)[0], b: lySpan(l, c)[1] };
     // Generously taller than the detected line (its soft edges fade out), so tall letters and descenders sit inside.
-    // The triangle points at the word the point sits over (detected words), else at the point itself.
-    const near = wordAt(l.w, x), [a, b] = lySpan(l, c), part1 = l.sp?.length || l.x0 != null || l.x1 != null;
-    const pad = l.h * 0.55; return { top: l.y - pad, bottom: l.y + l.h + pad, x: near ? near[0] : null, ahead, sk: l.sk, ...(part1 && { l: Math.max(a, sec.a), r: Math.min(b, sec.b) }) };
+    // The triangle points at the spot set by hand, else at the word the point sits over (detected words), else at the point itself.
+    const near = ahead ? null : lyricX(held, sy, l, c, x), [a, b] = lySpan(l, c), part1 = l.sp?.length || l.x0 != null || l.x1 != null;
+    const pad = l.h * 0.55; return { top: l.y - pad, bottom: l.y + l.h + pad, x: near, ahead, sk: l.sk, ...(part1 && { l: Math.max(a, sec.a), r: Math.min(b, sec.b) }) };
   };
   const now = linesAt(x0), out = now.map(o => band(o, x0, false));
   if (!who && ls.get('lyrSystem')) {
