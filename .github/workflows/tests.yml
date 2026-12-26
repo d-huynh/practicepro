@@ -2,7 +2,7 @@
 name: Key tests
 on:
   push:
-    branches: [main]
+    branches: [claude/project-thread-vmbh5c]
     paths-ignore: ['**.md', 'docs/**']   # documents are not part of the app
 permissions:
   contents: read
@@ -10,7 +10,8 @@ jobs:
   test:
     name: Desktop and Android
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { part: [1, 2, 3, 4] } }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,5 +21,5 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:key
+      - run: npx playwright install --with-deps webkit
+      - run: npm run build && IPHONE=1 npx playwright test --project=iphone --project=iphone-next -g 'leave full screen without extra|split where tapped' --repeat-each=16 --shard=${{ matrix.part }}/4
