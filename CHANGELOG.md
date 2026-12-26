@@ -15,6 +15,7 @@ The newest changes are on top.
 **Changed**
 
 - **Continuous view** leaves you more freedom. There is some space between the systems, and the one being sung stands in the middle of the screen. If it is wider than the screen, it starts a little away from the edge. Drag the music anywhere, also past the edges. The view remembers the height where you put your staff and your zoom, and the bottom line of your staff in every next system comes to that same height. You can also zoom out further. Tap the percentage to go back to the middle.
+- **Full screen** in practice: one tap leaves it, with a new button beside the others on the music. Drag these buttons anywhere if they cover the notes; they stay where you put them.
 - For editors: **Detect** no longer takes the notes of a staff it missed for words. Detect a song again to remove such boxes.
 
 ## December 25, 2026

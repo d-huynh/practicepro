@@ -18,7 +18,8 @@ test('only the music from the start; a tap on the score jumps and leaves them aw
   await page.locator('#lnPlay').click(); expect(await inApp(page, 'audio.paused')).toBe(true); await expect(dock(page)).toBeHidden();
   await page.locator('#lnCtl').click(); await expect(dock(page)).toBeVisible();
   await expect(dock(page)).toBeHidden({ timeout: 9000 });
-  await page.locator('#lnCtl').click(); await page.locator('#lnExit').click();
+  // One tap leaves.
+  await page.locator('#lnExit').click();
   expect(await full(page)).toBe(false); await expect(dock(page)).toBeVisible(); await expect(page.locator('#learnBar')).toBeHidden();
 });
 test('the sections show as chosen: buttons in a row, the list, or both', async ({ page }) => {
@@ -35,6 +36,26 @@ test('the sections show as chosen: buttons in a row, the list, or both', async (
   await page.locator('#lnMap').click(); await expect(map).toHaveCount(0); await expect(dock(page)).toBeHidden();
   await chosen(false, false); await expect(page.locator('#lnMap')).toBeHidden();
   await chosen(true, false); await inApp(page, 'setLearn(false)'); await expect(tabs).toBeVisible(); await expect(page.locator('#seek')).toBeVisible();
+});
+test('the buttons can be dragged off the notes and stay there', async ({ page }) => {
+  await start(page); await openExample(page); await page.locator('#learnBtn').click();
+  const bar = page.locator('#learnBar'), size = page.viewportSize(), box = () => bar.boundingBox();
+  const drag = async (sel, x, y) => { const b = await page.locator(sel).boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.mouse.move(x, y, { steps: 6 }); await page.mouse.up(); };
+  // From the leave and play buttons: only moves them.
+  await drag('#lnExit', size.width / 2 + 40, 200); expect(await full(page)).toBe(true);
+  const a = await box(); expect(a.y).toBeGreaterThan(150); expect(a.y).toBeLessThan(220);
+  await drag('#lnPlay', 0, 0); expect(await inApp(page, 'audio.paused')).toBe(true);
+  const b = await box(); expect(b.x).toBeCloseTo(8, 0); expect(b.y).toBeCloseTo(8, 0);
+  await page.locator('#lnPlay').click(); expect(await inApp(page, 'audio.paused')).toBe(false); await page.locator('#lnPlay').click();
+  // They keep clear of the header and the player, and go back afterwards.
+  await page.locator('#lnCtl').click(); const head = await page.locator('#pieceView > header.bar').boundingBox();
+  await expect.poll(async () => (await box()).y).toBeGreaterThanOrEqual(head.y + head.height);
+  await page.locator('#lnCtl').click(); await expect.poll(async () => (await box()).y).toBeCloseTo(8, 0);
+  await page.locator('#lnExit').click(); expect(await full(page)).toBe(false);
+  await page.reload(); await page.waitForFunction(() => window.PPBoot?.started()); await openExample(page); await page.locator('#learnBtn').click();
+  const c = await box(); expect(c.x).toBeCloseTo(8, 0); expect(c.y).toBeCloseTo(8, 0);
+  await page.setViewportSize({ width: size.width, height: size.height - 150 }); await drag('#lnCtl', size.width, size.height);
+  const d = await box(); expect(d.x + d.width).toBeLessThanOrEqual(size.width); expect(d.y + d.height).toBeLessThanOrEqual(size.height - 150);
 });
 test('Back, Escape, Edit and the library leave full screen without extra steps', async ({ page }) => {
   await start(page); await openExample(page);
