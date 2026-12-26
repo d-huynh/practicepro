@@ -69,12 +69,12 @@ stamp(site, SHELL);
 cpSync('example.zip', join(next, 'demo-song.zip'));   // the app's service worker would keep a file named example.zip
 for (const f of ['icons', 'vendor', 'themes.css', 'app.css', 'config.js']) cpSync(f, join(next, f), { recursive: true });
 // Both kinds of quotes: taking the types away turns '…' into "…".
-const own = s => s.replace(/(['"`](?:k:)?)pp\./g, '$1pn.').replace(/(['"`])pp-\1/g, '$1pn-$1').replace(/indexedDB\.open\((['"`])practicepro\1/g, 'indexedDB.open($1practicenxt$1')
+const own = s => s.replace(/(['"`](?:k:)?)pp\./g, '$1pn.').replace(/(['"`])pp-\1/g, '$1pn-$1').replace(/indexedDB\.open\((['"`])practicepro(-keys)?\1/g, 'indexedDB.open($1practicenxt$2$1')
   .replace(/(['"`])admin\.html/g, '$1#').replace(/location\.replace\((['"`])#\1\)/g, 'void 0')
   .replace(/example(\\?)\.zip/g, 'demo-song$1.zip');   // no online storage page here
 function put(f, s) {
   s = own(s);
-  for (const bad of [/(localStorage|sessionStorage)[^\n]{0,40}['"`]pp\./, /caches[^\n]{0,40}['"`]pp-/, /indexedDB\s*\.\s*open\(\s*['"`]practicepro['"`]/, /['"`]admin\.html/]) if (bad.test(s)) fail(`next/${f} would use the app's storage: ${bad}`);
+  for (const bad of [/(localStorage|sessionStorage)[^\n]{0,40}['"`]pp\./, /caches[^\n]{0,40}['"`]pp-/, /indexedDB\s*\.\s*open\(\s*['"`]practicepro(-keys)?['"`]/, /['"`]admin\.html/]) if (bad.test(s)) fail(`next/${f} would use the app's storage: ${bad}`);
   writeFileSync(join(next, f), s);
 }
 if (!/indexedDB\.open\((['"`])practicenxt\1/.test(own(app))) fail('next/app.js does not open the preview version\'s own database');

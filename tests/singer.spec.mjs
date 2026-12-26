@@ -596,6 +596,51 @@ test.describe('playlists', () => {
     await pw.fill('secret'); await pw.press('Enter');
     await expect(page.locator('.lib-inner').first()).toContainText('Online song');
   });
+  // The stored keys as a script on the page sees them.
+  const keysOf = page => page.evaluate(async () => {
+    const all = await new Promise(ok => { const r = indexedDB.open(location.pathname.includes('/next/') ? 'practicenxt-keys' : 'practicepro-keys', 1); r.onupgradeneeded = () => r.result.createObjectStore('keys', { keyPath: 'id' });
+      r.onsuccess = () => { const q = r.result.transaction('keys').objectStore('keys').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; });
+    const text = [localStorage, sessionStorage].flatMap(s => Object.keys(s).filter(k => /^p[pn]\.plKey/.test(k)));
+    return { text, stored: await Promise.all(all.map(async k => ({ code: k.code, visit: !!k.visit, salt: !!k.salt, readable: await crypto.subtle.exportKey('raw', k.key).then(() => true, () => false) }))) };
+  });
+  // Reads the playlist online again. A key that doesn't fit would ask for the password.
+  const opens = async (page, o) => {
+    const n = o.asked.length; await page.goto('about:blank'); await page.goto('./#pl=' + CODE);
+    await expect.poll(() => o.asked.length).toBeGreaterThan(n); await expect(page.locator('.lib-inner').first()).toContainText('Online song'); await expect(page.locator('input[type=password]')).toHaveCount(0);
+  };
+  const oldKey = (page, o, where, salt = true) => page.evaluate(async ([env, code, where, salt]) => { const key = await PPF.crypt.passKey('secret', env.lock.salt, env.lock.iter);
+    window[where].setItem((location.pathname.includes('/next/') ? 'pn' : 'pp') + '.plKey.' + code, JSON.stringify(salt ? { salt: env.lock.salt, key } : { key })); return key; }, [o.pl, CODE, where, salt]);
+  for (const [where, salt] of [['localStorage', true], ['localStorage', false], ['sessionStorage', true]]) test(`a password saved as text (${where}${salt ? '' : ', from a link'}) is moved, and nobody is asked again`, { tag: '@key' }, async ({ page }) => {
+    await start(page); const o = await online(page, 'secret'); await oldKey(page, o, where, salt);
+    await opens(page, o);
+    await expect.poll(() => keysOf(page)).toEqual({ text: [], stored: [{ code: CODE, visit: where === 'sessionStorage', salt: true, readable: false }] });
+    await opens(page, o);
+  });
+  test('when a saved password can’t be moved, the readable copy stays and works', { tag: '@key' }, async ({ page }) => {
+    await start(page); const o = await online(page, 'secret'); await oldKey(page, o, 'localStorage');
+    await page.addInitScript(() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (v) { if (this.name === 'keys' && !sessionStorage.getItem('works')) throw new Error('no room'); return put.call(this, v); }; });
+    await opens(page, o); await opens(page, o);
+    const k = await keysOf(page); expect(k.text).toHaveLength(1); expect(k.stored).toEqual([]);
+    // It moves the next time it can.
+    await page.evaluate(() => sessionStorage.setItem('works', '1')); await opens(page, o);
+    await expect.poll(async () => (await keysOf(page)).text).toEqual([]); await opens(page, o);
+  });
+  test('a stored password that turns out not to work is not trusted', async ({ page }) => {
+    await start(page); const o = await online(page, 'secret'); await oldKey(page, o, 'localStorage');
+    // The browser stores something, but not this key.
+    await page.evaluate(async () => { window.__bad = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['decrypt']); const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (v) { return put.call(this, this.name === 'keys' ? { ...v, key: window.__bad } : v); }; await PPF.keys.tidy(); });
+    const k = await keysOf(page); expect(k.text).toHaveLength(1); expect(k.stored).toEqual([]);
+    await opens(page, o);
+  });
+  test('a password typed in is remembered on the device, or for this visit only', async ({ page, context }) => {
+    await start(page); const o = await online(page, 'secret'), type = async (p, keep) => { const pw = p.locator('input[type=password]').first(); await pw.fill('secret'); if (keep) await p.locator('#plPwKeep').check(); await pw.press('Enter'); await expect(pw).toHaveCount(0); await expect(p.locator('.lib-inner').first()).toContainText('Online song'); };
+    await page.goto('about:blank'); await page.goto('./#pl=' + CODE); await type(page, false);
+    expect((await keysOf(page)).text).toEqual([]); await opens(page, o);   // the same tab
+    const other = await context.newPage(); await other.goto('./#pl=' + CODE); await type(other, true);   // a new one asks
+    await opens(other, o); const third = await context.newPage(); await opens(third, o); await opens(page, o);
+    expect((await keysOf(page)).stored.map(k => k.visit).sort()).toEqual([false, true]);
+    await third.evaluate(c => PPF.keys.forget(c), CODE); expect((await keysOf(page)).stored.map(k => k.visit)).toEqual([true]);
+  });
 });
 
 // Changes the downloaded song on the device. old: a copy from before versions had names.

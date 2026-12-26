@@ -765,21 +765,46 @@ async function uploadLocalSheet(id) {
   const all = new Map((await P.idb.all('pieces')).map(p => [p.id, p]));
   const ids = pl.songs.filter(x => all.has(x) && !all.get(x).demo), gone = pl.songs.length - ids.length;
   const again = pl.code && plCache.some(p => p.code === pl.code) ? pl.code : null;
+  let ent = again ? plCache.find(p => p.code === again) : null;   // the playlist online, once it is made
+  if (ent?.sealed) return openLockedSheet(again, () => uploadLocalSheet(id));
   const f = again ? null : codeFields(pl.title, codeName(pl.title));
   const boxes = new Map(ids.map(x => [x, newNames(all.get(x))]));
-  const go = P.h('button', { class: 'btn primary' }, txn('Upload {n} songs', ids.length));
-  go.onclick = async () => {
-    const title = again ? pl.title : f.title(); if (!title) { P.toast(tx('Give the playlist a name.')); return; }
+  // Password and encryption, chosen before anything goes online. A password set in a first try that stopped halfway stays.
+  const protect = P.h('input', { type: 'checkbox', id: 'lpProtect' }); protect.checked = !!ent?.lock;
+  const pw = P.h('input', { type: 'password', id: 'plPw1', name: 'password', autocomplete: 'new-password' }), pw2 = P.h('input', { type: 'password', id: 'plPw2', autocomplete: 'new-password' });
+  const err = P.h('p', { class: 'small', style: 'color:var(--danger);margin:0', role: 'alert' }), user = PPF.pw.hiddenUser('');
+  const rows = ids.map(x => {
+    const p = all.get(x), key = p.pub?.key || p.src?.key, was = key && ent?.lock && ent.j.songs.find(s => s.key === key), n = key ? othersWith(key, again).length : 0;
+    return { id: x.replace(/[^a-z0-9]/gi, ''), pid: x, title: p.title || tx('Untitled'), on: was ? !!was.k : true, note: n ? txn('Also in {n} other playlists', n) : null };
+  });
+  const want = x => protect.checked ? rows.find(r => r.pid === x).on : undefined;   // no password: each song keeps its setting
+  const go = P.h('button', { class: 'btn primary', type: 'submit' });
+  const pwBox = P.h('div', { class: 'pwform' },
+    P.h('div', { class: 'field' }, P.h('label', { for: 'plPw1' }, tx('Password')), pw), P.h('div', { class: 'field' }, P.h('label', { for: 'plPw2' }, tx('Password again')), pw2),
+    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('There is no way to recover the password, but you can always set a new one on the playlist’s page.')));
+  const encBox = P.h('div', { class: 'pwform' }, P.h('span', { class: 'lbl2' }, tx('Encrypt these songs')),
+    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('Encrypted songs download in full before they play. Untick songs that don’t need protection, such as public-domain pieces: they stream right away, and anyone who once got a file’s address can download it without the password.')), encList(rows, () => paint()));
+  function paint() {
+    protect.disabled = !!ent?.lock; pwBox.hidden = !protect.checked || !!ent?.lock; encBox.hidden = !protect.checked || !rows.length;
+    go.textContent = txn('Upload {n} songs', ids.length) + (protect.checked && rows.length ? ' · ' + txn('{n} songs encrypted', rows.filter(r => r.on).length) : '');
+  }
+  protect.onchange = () => { err.textContent = ''; paint(); if (protect.checked) pw.focus(); };
+  paint();
+  const run = async () => {
+    const title = f ? f.title() : pl.title; if (!title) { P.toast(tx('Give the playlist a name.')); return; }
+    const setPw = protect.checked && !ent?.lock;
+    err.textContent = setPw ? pwError(pw.value, pw2.value) : ''; if (err.textContent) return pw.focus();
+    if (protect.checked && !sharedOk(ids.map(x => all.get(x)), want, ent?.code)) return;
     const done = busy(go, tx('Creating…'));
-    let code = again;
     try {
-      if (!code) {
-        code = f.code();
-        const j = { title, songs: [] }; await savePl(code, j); plCache.push({ code, j });
-        const l = ls.get('localPls', []), x = l.find(y => y.id === id); if (x) { x.code = code; x.title = title; ls.set('localPls', l); }
-      }
-      const ent = plCache.find(p => p.code === code);
-      await addPieces(code, ids, () => undefined, t => { go.textContent = t; }, x => namesOf(boxes.get(x)));
+      const lock = setPw ? await newLock(pw.value) : ent?.lock || null;
+      if (!ent) {
+        const e = { code: f.code(), j: { title, songs: [] }, lock }; await savePl(e.code, e.j, lock); plCache.push(ent = e);
+        const l = ls.get('localPls', []), x = l.find(y => y.id === id); if (x) { x.code = e.code; x.title = title; ls.set('localPls', l); }
+      } else if (setPw) { await savePl(ent.code, ent.j, lock); ent.lock = lock; }
+      const code = ent.code; ent.j.title = title;
+      if (setPw) { await setPlKey(code, lock); await appKey(code, lock); user.value = code; await PPF.pw.store(code, pw.value, title + ' · ' + pretty(code)); }
+      await addPieces(code, ids, want, t => { go.textContent = t; }, x => namesOf(boxes.get(x)));
       // Notes for its songs become notes on the playlist's entries.
       const notes = ls.get('localPls', []).find(x => x.id === id)?.notes || {};
       for (const [pid, text] of Object.entries(notes)) {
@@ -789,12 +814,12 @@ async function uploadLocalSheet(id) {
       await savePl(code, ent.j);
       // The app now shows it as a shared playlist (same place, same folded state); the local one is gone.
       const saved = ls.get('playlists', []).filter(x => x.code !== code); saved.unshift({ code, title: ent.j.title, used: Date.now() }); ls.set('playlists', saved);
-      ls.set('plCache.' + code, { ...ent.j, _code: code, _at: Date.now() });
+      ls.set('plCache.' + code, { ...ent.j, _code: code, _lock: ent.lock ? true : undefined, _at: Date.now() });
       const open = ls.get('plOpen', []); if (open.includes('local:' + id)) ls.set('plOpen', [...open.filter(x => x !== 'local:' + id), code]);
       ls.set('localPls', ls.get('localPls', []).filter(x => x.id !== id));
-      P.toast(skippedLocked.length ? lockedNote(skippedLocked.length) : tx('Uploaded. Copy the link to share it.'), skippedLocked.length ? 9000 : 5000);
+      P.toast(skippedLocked.length ? lockedNote(skippedLocked.length) : ent.lock ? tx('Uploaded. Send your singers the link and, separately, the password.') : tx('Uploaded. Copy the link to share it.'), skippedLocked.length ? 9000 : 5000);
       history.replaceState({ a: 'pl', code, d: navD() }, ''); editPl(code);
-    } catch (e) { P.toast(e.message, 6000); done(); go.textContent = tx('Try again'); }
+    } catch (e) { P.toast(e.message, 6000); done(); paint(); go.textContent = tx('Try again'); }
   };
   P.openSheet(tx('Upload playlist'),
     P.h('p', { class: 'muted', style: 'margin:0' }, tx('Made on this device. Uploading gives it a code, so singers can open it.')),
@@ -803,8 +828,9 @@ async function uploadLocalSheet(id) {
     ids.length ? P.h('div', { class: 'alist' }, ids.map((x, i) => { const p = all.get(x); return P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', { text: (i + 1) + '. ' + (p.title || tx('Untitled')) }), p.pub ? P.h('span', { class: 'muted' }, tx('Already uploaded')) : null, boxes.get(x)?.el)); }))
       : P.h('p', { class: 'muted', style: 'margin:0' }, tx('No pieces yet.')),
     gone ? P.h('p', { class: 'muted small', style: 'margin:0' }, txn('{n} songs are no longer on this device and are left out.', gone)) : null,
-    go,
-    P.h('p', { class: 'muted small', style: 'margin:0' }, tx('You can add a password afterwards on the playlist’s page.')),
+    PPF.pw.form([user,
+      P.h('label', { class: 'opt', for: 'lpProtect', style: 'cursor:pointer' }, P.h('div', null, P.h('b', null, tx('Protect with a password')), P.h('span', { class: 'muted' }, tx('The playlist is encrypted in this browser before it is uploaded. Singers need the code and this password; the app asks for it once.'))), protect),
+      pwBox, encBox, err, go], run),
     P.h('button', { class: 'linkbtn', type: 'button', onclick: adminSheet }, tx('‹ All playlists')));
   if (f) setTimeout(f.focus, 50);
 }
@@ -904,14 +930,19 @@ async function setPassword(code, pw, onStep, want = new Map()) {
       await setSongEnc(code, s, on, null, code);   // this playlist is saved once, below, already locked
     }
     onStep?.(tx('Encrypting the playlist…'));
-    if (pw !== true) { const salt = C.newSalt(); ent.lock = { salt, iter: C.ITER, key: await C.passKey(pw, salt) }; }
+    if (pw !== true) ent.lock = await newLock(pw);
   } else ent.lock = null;
   await savePl(code, j);
   await setPlKey(code, ent.lock);
   // The app in this tab opens it without asking (key kept for this visit only), and shows the new list.
-  try { if (ent.lock) sessionStorage.setItem('pp.plKey.' + code, JSON.stringify({ salt: ent.lock.salt, key: ent.lock.key })); else { sessionStorage.removeItem('pp.plKey.' + code); localStorage.removeItem('pp.plKey.' + code); } } catch {}
+  await appKey(code, ent.lock);
   if (P.ls.get('plCache.' + code, null)) P.ls.set('plCache.' + code, { ...j, _code: code, _lock: ent.lock ? true : undefined });
 }
+// The app's key for a playlist whose password was set here. A key it already has for this password stays as it is ("Remember").
+async function appKey(code, lock) { if (!lock) await PPF.keys.forget(code); else if ((await PPF.keys.get(code, lock.salt))?.salt !== lock.salt) await PPF.keys.set(code, lock, false); }
+const newLock = async pw => { const salt = C.newSalt(); return { salt, iter: C.ITER, key: await C.passKey(pw, salt) }; };
+// What is wrong with a new password typed twice, or ''.
+const pwError = (a, b) => a.length < 6 ? tx('Choose a password of at least 6 characters.') : a !== b ? tx('The two passwords don’t match.') : '';
 function passwordSheet(code) {
   const ent = plCache.find(p => p.code === code); if (!ent) return adminSheet();
   const j = ent.j, had = !!ent.lock;
@@ -926,8 +957,7 @@ function passwordSheet(code) {
   const label = () => { const n = rows.filter(r => r.on).length; go.textContent = (had ? tx('Save') : tx('Protect with this password')) + (rows.length ? ' · ' + txn('{n} songs encrypted', n) : ''); };
   const run = async () => {
     const keep = had && !pw.value && !pw2.value;
-    if (!keep && pw.value.length < 6) { err.textContent = tx('Choose a password of at least 6 characters.'); return; }
-    if (!keep && pw.value !== pw2.value) { err.textContent = tx('The two passwords don’t match.'); return; }
+    const bad = keep ? '' : pwError(pw.value, pw2.value); if (bad) { err.textContent = bad; return; }
     const shared = sharedChanges(code, rows);
     if (shared.length && !confirm(txn('{n} of these songs are also in other playlists. The change applies there too.', shared.length))) return;
     err.textContent = ''; go.disabled = true;
@@ -958,7 +988,7 @@ function passwordSheet(code) {
   setTimeout(() => pw.focus(), 50);
 }
 // A protected playlist this browser has no key for yet (made in another browser): ask for its password once.
-function openLockedSheet(code) {
+function openLockedSheet(code, then = () => editPl(code)) {
   const ent = plCache.find(p => p.code === code); if (!ent?.sealed) return editPl(code);
   const pw = P.h('input', { type: 'password', id: 'plPwO', name: 'password', autocomplete: 'current-password' });
   const err = P.h('p', { class: 'small', style: 'color:var(--danger);margin:0', role: 'alert' });
@@ -972,7 +1002,7 @@ function openLockedSheet(code) {
       await setPlKey(code, ent.lock);
       await PPF.pw.store(code, pw.value, ent.j.title ? ent.j.title + ' · ' + pretty(code) : pretty(code));
       go.textContent = tx('Checking the songs…');
-      await catchUp(code, ent.j).catch(() => {}); editPl(code);
+      await catchUp(code, ent.j).catch(() => {}); then();
     } catch (e) { err.textContent = e.wrongKey ? tx('Wrong password.') : e.message; done(); pw.select(); }
   };
   P.openSheet(tx('Locked playlist'), P.h('p', { class: 'muted', style: 'margin:0' }, tx('Code {pretty}', { pretty: pretty(code) }) + '. ' + tx('This playlist has a password that this browser doesn’t know yet.')),
@@ -1176,6 +1206,11 @@ function onlineRow(code, ent) {
 
 // Uploads pieces from this device into a playlist (j.songs, in this order); the caller saves the playlist.
 // want(id): encrypt it (protected playlists), else undefined. label(text): progress. names(id): chosen file names.
+// Songs that are in other playlists too, where the choice to encrypt them would change: asks first. false = not now.
+function sharedOk(pieces, want, code) {
+  const n = pieces.filter(p => { const key = p.pub?.key || p.src?.key, e = key && othersWith(key, code)[0]?.j.songs.find(s => s.key === key); return e && !!e.k !== want(p.id); }).length;
+  return !n || confirm(txn('{n} of these songs are also in other playlists. The change applies there too.', n));
+}
 async function addPieces(code, ids, want, label, names) {
   const ent = plCache.find(p => p.code === code), j = ent.j;
   let k = 0;
@@ -1229,11 +1264,7 @@ async function addSheet(code) {
   go.onclick = async () => {
     const want = id => ent.lock ? encRows.get(id)?.on !== false : undefined;
     // Pieces already uploaded whose setting would change in other playlists too.
-    if (ent.lock) {
-      let n = 0;
-      for (const id of picks) { const p = pieces.find(x => x.id === id), key = p?.pub?.key || p?.src?.key, e = key && plCache.flatMap(x => x.j.songs || []).find(s => s.key === key); if (e && !!e.k !== want(id)) n++; }
-      if (n && !confirm(txn('{n} of these songs are also in other playlists. The change applies there too.', n))) return;
-    }
+    if (ent.lock && !sharedOk(pieces.filter(p => picks.has(p.id)), want)) return;
     go.disabled = true;
     try {
       await addPieces(code, [...picks], want, t => { go.textContent = t; }, id => namesOf(boxes.get(id)));

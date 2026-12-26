@@ -21,6 +21,7 @@ test('the preview version leaves the current app alone', async ({ page }) => {
     await PP.idb.put('media', { id: 'm1', name: 'a.mp3', type: 'audio/mpeg', size: 3, added: 1, blob: new Blob(['abc']) });
     await PP.idb.put('media', { id: 'unused', name: 'b.mp3', type: 'audio/mpeg', size: 3, added: 1, blob: new Blob(['xyz']) });   // startup cleaning would delete this one
     await PP.idb.put('pieces', s); PP.ls.set('myPart', 'T'); PP.ls.set('r2', { bucket: 'b', enc: { ct: 'x' } });
+    await PPF.keys.set('choir', { salt: 's', key: PPF.crypt.newKey() }, true);
     await navigator.serviceWorker.ready;
   }, song({ tracks: [{ id: 'm1', name: 'a.mp3', type: 'audio/mpeg', durationMs: 1000 }] }));
   const before = await everything(page);
@@ -38,11 +39,12 @@ test('the preview version leaves the current app alone', async ({ page }) => {
   await page.getByRole('button', { name: /^Copy 1 song/ }).click();
   await expect(page.locator('#pieceList')).toContainText('Test song');
   await ready(page);
-  const copied = await page.evaluate(async () => ({ p: await PP.idb.get('pieces', 'test-song'), m: await (await PP.idb.get('media', 'm1')).blob.text(), part: PP.ls.get('myPart', ''), r2: PP.ls.get('r2', null) }));
-  expect(copied).toEqual({ p: before.pieces.find(p => p.id === 'test-song'), m: 'abc', part: 'T', r2: null });
+  const copied = await page.evaluate(async () => ({ p: await PP.idb.get('pieces', 'test-song'), m: await (await PP.idb.get('media', 'm1')).blob.text(), part: PP.ls.get('myPart', ''), r2: PP.ls.get('r2', null), password: !!(await PPF.keys.get('choir', 's'))?.key }));
+  expect(copied).toEqual({ password: true, p: before.pieces.find(p => p.id === 'test-song'), m: 'abc', part: 'T', r2: null });
   // Changes and removals here stay here.
-  await page.evaluate(async () => { await PP.idb.del('pieces', 'test-song'); await PP.sweepOrphans(); PP.ls.set('myPart', 'B'); });
+  await page.evaluate(async () => { await PP.idb.del('pieces', 'test-song'); await PP.sweepOrphans(); PP.ls.set('myPart', 'B'); await PPF.keys.forget('choir'); });
   expect(await everything(page)).toEqual(before);
+  await page.goto(LIVE); await ready(page); expect(await page.evaluate(async () => !!(await PPF.keys.get('choir', 's')))).toBe(true);
 });
 
 test('opening the preview version first does not break the current app', { tag: '@key' }, async ({ page }) => {
