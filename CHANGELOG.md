@@ -21,6 +21,8 @@ The newest changes are on top.
 
 **Changed**
 
+- For editors: **Align pages** (**Page** › **Crop**) now straightens tilted pages first, and the first system stands equally high on every page. Points, staves and lyrics boxes you already have move along. It also leaves a little space beside the music.
+- For editors: when you crop by hand, choose whether it counts for all pages, from this page on, or only for this page. A new button shows the pages side by side, so you can check that they line up.
 - The app opens faster the first time, and updates are smaller.
 - Long PDFs and scans need much less memory: only the pages near the one you see are drawn, and the next two are ready ahead.
 - **Viewing options** in a song is now called **Display options**.

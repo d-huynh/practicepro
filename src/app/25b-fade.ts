@@ -105,11 +105,13 @@ function pictureOf(box: HTMLElement, pages: HTMLElement[]) {
   const el = h('div', { class: 'fadesnap', 'aria-hidden': 'true', style: `left:${m.left - o.left}px;top:${m.top - o.top}px;width:${box.clientWidth}px;height:${box.clientHeight}px` });
   for (const p of pages) {
     const src = p.querySelector<HTMLCanvasElement | HTMLImageElement>('canvas, img'), r = p.getBoundingClientRect(), c = (p.closest('.pclip') || p).getBoundingClientRect(); if (!src || ('dataset' in src && src.tagName === 'CANVAS' && !src.dataset.done)) continue;
-    const g = src.getBoundingClientRect(), x0 = Math.max(g.left, c.left, m.left), y0 = Math.max(g.top, c.top, m.top), w = Math.min(g.right, c.right, m.left + box.clientWidth) - x0, t = Math.min(g.bottom, c.bottom, m.top + box.clientHeight) - y0;
+    const turn = src.tagName === 'IMG' ? +(p.dataset.turn || 0) : 0, g = turn ? r : src.getBoundingClientRect(), x0 = Math.max(g.left, c.left, m.left), y0 = Math.max(g.top, c.top, m.top), w = Math.min(g.right, c.right, m.left + box.clientWidth) - x0, t = Math.min(g.bottom, c.bottom, m.top + box.clientHeight) - y0;
     if (!(w > 0 && t > 0)) continue;
     const k = ('naturalWidth' in src ? src.naturalWidth : src.width) / g.width, cv = h('canvas', { style: `position:absolute;left:${x0 - r.left}px;top:${y0 - r.top}px;width:${w}px;height:${t}px` });
     cv.width = Math.round(w * dpr); cv.height = Math.round(t * dpr);
-    cv.getContext('2d')!.drawImage(src, (x0 - g.left) * k, (y0 - g.top) * k, w * k, t * k, 0, 0, cv.width, cv.height);
+    const cx = cv.getContext('2d')!;
+    if (turn) { cx.scale(cv.width / w, cv.height / t); cx.translate(g.left - x0, g.top - y0); cx.transform(...turnMatrix(turn, g.width / 2, g.height / 2)!); cx.drawImage(src, 0, 0, g.width, g.height); }   // a photo turned to stand straight
+    else cx.drawImage(src, (x0 - g.left) * k, (y0 - g.top) * k, w * k, t * k, 0, 0, cv.width, cv.height);
     el.append(h('div', { class: 'page', style: `left:${r.left - m.left}px;top:${r.top - m.top}px;width:${r.width}px;height:${r.height}px` }, cv));
   }
   host.append(el); return el;

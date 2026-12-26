@@ -44,7 +44,7 @@ async function renderScore() {
 async function drawPdfPages(tok: number) {
   if (!pdfDoc) return;
   placeLySel(); if (barTimesOn()) renderBarTimes();   // their size goes with the page's
-  await drawPages(main, pdfDoc, Math.max(300, scoreEl.clientWidth || main.clientWidth), () => tok === renderToken, () => highlight(true));
+  await drawPages(main, pdfDoc, Math.max(300, sideOn() ? sideWidth() : scoreEl.clientWidth || main.clientWidth), () => tok === renderToken, () => highlight(true));
 }
 let pdfjsPromise: Promise<void> | null;
 const pdfjsUrl = (f: string) => new URL(PDFJS + f, document.baseURI).href;

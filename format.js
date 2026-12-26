@@ -4,7 +4,8 @@
 const getVideos = p => p ? (p.videos || (p.video ? [p.video] : [])) : [];
 // Page margins of a score: crop = { l, r, t?, b? } (fractions of the page width / height) for
 // every page, pageCrop = { page: { … } } for pages with their own. The app shows whole pages; margins guide follow-along.
-// cut = { page: { l, r, t, b, a, s? } }: what shows of a cropped page, and where its staves are (src/app/21a-crop.ts).
+// cut = { page: { l, r, t, b, a, s?, v?, rot? } }: what shows of a cropped page, where its staves are and how far it is turned
+// to stand straight; points and systems are places on the turned page (src/app/21a-crop.ts).
 // Staff layout per page (systems of staves), see app.js migrateStaves; it travels with the margins, and so do
 // lockedPages = { page: 1 }: pages kept out of staff detection.
 const cropOut = sc => ({ crop: sc.crop || undefined, cut: sc.cut && Object.keys(sc.cut).length ? sc.cut : undefined, pageCrop: sc.pageCrop && Object.keys(sc.pageCrop).length ? sc.pageCrop : undefined, systems: sc.systems && Object.keys(sc.systems).length ? sc.systems : undefined, lockedPages: sc.lockedPages && Object.keys(sc.lockedPages).length ? sc.lockedPages : undefined });

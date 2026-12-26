@@ -15,13 +15,14 @@ const isPua = (s: string) => { const c = s.codePointAt(0) || 0; return c >= 0xe0
 const LEGAL = /©|\(c\)|copyright|rights reserved|\bInc\b|\b(19|20)\d\d\b/i;
 
 // Everything drawn on a page, in pixels of the page at 1600 wide: follows the PDF's drawing commands as pdf.js lists them.
-async function readVectors(page: any): Promise<VPage> {
+async function readVectors(page: any, turn = 0): Promise<VPage> {
   const vp1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: 1600 / vp1.width }), O = window.pdfjsLib.OPS;
   const ol = await page.getOperatorList(), out: VPage = { W: Math.round(vp.width), H: Math.round(vp.height), hs: [], vs: [], boxes: [], glyphs: [], picture: 0 };
   const mul = (m: number[], n: number[]) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
   const at = (m: number[], x: number, y: number) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
   const scaleOf = (m: number[]) => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
-  let g: any = { m: vp.transform, lw: 1, fill: true, stroke: true, fa: 1, sa: 1, font: null, size: 0, cs: 0, ws: 0, hz: 1, lead: 0, rise: 0, tr: 0 };
+  const turned = turnMatrix(turn, out.W / 2, out.H / 2);
+  let g: any = { m: turned ? mul(turned, vp.transform) : vp.transform, lw: 1, fill: true, stroke: true, fa: 1, sa: 1, font: null, size: 0, cs: 0, ws: 0, hz: 1, lead: 0, rise: 0, tr: 0 };
   const stack: any[] = [];
   let obj = 0;   // counts the pieces of text placed on their own
   let tm = [1, 0, 0, 1, 0, 0], x = 0, y = 0, lx = 0, ly = 0;
@@ -378,10 +379,10 @@ interface VectorFound { systems: any[][]; words: VWord[]; dashes: VBox[]; W: num
 const vecCache = new Map<string, VectorFound>();
 async function vectorOf(n: number): Promise<VectorFound> {
   const e = pdfDoc?.find((t: any) => +t.pg.dataset.p === n); if (!e) return { systems: [], words: [], dashes: [], W: 0, H: 0, picture: true, pdf: false };
-  const c = cropOf(piece.score, n), k = [piece.id, e.key, n, c.l, c.r].join(':'), old = vecCache.get(k); if (old) return old;
+  const c = cropOf(piece.score, n), turn = turnOf(piece.score, n), k = [piece.id, e.key, n, c.l, c.r, turn].join(':'), old = vecCache.get(k); if (old) return old;
   let v: VectorFound = { systems: [], words: [], dashes: [], W: 0, H: 0, picture: false, pdf: true };
   // A PDF whose drawing can't be read still has its picture.
-  try { const page = await e.doc.getPage(e.n); holdPage(page); const p = await readVectors(page); v = { ...vectorSystems(p, c.l * p.W, c.r * p.W), W: p.W, H: p.H, picture: p.picture > 0.5, pdf: true }; } catch (err) { console.warn('vector detection', err); }
+  try { const page = await e.doc.getPage(e.n); holdPage(page); const p = await readVectors(page, turn); v = { ...vectorSystems(p, c.l * p.W, c.r * p.W), W: p.W, H: p.H, picture: p.picture > 0.5, pdf: true }; } catch (err) { console.warn('vector detection', err); }
   vecCache.set(k, v); return v;
 }
 /* One result out of both: the PDF's own data first, the picture for what it lacks (Dan 2026-12-24). Per system:

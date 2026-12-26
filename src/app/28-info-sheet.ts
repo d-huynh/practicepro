@@ -234,7 +234,7 @@ async function replaceScoreFile(i: number, f: any) {
   if (sc.kind === 'pdf') { const pts0 = sc.points, cr0 = sc.crop, pc0 = sc.pageCrop, sy0 = sc.systems, cut0 = sc.cut; const old = sc.id; Object.keys(sc).forEach(k => delete sc[k]); Object.assign(sc, { kind: 'images', items: [{ id: old }], points: pts0 }, cr0 ? { crop: cr0 } : {}, pc0 ? { pageCrop: pc0 } : {}, sy0 ? { systems: sy0 } : {}, cut0 ? { cut: cut0 } : {}); }
   const it: any = sc.items![i], oldId = it.id;
   // The crops of its pages fitted the old file only.
-  if (sc.cut) { const n0 = pageCount({ ...sc, items: sc.items.slice(0, i) }), n1 = n0 + (isPdfFile(it) ? it.pages || 1 : 1); for (const k of Object.keys(sc.cut)) if (+k >= n0 && +k < n1) delete sc.cut[k]; if (!Object.keys(sc.cut).length) delete sc.cut; }
+  if (sc.cut) { const n0 = pageCount({ ...sc, items: sc.items.slice(0, i) }), n1 = n0 + (isPdfFile(it) ? it.pages || 1 : 1); for (const k of Object.keys(sc.cut)) if (+k >= n0 && +k < n1) { const c = sc.cut[k]; if (c.rot) { turnPage(sc, +k, -c.rot, c.a); turnTimes(piece, +k, -c.rot, c.a); } delete sc.cut[k]; } if (!Object.keys(sc.cut).length) delete sc.cut; }
   Object.assign(it, { id: m.id, name: m.name, type: m.type }); delete it.pages;
   if (isPdfFile(it)) try { it.pages = await pdfPageCount(m.blob); } catch {}
   vCache = null; await savePiece(true); closeSheet(); if (oldId !== m.id) await gcMedia([oldId]);

@@ -58,7 +58,7 @@ async function buildLine(root: HTMLElement, sc: Score, box: HTMLElement, alive: 
     if (!alive()) return false;
     const c = cropOf(sc, n), s = cutOf(sc, n) ? 1 / cutView(sc, n, false).w : 1;
     const add = (x: Pick<Strip, 'l' | 'r' | 't' | 'b'>, sys: StaffSystem[]) => {
-      const pg = h('div', { class: 'page', 'data-p': n }), clip = h('div', { class: 'pclip strip' }, pg);
+      const pg = h('div', { class: 'page', 'data-p': n, ...(turnOf(sc, n) && { 'data-turn': turnOf(sc, n) }) }), clip = h('div', { class: 'pclip strip' }, pg);
       if (img) pg.append(img.cloneNode()); else if (!pdf) pg.append(...[...src.childNodes].map(e => e.cloneNode(true)));
       Object.assign(clip.dataset, { cl: x.l, cr: x.r, ct: x.t, cb: x.b });
       strips.push({ n, pg, clip, sys, ...x, a, s, at: 0, w: 0, whole: !sys.length, pdf: pdf ? { doc: pdf.doc, n: pdf.n } : null });
@@ -109,7 +109,7 @@ function sizeLine(root: HTMLElement) {
     s.at = at; s.w = (s.r - s.l) * s.s; at += s.w + LINE_GAP;
     const top = s.whole ? -s.t * s.a * s.s : l.up - base.get(s)! * s.a * s.s;
     s.clip.style.cssText = `--w:${s.w.toFixed(5)}`;
-    s.pg.style.cssText = `left:${pc(-s.l / (s.r - s.l))};width:${pc(1 / (s.r - s.l))};top:${pc(top / H)};aspect-ratio:1 / ${s.a.toFixed(5)};--cp:inset(${pc(s.t)} 0 ${pc(1 - s.b)} 0)`;
+    s.pg.style.cssText = `left:${pc(-s.l / (s.r - s.l))};width:${pc(1 / (s.r - s.l))};top:${pc(top / H)};aspect-ratio:1 / ${s.a.toFixed(5)};--cp:inset(${pc(s.t)} 0 ${pc(1 - s.b)} 0)` + turnCss(turnOf(l.sc, s.n), { l: 0, r: 1, t: s.t, b: s.b }, s.a);
   }
   const cw = l.box.clientWidth, ch = l.box.clientHeight, lw = Math.min(ch * 0.98 / H, cw * 2.5); if (!(lw > 0)) return;
   const first = !l.lw; Object.assign(l, { lw, cw, ch, px: Math.round(cw * 0.9), py: Math.round(ch * 0.9) });
@@ -167,7 +167,7 @@ async function drawLine(root: HTMLElement) {
         const page = await s.pdf!.doc.getPage(s.pdf!.n), scale = pw / page.getViewport({ scale: 1 }).width;
         cv.width = Math.max(1, Math.round(pw * (s.r - s.l))); cv.height = Math.max(1, Math.round(pw * s.a * (s.b - s.t)));
         cv.style.cssText = `left:${s.l * 100}%;top:${s.t * 100}%;width:${(s.r - s.l) * 100}%;height:${(s.b - s.t) * 100}%`;
-        l.job = renderPage(page, cv, page.getViewport({ scale, offsetX: -s.l * pw, offsetY: -s.t * pw * s.a })); await (l.job as any).promise;
+        l.job = renderPage(page, cv, page.getViewport({ scale, offsetX: -s.l * pw, offsetY: -s.t * pw * s.a }), undefined, turnMatrix(turnOf(l.sc, s.n), (0.5 - s.l) * pw, (0.5 - s.t) * pw * s.a)); await (l.job as any).promise;
       } catch { freeCanvas(cv); no.add(s); continue; } finally { l.job = null; }   // the PDF was closed meanwhile, or the page can't be drawn
       if (lines.get(root) !== l) return freeCanvas(cv);
       const old = s.pg.querySelector('canvas'); freeCanvas(old); old?.remove(); cv.dataset.done = '1'; s.pg.prepend(cv);

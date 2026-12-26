@@ -101,7 +101,7 @@ async function pageGray(n: number) {
   }
   const w = cv.width, hh = cv.height, px = cv.getContext('2d')!.getImageData(0, 0, w, hh).data, gray = new Uint8Array(w * hh); freeCanvas(cv);
   for (let i = 0, j = 0; j < gray.length; i += 4, j++) gray[j] = px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11;
-  return { gray, w, h: hh };
+  const g = { gray, w, h: hh }, turn = turnOf(piece.score, n); return turn ? turnedGray(g, turn) : g;
 }
 // Detection settings, strict to loose. "Try again" on a page steps through them: looser settings find faint,
 // thin or slightly bent staff lines (scans), at the risk of taking other lines for staves. They only add systems.
@@ -693,8 +693,9 @@ async function systemsOf(n: number, level = 0) {
   return V.systems.length ? { ...r, systems: combineSystems(V, r.systems).map(f => f.sys) } : r;
 }
 let grayKeep: any = null;   // the last page read, for "Try again"
+const grayKey = (n: number, c: Crop) => [piece.id, n, c.l, c.r, turnOf(piece.score, n)].join(':');
 async function imageSystemsOf(n: number, level = 0) {
-  const c = cropOf(piece.score, n), pk = piece.id + ':' + n + ':' + c.l + ':' + c.r, key = pk + ':' + level;
+  const c = cropOf(piece.score, n), pk = grayKey(n, c), key = pk + ':' + level;
   if (sysCache.has(key)) return sysCache.get(key);
   const g = grayKeep?.k === pk ? grayKeep.g : await pageGray(n); if (!g) return null;
   grayKeep = { k: pk, g };

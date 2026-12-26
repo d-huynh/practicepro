@@ -29,14 +29,15 @@ function freeHeld() {
   const own = piece ? allScoreIds(piece) : []; for (const id of [...pdfDocs.keys()]) if (!own.includes(id)) dropPdfDoc(id);
 }
 // Every drawing of a page goes through here. The caller may cancel() it.
-function renderPage(page: any, cv: HTMLCanvasElement, viewport: any, cx = cv.getContext('2d')) {
-  holdPage(page); const job = page.render({ canvasContext: cx, viewport });
+// turn: how the page is turned to stand straight (turnMatrix).
+function renderPage(page: any, cv: HTMLCanvasElement, viewport: any, cx = cv.getContext('2d'), turn?: number[] | null) {
+  holdPage(page); const job = page.render({ canvasContext: cx, viewport, ...(turn && { transform: turn }) });
   return { cancel: () => job.cancel(), promise: job.promise.finally(holdSoon) as Promise<void> };
 }
 
 /* Which pages */
 const pageWidth = (t: PdfPage, width: number) => Math.min(2400, Math.round(width * Math.min(2, window.devicePixelRatio || 1) * (+(t.pg.parentNode as HTMLElement)?.style.getPropertyValue('--cs') || 1)));
-const isDrawn = (t: PdfPage, width: number) => { const cv = t.pg.querySelector('canvas'); return !!cv?.dataset.done && cv.width === pageWidth(t, width); };
+const isDrawn = (t: PdfPage, width: number) => { const cv = t.pg.querySelector('canvas'); return !!cv?.dataset.done && cv.width === pageWidth(t, width) && (cv.dataset.turn || '') === (t.pg.dataset.turn || ''); };
 // The page the music goes to after the one it is on, and the page where a loop starts again.
 function pagesSoon(box: HTMLElement) {
   if (mode !== 'practice') return [];
@@ -48,7 +49,7 @@ function pagesSoon(box: HTMLElement) {
 // now: pages to draw before anything else; draw: all pages to draw, in this order; keep: pages that may keep their picture.
 function nearPages(box: HTMLElement, v: PageView) {
   const b = box.getBoundingClientRect(); if (!b.height || !b.width) return null;
-  const off = v.todo.map(t => { const r = clipOf(t.pg).getBoundingClientRect(); return Math.max(r.top - b.bottom, b.top - r.bottom, 0); });
+  const off = v.todo.map(t => { const r = clipOf(t.pg).getBoundingClientRect(); return Math.max(r.top - b.bottom, b.top - r.bottom, ...(t.pg.closest('.side') ? [r.left - b.right, b.left - r.right] : []), 0); });
   const least = Math.min(...off), seen = v.todo.filter((_, i) => off[i] <= least), first = v.todo.indexOf(seen[0]), last = v.todo.indexOf(seen.at(-1)!);
   const aim = v.todo.findIndex(t => t.pg === v.aim), at = (i: number) => i >= 0 && v.todo[i] ? [v.todo[i]] : [], range = (from: number, to: number) => v.todo.slice(Math.max(0, from), to + 1);
   const now = [...seen, ...at(aim)], soon = pagesSoon(box).flatMap(n => v.todo.filter(t => +t.pg.dataset.p! === n));
@@ -77,11 +78,12 @@ async function drawNear(box: HTMLElement, v: PageView, onFirst?: () => void) {
   } finally { v.busy = false; }
 }
 async function drawPage(v: PageView, t: PdfPage) {
-  const me = v.now = { t, job: null as any }, cv = h('canvas'), w = pageWidth(t, v.width);
+  const me = v.now = { t, job: null as any }, cv = h('canvas'), w = pageWidth(t, v.width), turn = t.pg.dataset.turn || '';
   try {
     t.page = await t.doc.getPage(t.n); if (!v.alive()) return;
     cv.width = w; cv.height = Math.round(w * t.size[1] / t.size[0]); cv.style.aspectRatio = t.size.join(' / ');
-    me.job = renderPage(t.page, cv, t.page.getViewport({ scale: w / t.size[0] })); await me.job.promise;
+    if (turn) cv.dataset.turn = turn;
+    me.job = renderPage(t.page, cv, t.page.getViewport({ scale: w / t.size[0] }), undefined, turnMatrix(+turn, cv.width / 2, cv.height / 2)); await me.job.promise;
   } catch (e: any) {
     freeCanvas(cv); if (e?.name !== 'RenderingCancelledException' && v.alive()) { t.bad = true; console.warn('page ' + t.n, e); } return;
   } finally { v.now = null; }

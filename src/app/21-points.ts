@@ -145,10 +145,12 @@ function renderMargins() {
   scoreEl.querySelectorAll('.pclip').forEach((clip: HTMLDivElement) => { const pg = clip.querySelector<HTMLElement>('.page'); if (pg) setClip(clip, cropOf(sc, +(pg as HTMLElement).dataset.p!)); });
   if (scoreEl.classList.contains('pages')) {
     const comp = scoreEl === compEl, box = comp ? compMain : main, ft = fitOf(sc); let cut = false, fit = false;
+    if (!comp) syncSide();
     keepPageSpot(box, scoreEl, () => cut = applyCut(scoreEl, sc, cutMode()));
     fit = applyFit(scoreEl, box, cutMode() ? 1 : ft.f, ft.l, comp ? compZoom : zoom);
     if (cut || fit) { if (comp) { if (compPdf) drawCompPdf(++compToken); } else if (pdfDoc) drawPdfPages(++renderToken); }
   }
+  if (mode === 'crop') renderAlignLines();
   if (mode === 'crop' && !cropShow) scoreEl.querySelectorAll('.page').forEach((pg: HTMLElement) => renderCropPage(pg, +pg.dataset.p!));
   if (mode !== 'margins') return;
   scoreEl.querySelectorAll('.page').forEach((pg: HTMLElement) => {
@@ -187,6 +189,7 @@ scoreEl.addEventListener('pointermove', (e: UiEvent) => {
   if (sd === 'l') d.c.l = Math.min(x, d.c.r - 0.1); else if (sd === 'r') d.c.r = Math.max(x, d.c.l + 0.1);
   else if (sd === 't') d.c.t = Math.min(y, d.c.b - 0.1); else if (sd === 'b') d.c.b = Math.max(y, d.c.t + 0.1);
   d.moved = true;
+  if (sd === 'v') { d.c.v = y; d.hd.style.top = y * 100 + '%'; return; }
   if (sd === 's0' || sd === 's1') {   // Crop: where the staves start or end; a page with only short systems moves as a whole
     const s = d.c.s; if (sd === 's1') s[1] = Math.max(x, s[0] + 0.1); else if (s[2]) { s[1] = r3(s[1] + x - s[0]); s[0] = x; } else s[0] = Math.min(x, s[1] - 0.1);
     d.hd.style.left = s[+sd[1]] * 100 + '%'; return;
@@ -198,7 +201,7 @@ scoreEl.addEventListener('pointermove', (e: UiEvent) => {
 const mgDrop = (e: UiEvent) => {
   const d = mgDrag; if (!d || e.pointerId !== d.id) return;
   mgDrag = null; d.hd.classList.remove('dragging'); ptDragEnd = Date.now();
-  if (d.moved) mode === 'crop' ? setCut(d.n, d.c) : setPageCrop(d.n, d.c);
+  if (d.moved) mode === 'crop' ? setCut(d.n, d.c, d.side) : setPageCrop(d.n, d.c);
 };
 scoreEl.addEventListener('pointerup', mgDrop); scoreEl.addEventListener('pointercancel', mgDrop);
 $('#ctxMarginsBtn').onclick = () => { staffEdit = false; setMode('margins'); };

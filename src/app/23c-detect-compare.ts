@@ -4,7 +4,7 @@
 type CompareView = DetectSource | 'final';
 interface PageCompare { W: number; H: number; vector: any[][]; image: any[][]; final: FinalSystem[]; words: number; picture: boolean; pdf: boolean }
 let cmpView: CompareView | null = null, cmpPages = new Map<string, Promise<PageCompare | null>>();
-const cmpKey = (n: number) => { const c = cropOf(piece.score, n); return piece.id + ':' + n + ':' + c.l + ':' + c.r; };
+const cmpKey = (n: number) => grayKey(n, cropOf(piece.score, n));
 async function comparePage(n: number): Promise<PageCompare | null> {
   const img = await imageSystemsOf(n); if (!img) return null;
   const V = await vectorOf(n);

@@ -416,7 +416,7 @@ function pageInView() {
   const box = main.getBoundingClientRect(), mid = (box.top + box.bottom) / 2;
   let best = null, bv = -1;
   for (const pg of scoreEl.querySelectorAll('.page')) {
-    const r = pg.getBoundingClientRect(), q = clipOf(pg).getBoundingClientRect(), v = Math.min(q.bottom, box.bottom) - Math.max(q.top, box.top);
+    const r = pg.getBoundingClientRect(), q = clipOf(pg).getBoundingClientRect(), v = sideOn() ? Math.round((Math.min(q.right, box.right) - Math.max(q.left, box.left)) / q.width * 50) : Math.min(q.bottom, box.bottom) - Math.max(q.top, box.top);   // side by side: the first one that shows whole
     if (v > bv) { bv = v; best = { n: +pg.dataset.p, y: Math.min(0.9, Math.max(0.1, (mid - r.top) / r.height)) }; }
   }
   return best;
@@ -748,7 +748,7 @@ function applySug(sg: any) {
 }
 // The page in grey as Detect reads it, with g.straight: the same page straightened. X0, X1: its margins in pixels.
 async function straightGray(n: number) {
-  const c = cropOf(piece.score, n), pk = piece.id + ':' + n + ':' + c.l + ':' + c.r;
+  const c = cropOf(piece.score, n), pk = grayKey(n, c);
   const g = grayKeep?.k === pk ? grayKeep.g : await pageGray(n); if (!g) return null;
   grayKeep = { k: pk, g };
   const X0 = Math.round(c.l * g.w), X1 = Math.round(c.r * g.w);

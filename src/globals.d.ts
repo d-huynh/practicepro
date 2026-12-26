@@ -106,7 +106,8 @@ interface Crop { l: number; r: number; t?: number; b?: number }
 interface Band { page: number; top: number; bottom: number; lines?: number[] }
 
 /** The part of a page that shows (sc.cut, src/app/21a-crop.ts); a = page height / width, s = where its staves start and end. */
-interface PageCut { l: number; r: number; t: number; b: number; a: number; s?: number[] }
+/** What shows of a page (21a-crop.ts). v: the height that lines up across the pages; rot: degrees it is turned clockwise. */
+interface PageCut { l: number; r: number; t: number; b: number; a: number; s?: number[]; v?: number; rot?: number }
 
 interface FileRef { id: string; name?: string; type?: string; durationMs?: number; pages?: number }
 interface Score extends Partial<FileRef> {

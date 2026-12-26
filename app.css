@@ -228,6 +228,13 @@ button.ttl:hover { background: var(--raise); }
    may stand in the free space beside it. --vt/--vr/--vb: how much is hidden at the top, right and bottom. */
 .pclip.cut > .page { position: absolute; overflow: visible; background: none; }
 .pclip.cut > .page > :is(canvas, img) { clip-path: var(--cp); }
+/* A photo turned to stand straight (sc.cut.rot); PDF pages are drawn turned. --cpi: --cp for the turned picture. */
+.page[data-turn] > img { rotate: var(--rot, 0deg); }
+.pclip:is(.cut, .strip) > .page[data-turn] > img { clip-path: var(--cpi); }
+/* Crop › Side by side: the pages in a row. --sw: width of a page at 100%, --drop: how far it is moved down, in widths. */
+.pages.side { flex-direction: row; align-items: flex-start; width: max-content; margin: 0; gap: 6px; padding: 8px; }
+.pages.side > .pclip { width: calc(var(--sw) * var(--zoom, 1)); margin-top: calc(var(--sw) * var(--zoom, 1) * var(--drop, 0)); }
+.calign { position: absolute; left: -100%; right: -100%; border-top: 1.5px solid var(--accent); margin-top: -1px; opacity: .8; pointer-events: none; z-index: 2; }
 /* One long line (25c-line.ts): the systems side by side. --lw: width of the first page at 100%, --h: height of the line and
    --w: width of a system, both in widths of that page. */
 .pages.oneline, #compMain .pages.oneline { flex-direction: row; align-items: flex-start; gap: calc(var(--lw) * var(--zoom, 1) * var(--gap)); width: max-content; margin: 0; padding: var(--py) var(--px); }
@@ -285,6 +292,16 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 /* Crop: a dashed line where the staves start and end, with a grip near the top, clear of the crop's own handles. */
 .cguide { position: absolute; top: 0; bottom: 0; width: 0; padding: 0; border: 0; border-left: 2px dashed var(--accent); margin-left: -1px; background: none; touch-action: none; cursor: ew-resize; z-index: 4; pointer-events: none; }
 .cguide::after { content: ""; position: absolute; top: 20%; left: -17px; width: 32px; height: 32px; box-sizing: border-box; border: 9px solid transparent; border-radius: 50%; background: var(--accent) padding-box; pointer-events: auto; }
+.cguide.level { left: 0; right: 0; bottom: auto; width: auto; height: 0; border-left: 0; border-top: 2px dashed var(--accent); margin: -1px 0 0; cursor: ns-resize; }
+.cguide.level::after { top: -17px; left: 75%; }
+#cropCtx .tsp { flex: 0; } #crOffBtn { margin-left: auto; }
+/* Side by side the pages are small, and so are the grips. */
+.side .mhandle::after { width: 11px; height: 34px; margin-top: -17px; }
+.side .mhandle:is([data-side="t"], [data-side="b"])::after { width: 34px; height: 11px; margin: 0 0 0 -17px; }
+.side .mhandle { width: 26px; } .side .mhandle[data-side="r"] { margin-left: -26px; }
+.side .mhandle:is([data-side="t"], [data-side="b"]) { width: auto; height: 26px; } .side .mhandle[data-side="b"] { margin-top: -26px; }
+@media (max-width: 420px) { #cropRow { gap: 3px; } #crShowBtn .tl { display: none; } #cropCtx { gap: 3px; } #crScope { gap: 3px; } #crScope .btn { padding: 2px 6px; font-size: .78rem; } }
+@media (max-width: 385px) { :root:lang(uk) #crScope .btn { padding: 2px 3px; font-size: .71rem; } }
 /* Voice staves of the selected point (Edit › Systems): one band per staff; label drags/changes voice, bottom edge resizes. */
 /* The band itself lets taps through (they add points); its label, ✕ and grip take them. Points stay on top. */
 /* The band itself is .staff::before: on a tilted scan it leans (--lean), while the label and handles stay above the text boxes. */

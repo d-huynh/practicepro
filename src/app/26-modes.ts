@@ -2,7 +2,7 @@
 const HINTS: any = {
   lyrics: { practice: '', sync: tx('Tap ● to record times. Type [ at the start of a line for parts and sections. Enter = new line, Shift+Enter or | = soft break, @- = no score point.'), breaks: tx('Tap a word to start a new segment there. Tap again to remove.') },
   pages: { practice: '', sync: tx('Tap the page where you are looking as it plays, or add Points first.'), breaks: '', points: '', margins: tx('Drag the handles to set the margins. Follow-along won’t scroll past them; the whole page still shows. Page 1 sets them for every page; other pages can have their own.'),
-    crop: tx('Align pages lines up the staves of all pages and hides ugly edges. Drag the handles to change what a page shows, and the dashed lines to where its staves start and end.') },
+    crop: tx('Align pages straightens the pages, lines up their staves and hides ugly edges. Drag the handles to change what the pages picked above show, and the dashed lines to where the music of a page starts and ends.') },
 };
 // Older "[Men]" / "[Women]" tags become "[T+B]" / "[S+A]" when the lyrics are edited (same meaning).
 function renameOldPartTags() {
