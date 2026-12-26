@@ -1218,19 +1218,27 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 .learn.ctls .learnbar, .learn.lntabs .learnbar { bottom: calc(var(--dock-h, 0px) + 10px); }
 .learn.ctls .learnbar { background: var(--surface); }
 .lnbtn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 48px; height: 48px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--ink); touch-action: manipulation; white-space: nowrap; }
-.lnbtn[hidden], .learn.ctls .lnbtn.ctloff, .learn:not(.ctls) .lnexit { display: none; }
+.lnbtn[hidden], .learn.ctls .lnbtn.ctloff { display: none; }
 .lnbtn:active, .lnbtn[aria-expanded="true"] { background: var(--raise); }
 .lnbtn[aria-pressed="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 #lnCtl[aria-expanded="true"], #lnCtl:active { --lnbg: var(--raise); }   /* the gap between its two overlapping symbols */
 .lnplay { background: var(--accent); color: var(--accent-ink); }
 .lnplay:active { background: var(--accent); }
 .lnplay svg { width: 24px; height: 24px; }
-.lnexit { padding: 0 16px 0 12px; font: 700 .85rem var(--f-ui); }
 /* Phone in landscape: a column in the left corner, where a system has its clefs, not its notes. */
 @media (orientation: landscape) and (max-height: 520px) {
   .learnbar { flex-direction: column; left: max(8px, env(safe-area-inset-left, 0px)); transform: none; }
-  .lnexit { padding: 0; } .lnexit span { display: none; }
 }
+/* Moved by the singer: --lnx, --lny = where in the free space (0 to 1), --lnh = its height. It keeps clear of the header and the player.
+   The scroll margins only hand the distances to the edges to learnDrag. */
+.learnbar, .learnbar .lnbtn { touch-action: none; }
+.learnbar { --lnt: max(8px, env(safe-area-inset-top, 0px)); --lnr: max(8px, env(safe-area-inset-right, 0px)); --lnb: max(8px, env(safe-area-inset-bottom, 0px)); --lnl: max(8px, env(safe-area-inset-left, 0px)); scroll-margin: var(--lnt) var(--lnr) var(--lnb) var(--lnl); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#pieceView .learnbar.moved { left: calc(var(--lnl) + var(--lnx) * (100% - var(--lnl) - var(--lnr))); transform: translateX(calc(var(--lnx) * -100%)); bottom: auto;
+  top: max(var(--lnhead, 0px) + 8px, min(var(--lnt) + var(--lny) * (100% - var(--lnt) - var(--lnb) - var(--lnh)), 100% - var(--lnfoot, 0px) - 8px - var(--lnh))); }
+.learn.ctls .learnbar { --lnhead: var(--head-h, 0px); }
+.learn.ctls .learnbar, .learn.lntabs .learnbar { --lnfoot: var(--dock-h, 0px); }
+.learnbar.dragging { cursor: grabbing; box-shadow: 0 6px 22px rgba(0,0,0,.34); }
+.learnbar.dragging .lnbtn { pointer-events: none; }
 /* Messages sit above those buttons. */
 body:has(#pieceView.learn:not(.ctls, .lntabs):not([hidden])) #toast { --dock-h: 60px; }
 body:has(#pieceView.learn:is(.ctls, .lntabs):not([hidden])) #toast { margin-bottom: 60px; }
