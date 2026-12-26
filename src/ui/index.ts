@@ -12,6 +12,7 @@ export { default as ClearTimes } from './ClearTimes.svelte';
 export { default as Confirm } from './Confirm.svelte';
 export { default as CopyTimes } from './CopyTimes.svelte';
 export { default as Download } from './Download.svelte';
+export { default as ImportTimes } from './ImportTimes.svelte';
 export { default as Info } from './Info.svelte';
 export { default as Inspect } from './Inspect.svelte';
 export { default as Layout } from './Layout.svelte';

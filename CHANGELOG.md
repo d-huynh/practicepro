@@ -8,6 +8,7 @@ The newest changes are on top.
 
 - To try out: **sepia** or **dark** paper for the score. Dark shows light notes on nearly black paper. Choose it in Settings, under Look, at **Score paper**. The highlights stay easy to see, and your file stays as it is.
 - For editors: set the bars of a score by hand where **Detect** missed one or found one too many. Tap a bar on the **Bar** tab, then **Split** or **Join with next**, or drag its barlines. In a system without bars, tap it and choose **Add bars by hand**. Detecting again keeps your changes.
+- For editors: import timings from a file into another song or version. Save them with **Share** › **Timings only**, then open **Info** › **Timings** › **Import timings…** in the other song. The times go to the lines with the same words, and to the matching points and bars. You see how many fit before anything changes, and **Undo** brings the old times back.
 - For editors: on the **Lyrics** tab, tap **Draw** and then the words that were missed. The new box is as high as the others. You can still drag to draw one.
 - For editors: the ends of a lyrics box snap to the barlines when you draw or drag them. Turn this off with **Snap** on the **Lyrics** tab.
 - For editors: when you upload a playlist made on your device, choose a password and which songs to encrypt before anything goes online.
@@ -20,7 +21,14 @@ The newest changes are on top.
 - **Continuous view** leaves you more freedom. There is some space between the systems, and the one being sung stands in the middle of the screen. If it is wider than the screen, it starts a little away from the edge. Drag the music anywhere, also past the edges. The view remembers the height where you put your staff and your zoom, and the bottom line of your staff in every next system comes to that same height. You can also zoom out further. Tap the percentage to go back to the middle.
 - The app remembers the password of a protected playlist more safely: other scripts in the browser can't copy it any more. Nobody has to enter a password again.
 - **Full screen** in practice: one tap leaves it, with a new button beside the others on the music. Drag these buttons anywhere if they cover the notes; they stay where you put them.
+- For editors: when you time the text, **Next** also stops at lines that hold only a bar number, such as `[m.1]`. Before, it skipped them.
 - For editors: **Detect** no longer takes the notes of a staff it missed for words. Detect a song again to remove such boxes.
+- On a phone held sideways, the player no longer has a second button for **Viewing options**. Use the one with the eye and gear.
+- **Viewing options** no longer lists the tracks. Pick one with the track button in the player.
+
+**Fixed**
+
+- On a phone held sideways or a tablet, the full screen button no longer covers **Viewing options** in **View only**.
 
 ## December 25, 2026
 

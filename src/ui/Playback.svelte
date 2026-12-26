@@ -1,4 +1,4 @@
-<!-- The title sheet (track, verses, how the page follows). full: the playback sheet of the player bar's voice button, used
+<!-- The title sheet (verses, how the page follows). full: Viewing options in the player bar, also for
      when the header is hidden (phone in landscape): it also has the views and the way out. -->
 <script lang="ts">
   import Follow from './Follow.svelte';
@@ -8,7 +8,6 @@
   import Show from './Show.svelte';
   import Skin from './Skin.svelte';
   import Tap from './Tap.svelte';
-  import TrackList from './TrackList.svelte';
   import Verses from './Verses.svelte';
   import { now } from './state.svelte';
   let { full = false }: { full?: boolean } = $props();
@@ -16,8 +15,8 @@
   const vn = $derived(now(() => verses()?.vi.count || 1));
   const tap = $derived(!view && now(() => audio.src && !videoOnly()));
 </script>
-<!-- Order: track, verses, then the view (Show + follow the music), then the player and the sections. -->
-<Group><TrackList />{#if vn > 1}<Verses {vn} label={tx('Verses')} mine />{/if}</Group>
+<!-- The track isn't here (Dan): it has its own button in the player bar. Order: verses, then the view (Show + follow the music), then the player and the sections. -->
+{#if vn > 1}<Group><Verses {vn} label={tx('Verses')} mine /></Group>{/if}
 {#if full || now(() => piece.score)}
   <Group title={tx('View')}>{#if full}<Show /><LineView />{/if}{#if now(() => piece.score)}<Follow compact />{/if}</Group>
 {/if}

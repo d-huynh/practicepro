@@ -49,14 +49,15 @@ function undo() {
 // at 0:00 when it has no time of its own. It never replaces a time on that line. Removing that 0:00 by hand keeps it
 // off until the first line changes (piece.noAutoStart holds that line's words; an older `true` no longer counts).
 // textEdit: after a text change, an [Intro] typed above a line that starts at 0:00 takes that 0:00 over.
-// Lines of marks only ("[m.17]") are skipped: the first section or words line starts.
+// A line with a bar number ("[m.1]") is a line like any other here; other lines of marks only ("[mf]") are skipped.
 // That automatic 0:00 carries auto: 1 and is left out of the raw text view; a time set by hand (typed, Now, Next) has no flag.
-const firstSeg = () => model?.segs.find(x => !x.mark);
+const isRowSeg = (sg: Seg, md: TextModel = model) => !sg.mark || (!!md.marks[sg.line] && [...md.lines[sg.line].matchAll(MARK_RE)].some(x => markOf(x[1])?.k === 'bar'));
+const firstSeg = () => model?.segs.find(x => isRowSeg(x));
 const firstKey = () => { const sg = firstSeg(); return sg ? (sg.empty ? '[' : '') + sg.text : ''; };
 function autoFirstTime(textEdit?: boolean) {
   const sg = firstSeg();
   if (!isLyrics() || !sg || (typeof piece.noAutoStart === 'string' && piece.noAutoStart === firstKey())) return false;
-  const i0 = sg.index, i1 = model.segs.find(x => x.index > i0 && !x.mark)?.index;
+  const i0 = sg.index, i1 = model.segs.find(x => x.index > i0 && isRowSeg(x))?.index;
   if (piece.anchors.some(a => a.line != null && segOf(a) === i0)) return false;
   if (piece.anchors.some(a => a.line != null && a.line !== END_LINE && segOf(a) >= 0 && segOf(a) < i0)) return false;   // a timed bar line above it starts the piece
   const z = sg.empty && i1 != null ? piece.anchors.find(a => a.line != null && a.t === 0 && !a.parts && segOf(a) === i1) : null;
@@ -104,8 +105,9 @@ function onePassCalc() {
 // Timing for some parts (e.g. T+B or S+A+T): Next goes only to lines tagged with exactly those parts. All: every line.
 const linePartsOf = (line: number) => { const x = model?.timeParts[line] || ''; return x === 'SATB' ? '' : x; };
 function nextSegFor(cs: number) { const cpy: any = cs >= 0 && copyOfSeg(cs); if (cpy?.same && cpy.segs[0] === cs) cs = cpy.segs[cpy.segs.length - 1]; let n = cs + 1; const p = editFor;
-  // Lines of marks only ("[m.17]") are skipped unless they already have a time (set one from the gutter).
-  const markOff = (i: number) => model.segs[i].mark && !piece.anchors.some(a => a.line === model.segs[i].line);
+  // Lines of marks only ("[mf]") are skipped unless they already have a time (set one from the gutter). A line with a bar
+  // number ("[m.17]") is a line of the song, shown as a dash, and gets its time in turn (Dan, TIME-6).
+  const markOff = (i: number) => !isRowSeg(model.segs[i]) && !piece.anchors.some(a => a.line === model.segs[i].line);
   while (n < model.segs.length && !model.segs[n].fin && ((p && linePartsOf(model.segs[n].line) !== p) || model.segs[n].with != null || markOff(n))) n++; if (n >= onePassEnd() && !isFin(model, n)) return cs >= 0 && cs < model.fin ? model.fin : model.segs.length; return n; }
 function nextSeg() {
   commitLyricEdits();

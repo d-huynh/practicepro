@@ -44,7 +44,7 @@
     {#each looseLinks as v (v.id)}<LinkRow {v} />{/each}
     {#if !tracks.length && !looseLinks.length}<div class="empty-tr">{tx('No tracks yet. Add audio files below: each one becomes a track. Or add a YouTube link.')}</div>{/if}
   </Section>
-  {#if tracks.length > 1}<Timings />{/if}
+  {#if tracks.length}<Timings />{/if}
   <Files />
   <Section title={tx('Verses and repeat')} fold="#verses" note={vn > 1 ? (sung.length === vn ? txn('{n} verses · choir sings all', vn) : txn('{n} verses · choir sings {list}', vn, { list: sung.map(k => k + 1).join(', ') })) : vn === 1 ? tx('1 verse') : ''}>
     {#if vi}<VerseCount {vi} />{:else}<span class="muted small">{tx('Add the text to count the verses.')}</span>{/if}

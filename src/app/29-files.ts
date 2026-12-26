@@ -78,18 +78,24 @@ function keepPersonal(p: any, old: Piece) {
 }
 const cleanBars = (l: any): BarTime[] | undefined => { const o = (Array.isArray(l) ? l : []).filter(b => b && typeof b.t === 'number' && Array.isArray(b.pt)).map(b => ({ t: b.t, page: b.page | 0, pt: [+b.pt[0], +b.pt[1]] })); return o.length ? o : undefined; };
 const cleanAnchors = (l: any) => (Array.isArray(l) ? l : []).filter(a => a && typeof a.t === 'number').map(a => ({ ...(a.page != null ? { t: a.t, page: a.page | 0, pt: [+a.pt[0], +a.pt[1]], pid: typeof a.pid === 'string' ? a.pid.slice(0, 20) : undefined } : { t: a.t, line: a.line | 0, ch: a.ch | 0 }), parts: typeof a.parts === 'string' && /^[SATB]{1,4}$/.test(a.parts) ? a.parts : undefined }));
+// The song in a file: its map (map.json, or the file itself when that is a .json) and its media. mapOnly: leaves the media packed.
+const MAP_MAX = 20e6;
+async function readSongFile(f: File, mapOnly?: boolean): Promise<{ j: any; files: Record<string, Uint8Array> }> {
+  let j; const files: Record<string, Uint8Array> = {};
+  if (mapOnly && /\.json$/i.test(f.name) && f.size > MAP_MAX) throw new Error(tx('this file is too big'));
+  if (/\.json$/i.test(f.name || '')) j = JSON.parse(await f.text());
+  else {
+    const z: any = fflate.unzipSync(new Uint8Array(await f.arrayBuffer()), mapOnly ? { filter: (x: any) => x.name === 'map.json' && x.originalSize <= MAP_MAX } : undefined);
+    if (!z['map.json']) throw new Error(tx('this zip is not a PracticePro piece'));
+    j = JSON.parse(fflate.strFromU8(z['map.json']));
+    for (const [id, path] of Object.entries<any>(j?.files || {})) if (z[path]) files[id] = z[path];
+  }
+  if (!j || !/^practicepro-(map|bundle)$/.test(j.format)) throw new Error(tx('this file is not a PracticePro piece'));
+  return { j, files };
+}
 async function importFile(f: File, demo: boolean, quiet?: undefined, opt: any = {}) {
   try {
-    const name = (f.name || '').toLowerCase();
-    let j, files: any = {};
-    if (name.endsWith('.json')) j = JSON.parse(await f.text());
-    else {
-      const z: any = fflate.unzipSync(new Uint8Array(await f.arrayBuffer()));
-      if (!z['map.json']) throw new Error(tx('this zip is not a PracticePro piece'));
-      j = JSON.parse(fflate.strFromU8(z['map.json']));
-      for (const [id, path] of Object.entries<any>(j.files || {})) if (z[path]) files[id] = z[path];
-    }
-    if (!j || !/^practicepro-(map|bundle)$/.test(j.format)) throw new Error(tx('this file is not a PracticePro piece'));
+    const { j, files } = await readSongFile(f);
     const refs = new Map(); (j.tracks || []).forEach((t: any) => { refs.set(t.id, t); (Array.isArray(t.more) ? t.more : []).forEach((m: any) => m?.id && refs.set(m.id, m)); });
     for (const sc of [j.score, j.alt?.score]) { if (sc?.kind === 'pdf') refs.set(sc.id, sc); if (sc?.kind === 'images') sc.items.forEach((i: FileRef) => refs.set(i.id, i)); }
     for (const [id, u8] of Object.entries<any>(files)) {
