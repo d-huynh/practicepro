@@ -159,3 +159,115 @@ test('a playlist made on the device is protected from the start: password and en
   expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain('plKey.');
   await page.goto('./'); await expect(page.locator('.lib-inner').first()).toContainText('Mine'); await expect(page.locator('.lib-inner').first()).not.toContainText('Enter the password');
 });
+
+/* A new password that also locks out old copies (runRekey in admin.js). */
+// "Choir" (password1) with Let It Go encrypted and Big Hit plain; "Second" has Let It Go too, without a password.
+async function lockedChoir(page, files, opt) {
+  await setUp(page, files, opt); await newPlaylist(page); await addSong(page, 'Let It Go'); await addSong(page, 'Big Hit');
+  await button(page, 'Add password…').click(); await page.locator('#plPw1').fill('password1'); await page.locator('#plPw2').fill('password1'); await page.locator('.opt', { hasText: 'Big Hit' }).getByRole('checkbox').uncheck();
+  await page.locator('#panel form button.primary').click(); await expect(button(page, 'Copy link with password')).toBeVisible({ timeout: 20000 });
+  await button(page, '‹ All playlists').click(); await button(page, 'New playlist').click(); await page.locator('#plTitle').fill('Second'); await button(page, 'Create').click(); await addSong(page, 'Let It Go');
+  await button(page, '‹ All playlists').click(); await page.locator('.piece-item', { hasText: 'Choir' }).click();
+}
+async function changePw(page, pw = 'password2') {
+  await button(page, 'Change…').click(); await page.locator('#plPw1').fill(pw); await page.locator('#plPw2').fill(pw); await page.locator('#plOut').check(); await page.locator('#panel form button.primary').click();
+}
+// Everything in the bucket, read as a singer who knows these passwords would: per playlist the password that opens it, and its
+// songs with the size of each file after decrypting. Fails when a song can't be read.
+const readAll = (page, files, pws) => page.evaluate(async ([all, pws]) => {
+  const C = PPF.crypt, text = k => JSON.parse(new TextDecoder().decode(C.unb64(all[k]))), out = {};
+  for (const key of Object.keys(all).filter(k => k.startsWith('pl/'))) {
+    let j = text(key), by = null;
+    if (C.isLocked(j)) { const raw = j; j = null; for (const pw of pws) try { j = await C.openPlaylist(raw, await C.passKey(pw, raw.lock.salt, raw.lock.iter)); by = pw; break; } catch {} if (!j) { out[key.replace(/^pl\/|-[^-]*$/g, '')] = 'locked'; continue; } }
+    const songs = {};
+    for (const s of j.songs) {
+      const raw = text(s.key); let m = raw, k = null;
+      if (C.isSealed(raw)) { m = null; for (const x of [s.k, s.next?.k]) if (x && !m) try { m = await C.readMap(raw, x); k = x; } catch {} if (!m) throw new Error('no key for ' + s.title); }
+      const sizes = []; for (const mk of Object.values(m.files)) { if (!all[mk]) throw new Error(`${s.title}: ${mk} is gone`); const b = C.unb64(all[mk]); sizes.push(k ? (await C.openBytes(k, b)).byteLength : b.length); }
+      songs[s.title] = { sealed: !!k, sizes, next: !!s.next };
+    }
+    out[key.replace(/^pl\/|-[^-]*$/g, '')] = { by, songs, rekey: !!j.rekey };
+  }
+  return out;
+}, [Object.fromEntries([...files].map(([k, f]) => [k, f.body.toString('base64')])), pws]);
+const ALL = { 'Let It Go': { sealed: true, sizes: [8044, 8044], next: false }, 'Big Hit': { sealed: false, sizes: [8044, 8044], next: false } };
+const DONE = { choir: { by: 'password2', songs: ALL, rekey: false }, second: { by: null, songs: { 'Let It Go': ALL['Let It Go'] }, rekey: false } };
+
+test('a new password can lock out copies already downloaded', { tag: '@key' }, async ({ page }) => {
+  const files = new Map(); await lockedChoir(page, files);
+  const before = media(files), old = await page.evaluate(async () => (await PPA.idb.get('pieces', 'one')).pub);
+  // Without a new password it makes no sense.
+  await button(page, 'Change…').click(); await page.locator('#plOut').check(); await page.locator('#panel form button.primary').click(); await expect(page.locator('#panel [role=alert]')).toContainText('needs a new password');
+  await page.getByRole('button', { name: '‹ Back' }).click();
+  page.on('dialog', d => d.accept()); await changePw(page);
+  await expect(page.locator('#toast')).toContainText('locked out', { timeout: 20000 });
+  expect(await readAll(page, files, ['password1', 'password2'])).toEqual(DONE);
+  // The encrypted song's old files are gone and its map no longer opens with the old key; the plain song was left alone.
+  const after = media(files); expect(after).toHaveLength(4); expect(before.filter(k => after.includes(k))).toEqual(before.filter(k => k.includes('big-hit')));
+  expect(await page.evaluate(async ([raw, k]) => PPF.crypt.readMap(raw, k).then(() => 'opens', e => e.message), [json(files, old.key), old.k])).toBe('Wrong password.');
+  // This device's own copy goes on working with the new one.
+  const own = await page.evaluate(async () => (await PPA.idb.get('pieces', 'one')).pub); expect(own.k).not.toBe(old.k); expect(Object.values(own.media).every(k => files.has(k))).toBe(true);
+  await expect(page.getByText('Upload needed')).toHaveCount(0);
+});
+
+test.describe(() => {
+test.describe.configure({ mode: 'parallel' });
+for (const part of [0, 1]) test(`locking out old copies can stop at any point and be continued (${part + 1} of 2)`, async ({ page }) => {
+  test.setTimeout(180000);
+  const files = new Map(); let left = Infinity, n = 0;
+  await lockedChoir(page, files, { fail: (m, k) => m !== 'OPTIONS' && (n++, left-- <= 0) });
+  page.on('dialog', d => d.accept());
+  const was = new Map(files), local = await page.evaluate(async () => [await PPA.idb.get('pieces', 'one'), localStorage.getItem('pp.plSongs')]), oldFiles = Object.values(local[0].pub.media);
+  const open = async pws => {   // the browser starts again and knows no playlist password
+    await page.goto('about:blank'); await page.goto('admin.html'); await expect(page.locator('.piece-item')).toHaveCount(2);
+    const locked = page.locator('.piece-item', { hasText: 'Locked playlist' });
+    for (const pw of pws) if (await locked.count()) { await locked.click(); await page.locator('#plPwO').fill(pw); await button(page, 'Open').click(); const ok = page.locator('.admin-title', { hasText: 'Choir' }); await expect(ok.or(page.locator('#panel [role=alert]', { hasText: 'Wrong' }))).toBeVisible(); if (await ok.count()) return pw; await button(page, '‹ All playlists').click(); await expect(page.locator('.piece-item')).toHaveCount(2); }
+    throw new Error('no password opens it');
+  };
+  let total = 0, continued = 0;
+  for (let cut = part; ; cut += 2) {
+    files.clear(); for (const [k, f] of was) files.set(k, f);
+    await page.evaluate(async ([p, v]) => { await PPA.idb.put('pieces', p); localStorage.setItem('pp.plSongs', v); }, local);
+    await open(['password1']); await expect(button(page, 'Change…')).toBeVisible(); await page.waitForLoadState('networkidle');
+    n = 0; await button(page, 'Change…').click(); await page.locator('#plPw1').fill('password2'); await page.locator('#plPw2').fill('password2'); await page.locator('#plOut').check();
+    left = cut; await page.locator('#panel form button.primary').click();
+    await expect(page.locator('#toast.show').or(page.locator('#panel [role=alert]', { hasText: /\w/ }))).toBeVisible({ timeout: 20000 });
+    const finished = left > 0; left = Infinity; total = cut;
+    const s = await readAll(page, files, ['password1', 'password2']);   // throws when a song has lost its key or a file
+    expect(Object.keys(s.choir.songs)).toEqual(['Let It Go', 'Big Hit']); expect(Object.keys(s.second.songs)).toEqual(['Let It Go']);
+    if (oldFiles.some(k => !files.has(k))) expect(s.choir.songs).toEqual(ALL);   // old files go last
+    if (finished) { expect(s).toEqual(DONE); break; }
+    const pw = await open(['password1', 'password2']); expect(pw).toBe(s.choir.by);
+    if (s.choir.rekey) { continued++; await button(page, 'Continue').click(); await expect(button(page, 'Change…')).toBeVisible({ timeout: 20000 }); expect(await readAll(page, files, ['password2'])).toEqual(DONE); expect(oldFiles.filter(k => files.has(k))).toEqual([]); }
+    else if (pw === 'password2') expect(s).toEqual(DONE);   // only the last look at the result failed
+    else expect(media(files).sort()).toEqual([...was.keys()].filter(k => k.startsWith('m/')).sort());   // it had not begun
+    expect(media(files).length, `after stopping at request ${cut}`).toBe(4);
+  }
+  expect(total).toBeGreaterThan(20); expect(continued).toBeGreaterThan(8);
+});
+});
+
+test('switching off encryption for one song can be continued too', async ({ page }) => {
+  const files = new Map(); let broken = false; await lockedChoir(page, files, { fail: (m, k) => broken && m === 'PUT' && k.startsWith('s/') }); page.on('dialog', d => d.accept());
+  broken = true; await page.locator('.song-card', { hasText: 'Let It Go' }).getByLabel('Encrypted').uncheck(); await expect(button(page, 'Continue')).toBeVisible();
+  // From the other playlist too: neither can be changed before it is done.
+  await button(page, '‹ All playlists').click(); await expect(page.locator('.piece-item', { hasText: 'Choir' })).toContainText('Encryption not finished'); await page.locator('.piece-item', { hasText: 'Second' }).click(); await expect(button(page, 'Continue')).toBeVisible();
+  broken = false; await button(page, 'Continue').click(); await expect(button(page, 'Change…')).toBeVisible();
+  const s = await readAll(page, files, ['password1']); expect(s.choir.songs['Let It Go']).toEqual({ sealed: false, sizes: [8044, 8044], next: false }); expect(s.second.songs['Let It Go'].sealed).toBe(false); expect(media(files)).toHaveLength(4);
+});
+
+test('singers: the new password goes on playing, an old copy is locked out', async ({ page }) => {
+  const files = new Map(); await lockedChoir(page, files); page.on('dialog', d => d.accept());
+  const code = [...files.keys()].find(k => k.startsWith('pl/choir')).slice(3, -5);
+  // A singer's device: only what a download leaves there.
+  const singer = await page.evaluate(async () => { const p = await PPA.idb.get('pieces', 'one'); p.src = { key: p.pub.key, files: p.pub.media, sizes: p.pub.sizes, k: p.pub.k }; delete p.pub; return p; });
+  await changePw(page); await expect(page.locator('#toast')).toContainText('locked out', { timeout: 20000 });
+  await page.evaluate(async ([p, code]) => {
+    localStorage.clear(); sessionStorage.clear(); localStorage.setItem('pp.partAsked', 'true'); localStorage.setItem('pp.mediaBase', JSON.stringify('https://pub-test.r2.dev')); localStorage.setItem('pp.playlists', JSON.stringify([{ code, title: 'Choir' }])); await PPF.keys.forget(code);
+    await PPA.idb.put('pieces', p); await new Promise(r => { const q = indexedDB.open('practicepro'); q.onsuccess = () => { const t = q.result.transaction('media', 'readwrite'); t.objectStore('media').clear(); t.oncomplete = () => { q.result.close(); r(); }; }; });
+  }, [singer, code]);
+  const play = () => page.evaluate(async () => { const src = (await PP.idb.get('pieces', 'one')).src, id = 'one-s'; const get = s => PPX.streamBlob(s, id).then(b => b.size); return get(src).catch(async () => { const s = await PPX.refreshSrc('one'); return s ? get(s) : 'locked out'; }); });
+  await page.goto('./'); await expect(page.locator('.lib-inner').first()).toContainText('Choir'); expect(await play()).toBe('locked out');
+  await page.goto('about:blank'); await page.goto('./#pl=' + code); await page.locator('input[type=password]').first().fill('password2'); await page.locator('input[type=password]').first().press('Enter');
+  await expect(page.locator('input[type=password]')).toHaveCount(0); await expect.poll(play).toBe(8044);
+});

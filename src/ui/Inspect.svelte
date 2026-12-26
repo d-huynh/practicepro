@@ -21,11 +21,11 @@
       src: r.src ? { ...r.src, files: undefined, sizes: undefined, k: r.src.k ? '(key)' : undefined, nFiles: Object.keys(r.src.files || {}).length } : null,
       pub: r.pub ? { ...r.pub, media: undefined, sizes: undefined, k: r.pub.k ? '(key)' : undefined, atTime: isoOf(r.pub.at), upTime: isoOf(r.pub.up), nFiles: Object.keys(r.pub.media || {}).length } : null,
       lastKnownPlaylistVersion: keys.size ? Object.fromEntries([...keys].map(k => [k, (ls.get('plSongs', {}) || {})[k] ?? null])) : undefined,
-      playlistEntries: entriesOf(r).map(({ s, i, code }) => ({ playlist: code, index: i, sameId: s.id === r.id, ...s, k: s.k ? '(key)' : undefined, updatedAt: isoOf(s.updated) })) };
+      playlistEntries: entriesOf(r).map(({ s, i, code }) => ({ playlist: code, index: i, sameId: s.id === r.id, ...s, k: s.k ? '(key)' : undefined, next: undefined, updatedAt: isoOf(s.updated) })) };
   };
   // Where the piece's map lives online: its own download or upload, else a playlist entry with its id.
   const onlineRef = (p: Piece) => { const r = rec(p), e = entriesOf(r)[0]?.s; const key = [r.src?.key, r.pub?.key, e?.key].find(k => /\.json$/.test(k || '')); return key ? { key, k: key === r.src?.key ? r.src.k : key === r.pub?.key ? r.pub.k : e?.k } : null; };
-  const secretKeys = (songs: any[]) => songs.map((s: any) => ({ ...s, k: s.k ? '(key)' : undefined, updatedAt: isoOf(s.updated) }));
+  const secretKeys = (songs: any[]) => songs.map((s: any) => ({ ...s, k: s.k ? '(key)' : undefined, next: undefined, updatedAt: isoOf(s.updated) }));
   const groups: [string, [string, string][]][] = [
     [tx('Pieces on this device'), pieces.map((p: Piece) => ['p:' + p.id, p.title || tx('Untitled')])],
     [tx('Playlists'), [['k:pp.playlists', tx('Saved playlists')], ['k:pp.localPls', tx('Playlists made on this device')], ...caches.map((k): [string, string] => ['k:' + k, tx('Playlist {code}', { code: k.slice(11) })]), ['k:pp.plSongs', tx('Last known song versions')]]],

@@ -13,6 +13,7 @@ The newest changes are on top.
 - For editors: when you upload a playlist made on your device, choose a password and which songs to encrypt before anything goes online.
 - For editors: move a point's place in the lyrics by hand. On the **Point** tab, pick a point and drag the round handle beside the small triangle left or right. Practice then points at that spot. Tap the handle to go back to the automatic place.
 - For editors: choose S1, S2, A1 and so on for the words of a divided voice. In practice, a Soprano 1 no longer sees the words of Soprano 2 light up.
+- For editors: when you change a playlist's password, you can also lock out copies already downloaded. Devices without the new password can then no longer play its encrypted songs, except parts saved offline. If this is interrupted, open the playlist in Online storage and tap **Continue**.
 
 **Changed**
 
