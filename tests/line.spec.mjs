@@ -75,7 +75,7 @@ test('it has fade settings of its own, and who had chosen it before keeps it', a
   await page.locator('#opt-fadeMove').fill('40'); await inApp(page, 'sourceSheet(true)'); const box = page.locator('#sheetPanel'); await expect(box.locator('.nextsys')).toContainText('continuous view');
   expect(await page.evaluate(() => [PP.ls.get('line.fadeMove'), PP.ls.get('fadeMove')])).toEqual([40, 5]);
   await page.locator('#opt-lineView').uncheck(); await expect(strips(page)).toHaveCount(0); await expect(box.locator('.nextsys')).not.toContainText('continuous view');
-  await page.evaluate(() => { localStorage.setItem('pp.newSystem', '"line"'); localStorage.setItem('pp.settingsV', '3'); }); await page.reload();
+  await page.evaluate(() => { const pre = Object.keys(localStorage).find(k => /^p[pn]\./.test(k)).slice(0, 3); localStorage.setItem(pre + 'newSystem', '"line"'); localStorage.setItem(pre + 'settingsV', '3'); }); await page.reload();
   await page.waitForFunction(() => window.PP?.ls); expect(await page.evaluate(() => ['lineView', 'newSystem', 'line.newSystem'].map(k => PP.ls.get(k)))).toEqual([true, 'smart', 'fade']);
 });
 test('a tap in the line plays from there, and the zoom of the pages stays its own', async ({ page }) => {

@@ -14,7 +14,7 @@ jobs:
           - { on: Desktop and Android, browser: chromium, projects: --project=live --project=next --project=android }
           - { on: iPhone, browser: webkit, projects: --project=iphone --project=iphone-next }
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:

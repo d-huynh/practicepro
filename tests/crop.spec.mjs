@@ -97,7 +97,7 @@ test('The ⋮ menu left Add staves to Systems, Margins to Page and text boxes to
   await page.setViewportSize({ width: 360, height: 740 });
   await open(page); await page.locator('#crDoneBtn').click();
   for (const lang of ['en', 'de', 'uk']) {
-    await page.evaluate(l => localStorage.setItem('pp.lang', JSON.stringify(l)), lang); await page.reload();
+    await page.evaluate(l => PP.ls.set('lang', l), lang); await page.reload();
     await page.waitForFunction(() => window.PPBoot?.started()); await page.evaluate(() => PP.openPiece('crop-song'));
     await expect(page.locator('#score .page canvas').nth(3)).toBeAttached();
     await page.locator('#editBtn').click();
