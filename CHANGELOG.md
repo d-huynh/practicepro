@@ -6,7 +6,7 @@ The newest changes are on top.
 
 **Added**
 
-- **Show debugging info** in Settings, under Advanced: while practicing, a small box on the score says how far each way to another system was, which limit counted, and why it scrolled or faded. A bar at the bottom shows the way back, a dashed line the limit.
+- **Show debugging info** in Settings, under Advanced: while practicing, a small box on the score says how far each way to another system was, which limit counted, and why it scrolled or faded. A bar at the bottom shows the way back, a dashed line the limit. It also shows how much memory the drawn pages take, and in Chrome that of the scripts.
 - For editors: a warning button on the **Systems** tab lists the systems that look unusual: a different number of staves than the others, lyrics missing or found twice for one staff, or a box over two staves. Tap one to go there, then correct it or choose **It’s right**. Turn the marks off under **Show**.
 - For editors: tap a staff on the **Systems** tab, then **Split in two** if its box covers two staves, or **Piano staff** to join two staves into one for the piano. You can do it for all systems like it at once, and detecting again keeps it.
 - To try out: **sepia** or **dark** paper for the score. Dark shows light notes on nearly black paper. Choose it in Settings, under Look, at **Score paper**. The highlights stay easy to see, and your file stays as it is.

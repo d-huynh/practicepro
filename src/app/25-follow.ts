@@ -382,7 +382,6 @@ function earlyIn(box: HTMLElement, root: HTMLElement, a: Anchor[], sc: Score | n
   if (turn) turnTo(box, to.top, to.left, performance.now() + wait); else glide(box, to.top, to.left, k, wait - EARLY / 2);
 }
 function scrollAhead(t: number) {
-  syncDebug();
   const now = performance.now(), dt = Math.min(100, now - aheadAt); aheadAt = now;
   if (mode !== 'practice' || audio.paused || document.hidden || ls.get('follow') === 'off') return;
   takeOver(t);

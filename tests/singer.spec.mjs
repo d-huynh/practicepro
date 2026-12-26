@@ -201,6 +201,10 @@ test.describe('at home, with the audio', () => {
     await page.evaluate(() => { PP.ls.set('newSystem', 'smart'); PP.ls.set('fadeFrom', 20); PP.ls.set('debugInfo', true); });
     expect(await go(1.6, 'Scrolled: half of the page’s width or more is in view')).toContain('(limit 20%)');
     await go(2.5, 'Faded: the way back to the left is over the limit');
+    // The memory of the drawn pages, while paused too: four bytes for each pixel. The script's only where the browser tells it.
+    await inApp(page, `(audio.pause(), 0)`);
+    const mb = await inApp(page, `[...scoreEl.querySelectorAll('.page canvas')].reduce((a, c) => a + c.width * c.height * 4, 0) / 1e6`);
+    await expect(box).toContainText('Drawn pages: 1, ' + mb.toFixed(1) + ' MB'); await expect(box).toContainText(await page.evaluate(() => !!performance.memory) ? /Script memory: [\d.]+ MB/ : 'this browser doesn’t tell');
     await page.evaluate(() => PP.ls.set('debugInfo', false)); await expect(box).toHaveCount(0);
   });
   test('the first system of the next page is a short way: smart scrolls there', async ({ page }) => {
