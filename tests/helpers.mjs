@@ -28,6 +28,13 @@ export async function start(page, url = './') {
 // Runs code inside the app's scope and returns its (JSON) value.
 export const inApp = (page, code) => page.evaluate(c => window.__pp(c), code);
 
+// Where something on the score is. The score is redrawn whenever a detection behind it ends, so the place is read in one go;
+// Playwright's boundingBox() finds the element first and gives null when it was replaced before it could measure.
+export async function boxOf(page, sel, nth = 0) {
+  let b = null;
+  await expect.poll(async () => b = await page.evaluate(([s, i]) => { const r = document.querySelectorAll(s)[i]?.getBoundingClientRect(); return r?.width ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; }, [sel, nth])).toBeTruthy();
+  return b;
+}
 // Stores a song the way the current app does, then opens it.
 export async function openSong(page, song) {
   await page.evaluate(async s => { await PP.idb.put('pieces', s); await PP.openPiece(s.id); }, song);

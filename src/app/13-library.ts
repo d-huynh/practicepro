@@ -96,7 +96,7 @@ async function pdfDocOf(m: any) {
   let e = pdfDocs.get(m.id);
   if (!e || e.size !== m.blob.size) {
     if (e) dropPdfDoc(m.id);
-    e = { size: m.blob.size, p: (async () => { await loadPdfJs(); return window.pdfjsLib.getDocument({ data: new Uint8Array(await m.blob.arrayBuffer()) }).promise; })() };
+    e = { size: m.blob.size, p: openPdf(m.blob) };
     pdfDocs.set(m.id, e);
     while (pdfDocs.size > 3) dropPdfDoc(pdfDocs.keys().next().value);
   } else { pdfDocs.delete(m.id); pdfDocs.set(m.id, e); }   // most recently used last

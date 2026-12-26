@@ -23,6 +23,7 @@ The newest changes are on top.
 
 - The app opens faster the first time, and updates are smaller.
 - **Viewing options** in a song is now called **Display options**.
+- PDFs are now shown by a newer version of the PDF reader, which closes a security hole that harmful PDF files could use. Scores look the same, and **Detect** finds the same as before.
 - With **Show advanced UI** on, Settings has every advanced setting in the section it belongs to, no longer in a section of its own. **Display options** in a song then has everything about how it looks and scrolls. With it off, both stay short.
 - With **Smart**, you set right below it from which distance the score fades, in Settings and in **Display options**.
 - **Display options** has more of what you need while singing: the paper of the score, light or dark, **Follow my staff**, and showing notes when the text has some. They are the same settings as in Settings. Finer ones are folded, under **More scrolling options** and **More navigation options**.

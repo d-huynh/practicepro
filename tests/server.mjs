@@ -38,7 +38,7 @@ function released(file, which) {
   return MARK[name] && !(which === 'half' && name === 'app.js') ? MARK[name](body.toString()) : body;
 }
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.zip': 'application/zip', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.zip': 'application/zip', '.webmanifest': 'application/manifest+json' };
 createServer((req, res) => {
   if (/\boffline=1\b/.test(req.headers.cookie || '')) { req.socket.destroy(); return; }   // helpers.mjs: offline()
   let p = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));

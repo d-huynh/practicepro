@@ -26,7 +26,7 @@ async function readVectors(page: any): Promise<VPage> {
   let obj = 0;   // counts the pieces of text placed on their own
   let tm = [1, 0, 0, 1, 0, 0], x = 0, y = 0, lx = 0, ly = 0;
   // Ink that shows: white shapes (page backgrounds, boxes behind text) are not part of the music.
-  const inked = (c: any) => c == null || typeof c[0] !== 'number' || c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 < 200;
+  const inked = (c: any) => { const m = /^#(..)(..)(..)$/.exec(c?.[0]); return !m || parseInt(m[1], 16) * 0.3 + parseInt(m[2], 16) * 0.59 + parseInt(m[3], 16) * 0.11 < 200; };
   let subs: { p: number[][]; curve: boolean; closed: boolean }[] = [];
   const paint = (fill: boolean, stroke: boolean, close = false) => {
     fill = fill && g.fill && g.fa > 0.1; stroke = stroke && g.stroke && g.sa > 0.1;
@@ -56,16 +56,19 @@ async function readVectors(page: any): Promise<VPage> {
       else out.boxes.push({ l: Math.min(x0, x1) - th / 2, r: Math.max(x0, x1) + th / 2, t: Math.min(y0, y1) - th / 2, b: Math.max(y0, y1) + th / 2 });
     }
   };
-  const path = (ops: number[], c: number[]) => {
+  // pdf.js gives a path as one row of numbers: a step (0 move, 1 line, 2 curve, 3 curve with one handle, 4 close), then its places.
+  const path = (c: ArrayLike<number> | null) => {
     let i = 0; const m = g.m, cur = () => subs[subs.length - 1] || (subs.push({ p: [], curve: false, closed: false }), subs[0]);
-    const add = (px: number, py: number) => { let s = cur(); if (s.closed) { s = { p: [s.p[0]], curve: false, closed: false }; subs.push(s); } s.p.push(at(m, px, py)); return s; };
-    for (const op of ops) {
-      if (op === O.moveTo) { subs.push({ p: [at(m, c[i], c[i + 1])], curve: false, closed: false }); i += 2; }
-      else if (op === O.lineTo) { add(c[i], c[i + 1]); i += 2; }
-      else if (op === O.curveTo) { add(c[i], c[i + 1]); add(c[i + 2], c[i + 3]); add(c[i + 4], c[i + 5]).curve = true; i += 6; }
-      else if (op === O.curveTo2 || op === O.curveTo3) { add(c[i], c[i + 1]); add(c[i + 2], c[i + 3]).curve = true; i += 4; }
-      else if (op === O.closePath) cur().closed = true;
-      else if (op === O.rectangle) { const [rx, ry, w, h] = c.slice(i, i + 4); subs.push({ p: [at(m, rx, ry), at(m, rx + w, ry), at(m, rx + w, ry + h), at(m, rx, ry + h)], curve: false, closed: true }); i += 4; }
+    const add = () => { let s = cur(); if (s.closed) { s = { p: [s.p[0]], curve: false, closed: false }; subs.push(s); } s.p.push(at(m, c![i++], c![i++])); return s; };
+    subs = [];
+    while (c && i < c.length) {
+      const step = c[i++];
+      if (step === 0) subs.push({ p: [at(m, c[i++], c[i++])], curve: false, closed: false });
+      else if (step === 1) add();
+      else if (step === 2) { add(); add(); add().curve = true; }
+      else if (step === 3) { add(); add().curve = true; }
+      else if (step === 4) cur().closed = true;
+      else throw new Error('unknown path step ' + step);
     }
   };
   // The ink of a glyph around its origin, per em: measured with the PDF's own font (loaded by pdf.js), else guessed.
@@ -106,6 +109,13 @@ async function readVectors(page: any): Promise<VPage> {
     }
   };
   const move = (dx: number, dy: number) => { x = lx += dx; y = ly += dy; };
+  // How the path just read is painted. Anything else (a clip, the end of a path) draws nothing.
+  const draw = (op: number) => {
+    if (op === O.fill || op === O.eoFill) paint(true, false);
+    else if (op === O.stroke || op === O.closeStroke) paint(false, true, op === O.closeStroke);
+    else if (op === O.fillStroke || op === O.eoFillStroke) paint(true, true);
+    else if (op === O.closeFillStroke || op === O.closeEOFillStroke) paint(true, true, true);
+  };
   ol.fnArray.forEach((op: number, i: number) => {
     const a = ol.argsArray[i];
     switch (op) {
@@ -120,13 +130,9 @@ async function readVectors(page: any): Promise<VPage> {
       case O.setFillColorN: case O.shadingFill: g.fill = true; break;
       case O.setStrokeColorN: g.stroke = true; break;
       case O.setGState: for (const [k, v] of a[0] || []) { if (k === 'ca') g.fa = v; else if (k === 'CA') g.sa = v; else if (k === 'LW') g.lw = v; else if (k === 'Font') { g.font = v[0]; g.size = v[1]; } } break;
-      case O.constructPath: path(a[0], a[1]); break;
-      case O.fill: case O.eoFill: paint(true, false); break;
-      case O.stroke: paint(false, true); break;
-      case O.closeStroke: paint(false, true, true); break;
-      case O.fillStroke: case O.eoFillStroke: paint(true, true); break;
-      case O.closeFillStroke: case O.closeEOFillStroke: paint(true, true, true); break;
-      case O.endPath: subs = []; break;
+      case O.constructPath: path(a[1][0]); draw(a[0]); break;
+      case O.setFillTransparent: g.fill = false; break;
+      case O.setStrokeTransparent: g.stroke = false; break;
       case O.beginText: obj++; tm = [1, 0, 0, 1, 0, 0]; x = y = lx = ly = 0; break;
       case O.setFont: g.font = a[0]; g.size = a[1]; break;
       case O.setCharSpacing: g.cs = a[0]; break;
@@ -135,7 +141,7 @@ async function readVectors(page: any): Promise<VPage> {
       case O.setLeading: g.lead = a[0]; break;
       case O.setTextRise: g.rise = a[0]; break;
       case O.setTextRenderingMode: g.tr = a[0]; break;
-      case O.setTextMatrix: obj++; tm = [...a]; x = y = lx = ly = 0; break;
+      case O.setTextMatrix: obj++; tm = [...a[0]]; x = y = lx = ly = 0; break;
       case O.moveText: move(a[0], a[1]); break;
       case O.setLeadingMoveText: g.lead = -a[1]; move(a[0], a[1]); break;
       case O.nextLine: move(0, -g.lead); break;

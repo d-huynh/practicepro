@@ -6,7 +6,15 @@ PracticePro is a static PWA served by GitHub Pages. Music and scores never go in
 
 - App: `index.html`, `app.css`, `settings.js` (settings and their defaults), `src/app/` (player, editor, library; built into `app.js`), `format.js` (piece format), `cloud.js` (playlists for singers), `sw.js` (offline), `config.js` (R2 public URL)
 - Online storage (admin): `admin.html` + `admin.js`, a separate page that singers never load
-- Libraries are vendored in `vendor/` (fflate 0.8.2, PDF.js 3.11.174) so the app works offline.
+- Libraries are vendored in `vendor/` (fflate 0.8.2, PDF.js 5.5.207) so the app works offline.
+
+## PDF.js
+
+`vendor/pdfjs/` is written by `node tools/vendor-pdfjs.mjs`: the published legacy build of the version named there, with its newest syntax rewritten for Chrome 98 and Safari 15.4 (the oldest the app itself runs on). To change the version, change it in that script and in `tools/build-preview.py`, and run the script.
+
+- Don't go to 5.6 or later without a look at singers' phones: 5.6 to 6.1 have a security hole (GHSA-hq66-cqwq-w95j), and 6.x is made for Safari 18 and Chrome 125.
+- `readVectors` in `src/app/23b-detect-vector.ts` reads PDF.js's list of drawing commands, whose form changes between versions. After an update, compare what is detected on real scores, page by page, with the version before.
+- `jbig2.wasm` and `openjpeg.wasm` draw scans and are part of the offline copy.
 
 ## Languages
 

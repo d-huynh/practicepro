@@ -132,3 +132,29 @@ test('an update never mixes two versions and leaves the songs alone', { tag: '@k
   await ready(); expect(await saved()).toEqual(was);
   await page.close(); site.close();
 });
+
+// Black and white scans and JPEG 2000 scans are decoded by files of their own, which have to be in the offline copy.
+const JP2 = 'AAAADGpQICANCocKAAAAFGZ0eXBqcDIgAAAAAGpwMiAAAAAtanAyaAAAABZpaGRyAAAAEAAAABAAAQcHAAAAAAAPY29scgEAAAAAABEAAACyanAyY/9P/1EAKQAAAAAAEAAAABAAAAAAAAAAAAAAABAAAAAQAAAAAAAAAAAAAQcBAf9SAAwAAAABAAQEBAAB/1wAEEBASEhQSEhQSEhQSEhQ/2QAJQABQ3JlYXRlZCBieSBPcGVuSlBFRyB2ZXJzaW9uIDIuNS40/5AACgAAAAAANAAB/5PPtAgHH8/ACABpz8AUCPFLXSXPwCQXLKiJOiYWV63H2ggAIW4H+v/Z';
+test('a scanned PDF opens without a connection', { tag: '@key' }, async ({ page, context }) => {
+  await start(page);
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  await page.waitForFunction(() => navigator.serviceWorker.controller && window.PPBoot?.started());
+  await offline(context);
+  // A page whose picture (16 x 16) has a black left half and a white right half.
+  await page.evaluate(async b64 => {
+    const pic = atob(b64), body = 'q 160 0 0 160 0 0 cm /I Do Q', objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 160 160] /Contents 4 0 R /Resources << /XObject << /I 5 0 R >> >> >>', `<< /Length ${body.length} >>\nstream\n${body}\nendstream`,
+      `<< /Type /XObject /Subtype /Image /Width 16 /Height 16 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /JPXDecode /Length ${pic.length} >>\nstream\n${pic}\nendstream`];
+    let s = '%PDF-1.5\n'; const at = objs.map((o, i) => { const p = s.length; s += `${i + 1} 0 obj\n${o}\nendobj\n`; return p; }), x = s.length;
+    s += `xref\n0 6\n0000000000 65535 f \n${at.map(p => String(p).padStart(10, '0') + ' 00000 n \n').join('')}trailer << /Size 6 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`;
+    const blob = new Blob([Uint8Array.from(s, c => c.charCodeAt(0))], { type: 'application/pdf' });
+    await PP.idb.put('media', { id: 'scan', blob, type: blob.type, size: blob.size, name: 's.pdf', added: Date.now() });
+    await PP.idb.put('pieces', { id: 'scan-song', title: 'Scan', part: '', created: 1, updated: 1, layoutChosen: true, tracks: [], anchors: [], score: { kind: 'pdf', id: 'scan', type: blob.type, name: 's.pdf', points: [] } });
+    await PP.openPiece('scan-song');
+  }, JP2);
+  await expect(page.locator('.page canvas[data-done]')).toBeVisible();
+  const ink = await page.evaluate(() => { const c = document.querySelector('.page canvas[data-done]'), at = f => c.getContext('2d').getImageData(Math.round(c.width * f), Math.round(c.height / 2), 1, 1).data; return [at(.2)[0], at(.8)[0], at(.2)[3]]; });
+  expect(ink[0]).toBeLessThan(40); expect(ink[1]).toBeGreaterThan(215); expect(ink[2]).toBe(255);
+  expect(await page.evaluate(async () => Promise.all(Object.keys(PP_FILES).filter(f => f.endsWith('.wasm')).map(f => fetch(f).then(r => r.ok, () => false))))).toEqual([true, true]);
+});

@@ -202,7 +202,7 @@ async function saveLyricsText(raw: string) {
 async function editScoreFiles(change: any) {
   const v = viewsOf(piece).sv; if (!v) return;
   const sc: any = v.score, before: any = scoreFiles(sc).slice();
-  for (const it of before) if (isPdfFile(it) && !it!.pages) { const m = await idb.get('media', it!.id!); if (m) try { await loadPdfJs(); it!.pages = (await window.pdfjsLib.getDocument({ data: new Uint8Array(await m.blob.arrayBuffer()) }).promise).numPages; } catch {} }
+  for (const it of before) if (isPdfFile(it) && !it!.pages) { const m = await idb.get('media', it!.id!); if (m) try { it!.pages = (await openPdf(m.blob)).numPages; } catch {} }
   const after = before.slice(); change(after);
   const count = (it: any) => isPdfFile(it) ? (it!.pages || 1) : 1, startOf = (list: FileRef[] | (Score | null | undefined)[]) => { const m = new Map(); let p = 0; for (const it of list) { m.set(it, p); p += count(it); } return m; };
   const s0 = startOf(before), s1 = startOf(after), pmap = new Map();
@@ -236,7 +236,7 @@ async function replaceScoreFile(i: number, f: any) {
   // The crops of its pages fitted the old file only.
   if (sc.cut) { const n0 = pageCount({ ...sc, items: sc.items.slice(0, i) }), n1 = n0 + (isPdfFile(it) ? it.pages || 1 : 1); for (const k of Object.keys(sc.cut)) if (+k >= n0 && +k < n1) delete sc.cut[k]; if (!Object.keys(sc.cut).length) delete sc.cut; }
   Object.assign(it, { id: m.id, name: m.name, type: m.type }); delete it.pages;
-  if (isPdfFile(it)) try { await loadPdfJs(); it.pages = (await window.pdfjsLib.getDocument({ data: new Uint8Array(await m.blob.arrayBuffer()) }).promise).numPages; } catch {}
+  if (isPdfFile(it)) try { it.pages = (await openPdf(m.blob)).numPages; } catch {}
   vCache = null; await savePiece(true); closeSheet(); if (oldId !== m.id) await gcMedia([oldId]);
   await checkMissing(); await renderScore(); curIdx = -2; tick(); highlight(true);
   toast(tx('Replaced with “{name}”. Points and timings were kept; move a point if it no longer fits.', { name: m.name }), 4500);

@@ -1,11 +1,11 @@
 // Bars and text boxes of a score set by hand: split, join and move bars, tap to add a box, snap to the barlines, divided voices.
-import { test, expect, start, inApp, openExample } from './helpers.mjs';
+import { test, expect, start, inApp, openExample, boxOf } from './helpers.mjs';
 
 const shot = (page, name) => process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : null;
 async function edit(page, tab) {
   await start(page); await openExample(page); await page.locator('#editBtn').click();
   await inApp(page, `isLyrics() && switchView()`);
-  await expect.poll(() => inApp(page, `isPages() && !!document.querySelector('.page canvas')`)).toBe(true);
+  await expect.poll(() => inApp(page, `isPages() && !!document.querySelector('.page canvas[data-done]')`)).toBe(true);   // drawn: what is on the page is laid out again then
   await inApp(page, `setTab('${tab}')`);
 }
 // The middle of the page at a spot, scrolled into view: [x, y] on the screen.
@@ -26,7 +26,7 @@ test.describe('bars by hand', () => {
     let s = await sys(page); expect(Math.abs(s.bars[2] - .45)).toBeLessThan(.02); expect(s.nc).toEqual([4]); expect(s.mt).toEqual([{ i: 1, m: '3/4' }, { i: 3, s: '#B' }]);
     let t = await taps(); expect(t[0][1]).toBeCloseTo((.3 + s.bars[2]) / 2, 2); expect(t[1][1]).toBeCloseTo(.6, 2);
     // Its right barline, dragged: only that one moves.
-    const at = s.bars[2], w = await page.evaluate(() => document.querySelector('.page').offsetWidth), b = await page.locator('.barhx[data-j="2"]').boundingBox();
+    const at = s.bars[2], w = await page.evaluate(() => document.querySelector('.page').offsetWidth), b = await boxOf(page, '.barhx[data-j="2"]');
     await drag(page, b.x + b.width / 2, b.y + b.height / 2, -.05 * w); s = await sys(page);
     expect(s.bars[2]).toBeCloseTo(at - .05, 1); expect([s.bars[1], s.bars[3]]).toEqual([.3, .5]); await expect(page.locator('.stctx')).toHaveCount(1);
     await btn(page, 'Join with next').click(); expect(await sys(page)).toEqual(was); expect(await taps()).toEqual([[1000, .4], [2000, .6]]);
@@ -73,8 +73,8 @@ test.describe('text boxes by hand', () => {
     const w = await page.evaluate(() => document.querySelector('.page').offsetWidth), h = await page.evaluate(() => document.querySelector('.page').offsetHeight), off = 8 / w;
     const draw = async () => { await page.locator('#lyDrawBtn').click(); await drag(page, ...await spot(page, .5 + off, .47), (.2 - 2 * off) * w, .015 * h); return (await lines(page)).at(-1); };
     let l = await draw(); expect([l.x0, l.x1]).toEqual([.5, .7]);
-    const g = await page.locator('.lygrip.side.r').boundingBox(), end = await spot(page, .7, .4775);
-    await inApp(page, `renderStaves()`); const gy = (await page.locator('.lygrip.side.r').boundingBox()); await drag(page, gy.x + gy.width / 2, gy.y + gy.height / 2, end[0] + .2 * w - 5 - gy.x - gy.width / 2); l = (await lines(page)).at(-1); expect(l.x1).toBe(.9);
+    const g = await boxOf(page, '.lygrip.side.r'), end = await spot(page, .7, .4775);
+    await inApp(page, `renderStaves()`); const gy = (await boxOf(page, '.lygrip.side.r')); await drag(page, gy.x + gy.width / 2, gy.y + gy.height / 2, end[0] + .2 * w - 5 - gy.x - gy.width / 2); l = (await lines(page)).at(-1); expect(l.x1).toBe(.9);
     await page.locator('#ptUndoBtn').click(); await page.locator('#ptUndoBtn').click(); expect(await lines(page)).toHaveLength(1);
     await page.locator('#lySnapBtn').click(); await expect(page.locator('#lySnapBtn')).toHaveAttribute('aria-pressed', 'false');
     l = await draw(); expect(l.x0).toBeCloseTo(.5 + off, 2); expect(l.x0).not.toBe(.5); expect(l.x1).not.toBe(.7);
@@ -82,9 +82,9 @@ test.describe('text boxes by hand', () => {
   test('the side handles stand at the suggested ends; dragging one keeps the other', async ({ page }) => {
     await edit(page, 'lyrics');
     await inApp(page, `(piece.score.systems = ${LY}, pickSt({ n: 0, si: 0, k: '', j: 0 }), lySug = { l: stSelEl(), w: [[.15, .18], [.2, .25]], a: .142, b: .258 }, renderStaves(), 1)`);
-    const w = await page.evaluate(() => document.querySelector('.page').offsetWidth), x = await page.evaluate(() => document.querySelector('.page').getBoundingClientRect().left), box = async s => { const b = await page.locator('.lygrip.side.' + s).boundingBox(); return b.x + b.width / 2; };
+    const w = await page.evaluate(() => document.querySelector('.page').offsetWidth), x = await page.evaluate(() => document.querySelector('.page').getBoundingClientRect().left), box = async s => { const b = await boxOf(page, '.lygrip.side.' + s); return b.x + b.width / 2; };
     expect(Math.abs(await box('l') - x - .142 * w)).toBeLessThan(12); expect(Math.abs(await box('r') - x - .258 * w)).toBeLessThan(12);
-    await spot(page, .2, .37); const b = await page.locator('.lygrip.side.r').boundingBox(), px = b.x + b.width / 2; await drag(page, px, b.y + b.height / 2, x + .4 * w - px);
+    await spot(page, .2, .37); const b = await boxOf(page, '.lygrip.side.r'), px = b.x + b.width / 2; await drag(page, px, b.y + b.height / 2, x + .4 * w - px);
     const l = (await lines(page))[0]; expect(l.x0).toBe(.142); expect(l.x1).toBeCloseTo(.4, 2); expect(l.w).toEqual([[.15, .18], [.2, .25]]);
   });
   test('words for half of a divided voice', { tag: '@key' }, async ({ page }) => {
@@ -133,7 +133,7 @@ test.describe('lyrics position of a point', () => {
   };
   const tips = page => inApp(page, `[...scoreEl.querySelectorAll('.lxgrip')].map(e => +(parseFloat(e.style.left) / 100).toFixed(3))`);
   const lx = page => inApp(page, `points().map(q => q.lx || null)`);
-  const grip = async (page, i) => { const b = await page.locator('.lxgrip').nth(i).boundingBox(); return [b.x + 14, b.y + b.height / 2]; };
+  const grip = async (page, i) => { const b = await boxOf(page, '.lxgrip', i); return [b.x + 14, b.y + b.height / 2]; };
   test('dragged sideways, for this point and line only; practice points there', { tag: '@key' }, async ({ page }) => {
     await open(page); expect(await tips(page)).toEqual([.4, .41]);
     const w = await page.evaluate(() => document.querySelector('.page').offsetWidth);
@@ -161,7 +161,7 @@ test.describe('lyrics position of a point', () => {
   test('stays while the point is nudged, and goes when it moves to another word', async ({ page }) => {
     await open(page); await inApp(page, `(points()[0].lx = [[.371, .45]], renderDots(), 1)`);
     const w = await page.evaluate(() => document.querySelector('.page').offsetWidth);
-    const num = async () => { const b = await page.locator('.pnum').first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    const num = async () => { const b = await boxOf(page, '.pnum'); return [b.x + b.width / 2, b.y + b.height / 2]; };
     await drag(page, ...await num(), .02 * w); expect((await tips(page))[0]).toBe(.45);
     await drag(page, ...await num(), -.12 * w); expect(await lx(page)).toEqual([null, null]); expect((await tips(page))[0]).toBe(.3);
   });

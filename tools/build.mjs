@@ -24,7 +24,7 @@ const fail = m => { console.error(m); process.exit(1); };
 // Files the browser gets as they are. A new app file goes in here, and in SHELL when the app needs it offline.
 const PLAIN = ['index.html', 'admin.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'format.js', 'cloud.js', 'config.js', 'admin.js', 'sw.js', 'manifest.webmanifest', 'example.zip', 'icons', 'vendor', 'docs', '.nojekyll'];
 // Files of the offline copy: the service worker checks each one against its hash in version.js, so two versions never mix.
-const VENDOR = ['vendor/fflate.js', 'vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js'];
+const VENDOR = ['vendor/fflate.js', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/pdfjs/jbig2.wasm', 'vendor/pdfjs/openjpeg.wasm'];
 // The app loads only the language it shows. The offline copy has them all, so switching works without a connection too.
 const TEXTS = Object.keys(LANGS).filter(l => l !== 'en').map(l => `lang/${l}.js`);
 const LAST = ['manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];

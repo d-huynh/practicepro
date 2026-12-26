@@ -47,13 +47,18 @@ async function drawPdfPages(tok: number) {
   await drawPages(pdfDoc, Math.max(300, scoreEl.clientWidth || main.clientWidth), () => tok === renderToken, () => highlight(true));
 }
 let pdfjsPromise: Promise<void> | null;
-function loadScript(src: string) { return new Promise((res, rej) => { const s = h('script', { src }); s.onload = res; s.onerror = () => rej(new Error(tx('could not load the PDF viewer. Check your connection.'))); document.head.append(s); }); }
+const pdfjsUrl = (f: string) => new URL(PDFJS + f, document.baseURI).href;
 function loadPdfJs() {
   if (!pdfjsPromise) pdfjsPromise = (async () => {
-    await loadScript(PDFJS + 'pdf.min.js');
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
+    try { window.pdfjsLib = await import(pdfjsUrl('pdf.min.mjs')); } catch (e) { console.warn('pdf.js', e); throw new Error(tx('could not load the PDF viewer. Check your connection.')); }
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsUrl('pdf.worker.min.mjs');
   })().catch(e => { pdfjsPromise = null; throw e; });
   return pdfjsPromise;
+}
+// wasmUrl: where pdf.js finds its readers for the pictures of scans.
+async function openPdf(blob: Blob) {
+  await loadPdfJs();
+  return window.pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), wasmUrl: pdfjsUrl('') }).promise;
 }
 
 const textEdit = () => mode === 'sync' && piece?.score?.kind === 'lyrics' && !videoOnly();
