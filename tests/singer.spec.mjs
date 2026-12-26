@@ -353,8 +353,12 @@ test.describe('preparing a song', () => {
       piece.score = { ...pdf, points: [[.12, .12], [.12, .92]].map((pt, i) => ({ id: 'q' + i, page: 0, pt })), systems: { 0: [.1, .3, .5, .7, .9].map((y, i) => sy(y, 5 - i % 2)) } };
       piece.anchors = [[0, .12], [16000, .92]].map(([t, y], i) => ({ t, page: 0, pt: [.12, y], pid: 'q' + i })); piece.alt = null; piece.split = false; vCache = null; ls.set('barTimes', true); })()`);
     await inApp(page, `renderScore()`); await inApp(page, `setTab('bar')`);
-    await inApp(page, `(setZoom(Math.max(1, zoom * main.clientHeight * 2 / scoreEl.querySelector('.page').offsetHeight)), 0)`); await page.waitForTimeout(600);   // a phone shows the whole page otherwise
-    await inApp(page, `audio.play()`);
+    const wide = () => page.locator('.page[data-p="0"] canvas').evaluate(c => c.dataset.done ? c.width : 0); await expect.poll(wide, { timeout: 15000 }).toBeGreaterThan(0); const before = await wide();
+    const zoomed = await inApp(page, `(() => { const z = zoom; setZoom(Math.max(1, z * main.clientHeight * 2 / scoreEl.querySelector('.page').offsetHeight)); return zoom > z; })()`);   // a phone shows the whole page otherwise
+    if (zoomed) await expect.poll(wide, { timeout: 15000 }).toBeGreaterThan(before);
+    // Starting to play brings the first point into view: only once that is over, the score stays where the test puts it.
+    await inApp(page, `audio.play()`); await inApp(page, `new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok(1))))`);
+    await expect.poll(() => inApp(page, `(v => !v?.anim)(rests.get(main))`)).toBe(true);
     await page.locator('.btime.est').nth(8).evaluate(e => e.scrollIntoView({ block: 'center' }));
     const top = () => inApp(page, 'main.scrollTop'), was = await top(); expect(was).toBeGreaterThan(100);
     await page.locator('.btime.est').nth(8).click();
