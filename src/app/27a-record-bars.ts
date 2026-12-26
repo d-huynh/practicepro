@@ -57,6 +57,11 @@ function recNextBar() {
   if (k < 0) return toast(tx('That was the last bar. If the music goes back, tap the bar it goes back to.'), 4000);
   recordBar(k);
 }
+// A time for bar b, kept with the middle of the bar.
+function barTimeAt(sc: Score, b: BarSpot, t: number): BarTime {
+  const sy = sc.systems![b.n][b.si], x = (sy.bars![b.i] + sy.bars![b.i + 1]) / 2, r4 = (v: number) => Math.round(v * 1e4) / 1e4;
+  return { t, page: b.n, pt: [r4(x), r4((sysTop(sy) + sysBot(sy)) / 2 + lyRise(sy.staves[0], x))] };
+}
 // Gives bar k the time playing now. It replaces the time that bar had in this time through the music, and tapped times that
 // can't be right any more: earlier bars after it or later bars before it. Other bars keep theirs.
 function recordBar(k: number) {
@@ -72,9 +77,8 @@ function recordBar(k: number) {
     if (was && ((j > k && o.t >= was.t && o.t <= t) || (j < k && o.t <= was.t && o.t >= t))) return false;
     return !(last && !back && o.t > last.t && o.t < t && (j <= last.k || j >= k));
   });
-  const sy = sc.systems![b.n][b.si], x = (sy.bars![b.i] + sy.bars![b.i + 1]) / 2, r4 = (v: number) => Math.round(v * 1e4) / 1e4;
   pushUndo(); takeActive = false;
-  setBarTimes(piece, [...keep, { t, page: b.n, pt: [r4(x), r4((sysTop(sy) + sysBot(sy)) / 2 + lyRise(sy.staves[0], x))] }]);
+  setBarTimes(piece, [...keep, barTimeAt(sc, b, t)]);
   if (!piece.mapTrack && activeTrack !== SILENT) piece.mapTrack = activeTrack;
   barRun = { t, k, gap: last && k === last.k + 1 ? t - last.t : undefined }; barGoal = null; lastUserScroll = 0;
   barsChanged();
