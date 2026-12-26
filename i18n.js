@@ -352,8 +352,6 @@ const S = {
   '‹ Library': { de: '‹ Bibliothek', uk: '‹ Бібліотека' },
   'Edit': { de: 'Bearbeiten', uk: 'Редагувати' },
   'Track: {track}. Change': { de: 'Spur: {track}. Ändern', uk: 'Доріжка: {track}. Змінити' },
-  'verse {verse}': { de: 'Strophe {verse}', uk: 'куплет {verse}' },
-  'Playback: {what}': { de: 'Wiedergabe: {what}', uk: 'Відтворення: {what}' },
   'Edit details': { de: 'Details bearbeiten', uk: 'Редагувати деталі' },
   'Title, tracks, files, share': { de: 'Titel, Spuren, Dateien, Teilen', uk: 'Назва, доріжки, файли, поширення' },
   '{title}. Info, tracks and verses': { de: '{title}. Info, Spuren und Strophen', uk: '{title}. Інфо, доріжки й куплети' },

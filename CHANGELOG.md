@@ -22,6 +22,12 @@ The newest changes are on top.
 - **Full screen** in practice: one tap leaves it, with a new button beside the others on the music. Drag these buttons anywhere if they cover the notes; they stay where you put them.
 - For editors: when you time the text, **Next** also stops at lines that hold only a bar number, such as `[m.1]`. Before, it skipped them.
 - For editors: **Detect** no longer takes the notes of a staff it missed for words. Detect a song again to remove such boxes.
+- On a phone held sideways, the player no longer has a second button for **Viewing options**. Use the one with the eye and gear.
+- **Viewing options** no longer lists the tracks. Pick one with the track button in the player.
+
+**Fixed**
+
+- On a phone held sideways or a tablet, the full screen button no longer covers **Viewing options** in **View only**.
 
 ## December 25, 2026
 
