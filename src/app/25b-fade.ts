@@ -13,7 +13,7 @@ const FADE_KEYS = ['fadeFrom', 'fadeOutAt', 'fadeInAt', 'fadeOutMs', 'fadeInMs',
 const fadeOpt = (box: HTMLElement, k: string) => ls.get((lineIn(box) ? 'line.' : '') + k);
 const fadesOn = (box: HTMLElement) => !!lineIn(box) || ['smart', 'fade'].includes(ls.get('newSystem'));
 function newSystem(box: HTMLElement, el: HTMLElement, pt: number[], v: any, to: { top: number; left: number }) {
-  const line = lineIn(box); if (line) return lineFades(line, box, el, v, to);
+  const line = lineIn(box); if (line) return lineFades(line, box, el, to);
   // Measured from where the view is now: it may have moved along with the music.
   if (ls.get('newSystem') === 'smart') return box.scrollLeft - to.left > box.clientWidth * ls.get('fadeFrom') / 100 || (Math.abs(to.top - box.scrollTop) > box.clientHeight && !nearBy(box, el, pt, v));
   if (Math.abs(to.top - v.top) > box.clientHeight * 0.25 || v.left - to.left > box.clientWidth * 0.25) return true;

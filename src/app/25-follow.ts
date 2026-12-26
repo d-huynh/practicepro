@@ -162,11 +162,12 @@ function follow(el: HTMLElement, horiz?: boolean, pt?: number[] | null, box = ma
   if (box === main && audio.paused && (staffOn() || mode === 'margins' || mode === 'crop' || ptOn())) return;
   if (byHand(box) || !el.isConnected || box.hidden) return;
   const v = restOf(box), to = followSpot(box, el, horiz!, pt!, v, endX, band), pk = pt ? spotKey(el.dataset.p, pt) : null;
+  const line = pk ? lineIn(box) : null, onto = () => { if (line) line.on = line.strips.find(s => s.pg === el) || null; };
   const same = pk != null && v.pk === pk, moved = Math.abs(to.top - v.top) > 4 || Math.abs(to.left - v.left) > 4;
   if (pk && v.early?.from === pk) return;   // the next point is on the screen (or coming) before its time
   v.early = v.goal = null;
   if (same && !moved) return;   // redrawn at the same point: a scroll on its way there, or ahead of it, goes on
-  const ahead = v.ahead, turn = pt && moved && fadesOn(box) && mode === 'practice' && newSystem(box, el, pt, v, to); regrip.delete(box); v.pk = pk; v.ahead = false; rests.set(box, v);
+  const ahead = v.ahead, turn = pt && moved && fadesOn(box) && mode === 'practice' && newSystem(box, el, pt, v, to); onto(); regrip.delete(box); v.pk = pk; v.ahead = false; rests.set(box, v);
   if (!moved && !ahead) return;
   if (moved && v.out) { v.top = to.top; v.left = to.left; return; }   // still fading out: it fades in at the newer point
   if (turn) return turnTo(box, to.top, to.left);
@@ -178,8 +179,10 @@ function followSpot(box: HTMLElement, el: HTMLElement, horiz: boolean, pt: numbe
   const r = { left: b.left + dx, right: b.right + dx, top: b.top + dy, bottom: b.bottom + dy, width: b.width, height: b.height };
   // The page's margins: follow-along keeps inside them (the page itself is shown whole).
   const cr = pt ? pageArea(el, r) : r;
-  let { top, left } = rest;
-  if (pt) {
+  let { top, left } = rest; const line = pt ? lineIn(box) : null;
+  // Continuous view: only sideways, the singer's staff stays at its height.
+  if (line) left += lineSpot(line, el, r.left + pt[0] * r.width - mr.left, endX == null ? null : Math.min(r.left + endX * r.width, cr.right) - mr.left, cr.left - mr.left, cr.right - mr.left);
+  else if (pt) {
     // A point on a score page: scroll up/down, and sideways too when the page is zoomed wider than the view.
     const fm = ls.get('follow'), stop = ls.get('pageStop');
     const y = r.top + pt[1] * r.height - mr.top;
@@ -206,16 +209,11 @@ function followSpot(box: HTMLElement, el: HTMLElement, horiz: boolean, pt: numbe
       // Music reads left to right: keep some room ahead of the point.
       // The phrase runs from the point to endX (next point on this system, or the end of the system).
       const ex = endX == null ? null : Math.min(r.left + endX * r.width, cr.right) - mr.left, pad = mr.width * 0.06;
-      // Continuous view: the next system starts at the left edge, unless all of it shows already.
-      const line = lineIn(box), next = line && fm !== 'center' && lineTurns(line, rest.pk, el) && (cr.left < mr.left - 1 || cr.right > mr.left + box.clientWidth + 1);
-      const start = line && Math.abs(cr.left - mr.left) < 2, fits = ex != null && ex - x < mr.width - 2 * pad;
-      if (next || fm !== 'needed' || (x < mr.width * 0.12 && !start) || x > mr.width * 0.8 || (fits && ex > mr.width - pad / 2)) {
+      if (fm !== 'needed' || x < mr.width * 0.12 || x > mr.width * 0.8 || (ex != null && ex > mr.width - pad / 2 && ex - x < mr.width - 2 * pad)) {
         left = rest.left + x - mr.width * (fm === 'center' ? 0.5 : 0.3);
-        if (next && r.left + pt[0] * r.width - cr.left < mr.width * 0.75) left = rest.left + cr.left - mr.left;
         // Show the rest of the phrase when it fits, but never push the point itself out of view.
-        if (ex != null && (fits || !next)) left = Math.min(Math.max(left, rest.left + ex - mr.width + pad), rest.left + x - pad);
-        // Never past the end of the page; in continuous view, of the system.
-        if (stop || line) { const pL = rest.left + cr.left - mr.left, pR = rest.left + cr.right - mr.left, o = line ? 0 : 6; left = Math.max(Math.min(left, pR - (line ? box.clientWidth : mr.width) + o), pL - o); }
+        if (ex != null) left = Math.min(Math.max(left, rest.left + ex - mr.width + pad), rest.left + x - pad);
+        if (stop) { const pL = rest.left + cr.left - mr.left, pR = rest.left + cr.right - mr.left; left = Math.max(Math.min(left, pR - mr.width + 6), pL - 6); }
       }
     }
   } else top = rest.top + (r.top - mr.top) - mr.height * 0.3;
@@ -247,7 +245,6 @@ function noteLiking(box: HTMLElement, done = false) {
 }
 // From the top of the first page to the bottom of the last one, inside their margins.
 function wholeScore(el: HTMLElement) {
-  const line = el.closest('.oneline') && clipOf(el); if (line) return line.getBoundingClientRect();   // one long line: every system has the same height
   const pages = el.closest('.pages')?.querySelectorAll<HTMLElement>('.page'), a = pages?.[0] || el, z = pages?.[pages.length - 1] || el;
   return { top: pageArea(a, a.getBoundingClientRect()).top, bottom: pageArea(z, z.getBoundingClientRect()).bottom };
 }
@@ -379,6 +376,7 @@ function earlyIn(box: HTMLElement, root: HTMLElement, a: Anchor[], sc: Score | n
   const turn = fadesOn(box) && newSystem(box, pg, n.pt!, v, to), k = v.ahead ? 0.6 : 1;
   if (v.show && !turn) return;   // a fade is on its way: it ends first, then the scroll is quicker
   if (wait > (turn ? lead : stillMotion() ? 0 : glideMs(box, to.top - box.scrollTop, to.left - box.scrollLeft, k).all + EARLY)) return;
+  const l = lineIn(box); if (l) l.on = l.strips.find(s => s.pg === pg) || null;
   v.early = { from: here, t: n.t, at: t }; v.pk = spotKey(String(n.page), n.pt!); v.ahead = false;
   if (turn) turnTo(box, to.top, to.left, performance.now() + wait); else glide(box, to.top, to.left, k, wait - EARLY / 2);
 }
@@ -406,7 +404,8 @@ function aheadIn(box: HTMLElement, root: any, a: any, sc: Score | null | undefin
   const area = pageArea(pg, b), onSys = laterOnSystem(c, n, sc);
   const sysEnd = Math.min(sy?.bars?.length! > 1 ? sy!.bars!.at(-1)! : 1, (area.right - b.left) / b.width);
   const x1 = onSys ? n.pt[0] : Math.max(c.pt[0], sysEnd), x = at(musicX(sy?.bars, c.pt[0], x1, p));
-  const most = box.scrollWidth - w, L = v.left, end = Math.min(most, at(x1) - w * 0.95, lineIn(box) ? at((area.right - b.left) / b.width) - w : Infinity);
+  const line = lineIn(box), last = line ? at((area.right - b.left) / b.width) + lineEdge(line) - w : 0;
+  const most = box.scrollWidth - w, L = v.left, end = Math.min(most, at(x1) - w * 0.95, line ? last : Infinity);
   let want = L;
   if (along && end > L + 4) {
     // Hold until the music reaches 40% of the view, then keep pace with it until its end shows.
@@ -421,7 +420,6 @@ function aheadIn(box: HTMLElement, root: any, a: any, sc: Score | null | undefin
     if (go > L + 4) want += Math.max(0, Math.min((Math.min(go, at(n.pt[0]) - w * (1 - past)) - want) * d * d * (3 - 2 * d), x - want - w * 0.12));
   }
   // Continuous view: before the next system comes, it drifts to the end of this one.
-  const line = lineIn(box), last = line ? Math.min(most, at((area.right - b.left) / b.width) - w) : 0;
   if (drift && line && !onSys && p > 1 - left && last > want) {
     const d = (p - 1 + left) / left; want += Math.max(0, Math.min((last - want) * d * d * (3 - 2 * d), x - want - w * 0.12));
   }

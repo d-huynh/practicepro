@@ -89,19 +89,22 @@ function saveVState() {
     if (!piece || !isPages() || vsRestoring || vsKey() !== key) return;
     const sw = main.scrollWidth, sh = main.scrollHeight;
     piece.vstate = piece.vstate || {};
-    piece.vstate[key] = { z: zoom, x: sw ? main.scrollLeft / sw : 0, y: sh ? main.scrollTop / sh : 0 };
+    piece.vstate[key] = { z: zoom, x: sw ? main.scrollLeft / sw : 0, y: sh ? main.scrollTop / sh : 0, ...(lineIn(main) ? { at: lineIn(main)!.y } : {}) };
     savePiece();
   }, 500);
 }
 function restoreVState() {
   vsOrient = orient();
   if (!piece || !isPages()) return;
-  const v = piece.vstate?.[vsKey()]; if (!v) return;
+  const line = lineIn(main), v = piece.vstate?.[vsKey()]; if (line) { line.y = savedLineY(main); placeLine(line); }
+  if (!v) return;
   vsRestoring = true;
   if (v.z && v.z !== zoom) { zoom = v.z; scoreEl.style.setProperty('--zoom', zoom); updateZoomLbl(); if (pdfDoc) drawPdfPages(++renderToken); }
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    main.scrollLeft = v.x * main.scrollWidth; main.scrollTop = v.y * main.scrollHeight;
-    lastUserScroll = Date.now(); setTimeout(() => { vsRestoring = false; }, 300);
+    // Continuous view follows to the system being sung; up and down it has a place of its own (sizeLine).
+    if (!lineOn(piece?.score) || ls.get('follow') === 'off') main.scrollLeft = v.x * main.scrollWidth;
+    if (!lineOn(piece?.score)) { main.scrollTop = v.y * main.scrollHeight; lastUserScroll = Date.now(); }
+    setTimeout(() => { vsRestoring = false; }, 300);
   }));
 }
 main.addEventListener('scroll', saveVState, { passive: true });
@@ -479,7 +482,7 @@ function viewSystem(dir: number) {
     if (c?.pt) { const on = rows.map((r, i) => ({ i, d: r.n !== c.page ? 9 : Math.max(r.top - c.pt![1], c.pt![1] - r.bot, 0) })).sort((a, b) => a.d - b.d)[0]; if (on.d < 9) k = on.i; }
   }
   const line = lineIn(P!.box), xOf = (r: any) => { const q = r.pg.getBoundingClientRect(); return q.left + r.l * q.width - br.left; };
-  if (k < 0) rows.forEach((r, i) => { if (line ? xOf(r) <= br.width * 0.12 : yOf(r) <= br.height * 0.12) k = i; });
+  if (k < 0) rows.forEach((r, i) => { if (line ? xOf(r) <= br.width * 0.5 : yOf(r) <= br.height * 0.12) k = i; });
   k += dir;
   if (k < 0) return toast(tx('This is the first system.'));
   if (k >= rows.length) return toast(tx('That was the last system.'));
@@ -495,7 +498,7 @@ function viewSystem(dir: number) {
   sysBar = sysBar || h('div', { class: 'sysbar', 'aria-hidden': 'true' });
   Object.assign(sysBar.style, { left: r.l * 100 + '%', top: r.top * 100 + '%', height: (r.bot - r.top) * 100 + '%' }); r.pg.append(sysBar);
   const q = r.pg.getBoundingClientRect();
-  if (line) glide(P!.box, P!.box.scrollTop, P!.box.scrollLeft + xOf(r) - Math.min(24, br.width * 0.04));
+  if (line) { line.on = line.strips.find(s => s.pg === r.pg) || null; glide(P!.box, P!.box.scrollTop, lineX(line, line.on!)); }
   else glide(P!.box, P!.box.scrollTop + yOf(r) - Math.min(40, br.height * 0.08), P!.box.scrollWidth > P!.box.clientWidth + 4 ? Math.max(0, P!.box.scrollLeft + q.left + r.l * q.width - br.left - 6) : 0);
   sysAt = { pg: r.pg, top: r.top, key: posKey() }; viewScrolled = 0;
 }

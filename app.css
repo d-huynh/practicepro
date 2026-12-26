@@ -201,7 +201,8 @@ button.ttl:hover { background: var(--raise); }
 .pclip.cut > .page > :is(canvas, img) { clip-path: var(--cp); }
 /* One long line (25c-line.ts): the systems side by side. --lw: width of the first page at 100%, --h: height of the line and
    --w: width of a system, both in widths of that page. */
-.pages.oneline, #compMain .pages.oneline { flex-direction: row; align-items: center; gap: 0; width: max-content; min-height: 100%; margin: 0; padding: 0 45vw 0 0; }
+.pages.oneline, #compMain .pages.oneline { flex-direction: row; align-items: flex-start; gap: calc(var(--lw) * var(--zoom, 1) * var(--gap)); width: max-content; margin: 0; padding: var(--py) var(--px); }
+:is(#scoreMain, #compMain):has(> .pages.oneline) { scrollbar-width: none; } :is(#scoreMain, #compMain):has(> .pages.oneline)::-webkit-scrollbar { display: none; }
 .strip { width: calc(var(--lw) * var(--zoom, 1) * var(--w)); height: calc(var(--lw) * var(--zoom, 1) * var(--h)); box-shadow: none; border-radius: 0; }
 .strip > .page { position: absolute; overflow: visible; background: none; }
 .strip > .page > canvas { position: absolute; }

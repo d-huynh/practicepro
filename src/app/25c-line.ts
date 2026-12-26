@@ -1,8 +1,10 @@
 /* ---------- Continuous view (experimental, Dan 2026-12-25) ---------- */
 // lineView: in practice, a score whose systems are known (Edit › Systems) is shown as one long line. Its systems
-// stand side by side and one fits the height of the view. It follows the music by the rules of a zoomed-in page: within a
-// system the view moves sideways up to its end (scrollAlong and scrollDrift too), then it goes to the start of the next one
-// in the way of its own settings, 'line.newSystem' and 'line.fade…'.
+// stand side by side, a little apart, and one fits the height of the view. All of them stand on one line: the bottom line of
+// the singer's staff. Singers put that line where they like it on the screen (scrolling, zooming), and following the music
+// never moves it up or down (Dan 2026-12-26). There is room all around, so a system can be moved past the edges. It follows the music by the rules of a zoomed-in page: within a
+// system the view moves sideways up to its end (scrollAlong and scrollDrift too), then it goes to the next one, in the middle
+// of the view if all of it fits, in the way of its own settings, 'line.newSystem' and 'line.fade…'.
 // Nothing about the song changes. Every system is a .pclip (the strip) with a .page of its own in it, placed so that only
 // that system shows. A .page keeps the size of the whole page, so points, highlights and taps use page fractions as always;
 // only which .page of page n is meant depends on the spot: pageAt().
@@ -15,7 +17,13 @@ interface Strip {
   /** Its page of the PDF, still to be drawn. */
   pdf: { doc: any; n: number } | null;
 }
-interface Line { sc: Score; box: HTMLElement; strips: Strip[]; up: number; down: number; lw: number; who: string; busy: boolean }
+interface Line { sc: Score; box: HTMLElement; strips: Strip[]; up: number; h: number; lw: number; busy: boolean;
+  /** The room around the systems, and the size of the view it was made for, in px. */
+  px: number; py: number; cw: number; ch: number;
+  /** The line the staves stand on: its height in the view (0 = top) if the singer moved it, null = the system is in the middle. */
+  y: number | null;
+  /** What is in the middle of the view, in units, and the system the view was brought to last. */
+  x: number; on: Strip | null }
 const lines = new Map<HTMLElement, Line>();   // by pane content (scoreEl, compEl)
 const lineOn = (sc: Score | null | undefined) => mode === 'practice' && ls.get('lineView') && isSheet(sc) && !videoOnly() && hasSystems(sc);
 const hasSystems = (sc: Score | null | undefined) => Object.values(sc?.systems || {}).some(l => l.some(sy => sy.staves?.length));
@@ -23,7 +31,7 @@ const hasSystems = (sc: Score | null | undefined) => Object.values(sc?.systems |
 const lineShown = (): boolean => ls.get('lineView') && (!piece || hasSystems(isPages() ? piece.score : piece.alt?.score));
 const lineIn = (box: HTMLElement) => { const l = lines.get(box === main ? scoreEl : compEl); return l && (box === main ? scoreEl : compEl).classList.contains('oneline') ? l : null; };
 const isLine = (root: HTMLElement) => root.classList.contains('oneline');
-const LINE_AT = 0.33;   // the spot of the view (0 = left edge) that stays when the size changes
+const LINE_GAP = 0.035;   // between two systems, in units
 
 // The element of page n that shows the spot pt.
 function pageAt(root: HTMLElement, n: number | string | undefined, pt?: number[] | null): HTMLElement | null {
@@ -65,7 +73,7 @@ async function buildLine(root: HTMLElement, sc: Score, box: HTMLElement, alive: 
       add({ l: strips.some(x => x.sys.length) ? Math.max(0, l) : Math.min(c.l, l), r: Math.min(1, r), t: Math.max(0, t), b: Math.min(1, b) }, sys); end = bot;
     });
   }
-  const line: Line = { sc, box, strips, up: 0, down: 0, lw: 0, who: '', busy: false };
+  const was = lines.get(root), line: Line = { sc, box, strips, up: 0, h: 0, lw: 0, busy: false, px: 0, py: 0, cw: 0, ch: 0, y: was?.sc === sc ? was.y : savedLineY(box), x: 0, on: null };
   lines.set(root, line);
   root.replaceChildren(...strips.map(s => s.clip)); lineLook(root); sizeLine(root); return true;
 }
@@ -83,31 +91,59 @@ function sysReach(sys: StaffSystem[]) {
 const lineLook = (root: HTMLElement) => { root.classList.add('pages', 'oneline'); root.style.setProperty('--fit', '1'); };
 
 /* Its size: one system fits the height; on a narrow screen at least two fifths of its width show. */
-const lineWho = () => { const p = practicePart(); return p + practiceDiv(p); };
 function sizeLine(root: HTMLElement) {
   const l = lines.get(root); if (!l || !isLine(root)) return;
-  // The singer's staff (else the top one) is at the same height all along the line.
-  const part = practicePart(), div = practiceDiv(part), eye = (s: Strip) => {
+  // The bottom line of the singer's staff (else of the top one) is at the same height all along.
+  const part = practicePart(), div = practiceDiv(part), foot = (s: Strip) => {
     const x = (s.l + s.r) / 2, st = s.sys[0].staves[0];
     const own = s.sys.map(sy => staffBand({ id: '', page: s.n, pt: [x, (sysTop(sy) + sysBot(sy)) / 2 + lyRise(sy.staves[0], x)] }, part, l.sc, div)).find(b => b?.lines), g = own?.lines || staffLines(st, x);
-    return (g[0] + g[1]) / 2;
+    return g[1];
   };
-  l.who = lineWho();
-  const sung = l.strips.filter(s => !s.whole), mid = new Map(sung.map(s => [s, eye(s)]));
-  l.up = Math.max(...sung.map(s => (mid.get(s)! - s.t) * s.a * s.s)); l.down = Math.max(...sung.map(s => (s.b - mid.get(s)!) * s.a * s.s));
-  const H = l.up + l.down, pc = (v: number) => (v * 100).toFixed(4) + '%'; let at = 0;
+  const sung = l.strips.filter(s => !s.whole), base = new Map(sung.map(s => [s, foot(s)]));
+  l.up = Math.max(...sung.map(s => (base.get(s)! - s.t) * s.a * s.s)); l.h = l.up + Math.max(...sung.map(s => (s.b - base.get(s)!) * s.a * s.s));
+  const H = l.h, pc = (v: number) => (v * 100).toFixed(4) + '%'; let at = 0;
   for (const s of l.strips) {
     if (s.whole) s.s = H / ((s.b - s.t) * s.a);   // a page without systems shows whole
-    s.at = at; s.w = (s.r - s.l) * s.s; at += s.w;
-    const top = s.whole ? -s.t * s.a * s.s : l.up - mid.get(s)! * s.a * s.s;
+    s.at = at; s.w = (s.r - s.l) * s.s; at += s.w + LINE_GAP;
+    const top = s.whole ? -s.t * s.a * s.s : l.up - base.get(s)! * s.a * s.s;
     s.clip.style.cssText = `--w:${s.w.toFixed(5)}`;
     s.pg.style.cssText = `left:${pc(-s.l / (s.r - s.l))};width:${pc(1 / (s.r - s.l))};top:${pc(top / H)};aspect-ratio:1 / ${s.a.toFixed(5)};--cp:inset(${pc(s.t)} 0 ${pc(1 - s.b)} 0)`;
   }
-  const lw = Math.min(l.box.clientHeight * 0.98 / H, l.box.clientWidth * 2.5); if (!(lw > 0)) return;
-  const v = rests.get(l.box), was = l.lw, x = l.box.scrollLeft + l.box.clientWidth * LINE_AT;
-  l.lw = lw; root.style.setProperty('--lw', lw.toFixed(2) + 'px'); root.style.setProperty('--h', H.toFixed(5));
-  if (was && Math.abs(was - lw) > 0.5) { if (v) dropView(l.box); l.box.scrollLeft = x * lw / was - l.box.clientWidth * LINE_AT; regrip.add(l.box); }
+  const cw = l.box.clientWidth, ch = l.box.clientHeight, lw = Math.min(ch * 0.98 / H, cw * 2.5); if (!(lw > 0)) return;
+  const first = !l.lw; Object.assign(l, { lw, cw, ch, px: Math.round(cw * 0.9), py: Math.round(ch * 0.9) });
+  for (const [k, v] of [['--lw', lw.toFixed(2) + 'px'], ['--h', H.toFixed(5)], ['--gap', String(LINE_GAP)], ['--px', l.px + 'px'], ['--py', l.py + 'px']]) root.style.setProperty(k, v);
+  if (first) l.x = (lineX(l, l.strips[0]) + cw / 2 - l.px) / lineK(l);
+  placeLine(l);
   drawLineSoon(root);
+}
+/* Where the view is */
+const lineK = (l: Line) => l.lw * lineZoom(l.box === main ? scoreEl : compEl);   // px per unit
+const lineEdge = (l: Line) => Math.max(16, l.cw * 0.06);   // what a system keeps from the edges of the view
+const lineFits = (l: Line, s: Strip) => s.w * lineK(l) <= l.cw - 2 * lineEdge(l);
+// How far to scroll sideways for a system: it is in the middle, or starts at the left when it is wider than the view.
+const lineX = (l: Line, s: Strip) => l.px + s.at * lineK(l) - (lineFits(l, s) ? (l.cw - s.w * lineK(l)) / 2 : lineEdge(l));
+// Where the staves' line is in the view (0 = top) as long as nobody moved it: the system is in the middle.
+const lineHome = (l: Line) => l.h * lineK(l) <= l.ch ? (l.ch / 2 + (l.up - l.h / 2) * lineK(l)) / l.ch : 0.5;
+const lineY = (l: Line) => (l.py + l.up * lineK(l) - l.box.scrollTop) / l.ch;
+function savedLineY(box: HTMLElement): number | null {
+  const y = (box === main ? piece?.vstate?.[vsKey()] : piece?.vstate?.compLine)?.at; return typeof y === 'number' && y > 0.05 && y < 1 ? y : null;
+}
+// Puts the view back to its place, after its size, the voice or the saved place changed.
+function placeLine(l: Line) {
+  const top = l.py + l.up * lineK(l) - (l.y ?? lineHome(l)) * l.ch, left = l.px + l.x * lineK(l) - l.cw / 2;
+  if (Math.abs(top - l.box.scrollTop) < 1 && Math.abs(left - l.box.scrollLeft) < 1) return;
+  dropView(l.box); l.box.scrollTop = top; l.box.scrollLeft = left; regrip.add(l.box);
+}
+// The view was scrolled or zoomed: what is in it now. Following only moves it sideways, so up and down it was the singer.
+function noteLine(box: HTMLElement) {
+  const l = lineIn(box); if (!l || !l.lw || l.cw !== box.clientWidth || l.ch !== box.clientHeight || !l.strips[0].clip.isConnected) return;
+  const y = lineY(l); l.x = (box.scrollLeft + l.cw / 2 - l.px) / lineK(l); l.y = Math.abs(y - lineHome(l)) * l.ch > 4 ? y : null;
+}
+// Back to where it stands when nobody has moved it.
+function lineReset(box: HTMLElement) {
+  const l = lineIn(box); if (!l) return;
+  const s = l.on || l.strips.reduce((a, b) => Math.abs(b.at + b.w / 2 - l.x) < Math.abs(a.at + a.w / 2 - l.x) ? b : a);
+  l.y = null; l.x = (lineX(l, s) + l.cw / 2 - l.px) / lineK(l); placeLine(l);
 }
 new ResizeObserver(() => { for (const root of [scoreEl, compEl] as HTMLElement[]) if (isLine(root)) sizeLine(root); }).observe(main);
 new ResizeObserver(() => { if (isLine(compEl)) sizeLine(compEl); }).observe(compMain);
@@ -120,7 +156,7 @@ async function drawLine(root: HTMLElement) {
   l.busy = true;
   try {
     for (const no = new Set<Strip>(); lines.get(root) === l && isLine(root);) {
-      const k = l.lw * lineZoom(root), w = l.box.clientWidth, x0 = l.box.scrollLeft, off = (s: Strip) => Math.max(s.at * k - x0 - w, x0 - (s.at + s.w) * k, 0) * (s.at * k < x0 ? 1.5 : 1);
+      const k = lineK(l), w = l.box.clientWidth, x0 = l.box.scrollLeft - l.px, off = (s: Strip) => Math.max(s.at * k - x0 - w, x0 - (s.at + s.w) * k, 0) * (s.at * k < x0 ? 1.5 : 1);
       for (const s of l.strips) if (off(s) > 6 * w) s.pg.querySelector('canvas')?.remove();
       const dpr = Math.min(2, devicePixelRatio || 1), size = (s: Strip) => { const pw = s.s * k * dpr; return pw * Math.min(1, Math.sqrt(7e6 / (pw * (s.r - s.l) * pw * s.a * (s.b - s.t)))); };
       const s = l.strips.filter(s => s.pdf && !no.has(s) && off(s) < 2.5 * w && s.pg.querySelector('canvas')?.dataset.w !== String(Math.round(size(s)))).sort((a, b) => off(a) - off(b))[0]; if (!s) return;
@@ -137,10 +173,10 @@ async function drawLine(root: HTMLElement) {
 }
 const lineZoom = (root: HTMLElement) => +root.style.getPropertyValue('--zoom') || 1;
 for (const [box, root] of [[main, scoreEl], [compMain, compEl]] as [HTMLElement, HTMLElement][]) {
-  box.addEventListener('scroll', () => { if (isLine(root)) drawLineSoon(root, 120); }, { passive: true });
-  // A mouse wheel turns up and down only: with nothing to scroll that way, it moves the line.
+  box.addEventListener('scroll', () => { if (isLine(root)) { noteLine(box); drawLineSoon(root, 120); } }, { passive: true });
+  // A mouse wheel turns up and down only: while a whole system fits the height, it moves the line.
   box.addEventListener('wheel', e => {
-    if (e.ctrlKey || !isLine(root) || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || box.scrollHeight > box.clientHeight + 2) return;
+    const l = lineIn(box); if (e.ctrlKey || !l || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || l.h * lineK(l) > box.clientHeight + 2) return;
     e.preventDefault(); box.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? box.clientWidth : 1);
   }, { passive: false });
 }
@@ -152,15 +188,24 @@ function syncLine() {
 }
 
 /* Following: like pages (25-follow.ts), sideways within a system up to its end */
-// Whether el shows another system than the one the view was brought to (pk: rests).
-function lineTurns(l: Line, pk: string | null, el: HTMLElement) {
-  if (pk == null) return false;
-  const [n, at] = pk.split(':'); return stripAt(l, +n, at.split(',').map(Number))?.pg !== el;
+// Where the view goes for a point at x (px in the view as it rests); ex: where the phrase ends. a, b: the system's edges, px too.
+function lineSpot(l: Line, el: HTMLElement, x: number, ex: number | null, a: number, b: number) {
+  const w = l.cw, m = lineEdge(l), fm = ls.get('follow'), next = l.on?.pg !== el;
+  if (b - a <= w - 2 * m) return next || fm === 'center' || x < w * 0.02 || x > w * 0.98 ? a - (w - b + a) / 2 : 0;
+  // Wider than the view: like a zoomed-in page (followSpot), from its start to its end, with a little room at both.
+  const pad = w * 0.06, fits = ex != null && ex - x < w - 2 * pad, start = Math.abs(a - m) < 2;
+  if (!next && fm === 'needed' && !(x < w * 0.12 && !start) && x <= w * 0.8 && !(fits && ex! > w - pad / 2)) return 0;
+  let by = x - w * (fm === 'center' ? 0.5 : 0.3);
+  if (fm !== 'center') {
+    if (next && x - a < w * 0.75) by = a - m;
+    if (ex != null && (fits || !next)) by = Math.min(Math.max(by, ex - w + pad), x - pad);
+  }
+  return Math.max(Math.min(by, b + m - w), a - m);
 }
 // Whether the view fades to its next place. Scrolling past many systems would only be a blur, so a far jump always fades.
-function lineFades(l: Line, box: HTMLElement, el: HTMLElement, v: any, to: { left: number }) {
+function lineFades(l: Line, box: HTMLElement, el: HTMLElement, to: { left: number }) {
   const w = box.clientWidth, d = to.left - box.scrollLeft, how = ls.get('line.newSystem'), from = how === 'smart' ? w * ls.get('line.fadeFrom') / 100 : w * 0.25;
   if (Math.abs(d) > w * 3) return true;
   if (how === 'scroll') return false;
-  return lineTurns(l, v.pk, el) ? how === 'fade' || Math.abs(d) > from : -d > from;
+  return l.on && l.on.pg !== el ? how === 'fade' || Math.abs(d) > from : -d > from;
 }

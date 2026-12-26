@@ -273,12 +273,14 @@ const sizeUp = () => isLyrics() ? setLyricRem(lyricRem * 1.15) : setZoom(zoom * 
 const sizeDown = () => isLyrics() ? setLyricRem(lyricRem / 1.15) : setZoom(zoom / 1.25);
 let zoomT: number | undefined;
 function setZoom(z: number, fx?: number | null | undefined, fy?: number | null | undefined) {
-  z = Math.max(0.4, Math.min(4, Math.round(z * 100) / 100)); if (z === zoom) return;
+  z = Math.max(lineIn(main) ? 0.2 : 0.4, Math.min(4, Math.round(z * 100) / 100)); if (z === zoom) return;   // out far enough to see a whole system in continuous view
   const mr = main.getBoundingClientRect();
-  const mx = fx != null ? fx - mr.left : mr.width / 2, my = fy != null ? fy - mr.top : mr.height * 0.3;
-  const cx = main.scrollLeft + mx, cy = main.scrollTop + my, r = z / zoom;
+  // In continuous view the room around the systems keeps its size, and the singer's staff its height.
+  const l = lineIn(main), px = l?.px || 0, py = l?.py || 0;
+  const mx = fx != null ? fx - mr.left : mr.width / 2, my = fy != null ? fy - mr.top : l ? lineY(l) * l.ch : mr.height * 0.3;
+  const cx = main.scrollLeft + mx - px, cy = main.scrollTop + my - py, r = z / zoom;
   zoom = z; scoreEl.style.setProperty('--zoom', zoom);
-  main.scrollLeft = cx * r - mx; main.scrollTop = cy * r - my;
+  main.scrollLeft = cx * r - mx + px; main.scrollTop = cy * r - my + py; noteLine(main);
   lastUserScroll = Date.now(); dropView(main); regrip.add(main); zoomedByHand(main); updateZoomLbl(); wakeZoom();
   if (piece) { if (!isLine(scoreEl)) piece.zoom = zoom; else { const v = piece.vstate ||= {}, k = vsKey(); v[k] = { x: 0, y: 0, ...v[k], z: zoom }; } saveVState(); }
   clearTimeout(zoomT); zoomT = setTimeout(() => { if (isLine(scoreEl)) drawLineSoon(scoreEl); else if (pdfDoc) drawPdfPages(++renderToken); }, 350);
@@ -299,19 +301,20 @@ function wakeZoom() { const z = $('#zoomPill'); z.classList.remove('idle'); clea
 const wakeOnTouch = (fn: any) => (e: UiEvent) => { if (mode !== 'practice' && !(e.type === 'pointerdown' && e.pointerType === 'touch')) fn(); };
 ['pointerdown', 'touchstart'].forEach(ev => { main.addEventListener(ev, wakeOnTouch(wakeZoom), { passive: true }); $('#zoomPill').addEventListener(ev, wakeZoom, { passive: true }); });
 $('#zoomPill').addEventListener('click', wakeZoom); $('#zoomPill').classList.add('idle');
-$('#zoomLbl').onclick = () => { if (isLyrics()) return; setZoom(1); if (isPages() && !cutMode() && !isLine(scoreEl)) alignFit(scoreEl, main, fitOf(piece.score).l); };
+$('#zoomLbl').onclick = () => { if (isLyrics()) return; setZoom(1); if (isLine(scoreEl)) lineReset(main); else if (isPages() && !cutMode()) alignFit(scoreEl, main, fitOf(piece.score).l); };
 // The second pane (score beside the lyrics) zooms on its own: pinch, ctrl+wheel or its own − % + control.
 let compZoom = 1, compZoomT: number | undefined;
 const compPages = () => !compMain.hidden && compEl.classList.contains('pages');
 function setCompZoom(z: number, fx?: number | null | undefined, fy?: number | null | undefined) {
-  z = Math.max(0.4, Math.min(4, Math.round(z * 100) / 100)); if (z === compZoom) return;
+  z = Math.max(lineIn(compMain) ? 0.2 : 0.4, Math.min(4, Math.round(z * 100) / 100)); if (z === compZoom) return;
   const mr = compMain.getBoundingClientRect();
-  const mx = fx != null ? fx - mr.left : mr.width / 2, my = fy != null ? fy - mr.top : mr.height * 0.3;
-  const cx = compMain.scrollLeft + mx, cy = compMain.scrollTop + my, r = z / compZoom;
+  const l = lineIn(compMain), px = l?.px || 0, py = l?.py || 0;
+  const mx = fx != null ? fx - mr.left : mr.width / 2, my = fy != null ? fy - mr.top : l ? lineY(l) * l.ch : mr.height * 0.3;
+  const cx = compMain.scrollLeft + mx - px, cy = compMain.scrollTop + my - py, r = z / compZoom;
   compZoom = z; compEl.style.setProperty('--zoom', compZoom);
-  compMain.scrollLeft = cx * r - mx; compMain.scrollTop = cy * r - my;
+  compMain.scrollLeft = cx * r - mx + px; compMain.scrollTop = cy * r - my + py; noteLine(compMain);
   compUserScroll = Date.now(); dropView(compMain); regrip.add(compMain); zoomedByHand(compMain); updateCompZoomLbl(); wakeCompZoom();
-  if (piece) { if (isLine(compEl)) (piece.vstate ||= {}).compLine = { z: compZoom }; else piece.compZoom = compZoom; savePiece(); }
+  if (piece) { if (isLine(compEl)) (piece.vstate ||= {}).compLine = { z: compZoom, at: lineIn(compMain)?.y }; else piece.compZoom = compZoom; savePiece(); }
   clearTimeout(compZoomT); compZoomT = setTimeout(() => { if (isLine(compEl)) drawLineSoon(compEl); else if (compPdf) drawCompPdf(++compToken); }, 350);
 }
 function updateCompZoomLbl() {
@@ -324,7 +327,7 @@ function wakeCompZoom() { const z = $('#compZoomPill'); if (!z) return; updateCo
 $('#compZoomPill').addEventListener('click', wakeCompZoom); $('#compZoomPill').classList.add('idle');
 $('#cZoomIn').onclick = () => setCompZoom(compZoom * 1.25);
 $('#cZoomOut').onclick = () => setCompZoom(compZoom / 1.25);
-$('#cZoomLbl').onclick = () => { setCompZoom(1); if (compPages() && !isLine(compEl)) alignFit(compEl, compMain, fitOf(piece.alt!.score).l); };
+$('#cZoomLbl').onclick = () => { setCompZoom(1); if (isLine(compEl)) lineReset(compMain); else if (compPages()) alignFit(compEl, compMain, fitOf(piece.alt!.score).l); };
 compMain.addEventListener('wheel', (e: UiEvent) => {
   if (!e.ctrlKey || !piece?.alt?.score) return;
   e.preventDefault(); const f = Math.exp(-e.deltaY * 0.01);

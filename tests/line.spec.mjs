@@ -16,10 +16,10 @@ const strips = page => page.locator('.oneline .strip');
 const spot = (page, i, root = 'scoreEl', box = 'main') => inApp(page, `(q => { const r = pageAt(${root}, 0, q.pt).getBoundingClientRect(), m = ${box}.getBoundingClientRect(); return (r.left + q.pt[0] * r.width - m.left) / m.width; })(${root === 'scoreEl' ? 'piece.score' : 'piece.alt.score'}.points[${i}])`);
 const rests = page => expect.poll(() => inApp(page, `(v => !v?.anim)(rests.get(main))`)).toBe(true);
 
-test('the systems stand side by side, each once, and fit the height', { tag: '@key' }, async ({ page }) => {
+test('the systems stand side by side, a little apart, each once, and fit the height', { tag: '@key' }, async ({ page }) => {
   await open(page); await expect(strips(page)).toHaveCount(3);
   const r = await page.evaluate(() => [...document.querySelectorAll('.strip')].map(e => { const b = e.getBoundingClientRect(); return [b.left, b.right, b.top, b.height]; })), view = await inApp(page, 'main.clientHeight');
-  for (const i of [1, 2]) { expect(Math.abs(r[i][0] - r[i - 1][1])).toBeLessThan(1); expect(Math.abs(r[i][2] - r[0][2])).toBeLessThan(1); }
+  for (const i of [1, 2]) { const gap = (r[i][0] - r[i - 1][1]) / (r[i][1] - r[i][0]); expect(gap).toBeGreaterThan(0.02); expect(gap).toBeLessThan(0.08); expect(Math.abs(r[i][2] - r[0][2])).toBeLessThan(1); }
   expect(r[0][3]).toBeLessThanOrEqual(view);
   await expect(page.locator('.strip canvas[data-done]').first()).toBeVisible();
   expect(await inApp(page, `[...scoreEl.querySelectorAll('.dot')].map(d => d.dataset.a).sort().join()`)).toBe('0,1,2,3,4,5,6');   // each point once
@@ -40,16 +40,17 @@ async function watch(page, set, until) {
 }
 const between = (l, a, b) => l.filter(x => x.t >= a && x.t < b);
 const moves = l => new Set(l.map(x => x.x.toFixed(3))).size;
-test('the view rests, scrolls within a system up to its end, and fades to the start of the next one', { tag: '@key' }, async ({ page }) => {
+test('the view rests, scrolls within a system up to its end, and fades to the next one', { tag: '@key' }, async ({ page }) => {
   const seen = await watch(page, { 'line.newSystem': 'fade' }, 7900);
   expect(moves(between(seen, 300, 600))).toBe(1);   // it doesn't move along by itself
   expect(moves(between(seen, 1050, 1900))).toBe(1);
-  for (const x of between(seen, 100, 2000)) expect(x.r[0][1]).toBeGreaterThan(0.98);   // not past the end of the first system
+  for (const x of between(seen, 100, 2000)) expect(x.r[0][1]).toBeGreaterThan(0.9);   // not past the end of the first system
   expect(Math.min(...between(seen, 100, 2000).map(x => x.o))).toBe(1);
   expect(Math.min(...between(seen, 2000, 2400).map(x => x.o))).toBeLessThan(0.7);
-  const two = between(seen, 2600, 2700)[0]; expect(Math.abs(two.r[1][0])).toBeLessThan(0.02); expect(two.o).toBe(1);
+  const two = between(seen, 2600, 2700)[0]; expect(two.r[1][0]).toBeGreaterThan(0.03); expect(two.r[1][0]).toBeLessThan(0.1);   // a little room before it
+  expect(two.o).toBe(1);
   expect(Math.min(...between(seen, 7000, 7400).map(x => x.o))).toBeLessThan(0.7);   // back at the repeat
-  expect(Math.abs(between(seen, 7600, 7900)[0].x)).toBeLessThan(0.02);
+  expect(Math.abs(between(seen, 7600, 7900)[0].r[0][0] - two.r[1][0])).toBeLessThan(0.02);
   expect(new Set(seen.map(x => Math.round(x.y))).size).toBe(1);   // nothing up or down
   // Scrolled by hand: it is left alone for a moment.
   await inApp(page, `(main.dispatchEvent(new Event('touchmove')), main.scrollLeft = 900, 0)`); const x = await inApp(page, 'main.scrollLeft');
@@ -58,15 +59,15 @@ test('the view rests, scrolls within a system up to its end, and fades to the st
 test('a fade ends before the scroll to a point soon after it starts', async ({ page }) => {
   const seen = await watch(page, { scrollMsX: 700, 'line.newSystem': 'fade' }, 3200);
   expect(Math.min(...between(seen, 2000, 2400).map(x => x.o))).toBeLessThan(0.7);
-  expect(between(seen, 2300, 3000).every(x => x.r[1][0] < 0.02)).toBe(true);   // it never scrolls through the first system
+  expect(between(seen, 2300, 3000).every(x => x.r[1][0] < 0.1)).toBe(true);   // it never scrolls through the first system
 });
 for (const [name, set] of [['scrolling along', { scrollAlong: true }], ['drifting', { scrollDrift: true }]]) test(`${name} goes to the end of the system; the next one can scroll in`, async ({ page }) => {
   const seen = await watch(page, { ...set, 'line.newSystem': 'scroll' }, 2900), before = between(seen, 1000, 1990);
-  for (const x of before) if (x.t < 1500) expect(x.r[0][1]).toBeGreaterThan(0.98);
+  for (const x of before) if (x.t < 1500) expect(x.r[0][1]).toBeGreaterThan(0.9);
   expect(moves(before)).toBeGreaterThan(8);
   expect(Math.abs(Math.min(...between(seen, 1300, 1700).map(x => x.r[0][1])) - 1)).toBeLessThan(set.scrollAlong ? 0.5 : 1.1);
   expect(Math.min(...seen.map(x => x.o))).toBe(1);   // no fade
-  expect(Math.abs(between(seen, 2100, 2800)[0].r[1][0])).toBeLessThan(0.03);   // there when the system begins
+  expect(Math.abs(between(seen, 2100, 2800)[0].r[1][0] - 0.05)).toBeLessThan(0.05);   // there when the system begins
 });
 test('it has fade settings of its own, and who had chosen it before keeps it', async ({ page }) => {
   await open(page); await inApp(page, 'settingsSheet()'); await page.locator('#sheet details.adv summary').click();
@@ -79,7 +80,7 @@ test('it has fade settings of its own, and who had chosen it before keeps it', a
 });
 test('a tap in the line plays from there, and the zoom of the pages stays its own', async ({ page }) => {
   await open(page); await expect(strips(page)).toHaveCount(3);
-  await inApp(page, `(ls.set('tapMove', true), main.scrollLeft = lines.get(scoreEl).strips[1].at * lines.get(scoreEl).lw, 0)`);
+  await inApp(page, `(ls.set('tapMove', true), main.scrollLeft = lineX(lineIn(main), lineIn(main).strips[1]), 0)`);
   const b = await page.locator('.strip').nth(1).boundingBox();
   await page.mouse.click(b.x + 40, b.y + b.height * 0.5);
   await expect.poll(() => inApp(page, 'curIdx')).toBe(2);
@@ -89,6 +90,31 @@ test('a tap in the line plays from there, and the zoom of the pages stays its ow
   expect(await inApp(page, 'piece.zoom')).toBe(1);
   await inApp(page, `(ls.set('lineView', false), syncLine(), 0)`); await expect(strips(page)).toHaveCount(0); expect(await inApp(page, 'zoom')).toBe(1);
   await inApp(page, `(ls.set('lineView', true), syncLine(), 0)`); await expect(strips(page)).toHaveCount(3); expect(await inApp(page, 'zoom')).toBe(1.5);
+});
+// How a system and the bottom line of its staff stand in the view, in px.
+const stand = (page, i) => inApp(page, `(l => { const b = l.strips[${i}].clip.getBoundingClientRect(), m = main.getBoundingClientRect(); return { left: b.left - m.left, right: m.right - b.right, foot: b.top + l.up * lineK(l) - m.top, width: m.width }; })(lineIn(main))`);
+const centred = async (page, i) => { await expect.poll(async () => { const s = await stand(page, i); return Math.abs(s.left - s.right); }).toBeLessThan(3); await rests(page); };
+test('the singer puts the staff where they like it: every system comes to the middle at that height and zoom', { tag: '@key' }, async ({ page }) => {
+  await open(page, { vstate: { 'line-land': { z: 0.25, x: 0, y: 0 }, 'line-port': { z: 0.28, x: 0, y: 0 } }, set: { scrollMsX: 200 } }); await expect(strips(page)).toHaveCount(3); await centred(page, 0);
+  // Every staff's lowest line stands on the same line.
+  const feet = await inApp(page, `lineIn(main).strips.map(s => { const r = s.pg.getBoundingClientRect(), g = staffLines(s.sys[0].staves[0], .5); return r.top + g[1] * r.height; })`);
+  for (const y of feet) expect(Math.abs(y - feet[0])).toBeLessThan(1);
+  // Moved up, and past the left edge of the screen: it stays there, and the next system comes at the same height.
+  const was = await stand(page, 0); await inApp(page, `(main.dispatchEvent(new Event('touchmove')), main.scrollTop += 120, main.scrollLeft += main.clientWidth * .5, 0)`);
+  let now = await stand(page, 0); expect(was.foot - now.foot).toBeCloseTo(120, 0); expect(now.left).toBeLessThan(was.left - was.width * 0.45);
+  await inApp(page, `(lastUserScroll = 0, seekTo(2005), 0)`); await centred(page, 1);
+  expect(Math.abs((await stand(page, 1)).foot - now.foot)).toBeLessThan(2);
+  // Zooming keeps the staff there too; the last system can be moved past the other edge, and down.
+  await inApp(page, `(setZoom(zoom * 1.2), 0)`); expect(Math.abs((await stand(page, 1)).foot - now.foot)).toBeLessThan(2);
+  await inApp(page, `(lastUserScroll = 0, seekTo(4005), 0)`); await centred(page, 2);
+  const h = await inApp(page, 'main.clientHeight'); await inApp(page, `(main.dispatchEvent(new Event('touchmove')), main.scrollTop -= ${h} * .25, main.scrollLeft -= main.clientWidth * .5, 0)`);
+  const z = await stand(page, 2); expect(z.foot - now.foot).toBeGreaterThan(h * 0.24); expect(z.right).toBeLessThan(0);
+  // The song opened again: the same height and zoom.
+  await expect.poll(async () => { const v = (await stored(page, EXAMPLE)).vstate; return Object.values(v).some(o => Math.abs((o.at || 0) * h - z.foot) < 2); }).toBe(true);
+  await page.evaluate(id => PP.openPiece(id), EXAMPLE); await expect(strips(page)).toHaveCount(3);
+  await expect.poll(async () => Math.abs((await stand(page, 0)).foot - z.foot)).toBeLessThan(2);
+  // Its percent button puts it back in the middle.
+  await inApp(page, `(document.getElementById('zoomLbl').onclick(), 0)`); expect(await inApp(page, '[zoom, lineIn(main).y]')).toEqual([1, null]);
 });
 test('it works beside the text, and with View only', async ({ page }) => {
   await open(page, { split: true }); await expect(page.locator('#score .strip, #comp .strip')).toHaveCount(3);
