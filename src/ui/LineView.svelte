@@ -7,6 +7,6 @@
 </script>
 {#if now(() => !piece || isPages() || compPages())}
   <div class="field lineview">
-    <OptCheck id="opt-lineView" title={tx('Continuous view (trying out)')} sub={tx('All systems stand side by side in one line, without pages, and one fits the height of the screen. Edit still shows the pages.')} checked={on} onchange={v => { ls.set('lineView', v); syncLine(); refresh(); }} />
+    <OptCheck id="opt-lineView" icon="lineView" title={tx('Continuous view (trying out)')} sub={tx('All systems stand side by side in one line, without pages, and one fits the height of the screen. Edit still shows the pages.')} checked={on} onchange={v => { ls.set('lineView', v); syncLine(); refresh(); }} />
     {#if on && unknown}<span class="small">{tx('The systems of this score aren’t known yet, so it shows as pages. Find them in Edit › Systems.')}</span>{/if}</div>
 {/if}

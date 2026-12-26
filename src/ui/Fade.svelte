@@ -26,7 +26,7 @@
       {@render slide(x.k + 'At', tx('Starts'), -2000, 1000, 50, when(get(x.k + 'At')))}
       {@render slide(x.k + 'Ms', tx('Takes'), 0, 1500, 50, tx('{offsetMs} ms', { offsetMs: get(x.k + 'Ms') }))}
       <span class="small">{x.dir}</span><Segment class="wrap" label={x.title + ': ' + x.dir} items={x.dirs} value={get(x.k + 'Dir')} onpick={v => set(x.k + 'Dir', v)} />
-      <span class="small">{tx('Easing')}</span><Segment class="wrap" label={x.title + ': ' + tx('Easing')} items={eases} value={get(x.k + 'Ease')} onpick={v => set(x.k + 'Ease', v)} /></div>
+      <span class="small">{tx('Easing')}</span><Segment pics="ease" label={x.title + ': ' + tx('Easing')} items={eases} value={get(x.k + 'Ease')} onpick={v => set(x.k + 'Ease', v)} /></div>
   {/each}
   <div class="field">{@render slide('fadeMove', tx('How far they move'), 0, 50, 5, tx('{n}% of the screen', { n: get('fadeMove') }))}
     <span class="muted small">{tx('The start is counted from the moment the new system begins in the music. If the new one starts before the old one is gone, they blend.')}</span>

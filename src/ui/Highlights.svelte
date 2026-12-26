@@ -1,6 +1,7 @@
 <!-- How strong the marks on the score are and how softly they end (Dan 2026-12-25). 100% is the look the colour scheme gives
      them; theme.js passes the numbers on to app.css. The sample shows them, because the sheet covers the score. -->
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import OptCheck from './OptCheck.svelte';
   import Range from './Range.svelte';
   import { now, refresh } from './state.svelte';
@@ -19,14 +20,14 @@
   <div class="staffhl"></div><div class="lyhl tri"></div><div class="barhl"></div><div class="marker"></div>
   <i class="lines"></i><span>{tx('When the morning comes')}</span>
 </div>
-<OptCheck id="lyrSystem" title={tx('Light up all words of the system')} sub={tx('Your words in the whole system light up at once. Off: only the words at the current point, up to the next one.')} checked={now(() => ls.get('lyrSystem'))} onchange={whole} />
-<div class="field"><span class="lbl2">{tx('Opacity')}</span>
+<OptCheck id="lyrSystem" icon="words" title={tx('Light up all words of the system')} sub={tx('Your words in the whole system light up at once. Off: only the words at the current point, up to the next one.')} checked={now(() => ls.get('lyrSystem'))} onchange={whole} />
+<div class="field"><span class="lbl2 ic"><Icon k="opacity" />{tx('Opacity')}</span>
   {@render slide('hlStaff', tx('My staff'), 200, 5)}
   {@render slide('hlWords', tx('Words on the score'), 200, 5)}
   {@render slide('hlBar', tx('Bar being played'), 200, 5)}
   {@render slide('hlPos', tx('Current point'), 200, 5)}
   <span class="muted small">{tx('100% is the normal look, 0% is invisible.')}</span></div>
-<div class="field"><span class="lbl2">{tx('Soft edges')}</span>
+<div class="field"><span class="lbl2 ic"><Icon k="edges" />{tx('Soft edges')}</span>
   {@render slide('hlStaffEdge', tx('My staff'), 50, 2)}
   {@render slide('hlWordsEdge', tx('Words on the score'), 50, 2)}
   <span class="muted small">{tx('How far the colour fades out at the top and bottom. 0% is a sharp edge.')}</span>

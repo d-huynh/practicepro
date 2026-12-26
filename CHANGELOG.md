@@ -20,6 +20,8 @@ The newest changes are on top.
 
 **Changed**
 
+- **Viewing options** has more of what you need while singing: the paper of the score, light or dark, **Follow my staff**, and showing notes when the text has some. They are the same settings as in Settings. Finer ones are folded, under **More scrolling options** and **More navigation options**.
+- Settings and Viewing options have drawings, so you find an option faster.
 - For editors: **Starts** puts the points in the middle of the singers' staves, no longer on the top staff.
 - For editors: **Detect** gives "8va" and the notes of the piano to the piano, no longer to the words of the staff above, and makes the lyrics boxes on a page equally high. Detect a song again to get it.
 - **Continuous view** leaves you more freedom. There is some space between the systems, and the one being sung stands in the middle of the screen. If it is wider than the screen, it starts a little away from the edge. Drag the music anywhere, also past the edges. The view remembers the height where you put your staff and your zoom, and the bottom line of your staff in every next system comes to that same height. You can also zoom out further. Tap the percentage to go back to the middle.

@@ -16,5 +16,5 @@
   <div class="field"><Sideways pre="news-" /></div>
   <Speed />
   <!-- Dan 2026-12-25: of the two bar experiments (BarFollow.svelte), only this one. -->
-  <div class="field"><ScrollOpt pre="news-" k="barLit" title={tx('Highlight the bar')} sub={tx('The bar being played lights up, in scores whose bars were found in Edit')} /></div>
+  <div class="field"><ScrollOpt pre="news-" k="barLit" icon="barLit" title={tx('Highlight the bar')} sub={tx('The bar being played lights up, in scores whose bars were found in Edit')} /></div>
   <span class="muted small">{tx('You can also change them later in Settings.')}</span></div>

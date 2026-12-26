@@ -1008,3 +1008,21 @@ test('phone in landscape: one button for Viewing options, with the way out of th
     await inApp(page, 'closeSheet()'); await expect(box).toBeHidden();
   }
 });
+test('Viewing options has the settings that matter while singing, the finer ones folded', async ({ page }) => {
+  await start(page); await openExample(page); await inApp(page, '(sourceSheet(true), 0)'); const box = page.locator('#sheetPanel');
+  await box.locator('.paperpick').getByRole('radio', { name: 'Sepia' }).click(); await box.locator('.modepick').getByRole('radio', { name: 'Dark' }).click();
+  expect(await page.evaluate(() => [document.documentElement.dataset.paper, document.documentElement.dataset.theme])).toEqual(['sepia', 'dark']);
+  await expect(box.locator('#staffFollow')).toBeChecked(); await expect(box.locator('.speedx')).toBeHidden(); await expect(box.locator('#nav-hold')).toBeHidden();
+  await box.getByText('More scrolling options').click(); await expect(box.locator('.speedx')).toBeVisible();
+  // It stays unfolded; and Settings shows the same choice.
+  await inApp(page, '(closeSheet(), sourceSheet(true), 0)'); await expect(box.locator('.speedx')).toBeVisible();
+  await inApp(page, '(settingsSheet(), 0)'); await expect(box.locator('.paperpick').getByRole('radio', { name: 'Sepia' })).toBeChecked();
+  // Every choice that has a drawing shows one.
+  await box.locator('details.adv').evaluate(d => { d.open = true; });
+  expect(await box.evaluate(b => [...b.querySelectorAll('.pics svg, svg.oi')].filter(s => !s.childElementCount).length)).toBe(0);
+});
+test('Show notes is in Viewing options only when the text has notes', async ({ page }) => {
+  await start(page); await openSong(page, song()); await inApp(page, '(sourceSheet(true), 0)'); await expect(page.locator('#sheet .showopts, #sheet .set-group').first()).toBeVisible(); await expect(page.locator('#showNotes')).toHaveCount(0);
+  await inApp(page, 'closeSheet()'); const s = song({ id: 'notes-song' }); s.score.text = s.score.text.replace('[mf] Sing', '[! Softer here] [mf] Sing'); await openSong(page, s);
+  await inApp(page, '(sourceSheet(true), 0)'); await page.locator('#showNotes').uncheck(); expect(await inApp(page, 'showNotes()')).toBe(false);
+});

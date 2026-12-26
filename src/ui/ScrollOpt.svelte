@@ -3,6 +3,7 @@
 <script lang="ts">
   import OptCheck from './OptCheck.svelte';
   import { now, refresh } from './state.svelte';
-  let { k, title, sub, pre = 'opt-', then }: { k: string; title: string; sub: string; pre?: string; then?: () => unknown } = $props();
+  import type { IconName } from './icons';
+  let { k, icon, title, sub, pre = 'opt-', then }: { k: string; icon?: IconName; title: string; sub: string; pre?: string; then?: () => unknown } = $props();
 </script>
-<OptCheck id={pre + k} {title} {sub} checked={now(() => ls.get(k))} onchange={on => { ls.set(k, on); then?.(); refresh(); }} />
+<OptCheck id={pre + k} {icon} {title} {sub} checked={now(() => ls.get(k))} onchange={on => { ls.set(k, on); then?.(); refresh(); }} />

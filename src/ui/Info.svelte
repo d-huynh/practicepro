@@ -58,7 +58,7 @@
 {#if light}
   <Notes own /><MyNote /><MyVoices note={false} /><TrackList />
   {#if vn > 1}<Verses {vn} label={tx('Verses')} mine />{/if}
-  {#if now(() => piece.score)}<Group title={tx('View')}><Follow compact /></Group>{/if}
+  {#if now(() => piece.score)}<Group title={tx('Scrolling')}><Follow compact /></Group>{/if}
   <SectionNav />
   <Section title={tx('Edit details')} note={tx('Title, tracks, files, share')} fold="#edit" outside>{@render details()}</Section>
 {:else}{@render details()}{/if}

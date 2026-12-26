@@ -10,7 +10,7 @@
   const about: Record<string, string> = { scroll: tx('The score scrolls to every new system.'), smart: tx('Short ways scroll, long ones fade.'), fade: tx('The music fades out and in again at every new system.') };
 </script>
 <div class="field nextsys"><span class="lbl2">{title}</span>
-  <Segment class="wrap" label={title} {items} value={how} onpick={v => { ls.set(key, v); refresh(); }} />
+  <Segment pics="nextSystem" label={title} {items} value={how} onpick={v => { ls.set(key, v); refresh(); }} />
   <span class="muted small">{about[how]}</span>
   {#if how === 'smart' || how === 'fade'}<span class="muted small">{tx('The settings of the fade are in Settings, under Advanced.')}</span>{/if}
 </div>

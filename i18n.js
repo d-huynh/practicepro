@@ -222,6 +222,8 @@ const S = {
   'Sections': { de: 'Abschnitte', uk: 'Розділи' },
   'That was the last section.': { de: 'Das war der letzte Abschnitt.', uk: 'Це був останній розділ.' },
   'Navigation (trying out)': { de: 'Navigation (Test)', uk: 'Навігація (тест)' },
+  'More navigation options': { de: 'Weitere Navigationsoptionen', uk: 'Інші параметри навігації' },
+  'More scrolling options': { de: 'Weitere Scroll-Optionen', uk: 'Інші параметри прокручування' },
   'Section buttons': { de: 'Abschnitt-Tasten', uk: 'Кнопки розділів' },
   'A row of buttons above the player: V1, C, V2 …': { de: 'Eine Reihe Tasten über dem Player: V1, C, V2 …', uk: 'Ряд кнопок над плеєром: V1, C, V2 …' },
   'Section map': { de: 'Abschnittskarte', uk: 'Карта розділів' },
