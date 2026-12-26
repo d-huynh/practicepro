@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick as settled } from 'svelte';
+  import DebugInfo from './DebugInfo.svelte';
   import Fade from './Fade.svelte';
   import Follow from './Follow.svelte';
   import Group from './Group.svelte';
@@ -68,6 +69,7 @@
   <Group title={tx('Troubleshooting')}>
     <!-- Shows the advanced UI (View JSON in ⋮ menus) and moves the advanced settings to their sections. -->
     <OptCheck id="advUI" icon="tools" title={tx('Show advanced UI')} checked={get('advancedUI')} sub={tx('Adds “View JSON” to the ⋮ menus and puts each advanced setting in the section it belongs to, here and in a song’s Display options.')} onchange={setAll} />
+    <DebugInfo />
     <!-- A read-only look at what this device has stored, for tracking down problems. -->
     <div class="field"><span class="lbl2 ic"><Icon k="data" />{tx('Inspect data')}</span>
       <button class="btn" type="button" onclick={() => inspectSheet()}>{tx('Show stored data…')}</button>

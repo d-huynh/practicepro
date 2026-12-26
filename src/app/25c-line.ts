@@ -205,7 +205,8 @@ function lineSpot(l: Line, el: HTMLElement, x: number, ex: number | null, a: num
 // Whether the view fades to its next place. Scrolling past many systems would only be a blur, so a far jump always fades.
 function lineFades(l: Line, box: HTMLElement, el: HTMLElement, to: { left: number }) {
   const w = box.clientWidth, d = to.left - box.scrollLeft, how = ls.get('line.newSystem'), from = how === 'smart' ? w * ls.get('line.fadeFrom') / 100 : w * 0.25;
-  if (Math.abs(d) > w * 3) return true;
-  if (how === 'scroll') return false;
-  return l.on && l.on.pg !== el ? how === 'fade' || Math.abs(d) > from : -d > from;
+  if (Math.abs(d) > w * 3) return { fade: true, why: 'jump' as const };
+  if (how === 'scroll') return { fade: false, why: 'scroll' as const };
+  const other = l.on && l.on.pg !== el, fade = other ? how === 'fade' || Math.abs(d) > from : -d > from;
+  return { fade, why: how === 'fade' ? (fade ? 'fade' as const : 'same' as const) : fade ? 'over' as const : 'short' as const };
 }

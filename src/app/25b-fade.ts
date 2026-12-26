@@ -2,7 +2,7 @@
 // newSystem: how follow-along gets to another system in practice. The page is the normal one, so scrolling by hand and zooming stay as they are.
 // - 'scroll' (default): it scrolls.
 // - 'smart': a short way back to the left scrolls, one longer than fadeFrom (percent of the view's width) fades, and so
-//   does a way up or down of more than a screen, unless the two systems are close together (nearBy).
+//   does a way up or down of more than a screen, unless the two systems are close together (systemGap).
 // - 'fade': it always fades. A move within a system stays a scroll, unless it is a long one (after scrolling by hand).
 // Continuous view (25c-line.ts) has the same choices and settings of its own, under names that start with 'line.'.
 // The fade itself, all settings to experiment with: fadeOutAt / fadeInAt = when the old system starts to fade out and the
@@ -12,23 +12,41 @@
 const FADE_KEYS = ['fadeFrom', 'fadeOutAt', 'fadeInAt', 'fadeOutMs', 'fadeInMs', 'fadeOutDir', 'fadeInDir', 'fadeMove', 'fadeOutEase', 'fadeInEase'];
 const fadeOpt = (box: HTMLElement, k: string) => ls.get((lineIn(box) ? 'line.' : '') + k);
 const fadesOn = (box: HTMLElement) => !!lineIn(box) || ['smart', 'fade'].includes(ls.get('newSystem'));
-function newSystem(box: HTMLElement, el: HTMLElement, pt: number[], v: any, to: { top: number; left: number }) {
-  const line = lineIn(box); if (line) return lineFades(line, box, el, to);
+// A way of the view: whether it fades, why, and what counted, in percent of the view's size (Settings › Show debugging info,
+// 25d-debug.ts). left: how far back to the left; down; gap: between the two systems, where that counts; from: the limit; seen: how much of
+// the page's width (inside its margins) the view shows.
+interface Way { fade: boolean; why: 'back' | 'wide' | 'far' | 'near' | 'short' | 'scroll' | 'fade' | 'same' | 'over' | 'jump'; left: number; down: number; gap: number | null; from: number | null; seen: number }
+const newSystem = (box: HTMLElement, el: HTMLElement, pt: number[], v: any, to: { top: number; left: number }) => wayTo(box, el, pt, v, to).fade;
+function wayTo(box: HTMLElement, el: HTMLElement, pt: number[], v: any, to: { top: number; left: number }): Way {
   // Measured from where the view is now: it may have moved along with the music.
-  if (ls.get('newSystem') === 'smart') return box.scrollLeft - to.left > box.clientWidth * ls.get('fadeFrom') / 100 || (Math.abs(to.top - box.scrollTop) > box.clientHeight && !nearBy(box, el, pt, v));
-  if (Math.abs(to.top - v.top) > box.clientHeight * 0.25 || v.left - to.left > box.clientWidth * 0.25) return true;
+  const area = pageArea(el, el.getBoundingClientRect()), w = box.clientWidth, H = box.clientHeight;
+  const way = { left: (box.scrollLeft - to.left) / w * 100, down: (to.top - box.scrollTop) / H * 100, gap: null, from: null, seen: w / (area.right - area.left) * 100 };
+  const line = lineIn(box), how = fadeOpt(box, 'newSystem'), from = how === 'smart' ? fadeOpt(box, 'fadeFrom') : null; if (line) return { ...way, from, ...lineFades(line, box, el, to) };
+  if (how === 'smart') {
+    const gap = Math.abs(to.top - box.scrollTop) > H ? systemGap(box, el, pt, v) : null, far = Math.abs(to.top - box.scrollTop) > H && !(gap != null && gap <= 150);
+    // Zoomed out, with half of the page's width or more in view, one still sees where the music goes: that way scrolls however
+    // far it is. Closer up the limit counts (Dan 2026-12-26: "the zoom level should also contribute").
+    const over = box.scrollLeft - to.left > w * from / 100, back = over && way.seen < 50;
+    return { ...way, gap, from, fade: back || far, why: back ? 'back' : far ? 'far' : over ? 'wide' : gap != null ? 'near' : 'short' };
+  }
+  if (how !== 'fade') return { ...way, fade: false, why: 'scroll' };
+  const fade = Math.abs(to.top - v.top) > H * 0.25 || v.left - to.left > w * 0.25 || (v.pk != null && !sameSystem(box, el, pt, v));
+  return { ...way, fade, why: fade ? 'fade' : 'same' };
+}
+// Whether the point pt is on the system the view v rests at.
+function sameSystem(box: HTMLElement, el: HTMLElement, pt: number[], v: any) {
   if (v.pk == null) return false;
   const [page, at] = v.pk.split(':'), was: any = { page: +page, pt: at.split(',').map(Number) }, now: any = { page: +el.dataset.p!, pt };
   const sc = box === main ? piece.score : piece.alt?.score;
-  return !(was.pt[0] < pt[0] ? laterOnSystem(was, now, sc) : laterOnSystem(now, was, sc)) && !(was.page === now.page && Math.abs(was.pt[1] - pt[1]) < 0.04);
+  return (was.pt[0] < pt[0] ? laterOnSystem(was, now, sc) : laterOnSystem(now, was, sc)) || (was.page === now.page && Math.abs(was.pt[1] - pt[1]) < 0.04);
 }
 // Up and down, the way between two systems counts, not only the view's: from the end of one page to the start of the next
 // the view goes a whole screen or more (it keeps to the pages' margins), but the systems stand close together.
-function nearBy(box: HTMLElement, el: HTMLElement, pt: number[], v: any) {
-  if (v.pk == null) return false;
-  const [n, at] = v.pk.split(':'), was = at.split(',').map(Number), pg = pageAt(box === main ? scoreEl : compEl, n, was); if (!pg) return false;
+function systemGap(box: HTMLElement, el: HTMLElement, pt: number[], v: any) {
+  if (v.pk == null) return null;
+  const [n, at] = v.pk.split(':'), was = at.split(',').map(Number), pg = pageAt(box === main ? scoreEl : compEl, n, was); if (!pg) return null;
   const y = (p: HTMLElement, q: number[]) => { const r = p.getBoundingClientRect(); return r.top + q[1] * r.height; };
-  return Math.abs(y(el, pt) - y(pg, was)) <= box.clientHeight * 1.5;
+  return Math.abs(y(el, pt) - y(pg, was)) / box.clientHeight * 100;
 }
 const fadeEase = (how: string, p: number) => how === 'in' ? p * p : how === 'out' ? 1 - (1 - p) ** 2 : how === 'both' ? p * p * (3 - 2 * p) : p;
 // How far a system is moved at the far end of its fade.

@@ -10,13 +10,13 @@
   const items: [string, string][] = [['scroll', tx('Scroll')], ['smart', tx('Smart')], ['fade', tx('Always fade')]];
   const how = $derived(now(() => ls.get(key)));
   const from = $derived(line ? 'line.fadeFrom' : 'fadeFrom'), far = $derived(now(() => ls.get(from)));
-  const about: Record<string, string> = { scroll: tx('The score scrolls to every new system.'), smart: tx('Short ways scroll, long ones fade.'), fade: tx('The music fades out and in again at every new system.') };
+  const about: Record<string, string> = { scroll: tx('The score scrolls to every new system.'), smart: line ? tx('Short ways scroll, long ones fade.') : tx('Scrolls while at least half of the page’s width is in view. Closer up, short ways scroll and long ones fade.'), fade: tx('The music fades out and in again at every new system.') };
 </script>
 <div class="field nextsys"><span class="lbl2">{title}</span>
   <Segment pics="nextSystem" label={title} {items} value={how} onpick={v => { ls.set(key, v); refresh(); }} />
   <span class="muted small">{about[how]}</span>
   {#if how === 'smart' && !short}
-    <div><label for="opt-fadeFrom" class="small">{line ? tx('Fade when the way there is longer than') : tx('Fade when the page moves back to the left by more than')}</label>
+    <div><label for="opt-fadeFrom" class="small">{line ? tx('Fade when the way there is longer than') : tx('Closer up, fade when the page moves back to the left by more than')}</label>
       <Range id="opt-fadeFrom" min={5} max={100} step={5} value={far} text={tx('{n}% of the screen', { n: far })} width="9.5em" oninput={v => { ls.set(from, v); refresh(); }} /></div>
   {/if}
   {#if (how === 'smart' || how === 'fade') && !now(advancedUI)}<span class="muted small">{tx('The settings of the fade are in Settings, under Advanced.')}</span>{/if}

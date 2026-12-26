@@ -1,6 +1,7 @@
 <!-- The title sheet (verses, how the page follows). full: Display options in the player bar, also for
      when the header is hidden (phone in landscape): it also has the views and the way out. -->
 <script lang="ts">
+  import DebugInfo from './DebugInfo.svelte';
   import Follow from './Follow.svelte';
   import Group from './Group.svelte';
   import Look from './Look.svelte';
@@ -32,7 +33,7 @@
   <Group title={tx('View')}><Show /><LineView />{#if all}<Practicing />{:else}{#if window.PPTheme}{#if sheet}<Paper compact />{/if}<ThemeMode compact />{/if}{#if notes}<ShowNotes />{/if}{/if}</Group>
   {#if all && window.PPTheme}<Group title={tx('Look')}><Look all /></Group>{/if}
 {/if}
-{#if now(() => piece.score)}<Group title={tx('Scrolling')}><Follow compact {all} /></Group>{/if}
+{#if now(() => piece.score)}<Group title={tx('Scrolling')}><Follow compact {all} />{#if all}<DebugInfo />{/if}</Group>{/if}
 {#if (full && !view) || tap}<Group title={tx('Player')}>{#if full && !view}<Skin />{/if}{#if tap}<Tap />{/if}</Group>{/if}
 {#if practice}<SectionNav {all} />{/if}
 {#if full}

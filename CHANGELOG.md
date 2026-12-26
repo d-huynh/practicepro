@@ -6,6 +6,7 @@ The newest changes are on top.
 
 **Added**
 
+- **Show debugging info** in Settings, under Advanced: while practicing, a small box on the score says how far each way to another system was, which limit counted, and why it scrolled or faded. A bar at the bottom shows the way back, a dashed line the limit.
 - For editors: a warning button on the **Systems** tab lists the systems that look unusual: a different number of staves than the others, lyrics missing or found twice for one staff, or a box over two staves. Tap one to go there, then correct it or choose **It’s right**. Turn the marks off under **Show**.
 - For editors: tap a staff on the **Systems** tab, then **Split in two** if its box covers two staves, or **Piano staff** to join two staves into one for the piano. You can do it for all systems like it at once, and detecting again keeps it.
 - To try out: **sepia** or **dark** paper for the score. Dark shows light notes on nearly black paper. Choose it in Settings, under Look, at **Score paper**. The highlights stay easy to see, and your file stays as it is.
@@ -25,6 +26,7 @@ The newest changes are on top.
 - With **Smart**, you set right below it from which distance the score fades, in Settings and in **Display options**.
 - **Display options** has more of what you need while singing: the paper of the score, light or dark, **Follow my staff**, and showing notes when the text has some. They are the same settings as in Settings. Finer ones are folded, under **More scrolling options** and **More navigation options**.
 - Settings and Display options have drawings, so you find an option faster.
+- **Smart** now also looks at the zoom: while at least half of the page's width is in view, the score scrolls to the next system. Closer up it fades when the way back to the left is longer than the distance you set.
 - For editors: **Starts** puts the points in the middle of the singers' staves, no longer on the top staff.
 - For editors: **Detect** gives "8va" and the notes of the piano to the piano, no longer to the words of the staff above, and makes the lyrics boxes on a page equally high. Detect a song again to get it.
 - **Continuous view** leaves you more freedom. There is some space between the systems, and the one being sung stands in the middle of the screen. If it is wider than the screen, it starts a little away from the edge. Drag the music anywhere, also past the edges. The view remembers the height where you put your staff and your zoom, and the bottom line of your staff in every next system comes to that same height. You can also zoom out further. Tap the percentage to go back to the middle.

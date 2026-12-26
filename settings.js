@@ -22,7 +22,7 @@
     practice: { barSkin: 'large', tapMove: false, expandRepeats: true, showNotes: true, lastSec: 5,
       'nav.tabs': true, 'nav.map': false, 'nav.marks': true, 'nav.skip': false, 'nav.hold': true, 'nav.align': true, 'nav.lines': false, learnMap: false, 'learnPos.p': null, 'learnPos.l': null },
     edit: { offset: 150, ptShift: true, ptLit: true, ptPreview: true, ptPrevAll: false, stHandles: false, barTimes: false, 'stShow.clef': true, 'stShow.lyr': true, 'stShow.bars': true, 'stShow.staff': true, 'stShow.odd': true, lyrFill: false, lySnap: true },
-    other: { advancedUI: false, showUpdated: false, plCheck: 'auto' }
+    other: { advancedUI: false, debugInfo: false, showUpdated: false, plCheck: 'auto' }
   };
   var UPDATES = [
     // Text size used to be a step from 0 to 5.

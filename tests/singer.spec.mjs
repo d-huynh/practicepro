@@ -174,12 +174,34 @@ test.describe('at home, with the audio', () => {
     await start(page); await openExample(page);
     await page.evaluate(() => { PP.ls.set('newSystem', 'smart'); PP.ls.set('fadeFrom', 30); });
     // back: how far the view goes back to the left, up: how far up or down, in parts of the view.
-    const fades = (back, up = 0.5) => inApp(page, `(() => {
-      const box = h('div', { style: 'position:fixed;top:0;left:0;width:200px;height:200px;overflow:auto' }, h('div', { style: 'width:900px;height:900px' })); document.body.append(box);
-      box.scrollLeft = 300; const v = restOf(box), r = newSystem(box, h('div', { 'data-p': '0' }), [0.1, 0.8], v, { top: box.clientHeight * ${up}, left: 300 - box.clientWidth * ${back} }); box.remove(); return r; })()`);
+    const fades = (back, up = 0.5, width = 900) => inApp(page, `(() => {
+      const box = h('div', { style: 'position:fixed;top:0;left:0;width:200px;height:200px;overflow:auto' }, h('div', { 'data-p': '0', style: 'width:${width}px;height:900px' }), h('div', { style: 'width:900px;height:1px' })); document.body.append(box);
+      box.scrollLeft = 300; const v = restOf(box), r = newSystem(box, box.firstChild, [0.1, 0.8], v, { top: box.clientHeight * ${up}, left: 300 - box.clientWidth * ${back} }); box.remove(); return r; })()`);
     expect([await fades(0.25), await fades(0.35), await fades(0), await fades(0, 1.2)]).toEqual([false, true, false, true]);
     await page.evaluate(() => PP.ls.set('fadeFrom', 60)); expect([await fades(0.5), await fades(0.7)]).toEqual([false, true]);
+    // Zoomed out, half of the page's width (inside the 200 of the view) is in view: a long way back scrolls too, a far one down still fades.
+    expect([await fades(0.9, 0.5, 390), await fades(0.9, 0.5, 410), await fades(0.9, 1.2, 390)]).toEqual([false, true, true]);
     await page.evaluate(() => PP.ls.set('newSystem', 'fade')); expect(await fades(0)).toBe(true);
+  });
+  test('the debugging info says how far the way to the next system was, and why it scrolled or faded', async ({ page }) => {
+    await start(page); await page.setViewportSize({ width: 390, height: 844 });
+    const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics');
+    await openSong(page, { ...p, score: sc, alt: undefined, split: false, layoutChosen: true, vstate: undefined, zoom: 1 });
+    const box = page.locator('.pane .dbginfo .box'), drawn = () => expect.poll(() => inApp(page, `rests.get(main)?.anim ? 0 : +(scoreEl.querySelector('.page canvas')?.dataset.done || 0)`), { timeout: 15000 }).toBe(1);
+    // From just before the last point of the first system on; the way the view then really went, in percent of its width.
+    const go = async (zoom, word) => {
+      await inApp(page, `(audio.pause(), setZoom(${zoom}), 0)`); await page.waitForTimeout(500); await drawn();
+      const t = await inApp(page, `(() => { const a = piece.anchors.filter(a => a.pt), i = a.findIndex((x, i) => i && x.pt[0] < a[i - 1].pt[0] - 0.2); lastUserScroll = 0; window.far = 0; (function f() { window.far = Math.max(window.far, main.scrollLeft); requestAnimationFrame(f); })(); seekPlay(a[i].t - 2500); return a[i].t; })()`);
+      await expect.poll(() => now(page), { timeout: 15000 }).toBeGreaterThan(t + 900);
+      await expect(box).toContainText(word); const text = await box.textContent(), [, n] = text.match(/Back to the left: ([\d.]+)%/);
+      expect(+n).toBeCloseTo(await inApp(page, `(window.far - main.scrollLeft) / main.clientWidth * 100`), -1);
+      return text;
+    };
+    await expect(box).toHaveCount(0);
+    await page.evaluate(() => { PP.ls.set('newSystem', 'smart'); PP.ls.set('fadeFrom', 20); PP.ls.set('debugInfo', true); });
+    expect(await go(1.6, 'Scrolled: half of the page’s width or more is in view')).toContain('(limit 20%)');
+    await go(2.5, 'Faded: the way back to the left is over the limit');
+    await page.evaluate(() => PP.ls.set('debugInfo', false)); await expect(box).toHaveCount(0);
   });
   test('the first system of the next page is a short way: smart scrolls there', async ({ page }) => {
     // The last system of page 1, the first one of page 2, and one two pages further. The pages have margins, which the view keeps to.
@@ -189,6 +211,7 @@ test.describe('at home, with the audio', () => {
     Object.assign(sc, { points: at.map(([n, y], i) => ({ id: 'q' + i, page: n, pt: [0.13, y] })), crop: { l: 0, r: 1, t: 0.05, b: 0.93 }, systems: { 0: [sys(0.84)], 1: [sys(0.06)], 3: [sys(0.06)] } });
     await openSong(page, { ...p, score: sc, alt: undefined, split: false, layoutChosen: true, vstate: undefined, zoom: 1, anchors: at.map(([n, y], i) => ({ t: i * 3000, page: n, pt: [0.13, y], pid: 'q' + i })) });
     await expect(page.locator('.page[data-p="0"] canvas')).toBeVisible();
+    await expect.poll(() => page.locator('.page[data-p="0"] canvas').evaluate(c => c.dataset.done), { timeout: 15000 }).toBe('1');
     const r = await inApp(page, `(() => {
       // The example has one page: copies of it below stand in for the others.
       const clip = scoreEl.querySelector('.pclip'); for (const n of [1, 2, 3]) { const c = clip.cloneNode(true); c.querySelector('.page').dataset.p = n; scoreEl.append(c); }

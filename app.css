@@ -207,6 +207,12 @@ button.ttl:hover { background: var(--raise); }
 .pclip { position: relative; overflow: hidden; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18); border-radius: 2px; flex: none; }
 .pclip > .page { box-shadow: none; border-radius: 0; }
 .page.turning > * { translate: var(--turn, 0) var(--turn-y, 0); }   /* the music moves to the next system, the paper stays */
+/* Settings › Show debugging info: small, on the score, never in the way of a tap. */
+.dbginfo { position: absolute; z-index: 5; overflow: hidden; pointer-events: none; }
+.dbginfo .box { position: absolute; left: 6px; bottom: 10px; max-width: min(300px, calc(100% - 12px)); padding: 4px 7px; border-radius: 6px; background: rgba(20,20,20,.78); color: #fff; font-size: .7rem; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.dbginfo .head { font-weight: 700; }
+.dbginfo .way { position: absolute; left: 0; bottom: 0; height: 5px; background: var(--accent); }
+.dbginfo .limit { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--accent); opacity: .6; }
 .fadesnap { position: absolute; overflow: hidden; pointer-events: none; mix-blend-mode: multiply; z-index: 3; }   /* the old system while the new one is already coming */
 .fadesnap > .page { position: absolute; background: none; box-shadow: none; overflow: hidden; }
 /* Settings > Look > Score paper. The finished page is recoloured, marks included, so everything on it is still designed for white
