@@ -82,7 +82,7 @@ test('View only and songs without audio get step buttons', async ({ page }) => {
   await expect(page.locator('#lnPlay')).toBeHidden(); await page.locator('#lnNext').click(); await page.locator('#lnNext').click();
   expect(await inApp(page, 'manSeg')).toBeGreaterThan(0);
 });
-test('Viewing options opens where it was left', async ({ page }) => {
+test('Display options opens where it was left', async ({ page }) => {
   await start(page); await openExample(page);
   const top = () => page.locator('#sheetPanel').evaluate(e => e.scrollTop), open = () => page.locator('#skinBtn').click();
   const close = () => page.locator('#sheetPanel .sheet-head button').evaluate(e => e.click());   // Playwright's own click scrolls the panel first

@@ -19,5 +19,5 @@
     <div><label for="opt-fadeFrom" class="small">{line ? tx('Fade when the way there is longer than') : tx('Fade when the page moves back to the left by more than')}</label>
       <Range id="opt-fadeFrom" min={5} max={100} step={5} value={far} text={tx('{n}% of the screen', { n: far })} width="9.5em" oninput={v => { ls.set(from, v); refresh(); }} /></div>
   {/if}
-  {#if how === 'smart' || how === 'fade'}<span class="muted small">{tx('The settings of the fade are in Settings, under Advanced.')}</span>{/if}
+  {#if (how === 'smart' || how === 'fade') && !now(advancedUI)}<span class="muted small">{tx('The settings of the fade are in Settings, under Advanced.')}</span>{/if}
 </div>

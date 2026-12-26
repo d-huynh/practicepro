@@ -19,9 +19,9 @@ function switchView(noRender?: boolean) {
   setMode(mode); updateLoopBtn();
   (async () => { await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); main.scrollTop = 0; letFollow(); tick(); highlight(true); restoreVState(); navSoon(); })();
 }
-// The title sheet (verses, follow the music). With full = true it is Viewing options
+// The title sheet (verses, follow the music). With full = true it is Display options
 // in the player bar, also for when the header is hidden (phone in landscape): it also has the views and the way out.
-function sourceSheet(full = false) { showSheet(full ? tx('Viewing options') : tx('Playback'), UI.Playback, { full }); }
+function sourceSheet(full = false) { showSheet(full ? tx('Display options') : tx('Playback'), UI.Playback, { full }); }
 const trackSheet = () => showSheet(videoOnly() ? tx('Video') : tx('Track'), UI.TrackList, { always: true });
 const HEADPHONES = '<path d="M4 17v-4a8 8 0 0 1 16 0v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="3" y="14" width="4.5" height="7" rx="1.8" fill="currentColor"/><rect x="16.5" y="14" width="4.5" height="7" rx="1.8" fill="currentColor"/>';
 const NO_AUDIO = HEADPHONES + '<path d="M4 3l17 18" stroke="var(--surface)" stroke-width="5"/><path d="M4 3l17 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';

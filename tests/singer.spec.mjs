@@ -1002,11 +1002,11 @@ test.describe('the voice picker', () => {
     expect(rows).toEqual([[true, true], [true, true], [true, true]]);
   });
 });
-test('phone in landscape: one button for Viewing options, with the way out of the song', async ({ page }) => {
+test('phone in landscape: one button for Display options, with the way out of the song', async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 }); await start(page); await openExample(page);
-  await expect(page.locator('#pieceView > header.bar')).toBeHidden(); await expect(page.locator('#dock .prog').getByRole('button', { name: /Viewing options|Playback/ })).toHaveCount(1);
+  await expect(page.locator('#pieceView > header.bar')).toBeHidden(); await expect(page.locator('#dock .prog').getByRole('button', { name: /Display options|Playback/ })).toHaveCount(1);
   const box = page.locator('#sheetPanel');
-  for (const view of [false, true]) {   // with the player, and in View only: the track has its own button, so it isn't in Viewing options
+  for (const view of [false, true]) {   // with the player, and in View only: the track has its own button, so it isn't in Display options
     await inApp(page, `setViewOnly(${view})`);
     await page.locator('#trackBtn').click(); await expect(box.locator('.trkpick')).not.toHaveCount(0); await inApp(page, 'closeSheet()'); await expect(box).toBeHidden();
     await page.locator('#skinBtn').click(); await expect(box.locator('.trkpick')).toHaveCount(0);
@@ -1014,7 +1014,7 @@ test('phone in landscape: one button for Viewing options, with the way out of th
     await inApp(page, 'closeSheet()'); await expect(box).toBeHidden();
   }
 });
-test('Viewing options has the settings that matter while singing, the finer ones folded', async ({ page }) => {
+test('Display options has the settings that matter while singing, the finer ones folded', async ({ page }) => {
   await start(page); await openExample(page); await inApp(page, '(sourceSheet(true), 0)'); const box = page.locator('#sheetPanel');
   await box.locator('.paperpick').getByRole('radio', { name: 'Sepia' }).click(); await box.locator('.modepick').getByRole('radio', { name: 'Dark' }).click();
   expect(await page.evaluate(() => [document.documentElement.dataset.paper, document.documentElement.dataset.theme])).toEqual(['sepia', 'dark']);
@@ -1027,8 +1027,23 @@ test('Viewing options has the settings that matter while singing, the finer ones
   await box.locator('details.adv').evaluate(d => { d.open = true; });
   expect(await box.evaluate(b => [...b.querySelectorAll('.pics svg, svg.oi')].filter(s => !s.childElementCount).length)).toBe(0);
 });
-test('Show notes is in Viewing options only when the text has notes', async ({ page }) => {
+test('Show notes is in Display options only when the text has notes', async ({ page }) => {
   await start(page); await openSong(page, song()); await inApp(page, '(sourceSheet(true), 0)'); await expect(page.locator('#sheet .showopts, #sheet .set-group').first()).toBeVisible(); await expect(page.locator('#showNotes')).toHaveCount(0);
   await inApp(page, 'closeSheet()'); const s = song({ id: 'notes-song' }); s.score.text = s.score.text.replace('[mf] Sing', '[! Softer here] [mf] Sing'); await openSong(page, s);
   await inApp(page, '(sourceSheet(true), 0)'); await page.locator('#showNotes').uncheck(); expect(await inApp(page, 'showNotes()')).toBe(false);
+});
+test('Show advanced UI puts the advanced settings in their sections, in Settings and in Display options', async ({ page }) => {
+  await start(page); await openExample(page); const box = page.locator('#sheetPanel'), group = name => box.locator('.set-group').filter({ has: page.locator('h3', { hasText: new RegExp('^' + name + '$') }) });
+  await inApp(page, '(settingsSheet(), 0)'); await box.locator('details.adv > summary').click(); await box.locator('#advUI').check();
+  await expect(box.locator('details.adv')).toHaveCount(0); await expect(box.locator('#advUI')).toBeInViewport();
+  for (const id of ['#pageStop', '#opt-scrollMsX', '.fadeset >> nth=0']) await expect(group('Scrolling').locator(id)).toBeVisible();
+  await expect(group('Look').locator('#opt-hlStaff')).toBeVisible(); await expect(group('Practice').locator('#expRep')).toBeVisible();
+  const twice = () => box.evaluate(b => { const ids = [...b.querySelectorAll('[id]')].map(e => e.id); return ids.filter((x, i) => ids.indexOf(x) !== i); });
+  expect(await twice()).toEqual([]);
+  await inApp(page, '(sourceSheet(true), 0)'); await expect(box.locator('details.more')).toHaveCount(0);
+  for (const id of ['#pageStop', '#opt-scrollMsY', '#opt-hlStaff', '#expRep', '#nav-hold', '.fadeset >> nth=0', '.paperpick']) await expect(box.locator(id)).toBeVisible();
+  expect(await twice()).toEqual([]);
+  // Off again: the switch stays in sight, in the Advanced section.
+  await inApp(page, '(settingsSheet(), 0)'); await box.locator('#advUI').uncheck(); await expect(box.locator('details.adv #advUI')).toBeInViewport();
+  await inApp(page, '(sourceSheet(true), 0)'); await expect(box.locator('details.more')).toHaveCount(2); await expect(box.locator('#opt-hlStaff')).toHaveCount(0);
 });

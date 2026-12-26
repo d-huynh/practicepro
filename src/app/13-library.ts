@@ -164,7 +164,7 @@ function scoreMediaIds(sc: Score | null | undefined) { if (!sc) return []; if (s
 // Every sheet is a component of src/ui/ with its props. It is made when the sheet opens and taken away when it closes.
 let sheet: { view?: SheetView; c: Record<string, any> } | null = null;
 const sheetShows = (view: SheetView) => !!sheet && sheet.view === view;
-// Viewing options opens where it was left, until another song is opened (Dan 2026-12-25).
+// Display options opens where it was left, until another song is opened (Dan 2026-12-25).
 let viewPos = { piece: '', top: 0 };
 function clearSheet() { if (piece && sheetShows(UI.Playback)) viewPos = { piece: piece.id, top: $('#sheetPanel').scrollTop }; if (sheet) UI.unmount(sheet.c); sheet = null; $('#sheetPanel').textContent = ''; }
 function showSheet(title: string | (() => string), view?: SheetView, props: Record<string, unknown> = {}) {

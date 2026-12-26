@@ -1,5 +1,5 @@
 <!-- Paper of the score (Dan 2026-12-26, experiment): app.css recolours the finished page, the file stays as it is.
-     compact: in Viewing options, without the explanation. -->
+     compact: in Display options, without the explanation. -->
 <script lang="ts">
   import Segment from './Segment.svelte';
   import { now, refresh } from './state.svelte';

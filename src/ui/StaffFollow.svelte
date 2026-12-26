@@ -1,4 +1,4 @@
-<!-- Follow the singer's own staff on PDF points that have staves. compact: in Viewing options, with a short explanation. -->
+<!-- Follow the singer's own staff on PDF points that have staves. compact: in Display options, with a short explanation. -->
 <script lang="ts">
   import OptCheck from './OptCheck.svelte';
   import { now, refresh } from './state.svelte';

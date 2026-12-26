@@ -20,9 +20,11 @@ The newest changes are on top.
 
 **Changed**
 
-- With **Smart**, you set right below it from which distance the score fades, in Settings and in **Viewing options**.
-- **Viewing options** has more of what you need while singing: the paper of the score, light or dark, **Follow my staff**, and showing notes when the text has some. They are the same settings as in Settings. Finer ones are folded, under **More scrolling options** and **More navigation options**.
-- Settings and Viewing options have drawings, so you find an option faster.
+- **Viewing options** in a song is now called **Display options**.
+- With **Show advanced UI** on, Settings has every advanced setting in the section it belongs to, no longer in a section of its own. **Display options** in a song then has everything about how it looks and scrolls. With it off, both stay short.
+- With **Smart**, you set right below it from which distance the score fades, in Settings and in **Display options**.
+- **Display options** has more of what you need while singing: the paper of the score, light or dark, **Follow my staff**, and showing notes when the text has some. They are the same settings as in Settings. Finer ones are folded, under **More scrolling options** and **More navigation options**.
+- Settings and Display options have drawings, so you find an option faster.
 - For editors: **Starts** puts the points in the middle of the singers' staves, no longer on the top staff.
 - For editors: **Detect** gives "8va" and the notes of the piano to the piano, no longer to the words of the staff above, and makes the lyrics boxes on a page equally high. Detect a song again to get it.
 - **Continuous view** leaves you more freedom. There is some space between the systems, and the one being sung stands in the middle of the screen. If it is wider than the screen, it starts a little away from the edge. Drag the music anywhere, also past the edges. The view remembers the height where you put your staff and your zoom, and the bottom line of your staff in every next system comes to that same height. You can also zoom out further. Tap the percentage to go back to the middle.
@@ -30,14 +32,14 @@ The newest changes are on top.
 - **Full screen** in practice: one tap leaves it, with a new button beside the others on the music. Drag these buttons anywhere if they cover the notes; they stay where you put them.
 - For editors: when you time the text, **Next** also stops at lines that hold only a bar number, such as `[m.1]`. Before, it skipped them.
 - For editors: **Detect** no longer takes the notes of a staff it missed for words. Detect a song again to remove such boxes.
-- On a phone held sideways, the player no longer has a second button for **Viewing options**. Use the one with the eye and gear.
-- **Viewing options** no longer lists the tracks. Pick one with the track button in the player.
+- On a phone held sideways, the player no longer has a second button for **Display options**. Use the one with the eye and gear.
+- **Display options** no longer lists the tracks. Pick one with the track button in the player.
 
 **Fixed**
 
 - If the audio of a song could not be opened at the first try, Play did nothing. The app now tries again by itself, and once more when you tap Play.
 - For editors: the tools above the score fit on narrow phones in German and Ukrainian too.
-- On a phone held sideways or a tablet, the full screen button no longer covers **Viewing options** in **View only**.
+- On a phone held sideways or a tablet, the full screen button no longer covers **Display options** in **View only**.
 
 ## December 25, 2026
 

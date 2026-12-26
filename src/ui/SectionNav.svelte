@@ -1,10 +1,11 @@
-<!-- What the section navigation shows (09-section-nav.ts), for songs with sections. -->
+<!-- What the section navigation shows (09-section-nav.ts), for songs with sections. all: nothing folded. -->
 <script lang="ts">
   import Group from './Group.svelte';
   import type { IconName } from './icons';
   import More from './More.svelte';
   import OptCheck from './OptCheck.svelte';
   import { now, refresh } from './state.svelte';
+  let { all }: { all?: boolean } = $props();
   const opts: [string, IconName, string, string][] = [
     ['tabs', 'tabs', tx('Section buttons'), tx('A row of buttons above the player: V1, C, V2 …')],
     ['map', 'map', tx('Section map'), tx('A strip on the right of the lyrics, sized by section')],
@@ -17,6 +18,6 @@
 {#snippet row([k, icon, title, sub]: [string, IconName, string, string])}<OptCheck id={'nav-' + k} {icon} {title} {sub} checked={now(() => navOn(k))} onchange={on => { ls.set('nav.' + k, on); navRender(); refresh(); }} />{/snippet}
 {#if now(() => navSecs.length)}
   <Group title={tx('Navigation (trying out)')}>
-    {#each opts.slice(0, 2) as o (o[0])}{@render row(o)}{/each}
-    <More k="nav" title={tx('More navigation options')}>{#each opts.slice(2) as o (o[0])}{@render row(o)}{/each}</More></Group>
+    {#each all ? opts : opts.slice(0, 2) as o (o[0])}{@render row(o)}{/each}
+    {#if !all}<More k="nav" title={tx('More navigation options')}>{#each opts.slice(2) as o (o[0])}{@render row(o)}{/each}</More>{/if}</Group>
 {/if}

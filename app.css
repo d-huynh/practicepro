@@ -108,6 +108,8 @@ button.ttl:hover { background: var(--raise); }
 /* The drawing in front of a setting. */
 .oi { color: var(--accent); }
 .ic { display: flex; align-items: center; gap: 12px; }
+/* The highlights' settings inside Look: the sample stays in view only while they are. */
+.hlgroup { display: flex; flex-direction: column; gap: 20px; }
 /* Finer settings, folded (More.svelte). */
 .more > summary { cursor: pointer; font-weight: 700; font-size: .92rem; padding: 6px 0; color: var(--accent); }
 .more > div { display: flex; flex-direction: column; gap: 20px; padding-top: 14px; }
@@ -585,7 +587,7 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 /* Narrow phones: slimmer transport buttons so the row still fits one line. */
 @media (max-width: 420px) { .ctlrow { gap: 2px; } .ctlrow .jump { width: 32px; } .play { width: 40px; height: 40px; } .prog .btn.icon { min-width: 34px; padding: 0 4px; } .prog select { padding: 2px 1px; } .seekrow { gap: 4px; } }
 @media (max-width: 340px) { .seekrow .tsep, #tDur { display: none; } .ctlrow .jump { width: 29px; } .play { width: 38px; height: 38px; } .prog .btn.icon { min-width: 32px; padding: 0 2px; } }
-/* Viewing options (an eye with a gear behind it): opens the sheet with track, layout, view only, player style…; sits
+/* Display options (an eye with a gear behind it): opens the sheet with track, layout, view only, player style…; sits
    at the end of the position-bar row (the panel's top-right corner, visually). */
 .skinbtn { flex: none; width: auto; min-width: 36px !important; min-height: 36px !important; margin-block: -6px; padding: 0 !important; color: var(--muted); border: 0; background: transparent; box-shadow: none; }
 .prog .btn.icon.skinbtn svg, .skinbtn svg { width: 26px; height: 26px; }
@@ -857,7 +859,7 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .field input[type=password] { border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 10px 12px; width: 100%; }
 .lib-actions { flex-wrap: wrap; }
 
-/* Phone in landscape: no top bar while practising, so the score gets the height. Viewing options in
+/* Phone in landscape: no top bar while practising, so the score gets the height. Display options in
    the player bar has the way to the library, Info and Edit. */
 @media (orientation: landscape) and (max-height: 520px) {
   #pieceView.practicing > header.bar { display: none; }
@@ -1293,7 +1295,7 @@ body:has(#pieceView.learn:is(.ctls, .lntabs):not([hidden])) #toast { margin-bott
 .vbtn:active { background: color-mix(in srgb, var(--accent) 24%, transparent); }
 @media (max-height: 520px) { .vbtn { height: 42px; } .viewrow .vaudio, .viewrow .skinbtn { min-height: 42px !important; } }
 .sysbar { position: absolute; width: 6px; border-radius: 0 4px 4px 0; background: var(--pa); pointer-events: none; z-index: 2; }
-/* Viewing options sheet: layouts, and one line per track. */
+/* Display options sheet: layouts, and one line per track. */
 .showopts { display: flex; gap: 6px; }
 .showopts .laybtn { flex: 1 1 0; min-width: 0; hyphens: auto; overflow-wrap: anywhere; padding: 8px 2px; gap: 4px; font-size: .74rem; line-height: 1.15; }
 .showopts .laybtn svg { color: var(--muted); }
