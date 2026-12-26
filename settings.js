@@ -13,7 +13,7 @@
   var PRE = 'pp.', VERSION = 'settingsV';
   // The groups of Settings › Reset to defaults…
   var GROUPS = {
-    look: { scheme: 'rubric', themeMode: 'auto', shape: 'classic', hlStyle: 'deep', lyricRem: 1.5,
+    look: { scheme: 'rubric', themeMode: 'auto', shape: 'classic', hlStyle: 'deep', paper: 'white', lyricRem: 1.5,
       hlStaff: 100, hlWords: 100, hlBar: 100, hlPos: 100, hlStaffEdge: 0, hlWordsEdge: 24, lyrSystem: true },
     layout: { layoutDefault: '', splitDir: '', splitSwap: false, splitPos: 0.5 },
     scroll: { follow: 'needed', pageStop: true, scrollMsX: 700, scrollMsY: 700, followAgain: 700, newSystem: 'smart', fadeFrom: 20, fadeOutAt: 0, fadeInAt: 0, fadeOutMs: 200, fadeInMs: 300, fadeOutDir: 'none', fadeInDir: 'down', fadeMove: 5, fadeOutEase: 'none', fadeInEase: 'none', scrollAlong: false, scrollDrift: false, scrollDriftFrom: 30, scrollDriftPast: 40, barLit: false, barScroll: false, staffFollow: true,

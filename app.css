@@ -195,6 +195,15 @@ button.ttl:hover { background: var(--raise); }
 .page.turning > * { translate: var(--turn, 0) var(--turn-y, 0); }   /* the music moves to the next system, the paper stays */
 .fadesnap { position: absolute; overflow: hidden; pointer-events: none; mix-blend-mode: multiply; z-index: 3; }   /* the old system while the new one is already coming */
 .fadesnap > .page { position: absolute; background: none; box-shadow: none; overflow: hidden; }
+/* Settings > Look > Score paper. The finished page is recoloured, marks included, so everything on it is still designed for white
+   paper and keeps its contrast. Sepia lies over the page like tinted glass. Dark swaps light and dark (white becomes #1a1a1a) and
+   turns the hues back; the highlights need more colour there (--bm). */
+:root[data-paper="sepia"] :is(.pclip, .hlsample) { isolation: isolate; }
+:root[data-paper="sepia"] :is(.pclip, .hlsample)::after { content: ""; position: absolute; inset: 0; z-index: 9; background: #f4e6c8; mix-blend-mode: multiply; pointer-events: none; }
+:root[data-paper="dark"] :is(.pclip, .hlsample, .fadesnap) { filter: invert(.9) hue-rotate(180deg); box-shadow: none; }
+:root[data-paper="dark"] .fadesnap { mix-blend-mode: lighten; }
+:root[data-paper="dark"] :is(.page, .hlsample) { --bm: 85%; }
+:root[data-paper="dark"][data-hlstyle="tint"] :is(.page, .hlsample) { --bm: 32%; }
 /* A cropped page (sc.cut): it sits behind a window with the width all aligned pages share; only its picture is cut, so labels
    may stand in the free space beside it. --vt/--vr/--vb: how much is hidden at the top, right and bottom. */
 .pclip.cut > .page { position: absolute; overflow: visible; background: none; }

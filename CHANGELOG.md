@@ -6,6 +6,7 @@ The newest changes are on top.
 
 **Added**
 
+- To try out: **sepia** or **dark** paper for the score. Dark shows light notes on nearly black paper. Choose it in Settings, under Look, at **Score paper**. The highlights stay easy to see, and your file stays as it is.
 - For editors: set the bars of a score by hand where **Detect** missed one or found one too many. Tap a bar on the **Bar** tab, then **Split** or **Join with next**, or drag its barlines. In a system without bars, tap it and choose **Add bars by hand**. Detecting again keeps your changes.
 - For editors: on the **Lyrics** tab, tap **Draw** and then the words that were missed. The new box is as high as the others. You can still drag to draw one.
 - For editors: the ends of a lyrics box snap to the barlines when you draw or drag them. Turn this off with **Snap** on the **Lyrics** tab.

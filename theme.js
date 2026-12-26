@@ -11,6 +11,7 @@
     r.setAttribute('data-scheme', s);
     var sh = get('shape'); if (sh === 'classic') r.removeAttribute('data-shape'); else r.setAttribute('data-shape', sh);
     var hs = get('hlStyle'); if (hs === 'tint') r.setAttribute('data-hlstyle', 'tint'); else r.removeAttribute('data-hlstyle');
+    var pp = get('paper'); if (pp === 'sepia' || pp === 'dark') r.setAttribute('data-paper', pp); else r.removeAttribute('data-paper');
     // How strong the marks on the score are (1 = the scheme's own look) and how far their colour fades at the edges.
     MARKS.forEach(function (k) { var v = +get(k), edge = /Edge$/.test(k); r.style.setProperty('--' + k, edge ? v + '%' : String(v / 100)); });
     r.toggleAttribute('data-staffedge', get('hlStaffEdge') > 0);
