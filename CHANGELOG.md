@@ -10,6 +10,7 @@ The newest changes are on top.
 - For editors: on the **Lyrics** tab, tap **Draw** and then the words that were missed. The new box is as high as the others. You can still drag to draw one.
 - For editors: the ends of a lyrics box snap to the barlines when you draw or drag them. Turn this off with **Snap** on the **Lyrics** tab.
 - For editors: when you upload a playlist made on your device, choose a password and which songs to encrypt before anything goes online.
+- For editors: move a point's place in the lyrics by hand. On the **Point** tab, pick a point and drag the round handle beside the small triangle left or right. Practice then points at that spot. Tap the handle to go back to the automatic place.
 - For editors: choose S1, S2, A1 and so on for the words of a divided voice. In practice, a Soprano 1 no longer sees the words of Soprano 2 light up.
 
 **Changed**
