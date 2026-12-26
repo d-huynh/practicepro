@@ -18,6 +18,15 @@ test('plays, follows the text and pauses', { tag: '@key' }, async ({ page }) => 
   await expect.poll(() => inApp(page, 'audio.paused')).toBe(true);
 });
 
+for (const fails of [1, 2]) test(`audio that can't be opened ${fails === 1 ? 'at first is tried again' : 'is loaded again when Play is tapped'}`, async ({ page }) => {
+  await start(page);
+  await page.evaluate(n => { const real = URL.createObjectURL; URL.createObjectURL = b => { const u = real.call(URL, b); if (/^audio/.test(b.type) && n-- > 0) URL.revokeObjectURL(u); return u; }; }, fails);
+  await openExample(page);
+  expect(await inApp(page, '!!audio.error')).toBe(fails > 1);
+  await page.locator('#playBtn').click();
+  await expect.poll(() => inApp(page, 'audio.currentTime'), { timeout: 15000 }).toBeGreaterThan(0.3);
+});
+
 test('draws the PDF with its points', { tag: '@key' }, async ({ page }) => {
   await start(page); await openExample(page);
   await expect(page.locator('.page canvas').first()).toBeVisible();

@@ -92,6 +92,8 @@ async function loadTrack(id: string) {
   viewSrc = view; if (view) audio.setSegments(null);
   const load = (u: string) => { audio.src = u; return new Promise<void>(r => { const done = () => { audio.removeEventListener('loadedmetadata', done); audio.removeEventListener('error', done); r(); }; audio.addEventListener('loadedmetadata', done); audio.addEventListener('error', done); }); };
   await load(audioURL || url);
+  // Safari sometimes fails to open a file that is on the device; a second try works.
+  if (blob && audio.error && activeTrack === id) { URL.revokeObjectURL(audioURL!); audioURL = URL.createObjectURL(blob); await load(audioURL); }
   if (url && !blob && audio.error && await movedOnline() && activeTrack === id) await load(remoteUrl(id));
   if (!blob && audio.error) toast(navigator.onLine === false ? tx('You’re offline and this part isn’t saved on this device. Turn on “Available offline” for it next time.') : tx('Could not load this part from the server.'), 5000);
   applySpeed();
@@ -120,8 +122,8 @@ function togglePlay() {
   if (viewOn()) return;
   if (!audio.src || !activeTrack) { toast(piece?.tracks.length ? tx('Add the missing audio file first.') : tx('Add a practice track first.')); return; }
   if (activeTrack === SILENT && mode === 'practice' && !piece.anchors.length) { toast(tx('No timings yet: use Next line, or time the text with the clock in Edit.')); return; }
-  // A streamed file that was renamed online while the song was open: load it under its new name, then play.
-  if (audio.paused && audio.error && !viewSrc && remoteUrl(activeTrack)) { const pos = audio.currentTime || 0; loadTrack(activeTrack).then(ok => { if (!ok || audio.error) return; if (pos) audio.currentTime = pos; audio.play().catch(() => {}); }); return; }
+  // The file could not be opened, or a streamed one was renamed online while the song was open: load it again, then play.
+  if (audio.paused && audio.error && !viewSrc) { const pos = audio.currentTime || 0; loadTrack(activeTrack).then(ok => { if (!ok || audio.error) { if (audioURL) toast(tx('Could not play: {message}', { message: audio.error?.message || '' })); return; } if (pos) audio.currentTime = pos; audio.play().catch(() => {}); }); return; }
   if (audio.paused) audio.play().catch((e: any) => toast(tx('Could not play: {message}', { message: e.message }))); else audio.pause();
 }
 let wakeLock: WakeLockSentinel | null = null;

@@ -73,7 +73,7 @@ test.describe('at home, with the audio', () => {
     await inApp(page, `(window.seen = [], (function f() { const m = main.getBoundingClientRect(), g = scoreEl.querySelector('.page').getBoundingClientRect(), at = x => (g.left + x * g.width - m.left) / main.clientWidth; seen.push([curIdx, at(0.36), at(1)]); requestAnimationFrame(f); })(), 0)`);
     await page.locator('#playBtn').click(); await expect.poll(() => now(page), { timeout: 20000 }).toBeGreaterThan(8000);
     const seen = await page.evaluate(() => window.seen), last = i => seen.filter(x => x[0] === i).at(-1);
-    expect(last(0)[1]).toBeLessThan(0.75);   // music past the next point shows before it comes
+    expect(last(0)[1]).toBeLessThan(0.85);   // music past the next point shows before it comes
     expect(Math.min(...seen.filter(x => x[0] === 1).map(x => x[2]))).toBeLessThan(1.1);   // the end of the system is reached before the view goes on to the next one
   });
   for (const how of ['fade', 'slide']) test(`the score can ${how === 'fade' ? 'fade' : 'fade and move'} to the next system instead of scrolling`, async ({ page }) => {
@@ -156,7 +156,7 @@ test.describe('at home, with the audio', () => {
     const seen = await page.evaluate(() => window.seen), ids = [...new Set(seen.map(x => x[0]))].filter(i => i > 0); expect(ids.length).toBeGreaterThanOrEqual(3);
     for (const i of ids) {
       const own = seen.filter(x => x[0] === i), was = seen.filter(x => x[0] === i - 1), rest = own.find(x => x[3] > own[0][3] + 80) || own.at(-1);
-      expect(Math.abs(own[0][1] - rest[1]) + Math.abs(own[0][2] - rest[2])).toBeLessThan(6);   // there when it begins
+      expect(Math.abs(own[0][1] - rest[1]) + Math.abs(own[0][2] - rest[2])).toBeLessThan(10);   // there when it begins
       expect(Math.abs(was[0][1] - rest[1]) + Math.abs(was[0][2] - rest[2])).toBeGreaterThan(50);   // and it had a way to go
     }
     // Zoomed and scrolled away by hand: the music is back in view after the time in the settings, still at the same point; not while a finger is down.

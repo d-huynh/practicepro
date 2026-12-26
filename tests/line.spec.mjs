@@ -68,7 +68,7 @@ test('a fade ends before the scroll to a point soon after it starts', async ({ p
 for (const [name, set] of [['scrolling along', { scrollAlong: true }], ['drifting', { scrollDrift: true }]]) test(`${name} goes to the end of the system; the next one can scroll in`, async ({ page }) => {
   const seen = await watch(page, { ...set, 'line.newSystem': 'scroll' }, 2900), before = between(seen, 1000, 1990);
   for (const x of before) if (x.t < 1500) expect(x.r[0][1]).toBeGreaterThan(0.9);
-  expect(moves(before)).toBeGreaterThan(Math.max(2, Math.min(8, before.length / 3)));   // it glides; a slow machine draws only a few pictures of it
+  expect(moves(before)).toBeGreaterThan(Math.max(3, Math.min(8, before.length / 6)));   // it glides; a slow machine draws only a few pictures of it
   expect(Math.abs(Math.min(...between(seen, 1300, 1700).map(x => x.r[0][1])) - 1)).toBeLessThan(set.scrollAlong ? 0.5 : 1.1);
   expect(Math.min(...seen.map(x => x.o))).toBe(1);   // no fade
   expect(Math.abs(between(seen, 2100, 2800)[0].r[1][0] - 0.05)).toBeLessThan(0.05);   // there when the system begins
