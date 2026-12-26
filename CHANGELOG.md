@@ -15,6 +15,7 @@ The newest changes are on top.
 
 **Changed**
 
+- **Full screen** in practice: one tap leaves it, with a new button beside the others on the music. Drag these buttons anywhere if they cover the notes; they stay where you put them.
 - For editors: **Detect** no longer takes the notes of a staff it missed for words. Detect a song again to remove such boxes.
 
 ## December 25, 2026
