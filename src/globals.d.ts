@@ -44,7 +44,7 @@ interface Track {
   /** Its own timing, or the id of the track whose timing it uses. Neither = the shared one. */
   times?: TimingSets; timingOf?: string;
 }
-interface Point { id: string; page: number; pt: number[]; seg?: number[]; /** Older songs: staves per point. */ staves?: Staff[] }
+interface Point { id: string; page: number; pt: number[]; seg?: number[]; /** Lyrics positions set by hand: [middle of the line of words, x], see lxOf. */ lx?: number[][]; /** Older songs: staves per point. */ staves?: Staff[] }
 
 /* Staves, systems and lines of words found on a page. All places are fractions of the page's width or height. */
 /** A slant: [x where the stored place is true, how far it drops per page width]. */

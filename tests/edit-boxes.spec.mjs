@@ -123,3 +123,46 @@ test('the notes of a missed staff are not read as words', async ({ page }) => {
   // Words that ended up on a staff's lines are dropped, unless they were set by hand.
   expect(await inApp(page, `(() => { const l = o => ({ y: .32, h: .01, ...o }), p = [{ staves: [{ c: 'tr', p: 'SA', y: .3, h: .05, l: [.015, .02], ly: [l(), l({ hand: 1 }), l({ y: .338 })] }], ly: [l({ v: [2] }), l()] }]; dropInStaff(p); return [p[0].staves[0].ly.length, p[0].ly.length]; })()`)).toEqual([2, 1]);
 });
+
+test.describe('lyrics position of a point', () => {
+  const LY = `{ 0: [{ staves: [{ c: 'tr', p: 'SA', y: .3, h: .05, l: [.015, .02], sk: [.5, 0] }], ly: [{ y: .365, h: .012, w: [[.3, .36], [.4, .5], [.55, .7]] }, { y: .395, h: .012, w: [[.3, .36], [.41, .5], [.55, .7]] }] }] }`;
+  const open = async page => {
+    await edit(page, 'point');
+    await inApp(page, `(piece.score.systems = ${LY}, piece.score.points = [{ id: 'a', page: 0, pt: [.42, .325] }, { id: 'b', page: 0, pt: [.56, .325] }], piece.anchors = [{ t: 0, page: 0, pt: [.42, .325], pid: 'a' }, { t: 5000, page: 0, pt: [.56, .325], pid: 'b' }], ls.set('ptPreview', true), selPoint = 0, renderDots(), 1)`);
+    await spot(page, .42, .37); await expect(page.locator('.lxgrip')).toHaveCount(2);
+  };
+  const tips = page => inApp(page, `[...scoreEl.querySelectorAll('.lxgrip')].map(e => +(parseFloat(e.style.left) / 100).toFixed(3))`);
+  const lx = page => inApp(page, `points().map(q => q.lx || null)`);
+  const grip = async (page, i) => { const b = await page.locator('.lxgrip').nth(i).boundingBox(); return [b.x + 14, b.y + b.height / 2]; };
+  test('dragged sideways, for this point and line only; practice points there', { tag: '@key' }, async ({ page }) => {
+    await open(page); expect(await tips(page)).toEqual([.4, .41]);
+    const w = await page.evaluate(() => document.querySelector('.page').offsetWidth);
+    await drag(page, ...await grip(page, 0), .05 * w, 30); await shot(page, 'lyrics-position');
+    const [x, y] = await tips(page); expect(x).toBeCloseTo(.45, 2); expect(y).toBe(.41);
+    expect(await lx(page)).toEqual([[[.371, x]], null]);
+    // What practice shows, and what goes into a file.
+    const bands = t => inApp(page, `lyricBands(piece.anchors[${t}], piece.score, 0, null, { mix: true, part: '' }).map(b => b.x)`);
+    expect(await bands(0)).toEqual([x]); expect(await bands(1)).toEqual([.55]);
+    expect(await inApp(page, `PPF.mapJSON(piece).score?.points?.[0].lx ?? PPF.mapJSON(piece).alt.score.points[0].lx`)).toEqual([[.371, x]]);
+    await page.locator('#ptUndoBtn').click(); expect(await tips(page)).toEqual([.4, .41]);
+    await page.locator('#ptRedoBtn').click(); expect(await tips(page)).toEqual([x, .41]);
+    // Not past the ends of the box.
+    await drag(page, ...await grip(page, 1), -.4 * w); expect((await tips(page))[1]).toBeCloseTo(.292, 2);
+    // A tap: back to the automatic place.
+    await page.waitForTimeout(450); await page.mouse.click(...await grip(page, 0)); await page.getByRole('menuitem', { name: 'Automatic position' }).click();
+    expect((await tips(page))[0]).toBe(.4); expect((await lx(page))[0]).toHaveLength(1); expect(await inApp(page, 'points().length')).toBe(2);
+  });
+  test('a handle is never under the number of its point', async ({ page }) => {
+    await open(page); await inApp(page, `(points()[0].pt = [.42, .371], renderDots(), 1)`);
+    const w = await page.evaluate(() => document.querySelector('.page').offsetWidth), [x, y] = await grip(page, 0);
+    expect(await page.evaluate(([a, b]) => document.elementFromPoint(a, b).className, [x, y])).toContain('lxgrip');
+    await drag(page, x, y, .04 * w); expect((await tips(page))[0]).toBeCloseTo(.44, 2); expect(await inApp(page, `points()[0].pt`)).toEqual([.42, .371]);
+  });
+  test('stays while the point is nudged, and goes when it moves to another word', async ({ page }) => {
+    await open(page); await inApp(page, `(points()[0].lx = [[.371, .45]], renderDots(), 1)`);
+    const w = await page.evaluate(() => document.querySelector('.page').offsetWidth);
+    const num = async () => { const b = await page.locator('.pnum').first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    await drag(page, ...await num(), .02 * w); expect((await tips(page))[0]).toBe(.45);
+    await drag(page, ...await num(), -.12 * w); expect(await lx(page)).toEqual([null, null]); expect((await tips(page))[0]).toBe(.3);
+  });
+});
