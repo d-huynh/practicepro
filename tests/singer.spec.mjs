@@ -161,7 +161,9 @@ test.describe('at home, with the audio', () => {
     }
     // Zoomed and scrolled away by hand: the music is back in view after the time in the settings, still at the same point; not while a finger is down.
     const at = await inApp(page, `curIdx`), touch = (ev, n) => `scoreEl.dispatchEvent(Object.assign(new Event('${ev}', { bubbles: true }), { touches: Array(${n}).fill({}) }))`;
-    await inApp(page, `(${touch('touchstart', 1)}, setZoom(2.5), main.scrollTop = 0, 0)`); await page.waitForTimeout(1500);
+    const big = await wide(); await inApp(page, `(${touch('touchstart', 1)}, setZoom(2.5), main.scrollTop = 0, 0)`);
+    if (big < 2400) await expect.poll(wide, { timeout: 15000 }).not.toBe(big);   // drawn first (2400 is the largest): that can hold a slow machine up
+    await page.waitForTimeout(1500);
     expect(await inApp(page, 'main.scrollTop')).toBe(0);
     const ms = await inApp(page, `new Promise(done => { const t = performance.now(); ${touch('touchend', 0)}; (function f() { main.scrollTop > 0 ? done(performance.now() - t) : requestAnimationFrame(f); })(); })`);
     expect(ms).toBeGreaterThan(900); expect(ms).toBeLessThan(2000);

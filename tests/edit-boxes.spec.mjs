@@ -51,7 +51,7 @@ test.describe('bars by hand', () => {
     await inApp(page, `(piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: .3, h: .05 }] }] }, renderStaves(), 1)`);
     await page.mouse.click(...await spot(page, .4, .32)); await btn(page, 'Add bars by hand').click(); expect((await sys(page)).bars).toHaveLength(2);
     await page.mouse.click(...await spot(page, .5, .32)); await expect(page.locator('.stctx')).toHaveCount(0);   // a tap on the picked bar lets go
-    await page.mouse.click(...await spot(page, .5, .32)); await btn(page, /^Split$/).click(); await expect.poll(async () => (await sys(page)).bars.length).toBe(3);
+    await page.mouse.click(...await spot(page, .5, .32)); await btn(page, /^Split$/).click(); await expect.poll(async () => (await sys(page)).bars.length, { timeout: 15000 }).toBe(3);   // it reads the page first
   });
 });
 
