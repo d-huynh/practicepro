@@ -45,7 +45,7 @@ The build always makes it, in `_site/next/`, from the same source, and the tests
 
 Before a push, run `npm run test:key`. It builds the site and runs the key tests in a real browser (Playwright), as desktop and Android, in about a minute. If you changed something that has tests of its own, run those too, for example `npx playwright test --project=live tests/crop.spec.mjs`. `npm test` runs everything except iPhone.
 
-After each push GitHub runs the key tests again (`.github/workflows/tests.yml`). Every night at about 3:00 (Berlin time) it runs all tests, also in Safari's engine as an iPhone (`IPHONE=1`, `.github/workflows/nightly.yml`). To start that run by hand: Actions › Nightly tests › Run workflow.
+After each push GitHub runs the key tests again (`.github/workflows/tests.yml`). Every night at 3:00 (Berlin time) a scheduled task in Claude starts all tests there (GitHub's own schedule ran hours late), also in Safari's engine as an iPhone (`IPHONE=1`, `.github/workflows/nightly.yml`). To start that run by hand: Actions › Nightly tests › Run workflow.
 
 A key test has `{ tag: '@key' }` after its title. Tag a new test only if the app would be unusable or songs would get lost without what it checks, and if it is quick.
 

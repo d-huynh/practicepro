@@ -1,10 +1,7 @@
 # Every test, iPhone too, once a night on main. After a push only the key tests run: tests.yml.
 name: Nightly tests
 on:
-  schedule:
-    - cron: '7 3 * * *'   # not on the hour, when GitHub is busiest and starts runs late
-      timezone: 'Europe/Berlin'
-  workflow_dispatch:
+  workflow_dispatch:   # started at 3:00 Berlin time by a scheduled task in Claude; GitHub's own schedule ran hours late
 permissions:
   contents: read
 jobs:
