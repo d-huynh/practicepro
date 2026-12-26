@@ -10,8 +10,11 @@ def css(m): return '<style>\n' + (root / m.group(1)).read_text() + '\n</style>'
 def js(m):
     src = (root / m.group(1)).read_text()
     if m.group(1) == 'app.js':
-        src = src.replace('const PDFJS = "vendor/pdfjs/";', "const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';")
+        assert 'PDFJS="vendor/pdfjs/"' in src and 'fetch("example.zip")' in src, 'app.js changed: update tools/build-preview.py'
+        src = src.replace('PDFJS="vendor/pdfjs/"', "PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/'")
         src = src.replace('fetch("example.zip")', "fetch(document.getElementById('demoZip') ? 'data:application/zip;base64,' + document.getElementById('demoZip').textContent.trim() : 'example.zip')")
+    if m.group(1) == 'i18n.js':   # every language, as there are no files to load here
+        src = ''.join(f.read_text() for f in sorted((root / 'lang').glob('*.js'))) + src
     return '<script>\n' + src.replace('</script', '<\\/script') + '\n</script>'
 html = re.sub(r'<link rel="(manifest|icon|apple-touch-icon)"[^>]*>\n?', '', html)
 html = re.sub(r'<link rel="stylesheet" href="([\w.-]+\.css)">', css, html)

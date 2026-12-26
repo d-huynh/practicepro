@@ -21,6 +21,7 @@ The newest changes are on top.
 
 **Changed**
 
+- The app opens faster the first time, and updates are smaller.
 - **Viewing options** in a song is now called **Display options**.
 - With **Show advanced UI** on, Settings has every advanced setting in the section it belongs to, no longer in a section of its own. **Display options** in a song then has everything about how it looks and scrolls. With it off, both stay short.
 - With **Smart**, you set right below it from which distance the score fades, in Settings and in **Display options**.

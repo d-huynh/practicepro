@@ -12,7 +12,7 @@ PracticePro is a static PWA served by GitHub Pages. Music and scores never go in
 
 The app and the Publishing page are in English, German and Ukrainian. Settings › Language picks one; Automatic follows the browser and falls back to English.
 
-All translations live in one file, `i18n.js`. Each entry is `'English text': { de: '…', uk: '…' }`; edit the `de` / `uk` values, keep `{placeholders}` and the voice-part letters and text-format words (`[Verse 1]`, `## Tracks` …) as they are. The comment at the top of `i18n.js` explains plurals, how to add a language, and how to mark a new string in the code (`tx('…')`, `txn('…', n)` for counts). A string with no entry stays English.
+All translations live in one file, `i18n.js`. The build makes one file per language of it (`lang/de.js` …) and the app loads only the one it shows; the offline copy has all of them. The code (`tx`, `txn`) is in `src/i18n.js`. Each entry is `'English text': { de: '…', uk: '…' }`; edit the `de` / `uk` values, keep `{placeholders}` and the voice-part letters and text-format words (`[Verse 1]`, `## Tracks` …) as they are. The comment at the top of `i18n.js` explains plurals, how to add a language, and how to mark a new string in the code (`tx('…')`, `txn('…', n)` for counts). A string with no entry stays English.
 
 ## Settings and defaults
 
@@ -31,7 +31,9 @@ Changes the app makes by itself (bringing older data up to date, filling in a re
 
 The app's program is in `src/app/*.ts` (TypeScript). The files are pieces of one script: they are joined in name order into `app.js` and share one scope, so there are no imports. The types they share are in `src/globals.d.ts`. The library, the menus, Settings and all sheets are Svelte components in `src/ui/`. The build turns that folder into one object, `UI`, at the start of `app.js`. A sheet opens with `showSheet(title, UI.Name, { props })`. Components use everything in `src/app/` by its name. After a change to the piece from outside a component, `UI.refresh()` updates what is open. Values read with `now(() => …)` follow it. `src/ui/index.ts` lists the components that `src/app/` and `cloud.js` use.
 
-Everything else (`index.html`, `app.css`, `cloud.js`, `format.js`, `i18n.js`, `sw.js` …) is used as it is.
+Everything else (`index.html`, `app.css`, `cloud.js`, `format.js`, `sw.js` …) is used as it is, except `i18n.js` (see Languages).
+
+The build minifies `app.js`, but keeps the names that the files of `src/app/` share, so the tests can call those functions and errors stay readable.
 
 `npm install` once, then `npm run build`. It checks all types and components and builds the site into `_site/`. Built files are never committed: there is no `app.js` or `version.js` in this repository.
 

@@ -87,6 +87,22 @@ test('starts and opens a song without a connection', { tag: '@key' }, async ({ p
   await expect(page.locator('.page canvas').first()).toBeVisible();
 });
 
+test('loads only the language it shows, and switches to a new one without a connection', { tag: '@key' }, async ({ page, context }) => {
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  await start(page);
+  expect(await page.evaluate(() => [...document.scripts].filter(s => /\/lang\//.test(s.src)).length)).toBe(0);   // English needs none
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  await page.waitForFunction(() => navigator.serviceWorker.controller && window.PPBoot?.started());
+  await offline(context);
+  for (const [lang, word] of [['de', 'Neues Stück'], ['uk', 'Новий твір'], ['en', 'New piece']]) {
+    await page.evaluate(l => PP.ls.set('lang', l), lang); await page.reload();
+    await expect(page.locator('#newBtn')).toHaveText(word);
+    expect(await page.evaluate(() => Object.keys(window.PP_TEXTS || {}))).toEqual(lang === 'en' ? [] : [lang]);
+  }
+  expect(errors).toEqual([]);
+});
+
 test('an update never mixes two versions and leaves the songs alone', { tag: '@key' }, async ({ page, baseURL }) => {
   const site = await ownSite(baseURL);
   await start(page, site.url);

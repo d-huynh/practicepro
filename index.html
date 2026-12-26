@@ -25,7 +25,7 @@
 // (IndexedDB, localStorage) are never touched.
 window.PPBoot = (function () {
   var started = false, busy = false, broke = false;
-  function tr(s) { try { return PPI.strings[s][document.documentElement.lang] || s; } catch (e) { return s; } }
+  function tr(s) { try { return tx(s); } catch (e) { return s; } }
   function triedJustNow() {
     try {
       var t = +sessionStorage.getItem('pp.recovered') || 0;

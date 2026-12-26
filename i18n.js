@@ -1,4 +1,5 @@
 /* PracticePro translations: every text in the app and on the Publishing page, in one file.
+   The build (tools/build.mjs) makes one file per language of it, so the app loads only the one it shows. The code is in src/i18n.js.
 
    HOW TO EDIT
    - Each entry is  'English text': { de: 'Deutsch', uk: 'Українська' },
@@ -25,12 +26,10 @@
    - Static text in index.html / admin.html is translated on load when it matches a key here.
    - Strings without an entry simply stay English, so nothing breaks while a translation is missing.
 */
-(() => {
-'use strict';
-const LANGS = { en: 'English', de: 'Deutsch', uk: 'Українська' };
-const LOCALES = { en: 'en-GB', de: 'de-DE', uk: 'uk-UA' };
+export const LANGS = { en: 'English', de: 'Deutsch', uk: 'Українська' };
+export const LOCALES = { en: 'en-GB', de: 'de-DE', uk: 'uk-UA' };
 
-const S = {
+export const S = {
   'This browser is blocking storage, so pieces will be lost when you close the page. Use Share to keep a copy.': { de: 'Dieser Browser blockiert den Speicher, daher gehen Stücke beim Schließen der Seite verloren. Nutze Teilen, um eine Kopie zu behalten.', uk: 'Цей браузер блокує сховище, тож твори зникнуть після закриття сторінки. Скористайтеся «Поділитися», щоб зберегти копію.' },
   'Could not save: {message}': { de: 'Speichern fehlgeschlagen: {message}', uk: 'Не вдалося зберегти: {message}' },
   'Saved {filename}': { de: '{filename} gespeichert', uk: 'Збережено {filename}' },
@@ -2035,7 +2034,7 @@ const S = {
 // reader's language. Per language: the name shown, and short: the letters on the section tabs and minimap.
 // also: more words that mean the same section when typed (any language). The first word that matches wins,
 // checked in the reader's language first, so for a German reader "[Refrain]" is the chorus.
-const SECTIONS = [
+export const SECTIONS = [
   { id: 'verse', en: 'Verse', de: 'Strophe', uk: 'Куплет', short: { en: 'V', de: 'S', uk: 'К' }, also: ['Vers', 'Strofe', 'Strophe'] },
   { id: 'prechorus', en: 'Pre-chorus', de: 'Pre-Chorus', uk: 'Передприспів', short: { en: 'PC', de: 'PC', uk: 'ПП' }, also: ['Pre chorus', 'Prechorus', 'Vorrefrain'] },
   { id: 'chorus', en: 'Chorus', de: 'Refrain', uk: 'Приспів', short: { en: 'C', de: 'R', uk: 'П' }, also: ['Kehrreim'] },
@@ -2055,7 +2054,7 @@ const SECTIONS = [
 
 // The names of the text editor's directives, "[name: value]" (docs/tags.md). Every language's names are read in every
 // language; also = other names that are read. Pitch and the section names share SECTIONS above.
-const DIRECTIVES = [
+export const DIRECTIVES = [
   { id: 'section', en: 'Section', de: 'Abschnitt', uk: 'Розділ' },
   { id: 'voice', en: 'Voice', de: 'Stimme', uk: 'Партія', also: ['Voices', 'Stimmen', 'Партії'] },
   { id: 'bar', en: 'Bar', de: 'Takt', uk: 'Такт', also: ['Measure'] },
@@ -2071,54 +2070,3 @@ const DIRECTIVES = [
   { id: 'short', en: 'Short', de: 'Kurz', uk: 'Коротко' },
   { id: 'tracks', en: 'Tracks', de: 'Spuren', uk: 'Доріжки', also: ['Track', 'Spur', 'Доріжка'] },
 ];
-
-const browserLang = () => {
-  for (const l of navigator.languages || [navigator.language || 'en']) { const k = String(l).slice(0, 2).toLowerCase(); if (LANGS[k]) return k; }
-  return 'en';
-};
-let lang = 'en';
-try { const v = JSON.parse(localStorage.getItem('pp.lang')); lang = LANGS[v] ? v : browserLang(); } catch { lang = browserLang(); }
-// The user's own locale when it matches the language (en-US keeps US dates), else a default for the language.
-const nav = navigator.language || '';
-const locale = nav.slice(0, 2).toLowerCase() === lang ? nav : LOCALES[lang];
-let rules; try { rules = new Intl.PluralRules(locale); } catch { rules = { select: n => n === 1 ? 'one' : 'other' }; }
-const enRules = { select: n => n === 1 ? 'one' : 'other' };
-const num = v => typeof v === 'number' && !Number.isInteger(v) ? v.toLocaleString(locale) : v;
-const fill = (s, vars) => vars ? s.replace(/\{(\w+)\}/g, (m, k) => k in vars ? num(vars[k]) : m) : s;
-
-// tx('English text', { name: … }) → the text in the chosen language.
-function tx(key, vars) {
-  const e = S[key];
-  const s = lang !== 'en' && e && typeof e[lang] === 'string' && e[lang] ? e[lang] : key;
-  return fill(String(s), vars);
-}
-// txn('{n} songs', n, { … }) → the plural form for n.
-function txn(key, n, vars) {
-  const e = S[key] || {};
-  let forms = lang !== 'en' && e[lang], r = rules;
-  if (!forms || typeof forms !== 'object') { forms = e.en || {}; r = enRules; }
-  const c = r.select(n);
-  const s = forms[c] || forms.other || (c === 'one' && e.en?.one) || key;
-  return fill(String(s), { n, ...vars });
-}
-// Date and time in the chosen language.
-function date(ms, opts) {
-  const d = ms instanceof Date ? ms : new Date(ms);
-  try { return d.toLocaleString(locale, opts || { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return d.toLocaleString(); }
-}
-// Static page text: text nodes and aria-label / title / placeholder / alt that match a key.
-function dom(root) {
-  if (lang === 'en' || !root) return;
-  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let n; (n = w.nextNode());) {
-    const t = n.nodeValue.trim();
-    if (t && S[t]) n.nodeValue = n.nodeValue.replace(t, tx(t));
-  }
-  for (const el of root.querySelectorAll('[aria-label],[title],[placeholder],[alt]'))
-    for (const a of ['aria-label', 'title', 'placeholder', 'alt']) { const v = el.getAttribute(a); if (v && S[v]) el.setAttribute(a, tx(v)); }
-}
-
-document.documentElement.lang = lang;
-window.tx = tx; window.txn = txn;
-window.PPI = { lang, locale, langs: LANGS, browserLang, date, dom, strings: S, sections: SECTIONS, directives: DIRECTIVES };
-})();

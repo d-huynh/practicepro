@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Builds the site into _site/: `npm run build`. Nothing of it is committed; GitHub builds and publishes it on every push to
 // main (.github/workflows/pages.yml).
-//   _site/       the app: src/ui/ and src/app/*.ts joined into app.js, plus the files of this folder as they are
+//   _site/       the app: src/ui/ and src/app/*.ts joined into app.js, the translations (i18n.js) as one file per
+//                language, plus the files of this folder as they are
 //   _site/next/  the preview version: the same source with storage names of its own and no uploads, to try changes in
 // The preview version lives on the same site as the app, and browsers keep one storage per site. Every storage name is
 // therefore renamed there, to one of the same length (the code cuts names by length) that the app never cleans up.
@@ -12,6 +13,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, transformSync } from 'esbuild';
 import { compile, compileModule } from 'svelte/compiler';
+import { LANGS, LOCALES, S, SECTIONS, DIRECTIVES } from '../i18n.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(root);
@@ -20,12 +22,14 @@ const read = f => readFileSync(f, 'utf8');
 const fail = m => { console.error(m); process.exit(1); };
 
 // Files the browser gets as they are. A new app file goes in here, and in SHELL when the app needs it offline.
-const PLAIN = ['index.html', 'admin.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'i18n.js', 'format.js', 'cloud.js', 'config.js', 'admin.js', 'sw.js', 'manifest.webmanifest', 'example.zip', 'icons', 'vendor', 'docs', '.nojekyll'];
+const PLAIN = ['index.html', 'admin.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'format.js', 'cloud.js', 'config.js', 'admin.js', 'sw.js', 'manifest.webmanifest', 'example.zip', 'icons', 'vendor', 'docs', '.nojekyll'];
 // Files of the offline copy: the service worker checks each one against its hash in version.js, so two versions never mix.
 const VENDOR = ['vendor/fflate.js', 'vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js'];
+// The app loads only the language it shows. The offline copy has them all, so switching works without a connection too.
+const TEXTS = Object.keys(LANGS).filter(l => l !== 'en').map(l => `lang/${l}.js`);
 const LAST = ['manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
-const SHELL = ['index.html', 'admin.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'i18n.js', 'format.js', 'app.js', 'cloud.js', 'config.js', 'admin.js', ...VENDOR, ...LAST];
-const SHELL_NEXT = ['index.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'i18n.js', 'format.js', 'app.js', 'cloud.js', 'preview.js', 'config.js', ...VENDOR, ...LAST];
+const SHELL = ['index.html', 'admin.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'i18n.js', 'format.js', 'app.js', 'cloud.js', 'config.js', 'admin.js', ...TEXTS, ...VENDOR, ...LAST];
+const SHELL_NEXT = ['index.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'i18n.js', 'format.js', 'app.js', 'cloud.js', 'preview.js', 'config.js', ...TEXTS, ...VENDOR, ...LAST];
 
 // 1. The program: check all types, take them away, and join the files in name order. They share one scope.
 // The menus and sheets (src/ui/, Svelte components) become one object, UI, at the start of that scope: they can use
@@ -43,11 +47,20 @@ const svelte = { name: 'svelte', setup(b) {
   b.onLoad({ filter: /\.svelte\.ts$/ }, a => done(compileModule(strip(read(a.path), 'esnext'), { filename: a.path, generate: 'client' }), a.path));
 } };
 const ui = (await build({ entryPoints: ['src/ui/index.ts'], bundle: true, write: false, format: 'iife', globalName: 'UI', target: 'es2023', charset: 'utf8', conditions: ['svelte', 'browser', 'production'], plugins: [svelte], legalComments: 'none', minifyWhitespace: true, logLevel: 'error' })).outputFiles[0].text;
-const app = "(() => {\n'use strict';\n" + ui + names.map(f => strip(read(`src/app/${f}`))).join('') + '})();\n';
+const code = "'use strict';\n" + ui + names.map(f => strip(read(`src/app/${f}`))).join('');
+// Made small before it is wrapped in its function: esbuild then takes the names shared by the files of src/app/ for global
+// ones and keeps them. The tests call the app's functions by those names, and errors stay readable.
+const small = s => '(() => {\n' + transformSync(s, { target: 'es2023', charset: 'utf8', legalComments: 'none', minify: true }).code + '})();\n';
+
+// The translations: the code with the few texts every language needs, and one file per language.
+const js = v => JSON.stringify(v);
+const pick = l => Object.fromEntries(Object.entries(S).filter(([, e]) => e[l]).map(([k, e]) => [k, e[l]]));
+const words = { 'i18n.js': "(() => {\n'use strict';\n" + Object.entries({ LANGS, LOCALES, SECTIONS, DIRECTIVES, EN: pick('en') }).map(([k, v]) => `const ${k} = ${js(v)};\n`).join('') + read('src/i18n.js') + '})();\n' };
+for (const f of TEXTS) { const l = f.slice(5, -3); words[f] = `(self.PP_TEXTS ||= {}).${l} = ${js(pick(l))};\n`; }
 
 // 2. The version: when something the app is made of last changed, so a push that only touches tests or texts for developers
 // doesn't send phones an update. With changes that aren't committed yet: now.
-const madeOf = [...PLAIN.filter(f => f !== 'docs'), 'src', 'tools/build.mjs', 'package-lock.json'];
+const madeOf = [...PLAIN.filter(f => f !== 'docs'), 'i18n.js', 'src', 'tools/build.mjs', 'package-lock.json'];
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
 if (process.env.CI && git('rev-parse', '--is-shallow-repository') === 'true') fail('The version comes from the history: check out with all commits (fetch-depth: 0).');
 const built = git('status', '--porcelain', '--', ...madeOf) ? new Date() : new Date(git('log', '-1', '--format=%cI', '--', ...madeOf));
@@ -61,8 +74,10 @@ function stamp(dir, files) {
 // 3. The app.
 rmSync(site, { recursive: true, force: true }); mkdirSync(next, { recursive: true });
 for (const f of PLAIN) cpSync(f, join(site, f), { recursive: true });
-if (!/indexedDB\.open\((['"`])practicepro\1/.test(app)) fail('app.js does not open the song database');
-writeFileSync(join(site, 'app.js'), app);
+if (!/indexedDB\.open\((['"`])practicepro\1/.test(code)) fail('app.js does not open the song database');
+writeFileSync(join(site, 'app.js'), small(code));
+mkdirSync(join(site, 'lang')); mkdirSync(join(next, 'lang'));
+for (const f in words) writeFileSync(join(site, f), words[f]);
 stamp(site, SHELL);
 
 // 4. The preview version, with its own storage names.
@@ -72,14 +87,15 @@ for (const f of ['icons', 'vendor', 'themes.css', 'app.css', 'config.js']) cpSyn
 const own = s => s.replace(/(['"`](?:k:)?)pp\./g, '$1pn.').replace(/(['"`])pp-\1/g, '$1pn-$1').replace(/indexedDB\.open\((['"`])practicepro(-keys)?\1/g, 'indexedDB.open($1practicenxt$2$1')
   .replace(/(['"`])admin\.html/g, '$1#').replace(/location\.replace\((['"`])#\1\)/g, 'void 0')
   .replace(/example(\\?)\.zip/g, 'demo-song$1.zip');   // no online storage page here
-function put(f, s) {
+function put(f, s, last = x => x) {
   s = own(s);
   for (const bad of [/(localStorage|sessionStorage)[^\n]{0,40}['"`]pp\./, /caches[^\n]{0,40}['"`]pp-/, /indexedDB\s*\.\s*open\(\s*['"`]practicepro(-keys)?['"`]/, /['"`]admin\.html/]) if (bad.test(s)) fail(`next/${f} would use the app's storage: ${bad}`);
-  writeFileSync(join(next, f), s);
+  writeFileSync(join(next, f), last(s));
 }
-if (!/indexedDB\.open\((['"`])practicenxt\1/.test(own(app))) fail('next/app.js does not open the preview version\'s own database');
-put('app.js', app);
-for (const f of ['settings.js', 'theme.js', 'i18n.js', 'format.js', 'cloud.js', 'sw.js']) put(f, read(f));
+if (!/indexedDB\.open\((['"`])practicenxt\1/.test(own(code))) fail('next/app.js does not open the preview version\'s own database');
+put('app.js', code, small);   // renamed first: made small, the names could be written in other ways
+for (const f in words) put(f, words[f]);
+for (const f of ['settings.js', 'theme.js', 'format.js', 'cloud.js', 'sw.js']) put(f, read(f));
 put('preview.js', read('src/preview.js'));
 const swap = (s, a, b) => s.includes(a) ? s.replace(a, b) : fail(`index.html: "${a}" not found, update tools/build.mjs`);
 let html = read('index.html');
