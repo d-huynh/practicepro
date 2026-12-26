@@ -76,6 +76,8 @@ const idb = (() => {
   return {
     get: (s: 'pieces' | 'media', k: string) => run(s, 'readonly', (st: any, m: any) => m ? m.get(k) : st.get(k)),
     put: (s: 'pieces' | 'media', v: any) => run(s, 'readwrite', (st: any, m: any) => m ? void m.set(v.id, v) : st.put(v)),
+    // Changes a record in one step, so nothing saved meanwhile is lost. fn returns false when there is nothing to save.
+    change: (s: 'pieces' | 'media', k: string, fn: (v: any) => boolean) => run(s, 'readwrite', (st: any, m: any) => { if (m) { fn(m.get(k)); return; } const q = st.get(k); q.onsuccess = () => { if (q.result && fn(q.result)) st.put(q.result); }; }),
     del: (s: 'pieces' | 'media', k: string) => run(s, 'readwrite', (st: any, m: any) => m ? void m.delete(k) : st.delete(k)),
     all: (s: 'pieces' | 'media') => run(s, 'readonly', (st: any, m: any[]) => m ? [...m.values()] : st.getAll()),
     keys: (s: 'pieces' | 'media') => run(s, 'readonly', (st: any, m: any[]) => m ? [...m.keys()] : st.getAllKeys()),

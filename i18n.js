@@ -1735,6 +1735,7 @@ export const S = {
   'Encrypting “{title}” ({k} of {n})…': { de: '„{title}“ wird verschlüsselt ({k} von {n})…', uk: 'Шифрування «{title}» ({k} з {n})…' },
   'Enter the password to open it': { de: 'Gib das Passwort ein, um sie zu öffnen', uk: 'Введіть пароль, щоб відкрити' },
   'Enter the password to see what’s new': { de: 'Gib das Passwort ein, um Neues zu sehen', uk: 'Введіть пароль, щоб побачити нове' },
+  'Not uploaded: “{title}” is encrypted, and its key may be in a playlist that is locked here. Enter that playlist’s password first.': { de: 'Nicht hochgeladen: „{title}“ ist verschlüsselt, und der Schlüssel ist vielleicht in einer Playlist, die hier gesperrt ist. Gib zuerst das Passwort dieser Playlist ein.', uk: 'Не вивантажено: «{title}» зашифровано, а ключ може бути у плейлисті, який тут заблоковано. Спершу введіть пароль того плейлиста.' },
   'Enter this playlist’s password first.': { de: 'Gib zuerst das Passwort dieser Playlist ein.', uk: 'Спершу введіть пароль цього плейлиста.' },
   'Loading this part…': { de: 'Stimme wird geladen…', uk: 'Завантаження партії…' },
   'Locked playlist': { de: 'Gesperrte Playlist', uk: 'Захищений плейлист' },

@@ -29,7 +29,7 @@ function copySettings() {
 }
 async function copyKeys() {
   const db = await openLive(LIVE_DB + '-keys'); if (!db) return;
-  for (const k of await read(db, 'keys', s => s.getAll())) if (!k.visit) await window.PPF.keys.set(k.code, k, true);
+  for (const k of await read(db, 'keys', s => s.getAll())) if (!k.visit) await window.PPF.keys.copyIn(k);
   db.close();
 }
 async function copySheet() {

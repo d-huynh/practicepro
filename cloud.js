@@ -88,6 +88,7 @@ async function fetchPlaylist(code, hops = 0, first = code) {
       if (k.code !== code || !k.salt) await K.set(code, { salt, key: k.key }, k.keep);
       j._lock = true;
     }
+    j = await K.hideList(j);   // from here on the songs' keys are names of keys in PPF.keys
     j._code = code; j._at = Date.now();   // when the list was last fetched (the check button shows after CHECK_AFTER)
     P.ls.set('plCache.' + code, j);
     return j;
@@ -100,7 +101,7 @@ async function fetchPlaylist(code, hops = 0, first = code) {
 // Asks for a playlist's password. then(j) runs with the opened playlist; closing the sheet cancels.
 function askPassword(code, env, then) {
   P.showSheet(tx('Password needed'), P.UI.Password, { code, open: async (password, keep) => {
-    const key = await C.passKey(password, env.lock.salt, env.lock.iter), j = await C.openPlaylist(env, key);
+    const key = await C.passKey(password, env.lock.salt, env.lock.iter), j = await K.hideList(await C.openPlaylist(env, key));
     await K.set(code, { salt: env.lock.salt, key }, keep);
     await PPF.pw.store(code, password, j.title ? j.title + ' · ' + code : code);   // one entry per playlist in the password manager
     j._code = code; j._lock = true; j._at = Date.now(); P.ls.set('plCache.' + code, j); fresh.add(code); locked.delete(code);
@@ -125,11 +126,11 @@ async function ownSongs(code, j) {
   return out;
 }
 async function forget(code, j) {
-  const songs = await ownSongs(code, j);
+  const songs = await ownSongs(code, j), names = K.inSongs((P.ls.get('plCache.' + code, null) || j)?.songs);
   await P.removePieces(songs.map(p => p.id));
   P.ls.set('playlists', saved().filter(x => x.code !== code));
   try { localStorage.removeItem('pp.plCache.' + code); } catch {}
-  await K.forget(code); locked.delete(code);
+  await K.forget(code); await K.tidySongs(await P.idb.all('pieces'), names); locked.delete(code);
   P.closeSheet(); P.renderLibrary();
   P.toast(songs.length ? txn('Removed the playlist and its {n} songs from this device.', songs.length) : tx('Removed the playlist from this device.'));
 }
@@ -239,7 +240,7 @@ async function download(s, onProgress, opt) {
     id = await P.importFile(new File([JSON.stringify(map)], 'piece.json', { type: 'application/json' }), false, true, opt);
     const p = await P.idb.get('pieces', id); if (p) {
       // A copy that was kept may still use files the new version no longer lists.
-      const was = p.src?.k === k ? p.src : null;
+      const was = (p.src?.k && await K.hide(p.src.k)) === k ? p.src : null;
       p.src = { key: s.key, files: { ...was?.files, ...j.files }, sizes: { ...was?.sizes, ...j.sizes }, k }; await P.idb.put('pieces', p); }
   }
   if (/\.zip$/.test(s.key)) { const p = await P.idb.get('pieces', id); if (p) { p.src = { key: s.key }; await P.idb.put('pieces', p); } }

@@ -157,8 +157,9 @@ function twoVersions(o) {
 const ITER = 600000, te = new TextEncoder(), MAGIC = [80, 80, 69, 49];   // "PPE1"
 const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-// raw: a key as base64 or bytes, or one from the key store below, which can be used but not read.
-const aes = async (raw, use) => raw instanceof CryptoKey ? raw : crypto.subtle.importKey('raw', typeof raw === 'string' ? unb64(raw) : raw, 'AES-GCM', false, use);
+// raw: a key as base64 or bytes, one from the key store below, which can be used but not read, or the name of a song key in it.
+const isName = k => typeof k === 'string' && k.startsWith('key:');
+const aes = async (raw, use) => raw instanceof CryptoKey ? raw : isName(raw) ? keys.song(raw) : crypto.subtle.importKey('raw', typeof raw === 'string' ? unb64(raw) : raw, 'AES-GCM', false, use);
 const wrong = () => Object.assign(new Error(tx('Wrong password.')), { wrongKey: true });
 const crypt = {
   ITER, b64, unb64,
@@ -175,7 +176,8 @@ const crypt = {
     return { iv: b64(iv), ct: b64(new Uint8Array(ct)) };
   },
   async open(key, env) {
-    let pt; try { pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(env.iv) }, await aes(key, ['decrypt']), unb64(env.ct)); } catch { throw wrong(); }
+    const k = await aes(key, ['decrypt']); let pt;
+    try { pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(env.iv) }, k, unb64(env.ct)); } catch { throw wrong(); }
     return JSON.parse(new TextDecoder().decode(pt));
   },
   isSealed: j => j?.format === 'practicepro-sealed',
@@ -194,7 +196,8 @@ const crypt = {
   async openBytes(key, data) {
     const u = new Uint8Array(data instanceof Blob ? await data.arrayBuffer() : data);
     if (!MAGIC.every((c, i) => u[i] === c)) throw new Error(tx('A file on the server is damaged.'));
-    try { return await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.subarray(4, 16) }, await aes(key, ['decrypt']), u.subarray(16)); } catch { throw wrong(); }
+    const k = await aes(key, ['decrypt']);
+    try { return await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.subarray(4, 16) }, k, u.subarray(16)); } catch { throw wrong(); }
   },
   // Playlists.
   isLocked: j => !!(j?.lock && j.ct),
@@ -206,7 +209,12 @@ const crypt = {
    A record: { id, code, salt, key, at, visit? }. Kept on this device: id = code. For this visit only: visit = a random name in
    sessionStorage, so the key is no use once the tab is closed; tidy() deletes it later.
    Until December 2026 the keys were readable text (pp.plKey.<code> in localStorage or sessionStorage). Those are moved here;
-   the readable copy goes only after the stored key has opened a test message, and stays if anything fails. */
+   the readable copy goes only after the stored key has opened a test message, and stays if anything fails.
+
+   The encrypted songs' own keys are here too: { id: 'song:' + name, key, at }. What the device keeps about a song (its entry in
+   pp.plCache.<code>, src.k and pub.k of a piece) has the key's name instead of the key: 'key:' + the start of its SHA-256, so the
+   same key always has the same name, and a playlist that is fetched again brings back a key that got lost. A name is only for this
+   device: it must never go into a file online (admin.js, savePl). Where a key can't be stored, the readable one stays and works. */
 const keys = (() => {
   const OLD = 'pp.plKey.', LEFT = 12 * 3600e3;
   let dbp = null, line = Promise.resolve();
@@ -270,7 +278,60 @@ const keys = (() => {
     for (const code of codes) await move(code);
     try { await del((await run('readonly', s => s.getAll())).filter(r => r.visit && r.visit !== visit() && Date.now() - r.at > LEFT).map(r => r.id)); } catch {}
   }
-  return { get: inLine(get), set: inLine(set), forget: inLine(forget), tidy: inLine(tidy) };
+  /* Songs */
+  const SONG = 'song:', known = new Map();
+  const nameOf = async raw => 'key:' + b64(new Uint8Array(await crypto.subtle.digest('SHA-256', unb64(raw))).subarray(0, 18));
+  async function song(name) {
+    if (!known.has(name)) {
+      const r = await run('readonly', s => s.get(SONG + name));
+      if (!r) throw new Error(tx('This song is locked. Open it from its playlist.'));
+      known.set(name, r.key);
+    }
+    return known.get(name);
+  }
+  // Stores song keys (base64). Returns Map key -> its name; a key that could not be stored, or doesn't work, is not in it.
+  async function names(raws) {
+    const out = new Map(), recs = [], at = Date.now();
+    for (const raw of new Set(raws)) if (typeof raw === 'string' && !isName(raw)) try {
+      recs.push({ raw, name: await nameOf(raw), key: await crypto.subtle.importKey('raw', unb64(raw), 'AES-GCM', false, ['decrypt']) });
+    } catch (e) { console.warn('song key not stored', e); }
+    if (!recs.length) return out;
+    try {
+      // at is brought up to date for keys that are here already, so tidySongs leaves them alone.
+      await run('readwrite', s => { for (const r of recs) { const q = s.get(SONG + r.name); q.onsuccess = () => { try { s.put({ key: r.key, ...q.result, id: SONG + r.name, at }); } catch (e) { console.warn(e); s.transaction.abort(); } }; } });
+      const back = new Map((await run('readonly', s => s.getAll())).map(r => [r.id, r.key])), bad = [];
+      for (const r of recs) try { await crypt.open(back.get(SONG + r.name), await crypt.seal(r.raw, 1)); out.set(r.raw, r.name); } catch { bad.push(SONG + r.name); }
+      if (bad.length) await del(bad);
+    } catch (e) { console.warn('song keys not stored', e); }
+    return out;
+  }
+  const inSongs = l => (l || []).flatMap(s => [s.k, s.next?.k]).filter(Boolean);
+  const swap = (s, m) => ({ ...s, ...(m.has(s.k) ? { k: m.get(s.k) } : {}), ...(m.has(s.next?.k) ? { next: { ...s.next, k: m.get(s.next.k) } } : {}) });
+  const swapAll = (j, m) => m.size ? { ...j, songs: j.songs.map(s => swap(s, m)) } : j;
+  const forDevice = inLine(names);
+  // A song's key as this device keeps it; a playlist as this device keeps it (a copy, the given one stays readable).
+  const hide = async k => (await forDevice([k])).get(k) || k;
+  const hideList = async j => swapAll(j, await forDevice(inSongs(j?.songs)));
+  const caches = () => { const out = []; for (const k of Object.keys(localStorage)) if (k.startsWith('pp.plCache.')) try { const j = JSON.parse(localStorage.getItem(k)); if (j?.songs) out.push([k, j]); } catch {} return out; };
+  // Moves the readable song keys of older versions. pieces: all songs on this device; P: { idb, current }.
+  async function moveSongs(pieces, P) {
+    const held = p => [p.src?.k, p.pub?.k].filter(k => k && !isName(k)), m = await forDevice([...caches().flatMap(([, j]) => inSongs(j.songs)), ...pieces.flatMap(held)]);
+    if (!m.size) return;
+    for (const [k, j] of caches()) if (inSongs(j.songs).some(x => m.has(x))) localStorage.setItem(k, JSON.stringify(swapAll(j, m)));
+    const put = p => { let hit = false; for (const x of ['src', 'pub']) if (m.has(p?.[x]?.k)) { p[x] = { ...p[x], k: m.get(p[x].k) }; hit = true; } return hit; };
+    for (const p of pieces) if (held(p).length) await P.idb.change('pieces', p.id, put);
+    put(P.current());   // opened meanwhile: saving it must not bring the readable key back
+  }
+  // Deletes song keys that nothing on this device names any more. only: just these names, right away (a playlist was removed);
+  // otherwise all that weren't used in the last hour, in case another tab is about to note one down.
+  async function tidySongs(pieces, only) {
+    const used = new Set([...caches().flatMap(([, j]) => inSongs(j.songs)), ...pieces.flatMap(p => [p.src?.k, p.pub?.k])]), old = Date.now() - 3600e3;
+    const goes = r => { const n = r.id.slice(SONG.length); return r.id.startsWith(SONG) && !used.has(n) && (only ? only.includes(n) : !(r.at > old)); };
+    try { await run('readwrite', s => { const q = s.getAll(); q.onsuccess = () => { for (const r of q.result) if (goes(r)) { s.delete(r.id); known.delete(r.id.slice(SONG.length)); } }; }); } catch {}
+  }
+  // The preview version's copy of a stored key (src/preview.js).
+  const copyIn = r => r.code ? set(r.code, r, true) : run('readwrite', s => s.put(r));
+  return { get: inLine(get), set: inLine(set), forget: inLine(forget), tidy: inLine(tidy), copyIn: inLine(copyIn), song, isName, nameOf, hide, hideList, inSongs, moveSongs, tidySongs: inLine(tidySongs) };
 })();
 // Password managers (Chrome, Safari, Firefox, Bitwarden …) keep one entry per user name on a site. Password prompts
 // are real forms with a user-name field, so several passwords on the same address (R2 keys, playlists) stay apart.

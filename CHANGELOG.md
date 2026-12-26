@@ -31,7 +31,7 @@ The newest changes are on top.
 - For editors: **Starts** puts the points in the middle of the singers' staves, no longer on the top staff.
 - For editors: **Detect** gives "8va" and the notes of the piano to the piano, no longer to the words of the staff above, and makes the lyrics boxes on a page equally high. Detect a song again to get it.
 - **Continuous view** leaves you more freedom. There is some space between the systems, and the one being sung stands in the middle of the screen. If it is wider than the screen, it starts a little away from the edge. Drag the music anywhere, also past the edges. The view remembers the height where you put your staff and your zoom, and the bottom line of your staff in every next system comes to that same height. You can also zoom out further. Tap the percentage to go back to the middle.
-- The app remembers the password of a protected playlist more safely: other scripts in the browser can't copy it any more. Nobody has to enter a password again.
+- The app remembers the password of a protected playlist more safely: other scripts in the browser can't copy it any more. Nobody has to enter a password again. The keys of its encrypted songs are now kept in the same safer way.
 - **Full screen** in practice: one tap leaves it, with a new button beside the others on the music. Drag these buttons anywhere if they cover the notes; they stay where you put them.
 - For editors: when you time the text, **Next** also stops at lines that hold only a bar number, such as `[m.1]`. Before, it skipped them.
 - For editors: **Detect** no longer takes the notes of a staff it missed for words. Detect a song again to remove such boxes.

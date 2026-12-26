@@ -37,7 +37,7 @@ const idb = (() => {
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   }));
   const run = async (store, mode, fn) => { const d = await open(); return new Promise((res, rej) => { const t = d.transaction(store, mode); const r = fn(t.objectStore(store)); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); };
-  return { get: (s, k) => run(s, 'readonly', st => st.get(k)), put: (s, v) => run(s, 'readwrite', st => st.put(v)), all: s => run(s, 'readonly', st => st.getAll()) };
+  return { get: (s, k) => run(s, 'readonly', st => st.get(k)), put: (s, v) => run(s, 'readwrite', st => st.put(v)), change: (s, k, fn) => run(s, 'readwrite', st => { const q = st.get(k); q.onsuccess = () => { if (q.result && fn(q.result)) st.put(q.result); }; }), all: s => run(s, 'readonly', st => st.getAll()) };
 })();
 // Each "sheet" is the whole page here.
 function openSheet(title, ...content) {
@@ -201,16 +201,20 @@ async function loadAll() {
   return plCache;
 }
 const lockOf = code => plCache?.find(p => p.code === code)?.lock || null;
+// The app's copy of a playlist on this device: its songs' keys go into the key store (format.js, PPF.keys).
+const inApp = code => !!P.ls.get('plCache.' + code, null);
+async function toCache(code, j, lock, at) { P.ls.set('plCache.' + code, await PPF.keys.hideList({ ...j, _code: code, _lock: lock ? true : undefined, _at: at })); }
 async function savePl(code, j, lock = lockOf(code), opt = {}) {
   if (plCache?.find(p => p.code === code)?.sealed) throw new Error(tx('Enter this playlist’s password first.'));
   j.format = 'practicepro-playlist'; j.version = 1; j.updated = new Date().toISOString();
   dedupe(j);
+  if (PPF.keys.inSongs(j.songs).some(PPF.keys.isName)) throw new Error('a song key is only a name');   // useless on any other device: never online
   if (!opt.noRefresh) await refreshSongs(j.songs || []);
   const body = lock ? await C.lockPlaylist(lock, j) : j;
   await putJSON(`pl/${code}.json`, body);
   // This browser's app shows its saved copy of the playlist until it fetches again: give it this version now
   // (same device, nothing is transferred).
-  if (P.ls.get('plCache.' + code, null)) P.ls.set('plCache.' + code, { ...j, _code: code, _lock: lock ? true : undefined, _at: Date.now() });
+  if (inApp(code)) await toCache(code, j, lock, Date.now());
   // Read it back the way singers do (public URL), so the page can show that the cloud really has it.
   const ent = plCache?.find(p => p.code === code);
   const v = await checkOnline(code, body);
@@ -453,16 +457,17 @@ async function publishPiece(id, onProgress, opt = {}) {
   // The version online right now. An upload must never replace a different version without asking,
   // so a failed check stops the upload instead of counting as "no conflict".
   let remote = null, replacing = false;
+  // Another device may have changed the song's key or encryption since: the playlists have the current one. They also have it
+  // readable, while old.k may be only a name (format.js, PPF.keys), so they come first.
+  const inLists = openLists().flatMap(p => p.j.songs || []).filter(s => s.key === old.key), known = [...new Set([...inLists.map(s => s.k), opt.k, old.k])].filter(Boolean);
   if (/\.json$/.test(old.key || '')) {
     let raw = null;
     try { raw = await getJSON(old.key); }
     catch (e) { if (!/ 404\b|NoSuchKey/.test(e.message || '')) throw new Error(tx('Not uploaded: could not check the version online ({message}).', { message: e.message })); }
     if (raw) {
-      // Another device may have changed the song's key or encryption since: the playlists have the current one.
-      const inLists = openLists().flatMap(p => p.j.songs || []).filter(s => s.key === old.key);
       if (inLists.some(s => s.next)) throw notFinished();
       let k = C.isSealed(raw) ? undefined : null;
-      if (k === null) remote = raw; else for (const x of new Set([old.k, ...inLists.map(s => s.k)])) if (x) try { remote = await C.readMap(raw, x); k = x; break; } catch {}
+      if (k === null) remote = raw; else for (const x of known) try { remote = await C.readMap(raw, x); k = x; break; } catch {}
       if (k === undefined) throw new Error(tx('Not uploaded: could not read the version online.'));
       old.k = k || undefined;
       // Different from the version this copy started from (or, for versions without a name, from both this copy and its start).
@@ -483,10 +488,17 @@ async function publishPiece(id, onProgress, opt = {}) {
   if (remote?.files) for (const [rid, mk] of Object.entries(remote.files)) if (old.media[rid] !== mk) { old.media[rid] = mk; if (remote.sizes?.[rid]) old.sizes[rid] = remote.sizes[rid]; }
   // Sealed (encrypted) when it already was, or when it is new in a password-protected playlist.
   // A song's own setting: it stays encrypted or plain (the switch on a protected playlist's page changes it).
-  const pk = opt.seal === false ? null : old.k || (opt.seal ? C.newKey() : null);
+  let pk = opt.seal === false ? null : old.k || (opt.seal ? C.newKey() : null), fresh = false;
+  // Playlists need the key itself. When this device only has its name and no playlist open here has it, the song gets a new
+  // key and new files. A playlist that is locked here may still use the old one, so that one has to be opened first.
+  if (PPF.keys.isName(pk)) {
+    let raw; for (const k of known) if (!PPF.keys.isName(k) && await PPF.keys.nameOf(k) === pk) raw = k;
+    if (!raw && plCache.some(p => p.sealed)) throw new Error(tx('Not uploaded: “{title}” is encrypted, and its key may be in a playlist that is locked here. Enter that playlist’s password first.', { title: p.title }));
+    pk = raw || C.newKey(); fresh = !raw;
+  }
   const prev = { ...(old.media || {}) };
   let media = { ...prev }, sizes = { ...(old.sizes || {}) };
-  if (!!pk !== !!old.k) { media = {}; sizes = {}; }   // switched between plain and sealed: all files again
+  if (fresh || !!pk !== !!old.k) { media = {}; sizes = {}; }   // switched between plain and sealed, or a new key: all files again
   // A file's content: from this device, or else the copy online (opened with the old key when it was sealed).
   const blobOf = async rid => {
     const m = await P.idb.get('media', rid); if (m) return m;
@@ -521,8 +533,9 @@ async function publishPiece(id, onProgress, opt = {}) {
   const used = new Set(Object.values(j.files));
   for (const mid of Object.keys(media)) if (!j.files[mid]) { delete media[mid]; delete sizes[mid]; }
   if (!replacing) for (const mk of new Set(Object.values(prev))) if (!used.has(mk)) await s3('DELETE', mk).catch(() => {});
-  p.pub = { key, media, sizes, at: Date.now(), up: p.updated, k: pk || undefined };
-  if (p.src?.key === key) p.src = { ...p.src, files: { ...j.files }, sizes: { ...j.sizes }, k: pk || undefined };
+  const here = pk ? await PPF.keys.hide(pk) : undefined;
+  p.pub = { key, media, sizes, at: Date.now(), up: p.updated, k: here };
+  if (p.src?.key === key) p.src = { ...p.src, files: { ...j.files }, sizes: { ...j.sizes }, k: here };
   await P.idb.put('pieces', p);
   const cur = P.current(); if (cur && cur.id === id) cur.pub = p.pub;
   const size = Object.values(j.sizes).reduce((a, b) => a + b, 0);
@@ -819,7 +832,7 @@ async function uploadLocalSheet(id) {
       await savePl(code, ent.j);
       // The app now shows it as a shared playlist (same place, same folded state); the local one is gone.
       const saved = ls.get('playlists', []).filter(x => x.code !== code); saved.unshift({ code, title: ent.j.title, used: Date.now() }); ls.set('playlists', saved);
-      ls.set('plCache.' + code, { ...ent.j, _code: code, _lock: ent.lock ? true : undefined, _at: Date.now() });
+      await toCache(code, ent.j, ent.lock, Date.now());
       const open = ls.get('plOpen', []); if (open.includes('local:' + id)) ls.set('plOpen', [...open.filter(x => x !== 'local:' + id), code]);
       ls.set('localPls', ls.get('localPls', []).filter(x => x.id !== id));
       P.toast(skippedLocked.length ? lockedNote(skippedLocked.length) : ent.lock ? tx('Uploaded. Send your singers the link and, separately, the password.') : tx('Uploaded. Copy the link to share it.'), skippedLocked.length ? 9000 : 5000);
@@ -942,10 +955,11 @@ async function runRekey(code, onSong, onFile) {
         if (JSON.stringify((await openSong(s)).m) !== JSON.stringify(m)) continue;   // replaced meanwhile: again, with that version
         const nm = { ...m, files }; await putJSON(s.key, k ? await C.sealMap(k, nm) : nm); seenMap.set(s.key, nm); break;
       }
+      const here = k ? await PPF.keys.hide(k) : undefined;
       for (const lp of await P.idb.all('pieces')) {   // copies on this device
         let hit = false;
-        if (lp.pub?.key === s.key) { lp.pub.media = { ...files }; lp.pub.k = k || undefined; hit = true; }
-        if (lp.src?.key === s.key) { lp.src = { ...lp.src, files: { ...files }, k: k || undefined }; hit = true; }
+        if (lp.pub?.key === s.key) { lp.pub.media = { ...files }; lp.pub.k = here; hit = true; }
+        if (lp.src?.key === s.key) { lp.src = { ...lp.src, files: { ...files }, k: here }; hit = true; }
         if (hit) await P.idb.put('pieces', lp);
       }
       const v = rand(6), sv = ls.get('plSongs', {}); if (sv[s.key] === s.v) { sv[s.key] = v; ls.set('plSongs', sv); }
@@ -1013,7 +1027,7 @@ async function setPassword(code, pw, onStep, want = new Map(), lockOut = false) 
   await appKey(code, ent.lock);   // the app in this tab opens it without asking
   if (typeof pw === 'string') await PPF.pw.store(code, pw, j.title ? j.title + ' · ' + pretty(code) : pretty(code));
   if (run) await runRekey(code, (s, k, n) => onStep?.(stepText(s, k, n)));
-  if (P.ls.get('plCache.' + code, null)) P.ls.set('plCache.' + code, { ...j, _code: code, _lock: ent.lock ? true : undefined });
+  if (inApp(code)) await toCache(code, j, ent.lock);
 }
 // The app's key for a playlist whose password was set here. A key it already has for this password stays as it is ("Remember").
 async function appKey(code, lock) { if (!lock) await PPF.keys.forget(code); else if ((await PPF.keys.get(code, lock.salt))?.salt !== lock.salt) await PPF.keys.set(code, lock, false); }
@@ -1446,7 +1460,7 @@ let pending = (location.hash.match(/[#&]upload=([^&]+)/) || [])[1]?.split(',').m
 const forceUp = /[#&]force=1\b/.test(location.hash);
 if (pending) history.replaceState(null, '', location.pathname);
 // The app shows its saved copy of each playlist until it fetches again: give it the new versions now.
-function appCache() { for (const { code, j, lock, sealed } of plCache) if (!sealed && P.ls.get('plCache.' + code, null)) P.ls.set('plCache.' + code, { ...j, _code: code, _lock: lock ? true : undefined }); }
+async function appCache() { for (const { code, j, lock, sealed } of plCache) if (!sealed && inApp(code)) await toCache(code, j, lock); }
 // The playlist song a local piece belongs to (same id, or linked by its map's key).
 function songOf(p) {
   for (const { code, j, sealed } of plCache) {
@@ -1532,5 +1546,6 @@ async function uploadPending() {
 // For the old "Remove keys" link: go back to the app afterwards.
 P.closeSheet = toApp;
 window.PPA = { _sign: sign, idb };
+idb.all('pieces').then(l => PPF.keys.moveSongs(l, P)).catch(e => console.warn(e));
 adminSheet();
 })();

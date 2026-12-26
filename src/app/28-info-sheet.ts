@@ -335,6 +335,8 @@ async function sweepOrphans() {
   if (mp) { const k0 = Object.keys(mp).length, inPl = new Set(ls.get('playlists', []).flatMap((x: any) => (ls.get('plCache.' + x.code, null)?.songs || []).map((s: any) => s.key))); for (const k of Object.keys(mp)) if (!keys.has(k) && !inPl.has(k)) delete mp[k]; if (Object.keys(mp).length !== k0) ls.set('plMaps', mp); }
   const codes = new Set(ls.get('playlists', []).map((x: any) => x.code));
   try { for (const k of Object.keys(localStorage)) if (k.startsWith('pp.plCache.') && !codes.has(k.slice(11))) localStorage.removeItem(k); } catch {}
+  // Songs' keys: readable ones from older versions move into the key store, and those no song or playlist uses any more go.
+  await PPF.keys.moveSongs(pieces, { idb, current: () => piece }); await PPF.keys.tidySongs(await idb.all('pieces'));
   return n;
 }
 async function gcMedia(ids: any[]) {

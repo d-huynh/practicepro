@@ -271,3 +271,77 @@ test('singers: the new password goes on playing, an old copy is locked out', asy
   await page.goto('about:blank'); await page.goto('./#pl=' + code); await page.locator('input[type=password]').first().fill('password2'); await page.locator('input[type=password]').first().press('Enter');
   await expect(page.locator('input[type=password]')).toHaveCount(0); await expect.poll(play).toBe(8044);
 });
+
+/* The encrypted songs' own keys on a device (PPF.keys in format.js): in the key store, where scripts can't read them. */
+// The song's key as the playlists online have it.
+const songKey = (files, name = 'second') => json(files, [...files.keys()].find(k => k.startsWith('pl/' + name))).songs[0].k;
+// What a script on the page finds: does any storage have this text, and which song keys are stored (readable or not)?
+const found = (page, text) => page.evaluate(async text => {
+  const all = (name, store) => new Promise((ok, no) => { const r = indexedDB.open(name); r.onerror = () => no(r.error); r.onsuccess = () => { const q = r.result.transaction(store).objectStore(store).getAll(); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; });
+  const keys = (await all('practicepro-keys', 'keys')).filter(k => k.id.startsWith('song:'));
+  return { text: [JSON.stringify({ ...localStorage }), JSON.stringify({ ...sessionStorage }), JSON.stringify(await all('practicepro', 'pieces'))].map(s => s.includes(text)),
+    stored: await Promise.all(keys.map(k => crypto.subtle.exportKey('raw', k.key).then(() => 'readable', () => 'hidden'))) };
+}, text);
+const HIDDEN = { text: [false, false, false], stored: ['hidden'] }, codeOf = (files, name) => [...files.keys()].find(k => k.startsWith('pl/' + name)).slice(3, -5);
+const plays = page => page.evaluate(async () => (await PPX.streamBlob((await PP.idb.get('pieces', 'one')).src, 'one-s').catch(e => ({ size: e.message }))).size);
+// A singer's device as an older version left it: the playlist and its song with the readable key, no audio.
+async function oldSinger(page, files) {
+  await page.goto('./'); await page.waitForFunction(() => window.PPBoot?.started());
+  await page.evaluate(async ([code, j]) => {
+    const p = await PP.idb.get('pieces', 'one'), s = j.songs[0]; p.src = { key: p.pub.key, files: p.pub.media, sizes: p.pub.sizes, k: s.k }; delete p.pub; await PP.idb.del('pieces', 'two'); await PP.idb.del('media', 'one-s');
+    localStorage.clear(); sessionStorage.clear(); localStorage.setItem('pp.partAsked', 'true'); localStorage.setItem('pp.mediaBase', JSON.stringify('https://pub-test.r2.dev')); localStorage.setItem('pp.playlists', JSON.stringify([{ code, title: 'Second' }]));
+    localStorage.setItem('pp.plCache.' + code, JSON.stringify({ ...j, _code: code, _at: Date.now() })); await PP.idb.put('pieces', p);
+    await new Promise(r => { const q = indexedDB.open('practicepro-keys'); q.onsuccess = () => { const t = q.result.transaction('keys', 'readwrite'); t.objectStore('keys').clear(); t.oncomplete = () => { q.result.close(); r(); }; }; });
+  }, [codeOf(files, 'second'), json(files, 'pl/' + codeOf(files, 'second') + '.json')]);
+}
+const restart = async page => { await page.goto('about:blank'); await page.goto('./'); await page.waitForFunction(() => window.PPBoot?.started()); };
+
+test('online storage: an encrypted song’s key can’t be read on the device, and changes still reach every playlist', { tag: '@key' }, async ({ page }) => {
+  const files = new Map(); await lockedChoir(page, files); const key = songKey(files);
+  expect(key).toMatch(/^[\w+/]{43}=$/); expect(await found(page, key)).toEqual(HIDDEN);
+  // A changed song goes online under the same key, although this device only has the key's name.
+  await page.evaluate(async () => { const p = await PPA.idb.get('pieces', 'one'); p.title = 'Let It Snow'; p.updated = Date.now(); await PPA.idb.put('pieces', p); });
+  await page.reload(); await page.locator('.piece-item', { hasText: 'Locked playlist' }).click(); await page.locator('#plPwO').fill('password1'); await button(page, 'Open').click(); await button(page, 'Upload changes').click();
+  await expect.poll(() => json(files, 'pl/' + codeOf(files, 'second') + '.json').songs[0].title).toBe('Let It Snow'); await page.waitForLoadState('networkidle');
+  expect(songKey(files)).toBe(key); const s = await readAll(page, files, ['password1']); expect(Object.keys(s.choir.songs)).toEqual(['Let It Snow', 'Big Hit']); expect(s.second.songs['Let It Snow'].sealed).toBe(true);
+  // After locking out old copies the new key is hidden too.
+  page.on('dialog', d => d.accept()); await changePw(page); await expect(page.locator('#toast')).toContainText('locked out', { timeout: 20000 });
+  expect(songKey(files)).not.toBe(key); expect((await found(page, songKey(files))).text).toEqual([false, false, false]);
+});
+
+test('a song whose key only this device knows by name gets a new one, but not while a locked playlist may need the old one', async ({ page }) => {
+  const files = new Map(); await lockedChoir(page, files); const key = songKey(files), change = () => page.evaluate(async () => { const p = await PPA.idb.get('pieces', 'one'); p.title += '!'; p.updated = Date.now(); await PPA.idb.put('pieces', p); });
+  files.delete('pl/' + codeOf(files, 'second') + '.json'); await change();
+  await page.evaluate(() => localStorage.removeItem('pp.plKeys')); await page.goto('about:blank'); await page.goto('admin.html'); await expect(page.locator('.piece-item', { hasText: 'Locked playlist' })).toBeVisible();
+  const was = [...files.keys()].sort();
+  await button(page, 'New playlist').click(); await page.locator('#plTitle').fill('Third'); await button(page, 'Create').click();
+  await button(page, 'Add pieces').click(); await page.locator('button.opt', { hasText: 'Let It Go' }).click(); await button(page, 'Upload 1').click();
+  await expect(page.locator('#toast')).toContainText('locked here'); expect([...files.keys()].filter(k => !k.startsWith('pl/third')).sort()).toEqual(was);
+  expect((await readAll(page, files, ['password1'])).choir.songs['Let It Go'].sealed).toBe(true);
+  // Without that playlist nobody needs the old key.
+  files.delete('pl/' + codeOf(files, 'choir') + '.json'); await page.goto('about:blank'); await page.goto('admin.html'); await page.locator('.piece-item', { hasText: 'Third' }).click(); await addSong(page, 'Let It Go');
+  expect((await readAll(page, files, [])).third.songs).toEqual({ 'Let It Go!': { sealed: true, sizes: [8044, 8044], next: false } }); expect(songKey(files, 'third')).not.toBe(key);
+});
+
+test('a song key saved readable by an older version is moved, and the song goes on playing', { tag: '@key' }, async ({ page }) => {
+  const files = new Map(); await lockedChoir(page, files); const key = songKey(files); await oldSinger(page, files);
+  expect((await found(page, key)).text).toEqual([true, false, true]);
+  await restart(page); await expect.poll(() => found(page, key)).toEqual(HIDDEN); expect(await plays(page)).toBe(8044);
+  await restart(page); expect(await plays(page)).toBe(8044); expect(await found(page, key)).toEqual(HIDDEN);
+  // A stored key that got lost comes back with the playlist.
+  await page.evaluate(async () => { await new Promise(r => { const q = indexedDB.open('practicepro-keys'); q.onsuccess = () => { const t = q.result.transaction('keys', 'readwrite'); t.objectStore('keys').clear(); t.oncomplete = () => { q.result.close(); r(); }; }; }); });
+  await page.goto('about:blank'); await page.goto('./#pl=' + codeOf(files, 'second')); await page.waitForFunction(() => window.PPBoot?.started()); await expect.poll(() => plays(page)).toBe(8044);
+  // Removing the playlist removes the key as well.
+  await page.locator('.pl-more').first().click(); await page.getByText('Remove from this device').click();
+  await page.locator('#sheet').getByRole('button', { name: 'Remove', exact: true }).click(); await expect.poll(async () => (await found(page, key)).stored).toEqual([]);
+});
+
+for (const how of ['can’t be stored', 'is stored wrongly']) test(`when a song key ${how}, the readable one stays and works`, { tag: '@key' }, async ({ page }) => {
+  const files = new Map(); await lockedChoir(page, files); const key = songKey(files); await oldSinger(page, files);
+  await page.addInitScript(async wrong => {
+    const bad = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['decrypt']), put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (v) { if (this.name === 'keys' && !localStorage.getItem('works')) { if (!wrong) throw new Error('no room'); v = { ...v, key: bad }; } return put.call(this, v); };
+  }, how === 'is stored wrongly');
+  await restart(page); await page.waitForTimeout(500); expect(await found(page, key)).toEqual({ text: [true, false, true], stored: [] }); expect(await plays(page)).toBe(8044);
+  await page.evaluate(() => localStorage.setItem('works', '1')); await restart(page); await expect.poll(() => found(page, key)).toEqual(HIDDEN); expect(await plays(page)).toBe(8044);
+});
