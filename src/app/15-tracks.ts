@@ -92,7 +92,9 @@ async function loadTrack(id: string) {
   viewSrc = view; if (view) audio.setSegments(null);
   const load = (u: string) => { audio.src = u; return new Promise<void>(r => { const done = () => { audio.removeEventListener('loadedmetadata', done); audio.removeEventListener('error', done); r(); }; audio.addEventListener('loadedmetadata', done); audio.addEventListener('error', done); }); };
   await load(audioURL || url);
-  // Safari sometimes fails to open a file that is on the device; a second try works.
+  // Safari sometimes fails to open a file that is on the device; a second try works. Not at once: the player is still closing the
+  // failed try then, and in the iPhone tests (Safari's engine on Linux) the whole page froze.
+  if (blob && audio.error) await new Promise(r => setTimeout(r, 300));
   if (blob && audio.error && activeTrack === id) { URL.revokeObjectURL(audioURL!); audioURL = URL.createObjectURL(blob); await load(audioURL); }
   if (url && !blob && audio.error && await movedOnline() && activeTrack === id) await load(remoteUrl(id));
   if (!blob && audio.error) toast(navigator.onLine === false ? tx('You’re offline and this part isn’t saved on this device. Turn on “Available offline” for it next time.') : tx('Could not load this part from the server.'), 5000);
