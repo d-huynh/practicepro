@@ -62,5 +62,5 @@ test('opening the preview version first does not break the current app', { tag: 
 test('the preview version offers no uploads', async ({ page }) => {
   await page.goto(NEXT); await ready(page);
   expect(await page.locator('a[href*="admin"]').count()).toBe(0);
-  expect(await page.evaluate(async () => (await (await fetch('app.js')).text() + await (await fetch('cloud.js')).text()).includes("'admin.html"))).toBe(false);
+  expect(await page.evaluate(async () => (await (await fetch('app.js')).text() + await (await fetch('cloud.js')).text()).match(/['"`]admin\.html/))).toBe(null);
 });

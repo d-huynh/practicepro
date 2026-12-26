@@ -51,6 +51,10 @@ const code = "'use strict';\n" + ui + names.map(f => strip(read(`src/app/${f}`))
 // Made small before it is wrapped in its function: esbuild then takes the names shared by the files of src/app/ for global
 // ones and keeps them. The tests call the app's functions by those names, and errors stay readable.
 const small = s => '(() => {\n' + transformSync(s, { target: 'es2023', charset: 'utf8', legalComments: 'none', minify: true }).code + '})();\n';
+// The styles and the scripts every singer loads: comments and spaces taken out, in the scripts also long local names.
+// Styles keep their rules as written, so older browsers read the same ones.
+const SMALL = ['app.css', 'themes.css', 'format.js', 'cloud.js'];
+const shrink = (s, f) => transformSync(s, f.endsWith('.css') ? { loader: 'css', charset: 'utf8', legalComments: 'none', minifyWhitespace: true } : { target: 'es2023', charset: 'utf8', legalComments: 'none', minify: true }).code;
 
 // The translations: the code with the few texts every language needs, and one file per language.
 const js = v => JSON.stringify(v);
@@ -74,6 +78,7 @@ function stamp(dir, files) {
 // 3. The app.
 rmSync(site, { recursive: true, force: true }); mkdirSync(next, { recursive: true });
 for (const f of PLAIN) cpSync(f, join(site, f), { recursive: true });
+for (const f of SMALL) writeFileSync(join(site, f), shrink(read(f), f));
 if (!/indexedDB\.open\((['"`])practicepro\1/.test(code)) fail('app.js does not open the song database');
 writeFileSync(join(site, 'app.js'), small(code));
 mkdirSync(join(site, 'lang')); mkdirSync(join(next, 'lang'));
@@ -82,7 +87,8 @@ stamp(site, SHELL);
 
 // 4. The preview version, with its own storage names.
 cpSync('example.zip', join(next, 'demo-song.zip'));   // the app's service worker would keep a file named example.zip
-for (const f of ['icons', 'vendor', 'themes.css', 'app.css', 'config.js']) cpSync(f, join(next, f), { recursive: true });
+for (const f of ['icons', 'vendor', 'config.js']) cpSync(f, join(next, f), { recursive: true });
+for (const f of ['themes.css', 'app.css']) cpSync(join(site, f), join(next, f));
 // Both kinds of quotes: taking the types away turns '…' into "…".
 const own = s => s.replace(/(['"`](?:k:)?)pp\./g, '$1pn.').replace(/(['"`])pp-\1/g, '$1pn-$1').replace(/indexedDB\.open\((['"`])practicepro(-keys)?\1/g, 'indexedDB.open($1practicenxt$2$1')
   .replace(/(['"`])admin\.html/g, '$1#').replace(/location\.replace\((['"`])#\1\)/g, 'void 0')
@@ -95,7 +101,7 @@ function put(f, s, last = x => x) {
 if (!/indexedDB\.open\((['"`])practicenxt\1/.test(own(code))) fail('next/app.js does not open the preview version\'s own database');
 put('app.js', code, small);   // renamed first: made small, the names could be written in other ways
 for (const f in words) put(f, words[f]);
-for (const f of ['settings.js', 'theme.js', 'format.js', 'cloud.js', 'sw.js']) put(f, read(f));
+for (const f of ['settings.js', 'theme.js', 'format.js', 'cloud.js', 'sw.js']) put(f, read(f), s => SMALL.includes(f) ? shrink(s, f) : s);
 put('preview.js', read('src/preview.js'));
 const swap = (s, a, b) => s.includes(a) ? s.replace(a, b) : fail(`index.html: "${a}" not found, update tools/build.mjs`);
 let html = read('index.html');

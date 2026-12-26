@@ -33,7 +33,7 @@ The app's program is in `src/app/*.ts` (TypeScript). The files are pieces of one
 
 Everything else (`index.html`, `app.css`, `cloud.js`, `format.js`, `sw.js` …) is used as it is, except `i18n.js` (see Languages).
 
-The build minifies `app.js`, but keeps the names that the files of `src/app/` share, so the tests can call those functions and errors stay readable.
+The build also minifies `app.css`, `themes.css`, `format.js` and `cloud.js`. It minifies `app.js` too, but keeps the names that the files of `src/app/` share, so the tests can call those functions and errors stay readable.
 
 `npm install` once, then `npm run build`. It checks all types and components and builds the site into `_site/`. Built files are never committed: there is no `app.js` or `version.js` in this repository.
 
