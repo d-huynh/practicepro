@@ -134,7 +134,7 @@ function renderCompEditor() {
 }
 async function drawCompPdf(tok: number) {
   if (!compPdf) return;
-  await drawPages(compPdf, Math.max(240, compMain.clientWidth - 32) * compZoom * (+compEl.style.getPropertyValue('--fit') || 1), () => tok === compToken && !!compPdf, () => compTick(nowMs(), true));
+  await drawPages(compMain, compPdf, Math.max(240, compMain.clientWidth - 32) * compZoom * (+compEl.style.getPropertyValue('--fit') || 1), () => tok === compToken && !!compPdf, () => compTick(nowMs(), true));
 }
 function compAnchors() { const a = piece.alt!.anchors || []; for (let i = 1; i < a.length; i++) if (a[i].t < a[i - 1].t) { a.sort((x, y) => x.t - y.t); break; } return a; }
 function compTick(t: number, force?: boolean) {

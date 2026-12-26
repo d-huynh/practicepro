@@ -22,6 +22,7 @@ The newest changes are on top.
 **Changed**
 
 - The app opens faster the first time, and updates are smaller.
+- Long PDFs and scans need much less memory: only the pages near the one you see are drawn, and the next two are ready ahead.
 - **Viewing options** in a song is now called **Display options**.
 - PDFs are now shown by a newer version of the PDF reader, which closes a security hole that harmful PDF files could use. Scores look the same, and **Detect** finds the same as before.
 - With **Show advanced UI** on, Settings has every advanced setting in the section it belongs to, no longer in a section of its own. **Display options** in a song then has everything about how it looks and scrolls. With it off, both stay short.

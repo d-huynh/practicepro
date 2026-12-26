@@ -16,6 +16,14 @@ PracticePro is a static PWA served by GitHub Pages. Music and scores never go in
 - `readVectors` in `src/app/23b-detect-vector.ts` reads PDF.js's list of drawing commands, whose form changes between versions. After an update, compare what is detected on real scores, page by page, with the version before.
 - `jbig2.wasm` and `openjpeg.wasm` draw scans and are part of the offline copy.
 
+## Memory of the score
+
+`src/app/17a-draw-pages.ts` draws only the pages near the view, and frees pictures of pages further away. When you add code that draws:
+
+- Draw a PDF page with `renderPage`, never `page.render`: it keeps track of what PDF.js holds (for a scan, the whole picture) and drops it about 10 seconds after the last drawing.
+- Give a canvas back with `freeCanvas` when it isn't needed any more. Letting go of it isn't enough, Safari above all keeps the memory.
+- A page can be without a picture: check `canvas.dataset.done` before you copy from one. Its size on the screen is right all the same.
+
 ## Languages
 
 The app and the Publishing page are in English, German and Ukrainian. Settings › Language picks one; Automatic follows the browser and falls back to English.

@@ -23,7 +23,9 @@ interface Line { sc: Score; box: HTMLElement; strips: Strip[]; up: number; h: nu
   /** The line the staves stand on: its height in the view (0 = top) if the singer moved it, null = the system is in the middle. */
   y: number | null;
   /** What is in the middle of the view, in units, and the system the view was brought to last. */
-  x: number; on: Strip | null }
+  x: number; on: Strip | null;
+  /** The drawing in progress. */
+  job?: { cancel(): void } | null }
 const lines = new Map<HTMLElement, Line>();   // by pane content (scoreEl, compEl)
 const lineOn = (sc: Score | null | undefined) => mode === 'practice' && ls.get('lineView') && isSheet(sc) && !videoOnly() && hasSystems(sc);
 const hasSystems = (sc: Score | null | undefined) => Object.values(sc?.systems || {}).some(l => l.some(sy => sy.staves?.length));
@@ -74,7 +76,7 @@ async function buildLine(root: HTMLElement, sc: Score, box: HTMLElement, alive: 
     });
   }
   const was = lines.get(root), line: Line = { sc, box, strips, up: 0, h: 0, lw: 0, busy: false, px: 0, py: 0, cw: 0, ch: 0, y: was?.sc === sc ? was.y : savedLineY(box), x: 0, on: null };
-  lines.set(root, line);
+  was?.job?.cancel(); lines.set(root, line); if (was) freeLine(was);
   root.replaceChildren(...strips.map(s => s.clip)); lineLook(root); sizeLine(root); return true;
 }
 // The systems of a page from top to bottom; staves that were found as systems of their own but belong together are one.
@@ -157,7 +159,7 @@ async function drawLine(root: HTMLElement) {
   try {
     for (const no = new Set<Strip>(); lines.get(root) === l && isLine(root);) {
       const k = lineK(l), w = l.box.clientWidth, x0 = l.box.scrollLeft - l.px, off = (s: Strip) => Math.max(s.at * k - x0 - w, x0 - (s.at + s.w) * k, 0) * (s.at * k < x0 ? 1.5 : 1);
-      for (const s of l.strips) if (off(s) > 6 * w) s.pg.querySelector('canvas')?.remove();
+      for (const s of l.strips) if (off(s) > 6 * w) { const cv = s.pg.querySelector('canvas'); freeCanvas(cv); cv?.remove(); }
       const dpr = Math.min(2, devicePixelRatio || 1), size = (s: Strip) => { const pw = s.s * k * dpr; return pw * Math.min(1, Math.sqrt(7e6 / (pw * (s.r - s.l) * pw * s.a * (s.b - s.t)))); };
       const s = l.strips.filter(s => s.pdf && !no.has(s) && off(s) < 2.5 * w && s.pg.querySelector('canvas')?.dataset.w !== String(Math.round(size(s)))).sort((a, b) => off(a) - off(b))[0]; if (!s) return;
       const pw = size(s), cv = h('canvas', { 'data-w': Math.round(pw) });
@@ -165,12 +167,14 @@ async function drawLine(root: HTMLElement) {
         const page = await s.pdf!.doc.getPage(s.pdf!.n), scale = pw / page.getViewport({ scale: 1 }).width;
         cv.width = Math.max(1, Math.round(pw * (s.r - s.l))); cv.height = Math.max(1, Math.round(pw * s.a * (s.b - s.t)));
         cv.style.cssText = `left:${s.l * 100}%;top:${s.t * 100}%;width:${(s.r - s.l) * 100}%;height:${(s.b - s.t) * 100}%`;
-        await page.render({ canvasContext: cv.getContext('2d'), viewport: page.getViewport({ scale, offsetX: -s.l * pw, offsetY: -s.t * pw * s.a }) }).promise;
-      } catch { no.add(s); continue; }   // the PDF was closed meanwhile, or the page can't be drawn
-      cv.dataset.done = '1'; s.pg.querySelector('canvas')?.remove(); s.pg.prepend(cv);
+        l.job = renderPage(page, cv, page.getViewport({ scale, offsetX: -s.l * pw, offsetY: -s.t * pw * s.a })); await (l.job as any).promise;
+      } catch { freeCanvas(cv); no.add(s); continue; } finally { l.job = null; }   // the PDF was closed meanwhile, or the page can't be drawn
+      if (lines.get(root) !== l) return freeCanvas(cv);
+      const old = s.pg.querySelector('canvas'); freeCanvas(old); old?.remove(); cv.dataset.done = '1'; s.pg.prepend(cv);
     }
   } finally { l.busy = false; }
 }
+const freeLine = (l: Line) => { for (const s of l.strips) { const cv = s.pg.querySelector('canvas'); freeCanvas(cv); cv?.remove(); } };
 const lineZoom = (root: HTMLElement) => +root.style.getPropertyValue('--zoom') || 1;
 for (const [box, root] of [[main, scoreEl], [compMain, compEl]] as [HTMLElement, HTMLElement][]) {
   box.addEventListener('scroll', () => { if (isLine(root)) { noteLine(box); drawLineSoon(root, 120); } }, { passive: true });

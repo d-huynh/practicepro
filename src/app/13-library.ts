@@ -90,25 +90,30 @@ function alignFit(el: HTMLElement, box: HTMLElement, l: number) {
 }
 function setClip(clip: HTMLDivElement, c: any) { Object.assign(clip.dataset, { cl: c.l, cr: c.r, ct: c.t ?? 0, cb: c.b ?? 1 }); }
 // Builds the pages of a sheet score into root. Returns the PDF pages still to draw.
-// Open PDFs and their drawn pages are kept for the PDFs last shown, so switching panes needs no new parse or draw.
-const pdfDocs = new Map(), pageCvs = new Map(), imgSizes = new Map();   // media id → { size, p: promise of the pdf.js document }; 'id:page' → canvas
+// The open song's PDFs stay open, and pages drawn a moment ago are used again, so switching panes needs no new parse or
+// draw. What isn't needed any more goes after a while: freeHeld (17a-draw-pages.ts).
+const pdfDocs = new Map(), pageCvs = new Map<string, HTMLCanvasElement>(), imgSizes = new Map();   // media id → { size, p: promise of the pdf.js document, sizes }; 'id:page' → canvas
 async function pdfDocOf(m: any) {
   let e = pdfDocs.get(m.id);
   if (!e || e.size !== m.blob.size) {
     if (e) dropPdfDoc(m.id);
     e = { size: m.blob.size, p: openPdf(m.blob) };
     pdfDocs.set(m.id, e);
-    while (pdfDocs.size > 3) dropPdfDoc(pdfDocs.keys().next().value);
   } else { pdfDocs.delete(m.id); pdfDocs.set(m.id, e); }   // most recently used last
   try { return await e.p; } catch (err: any) { if (pdfDocs.get(m.id) === e) pdfDocs.delete(m.id); throw err; }
 }
 function dropPdfDoc(id: string) {
   const e = pdfDocs.get(id); pdfDocs.delete(id);
-  for (const k of [...pageCvs.keys()]) if (k.startsWith(id + ':')) pageCvs.delete(k);
+  for (const k of [...pageCvs.keys()]) if (k.startsWith(id + ':')) { freeCanvas(pageCvs.get(k)); pageCvs.delete(k); }
   e?.p.then((d: any) => d.destroy?.(), () => {});
 }
+// Width and height of every page, so pages take their place before they are drawn.
+function pdfSizes(id: string, doc: any): Promise<number[][]> {
+  const read = () => Promise.all(Array.from({ length: doc.numPages }, (_, i) => doc.getPage(i + 1).then((p: any) => { const v = p.getViewport({ scale: 1 }); return [v.width, v.height]; }).catch(() => [595, 842])));
+  const e = pdfDocs.get(id); return e ? e.sizes ||= read() : read();
+}
 async function buildPages(root: any, sc: Score | null | undefined, alive: any, urls: string[], onImg: any, labels: boolean, reuseIn: any) {
-  const todo = []; let p = 0;
+  const todo: PdfPage[] = []; let p = 0;
   // Each page sits in a .pclip that carries its margins (data-cl/cr/ct/cb) for follow-along.
   const put = (pg: HTMLElement) => { const n = +pg.dataset.p!, c = cropOf(sc, n), clip = h('div', { class: 'pclip' }, pg), lbl = pg.querySelector<HTMLElement>(':scope > .lbl'); if (lbl) clip.append(lbl); setClip(clip, c); root.append(clip); };
   for (const it of scoreFiles(sc)) {
@@ -119,13 +124,13 @@ async function buildPages(root: any, sc: Score | null | undefined, alive: any, u
       let doc;
       try { doc = await pdfDocOf(m); }
       catch (e: any) { root.append(h('div', { class: 'empty' }, tx('Could not open “{name}”: {error}', { name: it!.name, error: e.message || e }))); continue; }
-      if (!alive()) return null;
+      const sizes = await pdfSizes(m.id, doc); if (!alive()) return null;
       if (it!.pages !== doc.numPages) it!.pages = doc.numPages;
       for (let i = 0; i < doc.numPages; i++) {
         // A page drawn before (e.g. in the other pane) is reused, so it shows at once at its size and the view doesn't jump.
         const key = m.id + ':' + (i + 1), kept = pageCvs.get(key);
-        const pg = h('div', { class: 'page', 'data-p': p }, kept && (!kept.isConnected || reuseIn?.contains(kept)) ? kept : h('canvas'));
-        if (labels) pg.append(h('span', { class: 'lbl' }, 'p. ' + (p + 1))); put(pg); todo.push({ pg, doc, n: i + 1, key }); p++;
+        const pg = h('div', { class: 'page', 'data-p': p }, kept && (!kept.isConnected || reuseIn?.contains(kept)) ? kept : h('canvas', { style: `aspect-ratio:${sizes[i].join(' / ')}` }));
+        if (labels) pg.append(h('span', { class: 'lbl' }, 'p. ' + (p + 1))); put(pg); todo.push({ pg, doc, n: i + 1, key, size: sizes[i] }); p++;
       }
     } else {
       const pg = h('div', { class: 'page', 'data-p': p });
@@ -139,22 +144,6 @@ async function buildPages(root: any, sc: Score | null | undefined, alive: any, u
   }
   applyCut(root, sc, labels ? cutMode() : '');   // labels: the main pane
   return todo;
-}
-async function drawPages(todo: any[], width: number, alive: any, onFirst: any) {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  for (let i = 0; i < todo.length; i++) {
-    if (!alive()) return;
-    const { pg, doc, n, key } = todo[i], page = await doc.getPage(n), vp1 = page.getViewport({ scale: 1 });
-    const vp = page.getViewport({ scale: Math.min(2400, Math.round(width * dpr * (+pg.parentNode?.style.getPropertyValue('--cs') || 1))) / vp1.width });
-    const old = pg.querySelector('canvas');
-    if (old && old.width === Math.round(vp.width) && old.dataset.done) { if (i === 0) onFirst(); continue; }   // already drawn at this size
-    if (old && !old.dataset.done) old.style.aspectRatio = vp1.width + ' / ' + vp1.height;   // the blank page takes its size now
-    const cv = h('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height); cv.style.aspectRatio = vp1.width + ' / ' + vp1.height;
-    await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
-    if (!alive()) return;
-    cv.dataset.done = '1'; pg.querySelector('canvas')?.replaceWith(cv); if (key) pageCvs.set(key, cv);
-    if (i === 0) onFirst();
-  }
 }
 function allScoreIds(p: Piece) { return [...scoreMediaIds(p.score), ...scoreMediaIds(p.alt?.score), ...extraIds(p)]; }   // (and appended audio)
 function lyricsView(p: Piece) { return p.score?.kind === 'lyrics' ? { score: p.score, anchors: p.anchors } : p.alt?.score?.kind === 'lyrics' ? p.alt : null; }

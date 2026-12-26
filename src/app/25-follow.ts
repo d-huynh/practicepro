@@ -170,7 +170,7 @@ function follow(el: HTMLElement, horiz?: boolean, pt?: number[] | null, box = ma
   const ahead = v.ahead, turn = pt && moved && fadesOn(box) && mode === 'practice' && newSystem(box, el, pt, v, to); if (pt && moved) debugMove(box, el, pt, v, to); onto(); regrip.delete(box); v.pk = pk; v.ahead = false; rests.set(box, v);
   if (!moved && !ahead) return;
   if (moved && v.out) { v.top = to.top; v.left = to.left; return; }   // still fading out: it fades in at the newer point
-  if (turn) return turnTo(box, to.top, to.left);
+  aimAt(box, el); if (turn) return turnTo(box, to.top, to.left);
   glide(box, to.top, to.left, ahead ? 0.6 : 1);
 }
 // Where follow-along puts a view for a point (or a text line), starting from where it rests now.
@@ -376,7 +376,7 @@ function earlyIn(box: HTMLElement, root: HTMLElement, a: Anchor[], sc: Score | n
   const turn = fadesOn(box) && newSystem(box, pg, n.pt!, v, to), k = v.ahead ? 0.6 : 1;
   if (v.show && !turn) return;   // a fade is on its way: it ends first, then the scroll is quicker
   if (wait > (turn ? lead : stillMotion() ? 0 : glideMs(box, to.top - box.scrollTop, to.left - box.scrollLeft, k).all + EARLY)) return;
-  debugMove(box, pg, n.pt!, v, to);
+  debugMove(box, pg, n.pt!, v, to); aimAt(box, pg);
   const l = lineIn(box); if (l) l.on = l.strips.find(s => s.pg === pg) || null;
   v.early = { from: here, t: n.t, at: t }; v.pk = spotKey(String(n.page), n.pt!); v.ahead = false;
   if (turn) turnTo(box, to.top, to.left, performance.now() + wait); else glide(box, to.top, to.left, k, wait - EARLY / 2);

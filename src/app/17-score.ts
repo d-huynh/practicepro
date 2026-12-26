@@ -5,7 +5,7 @@ let compReady = Promise.resolve();
 // and the scroll spot is put back in that same step (before anything is painted).
 let softSpots: any = null, scoreShown: string | null = null;   // scoreShown: which view the main pane shows, "piece id:kind"
 async function renderScore() {
-  const tok = ++renderToken; let soft = softSpots; softSpots = null;
+  const tok = ++renderToken; holdSoon(); let soft = softSpots; softSpots = null;
   compReady = renderComp(soft); renderViewCtl();
   // The same view again while editing paused (text or files changed in Info): it keeps its scroll position.
   const line = lineOn(piece.score), shown = piece.score ? piece.id + ':' + (piece.score.kind === 'lyrics' ? 'lyrics' : line ? 'line' : 'pages') : null;
@@ -44,7 +44,7 @@ async function renderScore() {
 async function drawPdfPages(tok: number) {
   if (!pdfDoc) return;
   placeLySel(); if (barTimesOn()) renderBarTimes();   // their size goes with the page's
-  await drawPages(pdfDoc, Math.max(300, scoreEl.clientWidth || main.clientWidth), () => tok === renderToken, () => highlight(true));
+  await drawPages(main, pdfDoc, Math.max(300, scoreEl.clientWidth || main.clientWidth), () => tok === renderToken, () => highlight(true));
 }
 let pdfjsPromise: Promise<void> | null;
 const pdfjsUrl = (f: string) => new URL(PDFJS + f, document.baseURI).href;
@@ -60,6 +60,7 @@ async function openPdf(blob: Blob) {
   await loadPdfJs();
   return window.pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), wasmUrl: pdfjsUrl('') }).promise;
 }
+async function pdfPageCount(blob: Blob): Promise<number> { const doc = await openPdf(blob), n = doc.numPages; doc.destroy(); return n; }
 
 const textEdit = () => mode === 'sync' && piece?.score?.kind === 'lyrics' && !videoOnly();
 // Edit, Preview button: the text being edited shows as practice draws it, by the same code. compRender: the text as second

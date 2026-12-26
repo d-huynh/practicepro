@@ -218,6 +218,7 @@ test.describe('at home, with the audio', () => {
     await expect.poll(() => page.locator('.page[data-p="0"] canvas').evaluate(c => c.dataset.done), { timeout: 15000 }).toBe('1');
     const r = await inApp(page, `(() => {
       // The example has one page: copies of it below stand in for the others.
+      dropView(main); main.scrollTop = 0;   // following may have set off for the first point already
       const clip = scoreEl.querySelector('.pclip'); for (const n of [1, 2, 3]) { const c = clip.cloneNode(true); c.querySelector('.page').dataset.p = n; scoreEl.append(c); }
       const pg = n => scoreEl.querySelector('.page[data-p="' + n + '"]'), a = piece.anchors, go = (i, v) => followSpot(main, pg(a[i].page), true, a[i].pt, v, null, null);
       setZoom(1.2 * main.clientHeight / pg(0).offsetHeight * zoom); const v = restOf(main), one = go(0, v); main.scrollTop = one.top; main.scrollLeft = one.left;

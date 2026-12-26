@@ -381,7 +381,7 @@ async function vectorOf(n: number): Promise<VectorFound> {
   const c = cropOf(piece.score, n), k = [piece.id, e.key, n, c.l, c.r].join(':'), old = vecCache.get(k); if (old) return old;
   let v: VectorFound = { systems: [], words: [], dashes: [], W: 0, H: 0, picture: false, pdf: true };
   // A PDF whose drawing can't be read still has its picture.
-  try { const p = await readVectors(await e.doc.getPage(e.n)); v = { ...vectorSystems(p, c.l * p.W, c.r * p.W), W: p.W, H: p.H, picture: p.picture > 0.5, pdf: true }; } catch (err) { console.warn('vector detection', err); }
+  try { const page = await e.doc.getPage(e.n); holdPage(page); const p = await readVectors(page); v = { ...vectorSystems(p, c.l * p.W, c.r * p.W), W: p.W, H: p.H, picture: p.picture > 0.5, pdf: true }; } catch (err) { console.warn('vector detection', err); }
   vecCache.set(k, v); return v;
 }
 /* One result out of both: the PDF's own data first, the picture for what it lacks (Dan 2026-12-24). Per system:

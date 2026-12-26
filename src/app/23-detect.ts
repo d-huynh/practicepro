@@ -92,14 +92,14 @@ async function pageGray(n: number) {
     const page = await e.doc.getPage(e.n), vp1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: 1600 / vp1.width });
     cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
     const cx = cv.getContext('2d', { willReadFrequently: true }); cx!.fillStyle = '#fff'; cx!.fillRect(0, 0, cv.width, cv.height);
-    await page.render({ canvasContext: cx, viewport: vp }).promise;
+    await renderPage(page, cv, vp, cx).promise;
   } else {
     const img = scoreEl.querySelector(`.page[data-p="${n}"] img`); if (!img?.naturalWidth) return null;
     const sc = Math.min(1, 1600 / img.naturalWidth);
     cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * sc); cv.height = Math.round(img.naturalHeight * sc);
     const cx = cv.getContext('2d', { willReadFrequently: true }); cx!.fillStyle = '#fff'; cx!.fillRect(0, 0, cv.width, cv.height); cx!.drawImage(img, 0, 0, cv.width, cv.height);
   }
-  const w = cv.width, hh = cv.height, px = cv.getContext('2d')!.getImageData(0, 0, w, hh).data, gray = new Uint8Array(w * hh);
+  const w = cv.width, hh = cv.height, px = cv.getContext('2d')!.getImageData(0, 0, w, hh).data, gray = new Uint8Array(w * hh); freeCanvas(cv);
   for (let i = 0, j = 0; j < gray.length; i += 4, j++) gray[j] = px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11;
   return { gray, w, h: hh };
 }
