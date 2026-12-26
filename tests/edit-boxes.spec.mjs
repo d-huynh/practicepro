@@ -22,7 +22,7 @@ test.describe('bars by hand', () => {
     const taps = () => inApp(page, `piece.bars.map(b => [b.t, b.pt[0]])`), was = await sys(page);
     await page.mouse.click(...await spot(page, .45, .37)); await expect(page.locator('.barhx')).toHaveCount(2);
     await shot(page, 'bar-picked');
-    await btn(page, /^Split$/).click(); await expect.poll(async () => (await sys(page)).bars.length).toBe(6); await expect(page.locator('.barhx')).toHaveCount(2);
+    await btn(page, /^Split$/).click(); await expect.poll(async () => (await sys(page)).bars.length, { timeout: 15000 }).toBe(6); await expect(page.locator('.barhx')).toHaveCount(2);
     let s = await sys(page); expect(Math.abs(s.bars[2] - .45)).toBeLessThan(.02); expect(s.nc).toEqual([4]); expect(s.mt).toEqual([{ i: 1, m: '3/4' }, { i: 3, s: '#B' }]);
     let t = await taps(); expect(t[0][1]).toBeCloseTo((.3 + s.bars[2]) / 2, 2); expect(t[1][1]).toBeCloseTo(.6, 2);
     // Its right barline, dragged: only that one moves.

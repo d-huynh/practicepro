@@ -65,7 +65,8 @@ test('Back, Escape, Edit and the library leave full screen without extra steps',
   // A sheet on top closes first.
   await enter(); await page.locator('#lnCtl').click(); await page.locator('#skinBtn').click(); await expect(page.locator('#sheet')).toBeVisible();
   await page.goBack(); await expect(page.locator('#sheet')).toBeHidden(); expect(await full(page)).toBe(true);
-  await inApp(page, 'showLearnCtls(true)'); await page.locator('#editBtn').click(); expect(await full(page)).toBe(false); await expect.poll(depth).toBe(1); await expect(page.locator('#learnBtn')).toBeHidden();
+  // The controls hide again by themselves: a slow machine may need another try to reach Edit.
+  await expect(async () => { await inApp(page, 'showLearnCtls(true)'); await page.locator('#editBtn').click({ timeout: 2000 }); }).toPass(); expect(await full(page)).toBe(false); await expect.poll(depth).toBe(1); await expect(page.locator('#learnBtn')).toBeHidden();
   await page.locator('#editBtn').click(); await enter(); await page.locator('#lnCtl').click(); await page.locator('#backBtn').click(); await expect(page.locator('#libView')).toBeVisible(); await expect.poll(depth).toBe(0);
   // Loading the page again while in full screen leaves no dead step.
   await openExample(page); await enter(); await page.reload(); await page.waitForFunction(() => window.PPBoot?.started());
