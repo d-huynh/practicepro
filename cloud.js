@@ -62,18 +62,9 @@ const cleanCode = s => String(s || '').trim().toLowerCase().replace(/^.*[#&?]pl=
 const saved = () => P.ls.get('playlists', []);
 const songVers = () => P.ls.get('plSongs', {});   // song key -> version that is on this device
 
-/* Password-protected playlists. The key made from the password (never the password) is kept per playlist:
-   for this visit only (sessionStorage), or on this device when the singer ticks "Remember". */
-const keyStores = () => [localStorage, sessionStorage];
-function plKey(code, salt) {
-  for (const st of keyStores()) { try { const k = JSON.parse(st.getItem('pp.plKey.' + code)); if (k?.key && (!salt || !k.salt || k.salt === salt)) return k; } catch {} }
-  return null;
-}
-function saveKey(code, k, keep) {
-  forgetKey(code);
-  try { (keep ? localStorage : sessionStorage).setItem('pp.plKey.' + code, JSON.stringify({ salt: k.salt, key: k.key })); } catch {}
-}
-function forgetKey(code) { for (const st of keyStores()) try { st.removeItem('pp.plKey.' + code); } catch {} }
+/* Password-protected playlists. The key made from the password (never the password) is kept per playlist in PPF.keys (format.js):
+   for this visit only, or on this device when the singer ticks "Remember". Scripts can use it there, but not read it. */
+const K = window.PPF.keys;
 const lockedErr = (code, env) => Object.assign(new Error(tx('This playlist needs a password.')), { locked: env, code });
 
 async function fetchPlaylist(code, hops = 0, first = code) {
@@ -90,11 +81,11 @@ async function fetchPlaylist(code, hops = 0, first = code) {
     if (j.movedTo && hops < 3 && PL_RE.test(j.movedTo)) return fetchPlaylist(j.movedTo, hops + 1, first);
     if (C.isLocked(j)) {
       // The key saved under the old code still fits after a code change (same password, same salt).
-      const k = plKey(code, j.lock.salt) || (first !== code ? plKey(first, j.lock.salt) : null);
+      const k = await K.get(code, j.lock.salt) || (first !== code ? await K.get(first, j.lock.salt) : null);
       if (!k) throw lockedErr(code, j);
       const salt = j.lock.salt;
-      try { j = await C.openPlaylist(j, k.key); } catch { forgetKey(code); if (first !== code) forgetKey(first); throw lockedErr(code, j); }
-      if (!plKey(code, salt) || !k.salt) saveKey(code, { ...k, salt }, !!(localStorage.getItem('pp.plKey.' + first) || localStorage.getItem('pp.plKey.' + code)));
+      try { j = await C.openPlaylist(j, k.key); } catch { if (!k.salt) await K.forget(k.code); throw lockedErr(code, j); }   // a link's key that doesn't fit; one with this salt did fit before, so the file is at fault
+      if (k.code !== code || !k.salt) await K.set(code, { salt, key: k.key }, k.keep);
       j._lock = true;
     }
     j._code = code; j._at = Date.now();   // when the list was last fetched (the check button shows after CHECK_AFTER)
@@ -110,7 +101,7 @@ async function fetchPlaylist(code, hops = 0, first = code) {
 function askPassword(code, env, then) {
   P.showSheet(tx('Password needed'), P.UI.Password, { code, open: async (password, keep) => {
     const key = await C.passKey(password, env.lock.salt, env.lock.iter), j = await C.openPlaylist(env, key);
-    saveKey(code, { salt: env.lock.salt, key }, keep);
+    await K.set(code, { salt: env.lock.salt, key }, keep);
     await PPF.pw.store(code, password, j.title ? j.title + ' · ' + code : code);   // one entry per playlist in the password manager
     j._code = code; j._lock = true; j._at = Date.now(); P.ls.set('plCache.' + code, j); fresh.add(code); locked.delete(code);
     P.closeSheet(); then?.(j);
@@ -138,7 +129,7 @@ async function forget(code, j) {
   await P.removePieces(songs.map(p => p.id));
   P.ls.set('playlists', saved().filter(x => x.code !== code));
   try { localStorage.removeItem('pp.plCache.' + code); } catch {}
-  forgetKey(code); locked.delete(code);
+  await K.forget(code); locked.delete(code);
   P.closeSheet(); P.renderLibrary();
   P.toast(songs.length ? txn('Removed the playlist and its {n} songs from this device.', songs.length) : tx('Removed the playlist from this device.'));
 }
@@ -489,7 +480,7 @@ function codeSheet() {
     const c = cleanCode(raw), src = (raw.match(/[#&]src=([^&#\s]+)/) || [])[1];
     if (src) P.ls.set('mediaBase', decodeURIComponent(src));
     const k = raw.match(/[#&]k=([A-Za-z0-9_-]{43})(?:[&\s]|$)/);
-    if (k && PL_RE.test(c)) saveKey(c, { key: k[1].replace(/-/g, '+').replace(/_/g, '/') + '=' }, true);
+    if (k && PL_RE.test(c)) await K.set(c, { key: k[1].replace(/-/g, '+').replace(/_/g, '/') + '=' }, true);
     if (!PL_RE.test(c)) return tx('That code doesn’t look right. Check it with the person who gave it to you.');
     await openPlaylist(c);
   } });
@@ -620,7 +611,7 @@ function fromHash() {
   const dl = /[#&]dl=1\b/.test(location.hash);   // from the Publishing page: open the Download songs sheet too
   // A link with the password in it (#…&k=): the key made from the password, kept on this device. Never sent to the server.
   const k = location.hash.match(/[#&]k=([A-Za-z0-9_-]{43})(?:&|$)/);
-  if (m && k) saveKey(m[1], { key: k[1].replace(/-/g, '+').replace(/_/g, '/') + '=' }, true);
+  if (m && k) K.set(m[1], { key: k[1].replace(/-/g, '+').replace(/_/g, '/') + '=' }, true);
   if (m) { history.replaceState(null, '', location.pathname); openPlaylist(m[1]).then(r => { if (dl && r?.j && !r.j.offline) dlSheet(r.code, r.j); }); }
 }
 
@@ -636,7 +627,7 @@ async function onlinePlaylist(code) {
   if (!r.ok) throw new Error(r.status === 404 || r.status === 403 ? tx('no playlist has that code') : tx('the server answered {status}', { status: r.status }));
   const raw = await r.json();
   if (!C.isLocked(raw)) return raw;
-  const k = plKey(code, raw.lock.salt); if (!k) return raw;   // no password here: the encrypted file as it is
+  const k = await K.get(code, raw.lock.salt); if (!k) return raw;   // no password here: the encrypted file as it is
   return { ...await C.openPlaylist(raw, k.key), _note: tx('Encrypted online; shown opened with the password saved on this device.') };
 }
 
@@ -662,6 +653,7 @@ window.PPX = {
     const orig = P.renderLibrary;
     P.renderLibrary = async () => { if (await orig() !== false) await renderPlaylists(); };
     P.onLibrary = placePlaylists;   // a songs-only redraw (renderPieceList, or app.js itself) keeps the playlist rows
+    K.tidy();
     renderPlaylists();
     fromHash();
     window.addEventListener('hashchange', fromHash);

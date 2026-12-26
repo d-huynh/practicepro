@@ -157,7 +157,8 @@ function twoVersions(o) {
 const ITER = 600000, te = new TextEncoder(), MAGIC = [80, 80, 69, 49];   // "PPE1"
 const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-const aes = (raw, use) => crypto.subtle.importKey('raw', typeof raw === 'string' ? unb64(raw) : raw, 'AES-GCM', false, use);
+// raw: a key as base64 or bytes, or one from the key store below, which can be used but not read.
+const aes = async (raw, use) => raw instanceof CryptoKey ? raw : crypto.subtle.importKey('raw', typeof raw === 'string' ? unb64(raw) : raw, 'AES-GCM', false, use);
 const wrong = () => Object.assign(new Error(tx('Wrong password.')), { wrongKey: true });
 const crypt = {
   ITER, b64, unb64,
@@ -200,6 +201,77 @@ const crypt = {
   async lockPlaylist(lock, j) { return { format: 'practicepro-playlist', version: 1, lock: { kdf: 'PBKDF2-SHA256', iter: lock.iter || ITER, salt: lock.salt }, ...(await crypt.seal(lock.key, j)) }; },
   async openPlaylist(env, key) { const j = await crypt.open(key, env); if (j.format !== 'practicepro-playlist') throw wrong(); return j; },
 };
+/* Keys of password-protected playlists on this device (CLOUD-5). Each is a Web Crypto key that can open a playlist but can't be
+   read out or copied by a script. They have a database of their own, so the songs' database keeps its version.
+   A record: { id, code, salt, key, at, visit? }. Kept on this device: id = code. For this visit only: visit = a random name in
+   sessionStorage, so the key is no use once the tab is closed; tidy() deletes it later.
+   Until December 2026 the keys were readable text (pp.plKey.<code> in localStorage or sessionStorage). Those are moved here;
+   the readable copy goes only after the stored key has opened a test message, and stays if anything fails. */
+const keys = (() => {
+  const OLD = 'pp.plKey.', LEFT = 12 * 3600e3;
+  let dbp = null, line = Promise.resolve();
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('practicepro-keys', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('keys', { keyPath: 'id' });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }).catch(e => { dbp = null; throw e; }));
+  async function run(mode, fn) {
+    const d = await open();
+    return new Promise((res, rej) => { const t = d.transaction('keys', mode, mode === 'readwrite' ? { durability: 'strict' } : {}), r = fn(t.objectStore('keys')); t.oncomplete = () => res(r?.result); t.onerror = t.onabort = () => rej(t.error); });
+  }
+  // One at a time, in the order they were asked for: a key saved just now is there for the next lookup.
+  const inLine = fn => (...a) => { const r = line.then(() => fn(...a)); line = r.catch(() => {}); return r; };
+  let mem = null;
+  function visit() {
+    if (mem) return mem;
+    try { mem = sessionStorage.getItem('pp.visit'); } catch {}
+    if (!mem) { mem = b64(crypto.getRandomValues(new Uint8Array(12))); try { sessionStorage.setItem('pp.visit', mem); } catch {} }
+    return mem;
+  }
+  const stores = () => { const out = []; for (const [n, keep] of [['localStorage', true], ['sessionStorage', false]]) try { if (window[n]) out.push([window[n], keep]); } catch {} return out; };
+  const parse = s => { try { const k = JSON.parse(s); return typeof k?.key === 'string' ? k : null; } catch { return null; } };
+  const readable = code => stores().flatMap(([st, keep]) => { const text = st.getItem(OLD + code), k = parse(text); return k ? [{ st, keep, text, salt: k.salt, key: k.key }] : []; });
+  const mine = async code => (await run('readonly', s => s.getAll())).filter(r => r.code === code && (!r.visit || r.visit === visit())).sort((a, b) => !!a.visit - !!b.visit);
+  const del = ids => ids.length ? run('readwrite', s => { for (const id of ids) s.delete(id); }) : null;
+  // Stores a key (base64, or one from here) and returns its id. Throws unless the stored one works.
+  async function put(code, k, keep) {
+    const text = typeof k.key === 'string', id = keep ? code : visit() + ':' + code;
+    const rec = { id, code, salt: k.salt, at: Date.now(), key: text ? await crypto.subtle.importKey('raw', unb64(k.key), 'AES-GCM', false, ['decrypt']) : k.key };
+    if (!keep) rec.visit = visit();
+    await run('readwrite', s => s.put(rec));
+    if (text) try { const back = await run('readonly', s => s.get(id)); await crypt.open(back.key, await crypt.seal(k.key, 1)); } catch (e) { await del([id]); throw e; }
+    return id;
+  }
+  async function move(code) {
+    for (const r of readable(code)) try { await put(code, r, r.keep); if (r.st.getItem(OLD + code) === r.text) r.st.removeItem(OLD + code); } catch (e) { console.warn('playlist key not moved', e); }
+  }
+  // The key for a playlist: { code, salt, key, keep }, or null. salt: only one made with this salt (or a link's, which has none yet).
+  async function get(code, salt) {
+    await move(code);
+    const fits = k => !salt || !k.salt || k.salt === salt;
+    const left = readable(code).find(fits); if (left) return { code, salt: left.salt, key: left.key, keep: left.keep };
+    const r = (await mine(code).catch(() => [])).find(fits); if (!r) return null;
+    if (r.visit && Date.now() - r.at > 3600e3) await run('readwrite', s => s.put({ ...r, at: Date.now() })).catch(() => {});
+    return { code, salt: r.salt, key: r.key, keep: !r.visit };
+  }
+  const dropReadable = code => { for (const [st] of stores()) try { st.removeItem(OLD + code); } catch {} };
+  // Replaces the playlist's key. Where the browser can't store such a key, it is kept as text, as before, so nobody is locked out.
+  async function set(code, k, keep) {
+    try { const id = await put(code, k, keep); dropReadable(code); await del((await mine(code)).map(r => r.id).filter(x => x !== id)); }
+    catch (e) {
+      console.warn('playlist key not stored', e); if (typeof k.key !== 'string') return;
+      dropReadable(code); try { (keep ? localStorage : sessionStorage).setItem(OLD + code, JSON.stringify({ salt: k.salt, key: k.key })); } catch {}
+    }
+  }
+  async function forget(code) { dropReadable(code); try { await del((await mine(code)).map(r => r.id)); } catch {} }
+  // When the app opens: moves all readable keys, and deletes the keys of visits that are over.
+  async function tidy() {
+    const codes = new Set(stores().flatMap(([st]) => Object.keys(st).filter(k => k.startsWith(OLD)).map(k => k.slice(OLD.length))));
+    for (const code of codes) await move(code);
+    try { await del((await run('readonly', s => s.getAll())).filter(r => r.visit && r.visit !== visit() && Date.now() - r.at > LEFT).map(r => r.id)); } catch {}
+  }
+  return { get: inLine(get), set: inLine(set), forget: inLine(forget), tidy: inLine(tidy) };
+})();
 // Password managers (Chrome, Safari, Firefox, Bitwarden …) keep one entry per user name on a site. Password prompts
 // are real forms with a user-name field, so several passwords on the same address (R2 keys, playlists) stay apart.
 const pw = {
@@ -226,5 +298,5 @@ const pw = {
     try { const c = await navigator.credentials.get({ password: true, mediation: 'required' }); return c && c.type === 'password' ? c : null; } catch { return null; }
   },
 };
-window.PPF = { mapJSON, fp, matches, edited, versePick, splitVerses, stamp, newer, copyName, diff, when, twoVersions, crypt, pw };
+window.PPF = { mapJSON, fp, matches, edited, versePick, splitVerses, stamp, newer, copyName, diff, when, twoVersions, crypt, keys, pw };
 })();
