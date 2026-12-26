@@ -1,7 +1,7 @@
 <!-- Tap on a line of text in the score: who sings it (per section, when the parts change along it), which verse it holds, its
      width, whose words they are (the whole system, or one staff), add another, or remove it. -->
 <script lang="ts">
-  import PartsToggles from './PartsToggles.svelte';
+  import VoicePicker from './VoicePicker.svelte';
   import Segment from './Segment.svelte';
   import { now, refresh } from './state.svelte';
   let { n, si, k, j, start = 0 }: { n: number; si: number; k: LineOwner; j: number; start?: number } = $props();
@@ -9,7 +9,7 @@
   const get = (): any => lyLine(n, si, k, j)[1];
   const read = () => {
     const sy = piece.score!.systems![n][si], line = get(), c = cropOf(piece.score, n), secs = lySecs(sy, k, line, c), [p0, p1] = lySpan(line, c);
-    return { sy, line, c, secs, auto: lyPN(autoParts(sy, k, line)), whole: p0 <= c.l + 0.006 && p1 >= c.r - 0.006, fits: line.w?.length && (line.x0 != null || line.x1 != null),
+    return { sy, line, c, secs, auto: autoPN(sy, k, line), whole: p0 <= c.l + 0.006 && p1 >= c.r - 0.006, fits: line.w?.length && (line.x0 != null || line.x1 != null),
       vs: [...(line.v || [])] as number[], own: !!line.own, nV: Math.max(4, verses()?.vi?.count || 0, ...(line.v || [])) };
   };
   // The line can go away under the sheet (Undo): then the last state stays until the sheet closes.
@@ -35,9 +35,9 @@
 </script>
 <div class="field"><span class="lbl2">{tx('Sung by')}</span>
   <!-- Sections of the line (only when it is split): pick one to set its parts. -->
-  {#if m.secs.length > 1}<Segment class="wrap" label={tx('Parts of the line')} items={m.secs.map((x: any, i: number): [number, string] => [i, (x.i ? tx('After split {n}', { n: x.i }) : tx('Start')) + ' · ' + lyPN(x.ps)])} value={sec} onpick={i => { at = i; }} />{/if}
+  {#if m.secs.length > 1}<Segment class="wrap" label={tx('Parts of the line')} items={m.secs.map((x: any, i: number): [number, string] => [i, (x.i ? tx('After split {n}', { n: x.i }) : tx('Start')) + ' · ' + secPN(x)])} value={sec} onpick={i => { at = i; }} />{/if}
   {#if sec === 0}<button type="button" class={['btn', { primary: S.auto }]} aria-pressed={!!S.auto} onclick={() => { setLyParts(n, si, k, j, 0, null); refresh(); }}>{k === '' ? tx('Automatic: {parts}', { parts: m.auto }) : tx('Like its staff: {parts}', { parts: m.auto })}</button>{/if}
-  {#key sec}<PartsToggles value={S.ps === 'SATB' ? '' : S.ps} label={tx('Sung by')} onChange={v => { setLyParts(n, si, k, j, sec, v || 'SATB'); refresh(); }} />{/key}
+  {#key sec}<VoicePicker value={lineCodes(S).join('') === 'SATB' ? [] : lineCodes(S)} div all={tx('All')} mixes={usedMixes()} label={tx('Sung by')} onChange={v => { setLyParts(n, si, k, j, sec, v.length ? v : 'SATB'); refresh(); }} />{/key}
   <span class="muted small">{m.secs.length > 1 ? tx('Each part of the line can have its own voices. Drag the handles on the line to where the parts change.') : tx('Pick the voices that sing these words. When the voices change along the line, use Split.')}</span>
   <div class="row"><button class="btn" type="button" onclick={split}>{tx('Split')}</button>{#if sec > 0}<button class="btn" type="button" onclick={join}>{tx('Remove split')}</button>{/if}</div></div>
 <div class="field"><span class="lbl2">{tx('Verse')}</span>

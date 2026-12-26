@@ -129,7 +129,7 @@ function showPtLyrics(pg: HTMLElement, i: number | undefined, sy: StaffSystem, c
   for (const { l, k } of lyAll(sy)) {
     const [x0, x1] = lySpan(l, c), secs = lySecs(sy, k, l, c), w = Math.max(0.001, x1 - x0), at = (x: number) => ((x - x0) / w * 100).toFixed(2) + '%';
     pg.append(h('div', { class: 'ptly' + (k === '' ? ' all' : '') + (secs.some(x => !x.ps) ? ' noparts' : ''), 'data-q': i, 'aria-hidden': 'true', style: lyBox(l, pg, x0, x1) },
-      ...secs.map(x => h('span', { class: 'lyps' + (x.auto ? ' auto' : '') + (x.ps ? '' : ' none') + (x.ps && x.ps !== 'SATB' ? ' p' + x.ps : ''), style: secs.length === 1 && x1 < c.r - 0.06 ? 'left:calc(100% + 3px)' : x.i || x0 < c.l + 0.06 ? `left:calc(${at(x.a)} + 3px)` : 'right:calc(100% + 3px)' }, lyPN(x.ps) + (l.v?.length && !x.i ? ' · ' + tx('V{n}', { n: l.v.join(',') }) : ''))),
+      ...secs.map(x => h('span', { class: 'lyps' + (x.auto ? ' auto' : '') + (x.ps ? '' : ' none') + (x.ps && x.ps !== 'SATB' ? ' p' + x.ps : ''), style: secs.length === 1 && x1 < c.r - 0.06 ? 'left:calc(100% + 3px)' : x.i || x0 < c.l + 0.06 ? `left:calc(${at(x.a)} + 3px)` : 'right:calc(100% + 3px)' }, secPN(x) + (l.v?.length && !x.i ? ' · ' + tx('V{n}', { n: l.v.join(',') }) : ''))),
       ...secs.slice(1).map(x => h('span', { class: 'lydiv', style: `left:${at(x.a)}` }))));
   }
 }
@@ -265,6 +265,15 @@ function autoParts(sy: StaffSystem, k: LineOwner, l: WordLine) {
   return normParts(sy.staves.slice(prev + 1, g + 1).map((s: Staff) => ownP(s)).join('')) || all;
 }
 const lyBase = (sy: StaffSystem, k: LineOwner, l: any) => l.ps != null ? l.ps : autoParts(sy, k, l);
+// Who sings words, as part codes (Dan 2026-12-26: S1, S2 …). As on staves, vs is there only when ps, its letters (all that older
+// versions read), can't say it, and counts only while it fits ps.
+const lineCodes = (o: { ps?: Parts; vs?: string[] }): string[] => o.vs?.length && normParts(o.vs.map(c => c[0])) === normParts(o.ps || '') ? o.vs : [...(o.ps || '')];
+function setLineCodes(o: { ps?: Parts; vs?: string[] }, codes: string[]) { const l = sortParts(codes); o.ps = normParts(l.map(c => c[0])); if (l.some(c => c.length > 1)) o.vs = l; else delete o.vs; }
+// Automatic words of a divided staff (S1) are for that division.
+function autoCodes(sy: StaffSystem, k: LineOwner, ps: Parts) { const l = k === '' ? [] : staffCodes(sy.staves[k]).filter(c => ps.includes(c[0])); return l.some(c => c.length > 1) ? l : undefined; }
+// Their name on the page: S+A, S1, All.
+const secPN = (s: { ps?: Parts; vs?: string[] }) => { const l = lineCodes(s); return l.some(c => c.length > 1) ? l.map(partShort).join('+') : lyPN(s.ps || ''); };
+const autoPN = (sy: StaffSystem, k: LineOwner, l: WordLine) => { const ps = autoParts(sy, k, l); return secPN({ ps, vs: autoCodes(sy, k, ps) }); };
 // The box's ends: set by hand (x0 / x1), else hugging the detected words (Dan 2026-12-21: handles close to the
 // actual text), else the margins. lyReach: how far a point may sit and still use the line: only ends set by hand
 // limit it (a melisma often runs past the last syllable).
@@ -272,10 +281,10 @@ const LY_PAD = 0.008;
 // A held note's line after the last word, or before the first (held from the system above), is part of the box (l.ext).
 const lySpan = (l: any, c: Crop) => [l.x0 ?? (l.w?.length ? Math.max(c.l, Math.min(l.w[0][0], l.ext?.[0] ?? 1) - LY_PAD) : c.l), l.x1 ?? (l.w?.length ? Math.min(c.r, Math.max(l.w[l.w.length - 1][1], l.ext?.[1] ?? 0) + LY_PAD) : c.r)];
 const lyReach = (l: WordLine, c: Crop) => [l.x0 ?? c.l, l.x1 ?? c.r];
-// The line's sections, left to right: { i, a, b, ps, auto } (i 0 = from the start of the box; i ≥ 1 = l.sp[i - 1]).
+// The line's sections, left to right: { i, a, b, ps, vs, auto } (i 0 = from the start of the box; i ≥ 1 = l.sp[i - 1]).
 function lySecs(sy: StaffSystem, k: any, l: WordLine, c: Crop) {
-  const [a, b] = lySpan(l, c), out = [{ i: 0, a, b, ps: lyBase(sy, k, l), auto: l.ps == null }];
-  (l.sp || []).forEach((s: any, i: number) => { if (s.x <= a || s.x >= b) return; out[out.length - 1].b = s.x; out.push({ i: i + 1, a: s.x, b, ps: s.ps || '', auto: false }); });
+  const [a, b] = lySpan(l, c), ps = lyBase(sy, k, l), out = [{ i: 0, a, b, ps, vs: l.ps == null ? autoCodes(sy, k, ps) : l.vs, auto: l.ps == null }];
+  (l.sp || []).forEach((s: any, i: number) => { if (s.x <= a || s.x >= b) return; out[out.length - 1].b = s.x; out.push({ i: i + 1, a: s.x, b, ps: s.ps || '', vs: s.vs, auto: false }); });
   return out;
 }
 const lyAll = (sy: StaffSystem) => [...(sy.ly || []).map((l: WordLine, j: number) => ({ l, k: '', j })), ...sy.staves.flatMap((s: Staff, k: LineOwner) => (s.ly || []).map((l: WordLine, j: number) => ({ l, k, j })))].sort((a, b) => a.l.y - b.l.y);
@@ -294,12 +303,14 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
   if (!cur?.pt || cur.page == null || !sc || sc.kind === 'lyrics' || (mode !== 'practice' && !who)) return [];
   const sy = systemAt(sc, cur.page, cur.pt[1], cur.pt[0]); if (!sy) return [];
   const x0 = cur.pt[0], c = cropOf(sc, cur.page), mix = who ? who.mix : fullMix(), part = who ? who.part : mix ? '' : practicePart(), div = practiceDiv(part), full = sysParts(sy) || 'SATB';
-  const all = lyAll(sy), sings = (ps: Parts) => overlaps(ps || full, part || full);
+  const all = lyAll(sy), sings = (s: { ps: Parts; vs?: string[]; auto?: boolean }) => overlaps(s.ps || full, part || full) && !otherHalf(s);
+  // Words set by hand for the other half of a divided voice (S2, for a Soprano 1).
+  const otherHalf = (s: { ps: Parts; vs?: string[]; auto?: boolean }) => { if (s.auto || !part || !/^[12]$/.test(div)) return false; const l = lineCodes(s).filter(c => c[0] === part); return l.length > 0 && l.every(c => /^.[12]$/.test(c) && c[1] !== div); };
   // The section of a line sung at page x. One that starts right after a point has begun there, like a box (points sit
   // just before the note), unless only the section before it is the singer's. slack = 0: exactly at x.
   const secAt = (o: any, x: number, slack: number) => {
     const ss = lySecs(sy, o.k, o.l, c), i = ss.findIndex(s => x < s.b), s = ss[i < 0 ? ss.length - 1 : i], n = i < 0 ? null : ss[i + 1];
-    return n && n.a - x <= slack && (sings(n.ps) || !sings(s.ps)) ? n : s;
+    return n && n.a - x <= slack && (sings(n) || !sings(s)) ? n : s;
   };
   // Box o is over at x: its words have ended and box q, further right in the same row, has begun.
   const over = (o: any, q: any, x: number) => {
@@ -309,15 +320,15 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
   // The lines sung at page x: those whose box reaches it (a little slack: points sit just before the note).
   const linesAt = (x: number, slack = 0.02): any[] => {
     const here = all.filter(o => { const [a, b] = lyReach(o.l, c); return x >= a - 0.02 && x <= b + 0.01; });
-    const pt = (o: any) => secAt(o, x, slack).ps;
+    const pt = (o: any) => secAt(o, x, slack).ps, codes = (o: any) => lineCodes(secAt(o, x, slack));
     let mine: any[];
     if (mix) mine = here;   // every part's words
     else if (part) {
-      mine = here.filter(o => overlaps(pt(o), part));
+      mine = here.filter(o => { const s = secAt(o, x, slack); return overlaps(s.ps, part) && !otherHalf(s); });
       // Old layouts: words detected under one staff only were everyone's.
       if (!mine.length && all.every(o => o.l.ps == null && !o.l.sp) && new Set(all.map(o => o.k)).size === 1) mine = here;
-      // Of divisi staves, the singer's.
-      const dvOf = (o: any) => o.k === '' || !sy.staves[o.k] ? '' : staffCodes(sy.staves[o.k]).filter(c => c[0] === part && c.length > 1).map(c => c[1]).join('');
+      // Of divisi staves and words, the singer's.
+      const dvOf = (o: any) => codes(o).filter(c => c[0] === part && c.length > 1).map(c => c[1]).join('');
       if (mine.some(o => dvOf(o))) { const m = mine.filter(o => !dvOf(o) || !!div && dvOf(o).includes(div)); mine = m.length ? m : mine.filter(o => dvOf(o) === dvOf(mine[0])); }
     } else {
       const shared = here.filter(o => [...full].every(ch => pt(o).includes(ch)));
@@ -333,14 +344,14 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
     }
     // The verse: a line numbered for it, else the unnumbered lines by order (one line = every verse).
     const v = verseNow(t) + 1, places = new Map();
-    for (const o of mine) { const g = lyGap(sy, o.l) + pt(o); places.set(g, [...(places.get(g) || []), o]); }
+    for (const o of mine) { const g = lyGap(sy, o.l) + codes(o).join(''); places.set(g, [...(places.get(g) || []), o]); }
     return [...places.values()].map(ls_ => {
       const rest = ls_.filter((o: any) => !o.l.v?.length);
       return ls_.find((o: any) => o.l.v?.includes(v)) || (rest.length === 1 && ls_.length === 1 ? rest[0] : rest[v - 1 - ls_.filter((o: any) => o.l.v?.length && Math.min(...o.l.v) < v).length]);
     }).filter(Boolean);
   };
   const band = (hit: any, x: number, ahead: boolean) => {
-    const l = hit.l, at = secAt(hit, x, ahead ? 0 : 0.02), sec = sings(at.ps) ? at : { a: lySpan(l, c)[0], b: lySpan(l, c)[1] };
+    const l = hit.l, at = secAt(hit, x, ahead ? 0 : 0.02), sec = sings(at) ? at : { a: lySpan(l, c)[0], b: lySpan(l, c)[1] };
     // Generously taller than the detected line (its soft edges fade out), so tall letters and descenders sit inside.
     // The triangle points at the word the point sits over (detected words), else at the point itself.
     const near = wordAt(l.w, x), [a, b] = lySpan(l, c), part1 = l.sp?.length || l.x0 != null || l.x1 != null;
@@ -351,11 +362,11 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
     // Where the upper voice's own words sit in the middle of the words it shares, the shared ones count by any of their words.
     const shared = (o: any) => o.l.ps == null && !o.l.sp && !!splitPart(sy, o.l) && (o.l.w || []).some(([p, q]: number[]) => linesAt((p + q) / 2, 0).includes(o));
     for (const o of all) {
-      const cur = now.includes(o) ? secAt(o, x0, 0.02) : null; if (cur && !sings(cur.ps)) continue;   // lit as a whole already
+      const cur = now.includes(o) ? secAt(o, x0, 0.02) : null; if (cur && !sings(cur)) continue;   // lit as a whole already
       for (const s of lySecs(sy, o.k, o.l, c)) {
         if (cur?.i === s.i) continue;
         const mid = (s.a + s.b) / 2;
-        if (sings(s.ps) && linesAt(mid, 0).includes(o) || shared(o)) out.push(band(o, mid, true));
+        if (sings(s) && linesAt(mid, 0).includes(o) || shared(o)) out.push(band(o, mid, true));
       }
     }
     return out;
@@ -365,7 +376,7 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
   // right at the next point (same slack as above) waits for it.
   for (const o of all) lySecs(sy, o.k, o.l, c).forEach((s, i) => {
     const a = i ? s.a : lyReach(o.l, c)[0], mid = (Math.max(a, s.a) + s.b) / 2;
-    if (a - 0.02 <= x0 || a >= endX - 0.02 || !sings(s.ps)) return;
+    if (a - 0.02 <= x0 || a >= endX - 0.02 || !sings(s)) return;
     if (linesAt(mid, 0).includes(o)) out.push(band(o, mid, true));
   });
   return out;
@@ -504,16 +515,17 @@ function renderStaves() {
   if (mode === 'practice') staffEdit = ptEdit = false;
   // Let go of a box with a suggestion for where its words are: use it (it redraws).
   if (lySug && (!staffOn() || stSelEl() !== lySug.l)) { const sg = lySug; lySug = null; if (applySug(sg)) return; }
-  scoreEl.querySelectorAll('.staff, .sybar, .sybars, .sybaroff, .sybarpick, .lyline, .stjoin, .stctx, .lydraft, .stlock').forEach((e: any) => e.remove());
+  scoreEl.querySelectorAll('.staff, .sybar, .sybars, .sybaroff, .sybarpick, .barhx, .lyline, .stjoin, .stctx, .lydraft, .stlock').forEach((e: any) => e.remove());
   if (!staffOn()) { stSel = null; stDraw = false; }
   if (stSel && (!stSelEl() || (lyricsTab() && stSel.j == null))) stSel = null;
   if (!staffOn() || stSel || stDraw || !(piece.score!.systems?.[barSel?.n]?.[barSel?.si]?.bars?.length! > 1)) barSel = null;
   if (!staffOn() || staffTab !== 'bar' || stSel || stDraw || barSel || !pickedBar()) barPick = null;
+  if (!staffOn() || staffTab !== 'bar' || stSel || barSel || barPick) barless = null;
   syncPdfBar(); renderCompare(); renderRead();
   { const e = stSel && staffOn() ? stSelEl() : null; if (e) lastPick = { n: stSel.n, y: e.y + e.h / 2, t: Date.now() }; }
   if (!staffOn()) return renderBarTimes();
   const sc = piece.score, any = Object.values(sc!.systems || {}).some(l => l.length);
-  $('#hint').textContent = stDraw ? tx('Drag over the words that were missed to draw a box around them.')
+  $('#hint').textContent = stDraw ? tx('Tap the words that were missed, or drag over them to draw a box.')
     : barSel ? tx('Tap the number of a bar that should not count, such as a pickup bar. Tap it again to count it. Tap the page when done.')
     : any && staffTab === 'bar' ? tx('Tap a bar to set its section, key, meter and tempo.')
     : any && lyricsTab() ? tx('Tap a line of words for its tools, then drag it to move it. Draw adds a line that was missed.')
@@ -553,25 +565,27 @@ function renderStaves() {
         const a = { 'data-n': n, 'data-s': si, 'data-k': k, 'data-j': j }, lbl = tx('Text {n}', { n: j + 1 }) + ' · ' + (who || tx('All staves'));
         const sel = stSel && stSel.j === j && stSel.n === n && stSel.si === si && stSel.k === k;
         const [x0, x1] = lySpan(l, c), secs = lySecs(sy, k, l, c), w = Math.max(0.001, x1 - x0), at = (x: number) => ((x - x0) / w * 100).toFixed(2) + '%';
+        // The ends suggested for a new box: its side handles stand there (PDF-23).
+        const sug = sel && lySug?.l === l && lySug.w ? lySug : null;
         // Unpicked lines are thin frames only (tap one to pick it); the picked one gets its label and its handles,
         // which sit outside the box (top and bottom, apart sideways) so they don't crowd the lines next to it.
         // Each section shows who sings it (chips at its left end); the picked line's chips open its parts.
-        pg.append(h('div', { class: 'lyline' + (k === '' ? ' all' : '') + (sel ? ' sel' : '') + (secs.some(x => !x.ps) ? ' noparts' : ''), ...a, 'aria-label': sel ? null : lbl + ' · ' + secs.map(x => lyPN(x.ps)).join(' | '), style: lyBox(l, pg, x0, x1) },
+        pg.append(h('div', { class: 'lyline' + (k === '' ? ' all' : '') + (sel ? ' sel' : '') + (secs.some(x => !x.ps) ? ' noparts' : ''), ...a, 'aria-label': sel ? null : lbl + ' · ' + secs.map(secPN).join(' | '), style: lyBox(l, pg, x0, x1) },
           ...secs.filter(x => normParts(x.ps)).map(x => h('div', { class: 'lyfill', 'aria-hidden': 'true', style: `left:${at(x.a)};width:${((x.b - x.a) / w * 100).toFixed(2)}%;background:${lyStripes(x.ps)}` })),
-          ...secs.filter(x => !sel || x.i).map(x => h('button', { class: 'lyps' + (x.auto ? ' auto' : '') + (x.ps ? '' : ' none') + (x.ps && x.ps !== 'SATB' ? ' p' + x.ps : ''), type: 'button', ...a, 'data-sec': x.i, 'aria-label': tx('Sung by {parts}. Tap to change.', { parts: lyPN(x.ps) }), style: sel ? `left:${at(x.a)}` : x.i || x0 < c.l + 0.06 ? `left:calc(${at(x.a)} + 3px)` : 'right:calc(100% + 3px)' }, lyPN(x.ps) + (l.v?.length && !x.i ? ' · ' + tx('V{n}', { n: l.v.join(',') }) : ''))),
+          ...secs.filter(x => !sel || x.i).map(x => h('button', { class: 'lyps' + (x.auto ? ' auto' : '') + (x.ps ? '' : ' none') + (x.ps && x.ps !== 'SATB' ? ' p' + x.ps : ''), type: 'button', ...a, 'data-sec': x.i, 'aria-label': tx('Sung by {parts}. Tap to change.', { parts: secPN(x) }), style: sel ? `left:${at(x.a)}` : x.i || x0 < c.l + 0.06 ? `left:calc(${at(x.a)} + 3px)` : 'right:calc(100% + 3px)' }, secPN(x) + (l.v?.length && !x.i ? ' · ' + tx('V{n}', { n: l.v.join(',') }) : ''))),
           ...secs.slice(1).map(x => sel ? h('button', { type: 'button', class: 'lysplit', ...a, 'data-sp': x.i - 1, style: `left:${at(x.a)}`, 'aria-label': tx('Where the parts change: drag sideways') }) : h('span', { class: 'lydiv', style: `left:${at(x.a)}` })),
           // Split: the part whose voices are being picked.
           ...secs.filter((_, i) => sel && secs.length > 1 && lyBar?.l === l && i === Math.min(lyBar.sec, secs.length - 1)).map(x => h('div', { class: 'lysec', 'aria-hidden': 'true', style: `left:${at(x.a)};width:${((x.b - x.a) / w * 100).toFixed(2)}%` })),
-          sel && lySug?.l === l && lySug.w ? h('div', { class: 'lysug', 'aria-hidden': 'true', style: `left:${at(lySug.a)};width:${((lySug.b - lySug.a) / w * 100).toFixed(2)}%` }) : null,
+          sug ? h('div', { class: 'lysug', 'aria-hidden': 'true', style: `left:${at(sug.a)};width:${((sug.b - sug.a) / w * 100).toFixed(2)}%` }) : null,
           // The picked line's label: outside, left of the words (or above, see placeLySel), with who sings it. Tap = pick
           // the voices, drag = move the box, like a drag on the box itself.
           sel ? h('button', { type: 'button', class: 'lylbl' + (secs[0].auto ? ' auto' : '') + (secs[0].ps ? '' : ' none') + (secs[0].ps && secs[0].ps !== 'SATB' ? ' p' + secs[0].ps : ''), ...a,
-            'aria-label': tx('Line of text {n} ({who}), sung by {parts}. Tap to change who sings it, drag to move it.', { n: j + 1, who: who || tx('Whole system'), parts: lyPN(secs[0].ps) }) },
-            tx('Text {n}', { n: j + 1 }) + ' · ' + lyPN(secs[0].ps) + (l.v?.length ? ' · ' + tx('V{n}', { n: l.v.join(',') }) : '')) : null,
+            'aria-label': tx('Line of text {n} ({who}), sung by {parts}. Tap to change who sings it, drag to move it.', { n: j + 1, who: who || tx('Whole system'), parts: secPN(secs[0]) }) },
+            tx('Text {n}', { n: j + 1 }) + ' · ' + secPN(secs[0]) + (l.v?.length ? ' · ' + tx('V{n}', { n: l.v.join(',') }) : '')) : null,
           sel ? h('button', { type: 'button', class: 'lygrip top', ...a, 'aria-label': tx('Top of line of text {n}', { n: j + 1 }) }) : null,
           sel ? h('button', { type: 'button', class: 'lygrip', ...a, 'aria-label': tx('Height of line of text {n}', { n: j + 1 }) }) : null,
-          sel ? h('button', { type: 'button', class: 'lygrip side l', ...a, 'aria-label': tx('Left end of line of text {n}', { n: j + 1 }) }) : null,
-          sel ? h('button', { type: 'button', class: 'lygrip side r', ...a, 'aria-label': tx('Right end of line of text {n}', { n: j + 1 }) }) : null));
+          sel ? h('button', { type: 'button', class: 'lygrip side l', ...a, style: sug ? `left:calc(${at(sug.a)} - 20px)` : null, 'aria-label': tx('Left end of line of text {n}', { n: j + 1 }) }) : null,
+          sel ? h('button', { type: 'button', class: 'lygrip side r', ...a, style: sug ? `right:calc(100% - ${at(sug.b)} - 20px)` : null, 'aria-label': tx('Right end of line of text {n}', { n: j + 1 }) }) : null));
       };
       (sy.ly || []).forEach((l, j) => lyEl(l, '', j, ''));
       st.forEach((s, k) => (s.ly || []).forEach((l, j) => lyEl(l, k, j, s.p ? staffVoices(s) : kindName(staffKind(s)))));
@@ -643,7 +657,7 @@ function renderStCtx() {
   ] : [
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Previous line of text'), title: tx('Previous line of text'), disabled: !lyStep(-1, true), onclick: (e: UiEvent) => { e.stopPropagation(); lyStep(-1); } }, '‹'),
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Next line of text'), title: tx('Next line of text'), disabled: !lyStep(1, true), onclick: (e: UiEvent) => { e.stopPropagation(); lyStep(1); } }, '›'),
-    b(tx('Sung by: {parts}', { parts: lySecs(piece.score!.systems![n][si], k, el, c).map(x => lyPN(x.ps)).join(' | ') }), () => partsBar(n, si, k, j)),
+    b(tx('Sung by: {parts}', { parts: lySecs(piece.score!.systems![n][si], k, el, c).map(secPN).join(' | ') }), () => partsBar(n, si, k, j)),
     b(tx('Split'), () => splitHere(n, si, k, j)),
     // Of several splits, the one nearest to where the box was tapped.
     splits.length ? b(tx('Remove split'), () => lyUnsplit(n, si, k, j, splits.reduce((m, x) => Math.abs(x.a - (stSel.tx ?? 0)) < Math.abs(m.a - (stSel.tx ?? 0)) ? x : m).i)) : null,
@@ -685,13 +699,15 @@ function placeStCtx(bar: HTMLElement, pg: HTMLElement, n: number, top: number, b
    words, which also feed the lyric triangle); dragging an end by hand first drops the suggestion. */
 let lySug: any = null;   // { l: the line, w: words [[left, right]] page fractions, a, b: suggested ends }
 async function suggestWords() {
-  const sel = stSel, l = sel?.j != null ? stSelEl() : null; if (!l || !isPages()) return;
+  const sel = stSel, l = sel?.j != null ? stSelEl() as WordLine | null : null; if (!l || !isPages()) return;
   lySug = { l };
   let w = null; try { w = await boxWords(sel.n, l); } catch {}
   if (lySug?.l !== l) return;
   if (!w?.length || stSelEl() !== l) { lySug = null; return; }
   const [ra, rb] = lyReach(l, cropOf(piece.score, sel.n));
-  lySug = { l, w, a: r3(Math.max(ra, w[0][0] - LY_PAD)), b: r3(Math.min(rb, w[w.length - 1][1] + LY_PAD)) };
+  // An end that sits on a barline was put there: it stays.
+  const bars = lySnapOn() && piece.score!.systems?.[sel.n]?.[sel.si]?.bars || [], on = (x: number | undefined) => x != null && bars.some(v => Math.abs(v - x) < 0.0015);
+  lySug = { l, w, a: on(l.x0) ? l.x0 : r3(Math.max(ra, w[0][0] - LY_PAD)), b: on(l.x1) ? l.x1 : r3(Math.min(rb, w[w.length - 1][1] + LY_PAD)) };
   renderStaves();
   toast(tx('Dashed: where the words seem to start and end. Used when you let go of the box; drag an end to set it yourself.'), 4500);
 }
@@ -703,14 +719,20 @@ function applySug(sg: any) {
   }
   return false;
 }
-// The words inside a text box: rows of the box with the most ink are the letters; in their middle, ink columns joined
-// over small gaps are words (as Detect reads them). Columns inked all the way down (barlines, stems) don't count.
-async function boxWords(n: number, l: WordLine) {
+// The page in grey as Detect reads it, with g.straight: the same page straightened. X0, X1: its margins in pixels.
+async function straightGray(n: number) {
   const c = cropOf(piece.score, n), pk = piece.id + ':' + n + ':' + c.l + ':' + c.r;
   const g = grayKeep?.k === pk ? grayKeep.g : await pageGray(n); if (!g) return null;
   grayKeep = { k: pk, g };
   const X0 = Math.round(c.l * g.w), X1 = Math.round(c.r * g.w);
   if (!g.straight) g.straight = straighten(g, X0, X1);
+  return { g, c, X0, X1 };
+}
+// The words inside a text box: rows of the box with the most ink are the letters; in their middle, ink columns joined
+// over small gaps are words (as Detect reads them). Columns inked all the way down (barlines, stems) don't count.
+async function boxWords(n: number, l: WordLine) {
+  const r = await straightGray(n); if (!r) return null;
+  const { g, c, X0, X1 } = r;
   // The straightened page is level where the page's middle is; the box is level where l.sk says. A system can lean
   // more or less than its page: then the page is straightened for this box.
   const cx = (X0 + X1) / 2, own = Array.isArray(l.sk) ? l.sk[1] * g.h / g.w : 0, near = !own || Math.abs(own - (g.straight.t || 0)) < 0.001, t = near ? g.straight.t || 0 : own;
@@ -762,7 +784,7 @@ function lyStep(d: number, test?: boolean) {
 }
 // The new line takes the parts, splits and width of the one above (the next verse of the same words, usually).
 const addLineBelow = (n: number, si: number, k: LineOwner, j: number) => { addBelow(n, si, k, j); suggestWords(); };
-const addBelow = (n: number, si: number, k: LineOwner, j: number) => editStaff(n, si, (st: Staff[], s2: any) => { const list = k === '' ? s2.ly : st[k]?.ly, l = list?.[j]; if (!l) return; list.splice(j + 1, 0, { y: r3(Math.min(0.995 - l.h, l.y + l.h + 0.002)), h: l.h, hand: 1, ...(l.sk && { sk: l.sk }), ...(l.ps != null && { ps: l.ps }), ...(l.sp && { sp: l.sp.map((x: any) => ({ ...x })) }), ...(l.x0 != null && { x0: l.x0 }), ...(l.x1 != null && { x1: l.x1 }) }); stSel = { n, si, k, j: j + 1 }; });
+const addBelow = (n: number, si: number, k: LineOwner, j: number) => editStaff(n, si, (st: Staff[], s2: any) => { const list = k === '' ? s2.ly : st[k]?.ly, l = list?.[j]; if (!l) return; list.splice(j + 1, 0, { y: r3(Math.min(0.995 - l.h, l.y + l.h + 0.002)), h: l.h, hand: 1, ...(l.sk && { sk: l.sk }), ...(l.ps != null && { ps: l.ps }), ...(l.vs && { vs: [...l.vs] }), ...(l.sp && { sp: l.sp.map((x: any) => ({ ...x })) }), ...(l.x0 != null && { x0: l.x0 }), ...(l.x1 != null && { x1: l.x1 }) }); stSel = { n, si, k, j: j + 1 }; });
 // Split a line where the parts change; the new section starts with the same parts. Returns which one it is (0 = not split).
 function lySplit(n: number, si: number, k: LineOwner, j: number) {
   const c = cropOf(piece.score, n), sy = piece.score!.systems?.[n]?.[si], [, l] = lyLine(n, si, k, j); if (!sy || !l) return 0;
@@ -770,7 +792,7 @@ function lySplit(n: number, si: number, k: LineOwner, j: number) {
   // Where the box was tapped (Dan 2026-12-21), else the middle of its widest section.
   const w = at || secs.reduce((m, x) => x.b - x.a > m.b - m.a ? x : m, secs[0]);
   if (w.b - w.a < 0.04) { toast(tx('This box is too narrow to split.')); return 0; }
-  const nw = { x: at ? r3(tx0) : r3((w.a + w.b) / 2), ps: w.ps };
+  const nw = { x: at ? r3(tx0) : r3((w.a + w.b) / 2), ps: w.ps, ...(w.vs && { vs: [...w.vs] }) };
   editStaff(n, si, () => { l.sp = [...(l.sp || []), nw].sort((a, b) => a.x - b.x); });
   toast(tx('Line split. Pick who sings the right part; drag the handle to where the parts change.'), 4500);
   return l.sp!.indexOf(nw) + 1;
@@ -781,15 +803,17 @@ function splitHere(n: number, si: number, k: LineOwner, j: number) { const sec =
 function lyUnsplit(n: number, si: number, k: LineOwner, j: number, i: number) {
   editStaff(n, si, () => { const l = lyLine(n, si, k, j)[1]; if (!l?.sp) return; l.sp.splice(i - 1, 1); if (!l.sp.length) delete l.sp; });
 }
-// Who sings a section of a line: ps, or null = automatic (only the first section).
-function setLyParts(n: number, si: number, k: LineOwner, j: number, sec: number, ps: string | null) {
+// Who sings a section of a line: its part codes, or null = automatic (only the first section).
+function setLyParts(n: number, si: number, k: LineOwner, j: number, sec: number, v: string | string[] | null) {
+  const codes = v == null ? null : [...v];
   let msg = '';
   editStaff(n, si, (st: Staff[], sy: StaffSystem) => {
     const [, l] = lyLine(n, si, k, j); if (!l) return;
     const c = cropOf(piece.score, n), was = sec === 0 && !l.sp ? lyBase(sy, k, l) : null;
-    if (sec === 0) { if (ps == null) delete l.ps; else l.ps = ps; }
-    else if (l.sp?.[sec - 1]) l.sp[sec - 1].ps = ps || '';
-    const took = was != null && ps ? lyTakeVoices(sy, l, was, ps, c) : '';
+    if (sec === 0) { if (!codes) { delete l.ps; delete l.vs; } else setLineCodes(l, codes); }
+    else if (l.sp?.[sec - 1]) setLineCodes(l.sp[sec - 1], codes || []);
+    // Half of a voice takes nothing away: the other half may still sing the other line.
+    const took = was != null && l.ps && !l.vs ? lyTakeVoices(sy, l, was, l.ps, c) : '';
     msg = [lyBandFit(sy, k, l), took].filter(Boolean).join(' ');
   });
   if (msg) toast(msg, 4000);
@@ -809,7 +833,7 @@ function lyTakeVoices(sy: StaffSystem, l: WordLine, was: any[], now: string, c: 
     if (group(x).length > 1 && !verses(x).some((v: any) => mine.includes(v))) continue;
     const cur = lyBase(sy, o.k, x); if (!cur || !add.some(v => cur.includes(v))) continue;
     const left = normParts([...cur].filter(v => !add.includes(v)).join('')); if (!left) continue;
-    x.ps = left; out.push([cur, left]);
+    setLineCodes(x, lineCodes(lySecs(sy, o.k, x, c)[0]).filter(v => left.includes(v[0]))); out.push([cur, left]);
   }
   return out.map(([f, t]) => tx('The line for {from} below or above is now for {to}.', { from: lyPN(f), to: lyPN(t) })).join(' ');
 }
@@ -853,12 +877,14 @@ function insertStaff(st: Staff[], k: number) {
   st.splice(k, 0, { c: staffKind(nb) === 'pf' ? 'tr' : staffKind(nb), p: '', y: r3(y), h: hh });
 }
 // Every change to the layout goes through here: one undo step, saved, redrawn. fn gets the systems by page.
-function editSystems(fn: any) {
+// more: what else the undo step has to know, worked out after the change.
+function editSystems(fn: any, more?: () => object) {
   const sc = piece.score;
   pointsRedo = []; pointsUndo.push(JSON.stringify({ pts: points(), sel: selPoint, sys: sc!.systems || null })); if (pointsUndo.length > 100) pointsUndo.shift();
   const all: any = sc!.systems || {}, before = Object.fromEntries(Object.entries(all).map(([k, v]) => [k, JSON.stringify(v)]));
   const geo = (sy: any) => sy.staves.map((s: Staff) => s.y + ':' + s.h).join(), was = new Map(Object.values(all).flat().map((sy: any) => [sy, geo(sy)]));
   fn(all);
+  if (more) pointsUndo.push(JSON.stringify({ ...JSON.parse(pointsUndo.pop()!), ...more() }));
   // A staff moved or resized: lines of text sort themselves again (same undo step), see lyResort.
   let moved = 0;
   for (const sy of Object.values(all).flat()) if (was.has(sy) && was.get(sy) !== geo(sy)) moved += lyResort(sy);
@@ -948,8 +974,9 @@ let lyHx: any = null;
 scoreEl.addEventListener('pointerdown', (e: UiEvent) => {
   const b = e.target.closest<HTMLElement>('.lygrip.side, .lysplit'); if (!b || !staffOn() || e.button > 0) return;
   const [n, si, k, j] = lyIdx(b), [, l] = lyLine(n, si, k, j); if (!l) return;
-  const pg = b.closest<HTMLElement>('.page'), c = cropOf(piece.score, n), [a, z] = lySpan(l, c);
-  lyHx = { b, box: b.closest<HTMLElement>('.lyline'), pg, n, si, k, j, c, a, z, x0: e.clientX, id: e.pointerId, moved: false,
+  // With ends suggested, a drag starts from those: the other end takes its own.
+  const pg = b.closest<HTMLElement>('.page'), c = cropOf(piece.score, n), sug = b.classList.contains('side') && lySug?.l === l && lySug.w ? lySug : null, [a, z] = sug ? [sug.a, sug.b] : lySpan(l, c);
+  lyHx = { sug, sy: piece.score!.systems![n][si], b, box: b.closest<HTMLElement>('.lyline'), pg, n, si, k, j, c, a, z, x0: e.clientX, id: e.pointerId, moved: false,
     what: b.classList.contains('l') ? 'l' : b.classList.contains('r') ? 'r' : +(b as HTMLElement).dataset.sp!, sp: (l.sp || []).map((x) => ({ ...x })) };
   e.preventDefault(); e.stopPropagation();
   try { b.setPointerCapture(e.pointerId); } catch {}
@@ -957,8 +984,9 @@ scoreEl.addEventListener('pointerdown', (e: UiEvent) => {
 scoreEl.addEventListener('pointermove', (e: UiEvent) => {
   const d = lyHx; if (!d || e.pointerId !== d.id) return;
   if (!d.moved && Math.abs(e.clientX - d.x0) < 4) return;
+  if (!d.moved) { main.classList.toggle('lysnapping', lySnapOn()); if (d.sug) { d.box.querySelector('.lysug')?.remove(); d.box.querySelectorAll('.lygrip.side').forEach((g: HTMLElement) => g.removeAttribute('style')); } }
   d.moved = true; e.preventDefault(); e.stopPropagation();
-  const r = d.pg.getBoundingClientRect(), x = r3(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)));
+  const r = d.pg.getBoundingClientRect(), x = r3(snapBar(d.sy, Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), r.width));
   const xs = d.sp.map((s: any) => s.x).filter((v: number) => v > d.a && v < d.z);
   if (d.what === 'l') d.a = Math.min(x, (xs[0] ?? d.z) - 0.02);
   else if (d.what === 'r') d.z = Math.max(x, (xs[xs.length - 1] ?? d.a) + 0.02);
@@ -969,11 +997,12 @@ scoreEl.addEventListener('pointermove', (e: UiEvent) => {
 }, true);
 const lyHxDrop = (e: UiEvent) => {
   const d = lyHx; if (!d || e.pointerId !== d.id) return;
-  lyHx = null; ptDragEnd = Date.now(); e.stopPropagation();
+  lyHx = null; main.classList.remove('lysnapping'); ptDragEnd = Date.now(); e.stopPropagation();
   if (!d.moved) return;
   if ((d.what === 'l' || d.what === 'r') && lySug?.l === lyLine(d.n, d.si, d.k, d.j)[1]) lySug = null;   // ends set by hand: no suggestion
   editStaff(d.n, d.si, () => {
     const [, l] = lyLine(d.n, d.si, d.k, d.j); if (!l) return;
+    if (d.sug) { l.w = d.sug.w; delete l.ext; if (l.x0 != null) l.x0 = d.sug.a; if (l.x1 != null) l.x1 = d.sug.b; }
     // Only the dragged end is set. Back at a margin = no limit on that side (kept as the margin when the box would
     // otherwise hug the detected words).
     if (d.what === 'l') { if (Math.abs(d.a - d.c.l) < 0.006 && !l.w?.length) delete l.x0; else l.x0 = r3(Math.abs(d.a - d.c.l) < 0.006 ? d.c.l : d.a); }
@@ -1084,13 +1113,14 @@ scoreEl.addEventListener('pointermove', (e: UiEvent) => {
   d.y1 = y; d.x1 = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
   // Narrower than most of the width: the box covers only that stretch (words for some voices later in the system).
   const [xa, xb] = lyDrawX(d, c);
+  main.classList.toggle('lysnapping', lySnapOn());
   Object.assign(d.el.style, { left: xa * 100 + '%', right: (1 - xb) * 100 + '%', top: Math.min(d.y0, y) * 100 + '%', height: Math.abs(y - d.y0) * 100 + '%' });
 });
 const lyDrawDrop = (e: UiEvent) => {
   const d = lyDraw; if (!d || e.pointerId !== d.id) return;
-  lyDraw = null; d.el?.remove();
-  // In draw mode a tap without a drag puts the mode away again.
-  if (!d.el && d.armed && e.type === 'pointerup') { stDraw = false; drawEnd = Date.now(); renderStaves(); return; }
+  lyDraw = null; d.el?.remove(); main.classList.remove('lysnapping');
+  // In draw mode a tap without a drag adds a box of the usual size (PDF-26).
+  if (!d.el && d.armed && e.type === 'pointerup') { drawEnd = Date.now(); addTappedLine(d.n, d.x0, d.y0); return; }
   if (!d.el || e.type === 'pointercancel') return;
   drawEnd = Date.now();
   const y = r3(Math.min(d.y0, d.y1)), hh = r3(Math.abs(d.y1 - d.y0));
@@ -1098,11 +1128,37 @@ const lyDrawDrop = (e: UiEvent) => {
 };
 function lyDrawX(d: any, c: Crop) {
   const a = Math.max(c.l, Math.min(d.x0, d.x1 ?? d.x0)), b = Math.min(c.r, Math.max(d.x0, d.x1 ?? d.x0));
-  return b - a < (c.r - c.l) * 0.8 && b - a > 0.03 ? [r3(a), r3(b)] : [c.l, c.r];
+  if (b - a >= (c.r - c.l) * 0.8 || b - a <= 0.03) return [c.l, c.r];
+  const sy = systemAt(piece.score, d.n, (d.y0 + (d.y1 ?? d.y0)) / 2, (a + b) / 2), w = d.pg.offsetWidth, [p, q] = [snapBar(sy, a, w), snapBar(sy, b, w)];
+  return q - p > 0.03 ? [r3(p), r3(q)] : [r3(a), r3(b)];
+}
+/* Snap (Lyrics tab, on by default; PDF-23, Dan 2026-12-26): an end of a text box, drawn or dragged close to a barline or to where the
+   system starts or ends, goes right there. */
+const lySnapOn = () => !!ls.get('lySnap'), SNAP_PX = 16;
+function snapBar(sy: StaffSystem | null | undefined, x: number, width: number) {
+  if (!lySnapOn() || !(sy?.bars?.length! > 1)) return x;
+  const b = sy!.bars!.reduce((m, v) => Math.abs(v - x) < Math.abs(m - x) ? v : m);
+  return Math.abs(b - x) * width <= SNAP_PX ? b : x;
+}
+$('#lySnapBtn').onclick = () => { ls.set('lySnap', !lySnapOn()); updatePointCtx(); toast(lySnapOn() ? tx('The ends of text boxes snap to the barlines.') : tx('Text boxes no longer snap to the barlines.')); };
+// Draw, then a tap: a box where it was tapped, as high as the others of the system, else of the page, else of the song. It reaches
+// to the boxes beside it; suggestWords then finds where its words are. A tap on a box picks that one.
+function addTappedLine(n: number, x: number, y: number) {
+  const sc = piece.score, sy = systemAt(sc, n, y, x), c = cropOf(sc, n);
+  if (!sy) return addDrawnLine(n, y, 0.012, [c.l, c.r]);   // says that there are no staves
+  const at = (o: { l: WordLine }) => o.l.y + lyRise(o.l, x), all = lyAll(sy);
+  const hit = all.find(o => { const [a, b] = lySpan(o.l, c); return y >= at(o) && y <= at(o) + o.l.h && x >= a && x <= b; });
+  if (hit) { stDraw = false; stSel = { n, si: pageSystems(sc, n).indexOf(sy), k: hit.k, j: hit.j, tx: r3(x) }; return renderStaves(); }
+  const usual = [[sy], pageSystems(sc, n), Object.values(sc!.systems || {}).flat()].map(l => l.flatMap(s => lyAll(s)).map(o => o.l.h).sort((a, b) => a - b)).find(l => l.length);
+  const [t, b] = staffLines(sy.staves[0]), hh = usual ? usual[usual.length >> 1] : r3(Math.max(0.008, (b - t) * 0.55));
+  let l = c.l, r = c.r;
+  for (const o of all) { if (Math.abs(at(o) + o.l.h / 2 - y) > hh * 0.7) continue; const [p, q] = lySpan(o.l, c); if (q <= x) l = Math.max(l, q + 0.004); if (p >= x) r = Math.min(r, p - 0.004); }
+  addDrawnLine(n, r3(Math.min(0.995 - hh, Math.max(0, y - hh / 2))), hh, [l, r], x);
 }
 scoreEl.addEventListener('pointerup', lyDrawDrop); scoreEl.addEventListener('pointercancel', lyDrawDrop);
-function addDrawnLine(n: number, y: number, hh: number, xs: any[]) {
-  const at = (xs[0] + xs[1]) / 2, sy = systemAt(piece.score, n, y + hh / 2, at);
+// at: the page x where y is meant (a tilted scan), else the middle of the box.
+function addDrawnLine(n: number, y: number, hh: number, xs: number[], at = (xs[0] + xs[1]) / 2) {
+  const sy = systemAt(piece.score, n, y + hh / 2, at);
   if (!sy) { toast(tx('No staves near this line. Detect or add staves first, then draw the box.'), 4000); return; }
   const si = pageSystems(piece.score, n).indexOf(sy), st = sy.staves;
   // On a tilted scan the box takes the system's tilt: its middle stays where it was drawn.
@@ -1239,12 +1295,14 @@ function usedMixes() {
 }
 function partsBarItems(sy: StaffSystem, el: any, c: Crop) {
   const { n, si, k, j } = stSel, secs = lySecs(sy, k, el, c), S = secs[Math.min(lyBar.sec, secs.length - 1)], cur = S.auto ? null : S.ps || '';
-  const now = S.ps || '', pick: VoicePick = { value: now === 'SATB' && !lyBar.more ? [] : [...now], all: tx('All'), mixes: usedMixes(), onChange: () => {} }; pick.more = lyBar.more ?? (now !== 'SATB' && needsMore(pick));
+  const now = S.ps || '', half = lineCodes(S).some(v => v.length > 1), everyone = now === 'SATB' && !half, pick: VoicePick = { value: everyone && !lyBar.more ? [] : [...lineCodes(S)], all: tx('All'), mixes: usedMixes(), onChange: () => {} }; pick.more = lyBar.more ?? (!everyone && needsMore(pick));
   // Dan: once a voice is picked, everything open for the box closes (the box is let go too).
   const close = () => { lyBar = null; stSel = null; };
   const tg = (label: string, on: boolean, fn: () => void, aria?: string) => h('button', { type: 'button', class: 'btn tog', 'aria-pressed': String(!!on), ...(aria && { 'aria-label': aria, title: aria }), onclick: (e: UiEvent) => { e.stopPropagation(); fn(); } }, label);
-  const all = voiceChoices(pick, (v, done) => { if (done) close(); setLyParts(n, si, k, j, S.i, v.length ? normParts(v) : done ? 'SATB' : ''); }); const bar = (row2: boolean) => all.filter(x => !!x.row2 === row2).map(x => tg(x.label, x.k ? x.on : now === 'SATB' && !pick.more, x.pick, x.name));
-  // Two rows, so nothing has to be scrolled into view (Dan 2026-12-23): All and single voices on top, combinations below.
+  const set = (v: string[], done: boolean) => { if (done) close(); setLyParts(n, si, k, j, S.i, v.length ? v : done ? 'SATB' : ''); }, all = voiceChoices(pick, set);
+  // S1, S2, A1 … in one tap (Dan 2026-12-26); third voices, mezzo and baritone are in the line's settings.
+  const halves = [...'SATB'].flatMap(b => divChoices(pick, b, v => set(v, !pick.more)).filter(x => /[12]$/.test(x.k)).map(x => tg(b + x.label, x.on, x.pick, x.name))); const bar = (row2: boolean) => all.filter(x => !!x.row2 === row2).map(x => tg(x.label, x.k ? x.on && (x.k.length > 1 || pick.value.includes(x.k)) : everyone && !pick.more, x.pick, x.name));
+  // Rows, so nothing has to be scrolled into view (Dan 2026-12-23): All and single voices on top, then their halves, combinations below.
   const row = (...l: any[]) => h('div', { class: 'lyrow' }, ...l.filter(Boolean));
   return [row(
     secs.length > 1 ? h('span', { class: 'small muted lysecname', style: 'align-self:center;padding:0 4px' }, S.i ? tx('After split {n}', { n: S.i }) : tx('Start')) : null,
@@ -1252,8 +1310,9 @@ function partsBarItems(sy: StaffSystem, el: any, c: Crop) {
     ...bar(false),
     tg('+', pick.more!, () => { lyBar.more = !pick.more; renderStaves(); }, tx('Pick several voices')),
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Done'), title: tx('Done'), onclick: (e: UiEvent) => { e.stopPropagation(); close(); renderStaves(); } }, '✓')),
+  row(...halves),
   row(
-    S.i === 0 ? tg(tx('Auto'), cur == null, () => { close(); setLyParts(n, si, k, j, 0, null); }, k === '' ? tx('Automatic: {parts}', { parts: lyPN(autoParts(sy, k, el)) }) : tx('Like its staff: {parts}', { parts: lyPN(autoParts(sy, k, el)) })) : null,
+    S.i === 0 ? tg(tx('Auto'), cur == null, () => { close(); setLyParts(n, si, k, j, 0, null); }, k === '' ? tx('Automatic: {parts}', { parts: autoPN(sy, k, el) }) : tx('Like its staff: {parts}', { parts: autoPN(sy, k, el) })) : null,
     ...bar(true),
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('All settings of this line'), title: tx('All settings of this line'), onclick: (e: UiEvent) => { e.stopPropagation(); close(); lyricLineSheet(n, si, k, j, S.i); } }, '⋯'),
     S.i ? h('button', { type: 'button', class: 'btn', onclick: (e: UiEvent) => { e.stopPropagation(); lyBar = null; lyUnsplit(n, si, k, j, S.i); } }, tx('Remove split')) : null)];

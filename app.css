@@ -272,6 +272,10 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .sybars.open { z-index: 5; min-width: 26px; min-height: 26px; font-size: .8rem; font-weight: 700; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
 .sybars.open::before { inset: -6px 0; }
 .sybars.open.off { background: #555; color: #fff; }
+/* The picked bar's two barlines: drag to move them. */
+.barhx { position: absolute; z-index: 5; width: 28px; margin-left: -14px; padding: 0; border: 0; background: transparent; cursor: ew-resize; touch-action: none; }
+.barhx::before { content: ''; position: absolute; left: 12.5px; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: var(--accent); }
+.barhx::after { content: ''; position: absolute; left: 7px; top: 50%; width: 14px; height: 14px; margin-top: -7px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #fff; background: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.4); }
 .sybarpick { position: absolute; z-index: 1; pointer-events: none; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 4px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .field #barTempo { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 10px; padding: 10px 12px; font: inherit; }
 .segctl.notes { align-self: flex-start; } .segctl.notes button { min-width: 48px; font-size: 1.05rem; }
@@ -401,6 +405,9 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .stctx .btn.tog { min-width: 34px; padding: 4px 8px; }
 .stctx .btn.tog[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .lydraft { position: absolute; z-index: 4; pointer-events: none; box-sizing: border-box; border: 2px dashed var(--accent); border-radius: 3px; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+/* The handles the box will have. */
+.lydraft::before, .lydraft::after { content: ''; position: absolute; top: 50%; width: 12px; height: 12px; margin-top: -6px; box-sizing: border-box; border: 1.5px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.lydraft::before { left: -7px; } .lydraft::after { right: -7px; }
 .stdraw .page { touch-action: none; cursor: crosshair; }
 .stdraw .staff::before, .stdraw .lyline { cursor: crosshair; }
 /* Points stay out of the way while staves are edited. */
@@ -408,6 +415,8 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 /* Edit › Lyrics: the staves are only a faint guide; just the lines of words can be picked. */
 .lyronly .staff::before { pointer-events: none; }
 .lyronly :is(.stlbl, .stgrip, .stjoin, .sybar, .sybars, .sybaroff, .stlock) { display: none; }
+/* While a box is drawn or its ends are dragged with Snap on: the barlines its ends go to. */
+.lyronly.lysnapping .sybar { display: block; }
 /* Systems › Show: labels switched off; a picked staff or line keeps its own. */
 .sthide-clef .staff:not(.sel) .stlbl, .sthide-lyr .lyline:not(.sel) :is(.lylbl, .lyps), .sthide-bars .sybars:not(.open) { display: none; }
 /* Show › Staff highlights off: a picked staff still shows its box, and a tap still picks one. */

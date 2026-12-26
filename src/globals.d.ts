@@ -59,7 +59,9 @@ interface WordLine {
   /** Ends set by hand; absent = around the words. */
   x0?: number; x1?: number;
   /** Who sings it; absent = by its place. sp: from x on, other voices. */
-  ps?: Parts; sp?: { x: number; ps?: Parts }[];
+  ps?: Parts; sp?: { x: number; ps?: Parts; vs?: string[] }[];
+  /** The part codes (S1, A2 …), when ps, which has their letters, can't say it all; see lineCodes. */
+  vs?: string[];
   /** The verses it holds, and whether its staff was picked by hand. */
   v?: number[]; own?: boolean | number;
   /** 1 = the box was drawn or added by hand: detecting again keeps it. */
@@ -76,6 +78,8 @@ interface StaffSystem {
   staves: Staff[]; ly?: WordLine[];
   /** The left edge and the end of each bar; nc: indexes of bars that don't count. */
   bars?: number[]; nc?: number[];
+  /** Barlines set (add) and taken away (del) by hand, page x: detecting again keeps them so. */
+  be?: { add: number[]; del: number[] };
   /** Bars where a section, key, meter or tempo starts. */
   mt?: BarMark[];
 }

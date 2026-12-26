@@ -45,7 +45,7 @@ async function readLyrics(n: number): Promise<ReadPage> {
       ws.forEach(w => free.delete(w)); read.push(...ws);
       const { toks, lead } = readTokens(ws, V.dashes); let verse = o.l.v?.[0] || 0;
       const no = toks[0].s.match(/^(\d{1,2})[.):]?$/); if (no && toks.length > 1) { verse = +no[1]; toks.shift(); }
-      rows.push({ parts: sec.ps, verse, lead, toks, gap: lyGap(sy, o.l), y: ws[0].y, size: ws[0].size, box: { l: Math.min(...ws.map(w => w.l)), r: Math.max(...ws.map(w => w.r)), t: Math.min(...ws.map(w => w.t)), b: Math.max(...ws.map(w => w.b)) } });
+      rows.push({ parts: partCodes(sec), verse, lead, toks, gap: lyGap(sy, o.l), y: ws[0].y, size: ws[0].size, box: { l: Math.min(...ws.map(w => w.l)), r: Math.max(...ws.map(w => w.r)), t: Math.min(...ws.map(w => w.t)), b: Math.max(...ws.map(w => w.b)) } });
     }
     // Lines close under each other for the same voices are verses, in order, unless their numbers are printed. Further
     // apart they are words of other voices (above the staff below), which have no number.
@@ -66,6 +66,9 @@ async function readLyrics(n: number): Promise<ReadPage> {
   }
   return { W, H, systems, words: read.length, picture: V.picture };
 }
+// Voices as a key: letters, or part codes when some are divided ("S1 A").
+const partCodes = (s: { ps: Parts; vs?: string[] }) => { const l = lineCodes(s); return l.some(c => c.length > 1) ? l.join(' ') : s.ps; };
+const partsPN = (p: string) => /[^SATB]/.test(p) ? p.split(' ').map(partShort).join('+') : lyPN(p);
 // Several systems as one text per voice and verse: one line per system; a word split between two systems stays with the first.
 function readGroups(systems: ReadSystem[]) {
   const out = new Map<string, { parts: Parts; verse: number; lines: string[]; open: number; at: number }>();
@@ -111,7 +114,7 @@ async function renderRead() {
   const left = shown.flatMap(s => s.left);
   out.replaceChildren(h('div', { class: 'small muted' }, title),
     ...(none ? [h('p', {}, none)] : [
-      ...readGroups(shown).map(g => line(lyPN(g.parts) + (g.verse ? ' · ' + g.verse : ''), g.lines)),
+      ...readGroups(shown).map(g => line(partsPN(g.parts) + (g.verse ? ' · ' + g.verse : ''), g.lines)),
       ...(!shown.some(s => s.rows.length) ? [h('p', {}, tx('No lyrics in this system.'))] : []),
       ...(left.length ? [line(tx('Left out'), left, 'left')] : [])]));
   // On the page: the lines read, and a frame to tap for each system.

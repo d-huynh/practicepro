@@ -222,21 +222,22 @@ function pickedBar() {
 function pickBar(n: number, si: number, i: number) { staffTab = 'bar'; stSel = barSel = null; stDraw = false; barPick = { n, si, i }; renderStaves(); }
 // A tap on the page in the Bar tab: the bar there; next to the bars, or on the picked one: nothing picked.
 function tapBar(e: UiEvent) {
-  const pg = e.target.closest<HTMLElement>('.page'), was = barPick; barPick = stSel = null;
+  const pg = e.target.closest<HTMLElement>('.page'), was = barPick; barPick = stSel = barless = null;
   if (pg && recBars()) return tapRecBar(pg, e);
   if (pg) {
     const r = pg.getBoundingClientRect(), n = +pg.dataset.p!, x = (e.clientX - r.left) / r.width, sy = systemAt(piece.score, n, (e.clientY - r.top) / r.height, x), b = sy?.bars || [];
     const i = b.findIndex((v, j) => j + 1 < b.length && x >= v && x < b[j + 1]), si = pageSystems(piece.score, n).indexOf(sy!);
     if (i >= 0 && !(was && was.n === n && was.si === si && was.i === i)) return pickBar(n, si, i);
+    if (sy && b.length < 2) barless = { n, si };
   }
   renderStaves();
 }
 const barSigns = (sy: StaffSystem, i: number) => { const o = sy.mt?.find(x => x.i === i); return !o ? '' : [o.s && labelDisp(o.s), o.k && '♪' + keyShort(keyLabel(o.k)), o.m, o.q && tempoText(o.q, o.u || 1)].filter(Boolean).join(' · '); };
 function renderBarCtx() {
-  const x = pickedBar(); if (!x) { barPick = null; return; }
+  const x = pickedBar(); if (!x) { barPick = null; return renderBarless(); }
   const pg = scoreEl.querySelector(`.page[data-p="${x.n}"]`), sy = pickedSys()!; if (!pg) return;
   const A = sy.staves[0], B = sy.staves[sy.staves.length - 1], b = sy.bars!, top = staffLines(A, b[x.i])[0], bot = staffLines(B, b[x.i])[1];
-  pg.append(h('div', { class: 'sybarpick', 'aria-hidden': 'true', style: `left:${b[x.i] * 100}%;width:${(b[x.i + 1] - b[x.i]) * 100}%;top:${top * 100}%;height:${(bot - top) * 100}%` }));
+  pg.append(h('div', { class: 'sybarpick', 'aria-hidden': 'true', style: `left:${b[x.i] * 100}%;width:${(b[x.i + 1] - b[x.i]) * 100}%;top:${top * 100}%;height:${(bot - top) * 100}%` }), ...barHandles(sy, x.i, top, bot));
   const btn = (label: string, fn: () => void, more = {}) => h('button', { type: 'button', class: 'btn', ...more, onclick: (e: UiEvent) => { e.stopPropagation(); fn(); } }, label);
   // Clear of the times under the system, and of the labels above it.
   const gap = barTimesOn() ? 26 : 6, up = (barLblUp(sy, b[x.i]) * pg.offsetHeight) + 24;
@@ -247,8 +248,18 @@ function renderBarCtx() {
     btn(x.m || tx('Meter'), () => barSheet(), { 'aria-label': tx('Meter') + (x.m ? ': ' + x.m : '') }),
     btn(x.q ? tempoText(x.q, x.u) : tx('Tempo'), () => barSheet(), { 'aria-label': tx('Tempo') + (x.q ? ': ' + tempoText(x.q, x.u) : '') }),
     btn(barTimeText(x) || tx('Start time'), () => barSheet('start'), { 'aria-label': tx('Start time') + (barTimeText(x) ? ': ' + barTimeText(x) : '') }),
+    btn(tx('Split'), splitBar, { title: tx('Add a barline where you tapped the bar') }),
+    b.length > 2 ? btn(x.i + 2 < b.length ? tx('Join with next') : tx('Join with previous'), joinBar, { title: tx('Remove the barline between the two bars') }) : null,
     btn(tx('Not counted'), () => toggleBar(x.n, x.si, x.i), { class: 'btn tog', 'aria-pressed': String(x.off) }),
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Close'), onclick: (e: UiEvent) => { e.stopPropagation(); barPick = null; renderStaves(); } }, '✕')), pg, x.n, top, bot, up, gap, (b[x.i] + b[x.i + 1]) / 2);
+}
+// A tapped system without bars: they can be set by hand.
+function renderBarless() {
+  if (!barless) return;
+  const { n, si } = barless, sy = pageSystems(piece.score, n)[si], pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!sy || !pg) { barless = null; return; }
+  const c = cropOf(piece.score, n), b = (label: string, cls: string, fn: () => void, more = {}) => h('button', { type: 'button', class: 'btn' + cls, ...more, onclick: (e: UiEvent) => { e.stopPropagation(); fn(); } }, label);
+  placeStCtx(h('div', { class: 'stctx barctx', role: 'toolbar', 'aria-label': tx('Bar tools') }, h('span', { class: 'small', style: 'align-self:center;padding:0 6px' }, tx('No bars found here.')),
+    b(tx('Add bars by hand'), '', () => addBars(n, si)), b('✕', ' icon', () => { barless = null; renderStaves(); }, { 'aria-label': tx('Close') })), pg, n, sysTop(sy), sysBot(sy), 6, 6, (c.l + c.r) / 2);
 }
 // Changes the picked bar's own section, key, meter or tempo; undefined takes that part off again (one step for Undo).
 function setBarMark(ch: Partial<BarMark>) {

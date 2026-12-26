@@ -948,6 +948,6 @@ test.describe('the voice picker', () => {
     await at('.staff[data-p="TB"]'); await inApp(page, `(stSel = null, renderStaves())`);
     await at('.lyline'); await page.locator('.stctx .btn', { hasText: 'Sung by' }).click();
     const rows = await page.locator('.lybar .lyrow').evaluateAll(l => l.map(r => [r.scrollWidth <= r.clientWidth, r.offsetHeight < 60]));
-    expect(rows).toEqual([[true, true], [true, true]]);
+    expect(rows).toEqual([[true, true], [true, true], [true, true]]);
   });
 });

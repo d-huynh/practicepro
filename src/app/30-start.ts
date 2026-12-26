@@ -189,6 +189,7 @@ function ptSnap(o: any) {
   const r: any = { pts: points(), sel: selPoint };
   if ('sys' in o) r.sys = piece.score!.systems || null;
   if ('cut' in o) r.cut = piece.score!.cut || null;
+  if ('tb' in o) r.tb = [allBarTimes(), o.tb[0]];
   if ('an' in o) { const lv = viewsOf(piece).lv; r.links = lv?.score.links; r.an = piece.anchors; r.aa = piece.alt?.anchors; r.loose = piece.loose; }
   if ('ly' in o) r.ly = textSnap(o.ly.score?.text ?? null);
   return JSON.stringify(r);
@@ -197,6 +198,8 @@ function ptStep(from: any[], to: any[]) { const s = from.pop(); if (!s) return;
   const o = JSON.parse(s);   // o.ly: the text (the systems in o.sys have an ly of their own)
   if ('ly' in o && (o.ly?.now ?? null) !== (viewsOf(piece).lv?.score.text ?? null)) { updatePointCtx(); return toast(tx('The text was changed since, so this step can’t be taken back.'), 4000); } if (audio.paused) lastUserScroll = compUserScroll = Date.now();   // paused: neither view moves (to-do 76)
   to.push(ptSnap(o)); if (to.length > 100) to.shift(); piece.score!.points = o.pts; selPoint = o.sel; if ('sys' in o) { stSel = null; if (o.sys) piece.score!.systems = o.sys; else delete piece.score!.systems; renderStaves(); }
+  // Bars changed by hand: their tapped times go back too, unless more were tapped since.
+  if ('tb' in o && JSON.stringify(allBarTimes()) === JSON.stringify(o.tb[1])) { setAllBarTimes(o.tb[0]); navSoon(); }
   if ('cut' in o) { if (o.cut) piece.score!.cut = o.cut; else delete piece.score!.cut; }
   // A section started from a point: the text goes back too, with every track's times on its lines.
   if ('ly' in o) { if (o.ly.score) piece.alt = { ...piece.alt!, score: o.ly.score }; else delete piece.alt; piece.split = o.ly.split; storedSets().forEach((st, i) => { if (o.ly.sets[i]) st.lyrics = o.ly.sets[i]; else delete st.lyrics; }); }

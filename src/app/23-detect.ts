@@ -26,7 +26,7 @@ function keepLines(sy: StaffSystem, o: StaffSystem | undefined) {
     if (!l.hand && l.ps == null && !l.sp && !l.v && !l.own && l.x0 == null && l.x1 == null) continue;
     const hit = found.filter(f => !used.has(f.l) && Math.abs(lyMid(f.l) - lyMid(l)) < Math.max(f.l.h, l.h) * 0.6 && across(f.l, l)).sort((p, q) => Math.abs(lyMid(p.l) - lyMid(l)) - Math.abs(lyMid(q.l) - lyMid(l)))[0], n = hit?.l || l;
     if (hit) {
-      used.add(n); for (const f of ['ps', 'sp', 'v', 'x0', 'x1', 'hand'] as const) if (l[f] != null) (n as any)[f] = structuredClone(l[f]);
+      used.add(n); for (const f of ['ps', 'vs', 'sp', 'v', 'x0', 'x1', 'hand'] as const) if (l[f] != null) (n as any)[f] = structuredClone(l[f]);
       if (l.own && same) { n.own = l.own; if (hit.k !== k) { const s = hit.k === '' ? sy : sy.staves[hit.k]; s.ly = s.ly!.filter(x => x !== n); if (!s.ly.length) delete s.ly; put(n, k); } }
     } else if (l.hand && lyMid(l) > t - l.h * 2 && lyMid(l) < b + l.h * 2) {
       const c: any = structuredClone(l); delete c.cut; const i = sy.staves.findIndex(s => lyMid(c) >= s.y && lyMid(c) <= s.y + s.h);
@@ -34,6 +34,13 @@ function keepLines(sy: StaffSystem, o: StaffSystem | undefined) {
       put(c, c.own ? k : i < 0 ? '' : i);
     }
   }
+}
+// Words are almost never printed on the five lines of a staff (PDF-25, Dan 2026-12-26): a line found there is notes read as words,
+// or belongs to a staff that was missed. What was set by hand stays. page: every system of the page.
+function dropInStaff(page: StaffSystem[]) {
+  const st = page.flatMap(sy => sy.staves.filter(linesOk)), by = (l: WordLine) => l.hand || l.ps != null || l.sp || l.v || l.own;
+  const on = (l: WordLine) => { const x = l.w?.length ? (l.w[0][0] + l.w.at(-1)![1]) / 2 : l.sk?.[0] ?? 0.5, m = lyMid(l) + lyRise(l, x); return st.some(s => { const [a, b] = staffLines(s, x); return m > a && m < b && (staffKind(s) !== 'pf' || Math.min(m - a, b - m) < (b - a) * 0.3); }); };
+  for (const sy of page) for (const o of [sy, ...sy.staves]) { if (!o.ly) continue; o.ly = o.ly.filter(l => by(l) || !on(l)); if (!o.ly.length) delete o.ly; }
 }
 async function redetectSystem(n: number, si: number) {
   const old = piece.score!.systems?.[n]?.[si]; if (!old) return;
@@ -55,12 +62,12 @@ async function redetectIn(n: number, si: number, old: StaffSystem | undefined) {
   } catch (e: any) { toast(tx('Could not read the page: {error}', { error: e.message || e }), 5000); return; }
   if (!got) { toast(tx('No staves found here. Adjust this system by hand.'), 4000); return; }
   if (piece.score!.systems?.[n]?.[si] !== old) return;
-  for (const sy of got) { keepVoices(sy, old); keepLines(sy, old); keepUncounted(sy, old!.bars, old!.nc!); keepBarMarks(sy, old!.bars, old!.mt); }
+  for (const sy of got) { keepVoices(sy, old); keepLines(sy, old); keepBarEdits(sy, old); keepUncounted(sy, old!.bars, old!.nc!); keepBarMarks(sy, old!.bars, old!.mt); }
   stSel = null;
   // The new systems replace the picked one and any other old system they now cover (a system that was split in two,
   // or a stray staff from an earlier detection), so no old staves are left lying under the new ones.
   const covered = (x: StaffSystem) => got.some((sy: StaffSystem) => Math.min(sysBot(x), sysBot(sy)) - Math.max(sysTop(x), sysTop(sy)) > 0.5 * (sysBot(x) - sysTop(x)));
-  editSystems((all: any[]) => { const list = all[n] || [], i = list.indexOf(old); if (i >= 0) { list.splice(i, 1, ...got); all[n] = list.filter((x: any) => got.includes(x) || !covered(x)); } });
+  editSystems((all: any[]) => { const list = all[n] || [], i = list.indexOf(old); if (i >= 0) { list.splice(i, 1, ...got); all[n] = list.filter((x: any) => got.includes(x) || !covered(x)); dropInStaff(all[n]); } });
   const ni = pageSystems(piece.score, n).indexOf(got[0]);
   if (ni >= 0) { stSel = { n, si: ni, k: 0 }; renderStaves(); }
   toast(got.length === 1 ? tx('System detected again. Undo puts the old one back.') : txn('Found {n} systems here. Undo puts the old one back.', got.length), 4000);
@@ -455,8 +462,17 @@ function lyricCuts(systems: any, dark: any, w: number, H: number, x0: number, x1
       }
       l.ext = heldLines(l.w[0][0], l.w[l.w.length - 1][1], held, sp, xs) || undefined;
     }
+    // A staff that was missed: two or more long level lines run through the "words" (a held note's line is only one).
+    const onStaff = (l: any) => {
+      let rows = 0, last = -1e9;
+      for (let y = l.a; y <= l.e; y++) {
+        let sum = 0; for (let x = xs, s = -1; x <= x1; x++) { if (x < x1 && dark[y * w + x]) { if (s < 0) s = x; } else if (s >= 0) { if (x - s >= sp * 4) sum += x - s; s = -1; } }
+        if (sum > (x1 - xs) * 0.25) { if (y - last > sp * 0.4) rows++; last = y; }
+      }
+      return rows > 1;
+    };
     // Syllables are a few spaces wide; a row of beamed notes reads as "words" ten spaces wide. Drop such lines.
-    return out.filter(l => { const ws = l.w.map(([p, q]: number[]) => q - p).sort((p: number, q: any) => p - q); return ws.length < 3 || ws[ws.length >> 1] <= sp * 7; });
+    return out.filter(l => { if (onStaff(l)) return false; const ws = l.w.map(([p, q]: number[]) => q - p).sort((p: number, q: any) => p - q); return ws.length < 3 || ws[ws.length >> 1] <= sp * 7; });
   };
   const touch = (b: any, row: any, sp: number) => Math.min(Math.abs(b.a - row), Math.abs(b.e - row)) <= sp * 0.6;
   systems.forEach((sys: any, si: number) => {
@@ -679,10 +695,10 @@ async function detectStaves(every: number[], one: boolean) {
           const t = sysTop(sy), b = sysBot(sy);
           keepVoices(sy, old.find((x: StaffSystem) => x.staves.length === sy.staves.length && Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0));
           for (const x of old) if (Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0.5 * Math.min(b - t, sysBot(x) - sysTop(x))) keepLines(sy, x);
-          const same = old.find((x: StaffSystem) => (x.nc || x.mt) && Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0.5 * Math.min(b - t, sysBot(x) - sysTop(x)));
-          if (same) { keepUncounted(sy, same.bars, same.nc); keepBarMarks(sy, same.bars, same.mt); }
+          const same = old.find((x: StaffSystem) => (x.nc || x.mt || x.be) && Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0.5 * Math.min(b - t, sysBot(x) - sysTop(x)));
+          if (same) { keepBarEdits(sy, same); keepUncounted(sy, same.bars, same.nc); keepBarMarks(sy, same.bars, same.mt); }
         }
-        sys[n] = list; ns += list.length; nb += list.reduce((s: number, sy: StaffSystem) => s + Math.max(0, (sy.bars?.length || 0) - 1), 0);
+        dropInStaff(list); sys[n] = list; ns += list.length; nb += list.reduce((s: number, sy: StaffSystem) => s + Math.max(0, (sy.bars?.length || 0) - 1), 0);
       }
     });
     toast(all ? tx('Staves found on {n} of {m} pages ({s} systems). Check them, then fix any by hand (Undo puts them back).', { n: found.size, m: pages.length, s: ns }) + (locked ? ' ' + txn('{n} locked pages left as they were.', locked) : '')
@@ -707,7 +723,7 @@ async function detectBars(range: number[], force?: boolean) {
         const t = sysTop(sy) * r.H, b = sysBot(sy) * r.H;
         const m = r.systems.find((sys: any) => Math.min(b, sys[sys.length - 1].b) - Math.max(t, sys[0].t) > 0.5 * Math.min(b - t, sys[sys.length - 1].b - sys[0].t));
         const bars = m?.[0].edges?.length > 1 ? m[0].edges.map((x: number) => r3(x / r.W)) : undefined;
-        if (bars) { const was = sy.bars; sy.bars = bars; keepUncounted(sy, was, sy.nc); keepBarMarks(sy, was, sy.mt); ns++; nb += bars.length - 1; } else { delete sy.bars; delete sy.nc; delete sy.mt; }
+        if (bars) { const was = sy.bars; sy.bars = bars; keepBarEdits(sy, { ...sy, bars: was }); keepUncounted(sy, was, sy.nc); keepBarMarks(sy, was, sy.mt); ns++; nb += sy.bars!.length - 1; } else if (!sy.be) { delete sy.bars; delete sy.nc; delete sy.mt; }
       } });
     }
     toast((ns ? txn('Found the bars of {n} systems.', ns) + ' ' + txn('{n} bars', nb) + '.' : tx('No bars found.')) + (locked ? ' ' + txn('{n} locked pages left as they were.', locked) : ''), 4000);

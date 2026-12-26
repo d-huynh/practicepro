@@ -1,0 +1,125 @@
+// Bars and text boxes of a score set by hand: split, join and move bars, tap to add a box, snap to the barlines, divided voices.
+import { test, expect, start, inApp, openExample } from './helpers.mjs';
+
+const shot = (page, name) => process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : null;
+async function edit(page, tab) {
+  await start(page); await openExample(page); await page.locator('#editBtn').click();
+  await inApp(page, `isLyrics() && switchView()`);
+  await expect.poll(() => inApp(page, `isPages() && !!document.querySelector('.page canvas')`)).toBe(true);
+  await inApp(page, `setTab('${tab}')`);
+}
+// The middle of the page at a spot, scrolled into view: [x, y] on the screen.
+const spot = (page, x, y) => inApp(page, `(() => { const p = scoreEl.querySelector('.page'), b = main.getBoundingClientRect(); main.scrollTop += p.getBoundingClientRect().top + ${y} * p.offsetHeight - (b.top + b.height / 2); const r = p.getBoundingClientRect(); return [r.left + ${x} * r.width, r.top + ${y} * r.height]; })()`);
+async function drag(page, x, y, dx, dy = 0) { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 }); await page.mouse.move(x + dx, y + dy, { steps: 4 }); await page.mouse.up(); }
+const SYS = `{ 0: [{ staves: [{ c: 'tr', p: 'SA', y: .3, h: .05 }, { c: 'ba', p: 'TB', y: .4, h: .05 }], bars: [.1, .3, .5, .7, .9], nc: [3], mt: [{ i: 1, m: '3/4' }, { i: 2, s: '#B' }] }] }`;
+const sys = page => inApp(page, `(({ bars, nc, mt }) => ({ bars, nc, mt }))(piece.score.systems[0][0])`);
+const btn = (page, name) => page.locator('.stctx .btn', { hasText: name });
+
+test.describe('bars by hand', () => {
+  test('split where tapped, join, move, undo; what belongs to the bars goes along', { tag: '@key' }, async ({ page }) => {
+    await edit(page, 'bar');
+    await inApp(page, `(piece.score.systems = ${SYS}, setBarTimes(piece, [{ t: 1000, page: 0, pt: [.4, .37] }, { t: 2000, page: 0, pt: [.6, .37] }]), renderStaves(), renderBarTimes(), 1)`);
+    const taps = () => inApp(page, `piece.bars.map(b => [b.t, b.pt[0]])`), was = await sys(page);
+    await page.mouse.click(...await spot(page, .45, .37)); await expect(page.locator('.barhx')).toHaveCount(2);
+    await shot(page, 'bar-picked');
+    await btn(page, /^Split$/).click(); await expect.poll(async () => (await sys(page)).bars.length).toBe(6); await expect(page.locator('.barhx')).toHaveCount(2);
+    let s = await sys(page); expect(Math.abs(s.bars[2] - .45)).toBeLessThan(.02); expect(s.nc).toEqual([4]); expect(s.mt).toEqual([{ i: 1, m: '3/4' }, { i: 3, s: '#B' }]);
+    let t = await taps(); expect(t[0][1]).toBeCloseTo((.3 + s.bars[2]) / 2, 2); expect(t[1][1]).toBeCloseTo(.6, 2);
+    // Its right barline, dragged: only that one moves.
+    const at = s.bars[2], w = await page.evaluate(() => document.querySelector('.page').offsetWidth), b = await page.locator('.barhx[data-j="2"]').boundingBox();
+    await drag(page, b.x + b.width / 2, b.y + b.height / 2, -.05 * w); s = await sys(page);
+    expect(s.bars[2]).toBeCloseTo(at - .05, 1); expect([s.bars[1], s.bars[3]]).toEqual([.3, .5]); await expect(page.locator('.stctx')).toHaveCount(1);
+    await btn(page, 'Join with next').click(); expect(await sys(page)).toEqual(was); expect(await taps()).toEqual([[1000, .4], [2000, .6]]);
+    // The time of a bar whose barline goes is gone too; Undo brings both back.
+    await btn(page, 'Join with next').click(); s = await sys(page); expect(s.bars).toEqual([.1, .3, .7, .9]); expect(s.nc).toEqual([2]); expect(s.mt).toEqual([{ i: 1, s: '#B', m: '3/4' }]);
+    expect((await taps()).map(x => x[0])).toEqual([1000]);
+    await page.locator('#ptUndoBtn').click(); expect(await sys(page)).toEqual(was); expect((await taps()).map(x => x[0])).toEqual([1000, 2000]);
+    await page.locator('#ptRedoBtn').click(); expect((await sys(page)).bars).toHaveLength(4); expect((await taps()).map(x => x[0])).toEqual([1000]);
+  });
+  test('detecting again keeps them, and a missed barline is found where it is printed', async ({ page }) => {
+    await edit(page, 'bar'); await inApp(page, `detectStaves([0])`);
+    const bars = () => inApp(page, `piece.score.systems[0][0].bars`), was = await bars(); expect(was.length).toBeGreaterThan(4);
+    await inApp(page, `(barPick = { n: 0, si: 0, i: 1 }, joinBar(), 1)`); const less = await bars(); expect(less).toEqual(was.filter((_, i) => i !== 2));
+    await inApp(page, `(editBars(0, 0, { split: 0, x: ${(was[0] * 2 + was[1]) / 3} }), 1)`); const mine = await bars();
+    for (const again of [`detectBars([0])`, `detectStaves([0])`, `redetectSystem(0, 0)`]) { await inApp(page, again); expect(await bars()).toEqual(mine); }
+    // Tapped a little beside the printed line that was taken away: the split goes right on it.
+    await inApp(page, `(stTap = { n: 0, x: ${was[2] + .008}, y: .3 }, pickBar(0, 0, 2), splitBar())`);
+    expect(Math.abs((await bars())[3] - was[2])).toBeLessThan(.0025);
+  });
+  test('a system without bars gets some', async ({ page }) => {
+    await edit(page, 'bar');
+    await inApp(page, `(piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: .3, h: .05 }] }] }, renderStaves(), 1)`);
+    await page.mouse.click(...await spot(page, .4, .32)); await btn(page, 'Add bars by hand').click(); expect((await sys(page)).bars).toHaveLength(2);
+    await page.mouse.click(...await spot(page, .5, .32)); await expect(page.locator('.stctx')).toHaveCount(0);   // a tap on the picked bar lets go
+    await page.mouse.click(...await spot(page, .5, .32)); await btn(page, /^Split$/).click(); await expect.poll(async () => (await sys(page)).bars.length).toBe(3);
+  });
+});
+
+test.describe('text boxes by hand', () => {
+  const LY = `{ 0: [{ staves: [{ c: 'tr', p: 'SA', y: .3, h: .05 }, { c: 'ba', p: 'TB', y: .4, h: .05 }], bars: [.1, .3, .5, .7, .9], ly: [{ y: .365, h: .014, x0: .1, x1: .3 }] }] }`;
+  const lines = page => inApp(page, `lyAll(piece.score.systems[0][0]).map(o => o.l)`);
+  test('Draw, then a tap: a box as high as the others, between those beside it', { tag: '@key' }, async ({ page }) => {
+    await edit(page, 'lyrics'); await inApp(page, `(piece.score.systems = ${LY}, renderStaves(), 1)`);
+    await page.locator('#lyDrawBtn').click(); await page.mouse.click(...await spot(page, .6, .372));
+    await expect.poll(async () => (await lines(page)).length).toBe(2);
+    const l = (await lines(page)).find(o => o.hand); expect(l.h).toBe(.014); expect(Math.abs(l.y - .365)).toBeLessThan(.003); expect(l.x0).toBeCloseTo(.304, 3); expect(l.x1).toBeUndefined();
+    await expect(page.locator('.lyline.sel')).toHaveCount(1); await expect(page.locator('#lyDrawBtn')).toHaveAttribute('aria-pressed', 'false');
+    // On a box: that one is picked, none is added.
+    await inApp(page, `(stSel = null, renderStaves(), 1)`);
+    await page.locator('#lyDrawBtn').click(); await page.mouse.click(...await spot(page, .2, .372)); await expect(page.locator('.lyline.sel')).toHaveCount(1); expect(await lines(page)).toHaveLength(2);
+  });
+  test('drawn and dragged ends snap to the barlines, unless Snap is off', async ({ page }) => {
+    await edit(page, 'lyrics'); await inApp(page, `(piece.score.systems = ${LY}, suggestWords = async () => {}, renderStaves(), 1)`);
+    const w = await page.evaluate(() => document.querySelector('.page').offsetWidth), h = await page.evaluate(() => document.querySelector('.page').offsetHeight), off = 8 / w;
+    const draw = async () => { await page.locator('#lyDrawBtn').click(); await drag(page, ...await spot(page, .5 + off, .47), (.2 - 2 * off) * w, .015 * h); return (await lines(page)).at(-1); };
+    let l = await draw(); expect([l.x0, l.x1]).toEqual([.5, .7]);
+    const g = await page.locator('.lygrip.side.r').boundingBox(), end = await spot(page, .7, .4775);
+    await inApp(page, `renderStaves()`); const gy = (await page.locator('.lygrip.side.r').boundingBox()); await drag(page, gy.x + gy.width / 2, gy.y + gy.height / 2, end[0] + .2 * w - 5 - gy.x - gy.width / 2); l = (await lines(page)).at(-1); expect(l.x1).toBe(.9);
+    await page.locator('#ptUndoBtn').click(); await page.locator('#ptUndoBtn').click(); expect(await lines(page)).toHaveLength(1);
+    await page.locator('#lySnapBtn').click(); await expect(page.locator('#lySnapBtn')).toHaveAttribute('aria-pressed', 'false');
+    l = await draw(); expect(l.x0).toBeCloseTo(.5 + off, 2); expect(l.x0).not.toBe(.5); expect(l.x1).not.toBe(.7);
+  });
+  test('the side handles stand at the suggested ends; dragging one keeps the other', async ({ page }) => {
+    await edit(page, 'lyrics');
+    await inApp(page, `(piece.score.systems = ${LY}, pickSt({ n: 0, si: 0, k: '', j: 0 }), lySug = { l: stSelEl(), w: [[.15, .18], [.2, .25]], a: .142, b: .258 }, renderStaves(), 1)`);
+    const w = await page.evaluate(() => document.querySelector('.page').offsetWidth), x = await page.evaluate(() => document.querySelector('.page').getBoundingClientRect().left), box = async s => { const b = await page.locator('.lygrip.side.' + s).boundingBox(); return b.x + b.width / 2; };
+    expect(Math.abs(await box('l') - x - .142 * w)).toBeLessThan(12); expect(Math.abs(await box('r') - x - .258 * w)).toBeLessThan(12);
+    await spot(page, .2, .37); const b = await page.locator('.lygrip.side.r').boundingBox(), px = b.x + b.width / 2; await drag(page, px, b.y + b.height / 2, x + .4 * w - px);
+    const l = (await lines(page))[0]; expect(l.x0).toBe(.142); expect(l.x1).toBeCloseTo(.4, 2); expect(l.w).toEqual([[.15, .18], [.2, .25]]);
+  });
+  test('words for half of a divided voice', { tag: '@key' }, async ({ page }) => {
+    await edit(page, 'lyrics');
+    await inApp(page, `(piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: .3, h: .05 }, { c: 'ba', p: 'TB', y: .42, h: .05 }], ly: [{ y: .36, h: .012 }, { y: .38, h: .012 }] }] }, partsBar(0, 0, '', 0), 1)`);
+    await shot(page, 'voices');
+    const tap = name => page.locator('.lybar .tog', { hasText: new RegExp('^' + name + '$') }).dispatchEvent('click');
+    await tap('S1'); await expect(page.locator('.lybar')).toHaveCount(0);
+    await inApp(page, `partsBar(0, 0, '', 1)`); await tap('S2'); await inApp(page, `partsBar(0, 0, '', 1)`); await tap('\\+'); await tap('A');
+    expect((await lines(page)).map(l => [l.ps, l.vs])).toEqual([['S', ['S1']], ['SA', ['S2', 'A']]]);
+    await inApp(page, `(lyBar = stSel = null, renderStaves(), 1)`); expect(await page.locator('.lyline .lyps').allTextContents()).toEqual(['S1', 'S2+A']);
+    // In practice each half sees its own words, also when the other half has some.
+    const lit = v => inApp(page, `(() => { const was = mode; mode = 'practice'; setMyParts(['${v}']); const r = lyricBands({ t: 0, page: 0, pt: [.4, .33] }, piece.score, 0, 1).map(b => Math.round((b.top + b.bottom) / 2 * 1000)); mode = was; return r; })()`);
+    await inApp(page, `(piece.tracks.forEach(t => { t.parts = []; }), 1)`);
+    expect(await lit('S1')).toEqual([366]); expect(await lit('S2')).toEqual([386]); expect(await lit('A')).toEqual([386]);
+    await inApp(page, `(piece.score.systems[0][0].ly.splice(1), 1)`); expect(await lit('S2')).toEqual([]); expect(await lit('S1')).toEqual([366]);
+    // The line's settings have the same voices.
+    await inApp(page, `lyricLineSheet(0, 0, '', 0)`); await page.locator('#sheet .vdiv [data-k="S-S2"], #sheet .vdiv [data-k="SS2"]').first().click(); expect((await lines(page))[0].vs).toEqual(['S2']);
+  });
+});
+
+// A staff the detection can't find (one of its lines is missing) between two others: its notes are not words.
+test('the notes of a missed staff are not read as words', async ({ page }) => {
+  const out = ['0 g 0 G 0.7 w'], line = (a, b, c, d) => out.push(`${a} ${b} m ${c} ${d} l S`);
+  for (const top of [700, 520]) for (let i = 0; i < 5; i++) line(60, top - i * 6, 550, top - i * 6);
+  for (let i = 0; i < 4; i++) line(60, 610 - i * 6, 550, 610 - i * 6);
+  for (let x = 80; x < 545; x += 14) out.push(`${x} ${x % 4 ? 599 : 593} 8 5 re f`);
+  line(60, 496, 60, 700); for (const x of [200, 380, 550]) line(x, 496, x, 700);
+  const body = out.join('\n'), objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>', `<< /Length ${body.length} >>\nstream\n${body}\nendstream`];
+  let s = '%PDF-1.4\n'; const at = objs.map((o, i) => { const p = s.length; s += `${i + 1} 0 obj\n${o}\nendobj\n`; return p; }), x = s.length;
+  s += `xref\n0 5\n0000000000 65535 f \n${at.map(p => String(p).padStart(10, '0') + ' 00000 n \n').join('')}trailer << /Size 5 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`;
+  await start(page);
+  await page.evaluate(async s => { const blob = new Blob([s], { type: 'application/pdf' }); await PP.idb.put('media', { id: 'm', blob, type: blob.type, size: blob.size, name: 'm.pdf', added: Date.now() }); await PP.idb.put('pieces', { id: 'm-song', title: 'M', part: '', created: 1, updated: 1, layoutChosen: true, tracks: [], anchors: [], score: { kind: 'pdf', id: 'm', type: blob.type, name: 'm.pdf', points: [] } }); await PP.openPiece('m-song'); }, s);
+  await expect(page.locator('#score .page canvas')).toBeVisible(); await inApp(page, `setMode('points', true)`);
+  expect(await inApp(page, `imageSystemsOf(0).then(r => r.systems.map(sy => sy.map(s => (s.lyr || []).length)))`)).toEqual([[0, 0]]);
+  // Words that ended up on a staff's lines are dropped, unless they were set by hand.
+  expect(await inApp(page, `(() => { const l = o => ({ y: .32, h: .01, ...o }), p = [{ staves: [{ c: 'tr', p: 'SA', y: .3, h: .05, l: [.015, .02], ly: [l(), l({ hand: 1 }), l({ y: .338 })] }], ly: [l({ v: [2] }), l()] }]; dropInStaff(p); return [p[0].staves[0].ly.length, p[0].ly.length]; })()`)).toEqual([2, 1]);
+});
