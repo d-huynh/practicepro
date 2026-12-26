@@ -979,7 +979,7 @@ function unfinishedSheet(ent) {
   };
   P.openSheet(ent.j.title || tx('Playlist'), P.h('div', { class: 'opt' }, P.h('div', null, P.h('b', null, tx('Encryption not finished')),
       P.h('span', { class: 'muted' }, tx('It stopped halfway. No song is lost: the old files are deleted only once all new ones are online. Until you continue, old copies may still work, and this playlist can’t be changed.')),
-      n ? P.h('span', { class: 'muted' }, txn('{n} songs to go.', n)) : null)),
+      n ? P.h('span', { class: 'muted', style: 'display:block' }, txn('{n} songs to go.', n)) : null)),
     go, note, P.h('button', { class: 'linkbtn', type: 'button', onclick: adminSheet }, tx('‹ All playlists')));
 }
 const stepText = (s, k, n) => s.next.k ? tx('Encrypting “{title}” ({k} of {n})…', { title: s.title, k: k + 1, n }) : tx('Decrypting “{title}” ({k} of {n})…', { title: s.title, k: k + 1, n });
