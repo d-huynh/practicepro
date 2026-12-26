@@ -252,12 +252,49 @@ const ptDrop = (e: UiEvent) => {
   ptDragEnd = Date.now();
   if (!d.pt) { renderDots(); return; }
   const q = points()[d.i]; if (!q) return;
-  editPoints((list: Point[]) => { list[d.i].page = d.page; list[d.i].pt = d.pt; selPoint = d.i; });
+  editPoints((list: Point[]) => { if (list[d.i].lx && !lxHolds(list[d.i], d.page, d.pt)) delete list[d.i].lx; list[d.i].page = d.page; list[d.i].pt = d.pt; selPoint = d.i; });
   let n = 0; for (const a of piece.anchors) if (a.pid === q.id) { a.page = d.page; a.pt = d.pt.slice(); n++; }
   const alt = piece.alt?.anchors; if (alt) for (const a of alt) if (a.pid === q.id) { a.page = d.page; a.pt = d.pt.slice(); }
   if (n) savePiece();
   toast(tx('Moved point {n}.', { n: d.i + 1 }));
 };
+// Its lyrics position on a line of words: dragged sideways within the line's box; a tap offers the automatic place again.
+let lxDrag: { el: HTMLElement; pg: HTMLElement; i: number; l: WordLine; sy: StaffSystem; c: Crop; from: number; x0: number; x: number; id: number; moved: boolean } | null = null;
+scoreEl.addEventListener('pointerdown', (e: UiEvent) => {
+  const hit = e.target.closest<HTMLElement>('.lxgrip'); if (!ptOn() || !hit || e.button > 0 || lxDrag) return;
+  // The handles of verses close together overlap: the nearest one counts.
+  const pg = hit.closest<HTMLElement>('.page')!, off = (b: HTMLElement) => { const r = b.getBoundingClientRect(); return Math.hypot(r.left + r.width / 2 - e.clientX, r.top + r.height / 2 - e.clientY); };
+  const el = [...pg.querySelectorAll<HTMLElement>('.lxgrip')].sort((a, b) => off(a) - off(b))[0], i = +el.dataset.q!, q = points()[i]; if (!q) return;
+  const sy = systemAt(piece.score, q.page, q.pt[1], q.pt[0]), l = sy && lyAll(sy)[+el.dataset.l!]?.l; if (!sy || !l) return;
+  const from = parseFloat(el.style.left) / 100;
+  lxDrag = { el, pg, i, l, sy, c: cropOf(piece.score, q.page), from, x0: e.clientX, x: from, id: e.pointerId, moved: false };
+  e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch {}
+});
+scoreEl.addEventListener('pointermove', (e: UiEvent) => {
+  const d = lxDrag; if (!d || e.pointerId !== d.id) return;
+  if (!d.moved && Math.abs(e.clientX - d.x0) < 4) return;
+  d.moved = true; e.preventDefault(); d.el.classList.add('dragging'); main.classList.add('lxmoving');
+  const [a, b] = lySpan(d.l, d.c), x = d.from + (e.clientX - d.x0) / d.pg.getBoundingClientRect().width;
+  d.x = r3(Math.min(Math.max(b, d.from), Math.max(Math.min(a, d.from), x)));
+  d.el.style.left = d.x * 100 + '%'; d.el.style.top = (lyMid(d.l) + lyRise(d.l, d.x)) * 100 + '%';
+});
+// x null = back to the automatic place.
+function setLyricX(i: number, sy: StaffSystem, l: WordLine, c: Crop, x: number | null) {
+  editPoints((list: Point[]) => {
+    const q = list[i], rest = (q.lx || []).filter(e => lxLine(sy, c, e) !== l);
+    if (x != null) rest.push([r3(lyMid(l)), x]);
+    if (rest.length) q.lx = rest; else delete q.lx;
+  });
+}
+const lxDrop = (e: UiEvent) => {
+  const d = lxDrag; if (!d || e.pointerId !== d.id) return;
+  lxDrag = null; ptDragEnd = Date.now(); d.el.classList.remove('dragging'); main.classList.remove('lxmoving');
+  if (e.type === 'pointercancel' || pinch || ppinch) { if (d.moved) renderDots(); return; }
+  if (d.moved) { if (d.x !== d.from) setLyricX(d.i, d.sy, d.l, d.c, d.x); return; }
+  if (lxOf(points()[d.i], d.sy, d.l, d.c) == null) toast(tx('Drag left or right to move the lyrics position'));
+  else toolMenu(d.el as HTMLButtonElement, [[tx('Automatic position'), () => setLyricX(d.i, d.sy, d.l, d.c, null)]], tx('You moved the lyrics position of this point by hand.'));
+};
+scoreEl.addEventListener('pointerup', lxDrop); scoreEl.addEventListener('pointercancel', lxDrop);
 scoreEl.addEventListener('pointerup', ptDrop); scoreEl.addEventListener('pointercancel', ptDrop);
 scoreEl.addEventListener('click', (e: UiEvent) => {
   if (Date.now() - pinchEnd < 450 || Date.now() - ptDragEnd < 400) return;

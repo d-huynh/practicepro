@@ -17,7 +17,7 @@ window.addEventListener('click', e => { if (!panned || !e.detail) return; panned
 for (const [box, root] of [[main, scoreEl], [compMain, compEl]] as [HTMLElement, HTMLElement][]) {
   // The drags of Edit begin on the score inside, so they are known by the time the press gets here.
   box.addEventListener('pointerdown', e => {
-    if (e.pointerType !== 'mouse' || e.button !== 0 || !root.classList.contains('pages') || ptDrag || mgDrag || stDrag || stJoin || lyHx || lyDraw) return;
+    if (e.pointerType !== 'mouse' || e.button !== 0 || !root.classList.contains('pages') || ptDrag || lxDrag || mgDrag || stDrag || stJoin || lyHx || lyDraw) return;
     if ((e.target as HTMLElement).isContentEditable || (e.target as Element).closest('input, textarea, select, .stctx')) return;
     const r = box.getBoundingClientRect(); if (e.clientX - r.left >= box.clientWidth || e.clientY - r.top >= box.clientHeight) return;   // its scroll bar
     pan = { box, id: e.pointerId, x: e.clientX, y: e.clientY, left: box.scrollLeft, top: box.scrollTop, on: false };
