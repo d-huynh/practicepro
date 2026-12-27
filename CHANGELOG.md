@@ -2,6 +2,12 @@
 
 The newest changes are on top.
 
+## December 27, 2026
+
+**Fixed**
+
+- For editors: the crop tools fit on narrow phones.
+
 ## December 26, 2026
 
 **Added**
