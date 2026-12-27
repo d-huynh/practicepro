@@ -301,7 +301,7 @@ button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 .side .mhandle { width: 26px; } .side .mhandle[data-side="r"] { margin-left: -26px; }
 .side .mhandle:is([data-side="t"], [data-side="b"]) { width: auto; height: 26px; } .side .mhandle[data-side="b"] { margin-top: -26px; }
 @media (max-width: 420px) { #cropRow { gap: 3px; } #crShowBtn .tl { display: none; } #cropCtx { gap: 3px; } #crScope { gap: 3px; } #crScope .btn { padding: 2px 6px; font-size: .78rem; } }
-@media (max-width: 385px) { :root:lang(uk) #crScope .btn { padding: 2px 3px; font-size: .71rem; } }
+@media (max-width: 385px) { #cropRow .btn.icon { width: 34px; } #crScope .btn { padding: 2px 4px; font-size: .74rem; } :root:lang(uk) #crScope .btn { padding: 2px 3px; font-size: .69rem; } }
 /* Voice staves of the selected point (Edit › Systems): one band per staff; label drags/changes voice, bottom edge resizes. */
 /* The band itself lets taps through (they add points); its label, ✕ and grip take them. Points stay on top. */
 /* The band itself is .staff::before: on a tilted scan it leans (--lean), while the label and handles stay above the text boxes. */

@@ -100,7 +100,7 @@ test('cropping by hand counts for all pages, from this page on, or only this pag
   await open(page);
   const drag = async (n, side, dx) => {
     await page.locator('#score .page').nth(n).scrollIntoViewIfNeeded();
-    const g = await page.locator(`.page[data-p="${n}"] [data-side="${side}"]`).boundingBox(), m = await page.locator('#scoreMain').boundingBox(), y = Math.max(g.y, m.y) + 60;
+    const g = await page.locator(`.page[data-p="${n}"] [data-side="${side}"]`).boundingBox(), m = await page.locator('#scoreMain').boundingBox(), y = Math.max(m.y + 60, Math.min(g.y + g.height / 2, m.y + m.height - 60));   // at its grip, in the middle: higher up the staff line's grip is close by on a phone
     await page.mouse.move(g.x + 4, y); await page.mouse.down(); await page.mouse.move(g.x + 4 + dx, y, { steps: 4 }); await page.mouse.up();
   };
   await drag(0, 'l', 60); const l = async () => { const c = await cut(page) || {}; return [0, 1, 2, 3].map(i => c[i]?.l || 0); };
