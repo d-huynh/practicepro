@@ -24,6 +24,8 @@ async function open(page, tab, { pages = 3, detect = true } = {}) {
 }
 const menu = page => page.locator('#toolMenu .pl-mi').allTextContents();
 const pick = (page, name) => page.locator('#toolMenu .pl-mi', { hasText: new RegExp('^' + name.replace(/[()]/g, '\\$&')) }).click();
+// The menu listens for Escape a moment after it opened.
+const close = page => expect(async () => { await page.keyboard.press('Escape'); await expect(page.locator('#toolMenu')).toHaveCount(0, { timeout: 300 }); }).toPass();
 const view = async (page, n) => { await inApp(page, `jumpPage(${n})`); await expect.poll(() => inApp(page, 'pageInView().n')).toBe(n); };
 // Per page: systems, bars and lyrics boxes.
 const sum = page => inApp(page, `pageNums().map(n => { const l = pageSystems(piece.score, n); return [l.length, l.reduce((s, y) => s + Math.max(0, (y.bars?.length || 0) - 1), 0), l.reduce((s, y) => s + lyAll(y).length, 0)].join('/'); })`);
@@ -32,7 +34,7 @@ const FULL = '2/6/2', NONE = '0/0/0';
 
 test('Systems › Detect: this page, from this page on or unlocked pages, with how many pages', { tag: '@key' }, async ({ page }) => {
   await open(page, 'systems', { detect: false });
-  await page.locator('#stDetectBtn').click(); expect(await menu(page)).toEqual(['This page (page 1)', 'From this page on (3 pages)', 'Unlocked pages (3)']); await page.keyboard.press('Escape');
+  await page.locator('#stDetectBtn').click(); expect(await menu(page)).toEqual(['This page (page 1)', 'From this page on (3 pages)', 'Unlocked pages (3)']); await close(page);
   // The message counts the pages while they are read, then says what was found.
   await page.evaluate(() => { window.said = []; new MutationObserver(() => said.push(document.querySelector('#toast').textContent)).observe(document.querySelector('#toast'), { childList: true }); });
   await page.locator('#stDetectBtn').click(); await pick(page, 'Unlocked pages'); await expect(page.locator('#toast')).toContainText('Staves found on 3 of 3 pages');
@@ -88,7 +90,7 @@ test('Clear takes away what the tab shows on the chosen pages, in one step', { t
   await clear.click(); expect(await menu(page)).toEqual(['This page (page 1)', 'From this page on (2 pages)', 'Unlocked pages (2)']);
   await pick(page, 'Unlocked pages'); expect(await sum(page)).toEqual(['2/6/0', '2/6/0', FULL]);
   await clear.click(); expect(await menu(page)).toEqual(['This page (nothing to clear)', 'From this page on (nothing to clear)', 'Unlocked pages (0)']);
-  await page.keyboard.press('Escape'); await page.locator('#ptUndoBtn').click(); expect(await systems(page)).toBe(all);
+  await close(page); await page.locator('#ptUndoBtn').click(); expect(await systems(page)).toBe(all);
   await inApp(page, `setTab('bar')`); await clear.click(); await pick(page, 'This page'); expect(await sum(page)).toEqual(['2/0/2', FULL, FULL]);
   await page.locator('#ptUndoBtn').click(); expect(await systems(page)).toBe(all);
   await inApp(page, `setTab('systems')`); await clear.click(); await pick(page, 'From this page on'); expect(await sum(page)).toEqual([NONE, NONE, FULL]);
