@@ -73,6 +73,8 @@ interface Staff {
   c?: string; p?: Parts; dv?: string; vs?: string[]; px?: Parts;
   /** The five lines: [distance from y to the top line, height]. */
   l?: number[]; ly?: WordLine[];
+  /** 1 = detection could not make out its clef, so its kind is a guess; 0 = the kind was set by hand since. */
+  q?: number;
 }
 interface StaffSystem {
   staves: Staff[]; ly?: WordLine[];
@@ -84,6 +86,8 @@ interface StaffSystem {
   mt?: BarMark[];
   /** 1 = staves joined or split by hand (23f-staff-tools). ok: what is unusual here and was marked as right. */
   gr?: number; ok?: string;
+  /** 1 = found as separate systems and put together by hand: detecting again keeps them together. */
+  jn?: number;
 }
 /** From bar i on: the meter, the tempo as q beats per minute of u quarter notes each, and the key k by its English name
     ("D minor"). s: a section starts at the bar, written as its label in the text ("Verse 2", "#B"). */

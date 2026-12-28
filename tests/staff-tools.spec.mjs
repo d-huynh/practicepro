@@ -94,3 +94,44 @@ test('unusual systems are listed and marked until they are right', { tag: '@key'
   await inApp(page, `(ls.set('stShow.odd', false), renderStaves(), 1)`); await expect(page.locator('.syodd')).toHaveCount(0); await expect(page.locator('#syOddBtn')).toBeVisible();
   await inApp(page, `setTab('bar')`); await expect(page.locator('#syOddBtn')).toBeHidden();
 });
+
+// Systems of two staves with words between: the first with its line at the left end and its clefs, the others cut off on the
+// left as on a bad scan, each staff on its own.
+function cutOff(rest = 4) {
+  const out = ['0 g 0 G 0.7 w'], line = (a, b, c, d) => out.push(`${a} ${b} m ${c} ${d} l S`), text = (x, y, s) => out.push(`BT /F1 11 Tf ${x} ${y} Td (${s}) Tj ET`);
+  const curve = (w, x, y, ...p) => out.push(`${w} w ${x} ${y} m ` + p.map(q => q.join(' ') + ' c').join(' ') + ' S 0.7 w');
+  for (let k = 0; k < 2 + rest; k++) {
+    const y = 740 - k * 85 - (k > 1 ? 15 : 0); for (let i = 0; i < 5; i++) line(60, y - i * 6, 550, y - i * 6);
+    for (const x of [200, 380, 550]) line(x, y - 24, x, y);
+    if (k % 2 === 0) ['Sing', 'happy', 'days', 'light', 'they', 'day', 'my', 'glory'].forEach((w, i) => text(85 + i * 57, y - 48, w));
+  }
+  line(60, 740 - 85 - 24, 60, 740);
+  curve(2.6, 70, 734, [70, 750, 78, 750, 77, 738], [76, 726, 65, 730, 66, 720], [67, 712, 81, 714, 79, 722], [77, 730, 69, 724, 73, 720]); out.push('2.2 w 74 744 m 75 706 l S 0.7 w');
+  const b = 655; out.push(`${68} ${b - 9} 5 6 re f`); curve(2.2, 69, b - 3, [70, b + 2, 80, b + 2, 80, b - 6], [80, b - 12, 74, b - 16, 69, b - 18]);
+  const body = out.join('\n'), objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>', `<< /Length ${body.length} >>\nstream\n${body}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>'];
+  let s = '%PDF-1.4\n'; const at = objs.map((o, i) => { const p = s.length; s += `${i + 1} 0 obj\n${o}\nendobj\n`; return p; }), x = s.length;
+  return s + `xref\n0 6\n0000000000 65535 f \n${at.map(p => String(p).padStart(10, '0') + ' 00000 n \n').join('')}trailer << /Size 6 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`;
+}
+const list = page => inApp(page, `oddSystems().map(o => o.si + ' ' + o.why.join())`);
+test('staves without a clef are in the list, and put together they are systems like the first, also after detecting again', { tag: '@key' }, async ({ page }) => {
+  await open(page, cutOff());
+  expect(await kinds(page)).toEqual(['tr:SA ba:TB', ...Array(4).fill('tr:SATB')]);
+  expect(await list(page)).toEqual([1, 2, 3, 4].map(i => expect.stringContaining(i + ' 1 staff, usually 2,Clef unclear')));
+  await inApp(page, `pickSt({ n: 0, si: 2, k: 0 })`); await tool(page, 'Group').click();
+  await expect(page.getByRole('menuitem')).toHaveText(['With the staff below', 'With the staff above', 'With the staff above, in all 2 places like this']);
+  await page.getByRole('menuitem', { name: 'in all 2 places' }).click();
+  const whole = Array(3).fill('tr:SA ba:TB'), words = () => inApp(page, `piece.score.systems[0].map(sy => lyAll(sy).map(o => o.k).join() + '|' + sy.bars.length)`);
+  await expect.poll(() => kinds(page)).toEqual(whole); expect(await list(page)).toEqual([]); const was = await words(); expect(new Set(was).size).toBe(1);
+  for (const again of [`detectStaves([0])`, `redetectSystem(0, 1)`]) { await inApp(page, again); expect(await kinds(page)).toEqual(whole); expect(await list(page)).toEqual([]); expect(await words()).toEqual(was); }
+  expect(await inApp(page, `PPF.mapJSON(piece).score.systems[0].map(sy => sy.jn || 0)`)).toEqual([0, 1, 1]);
+});
+test('grouping from the warning, one place only; a clef set by hand is no longer unclear', async ({ page }) => {
+  await open(page, cutOff(3));
+  await page.locator('.syoddlbl[data-s="1"]').click(); await page.getByRole('menuitem', { name: 'Group with other staves…' }).click();
+  await page.getByRole('menuitem', { name: 'With the staff below', exact: true }).click();
+  await expect.poll(() => kinds(page)).toEqual(['tr:SA ba:TB', 'tr:SA ba:TB', 'tr:SATB']);
+  expect(await list(page)).toEqual([expect.stringContaining('2 1 staff, usually 2,Clef unclear')]);
+  await inApp(page, `staffSheet(0, 2, 0)`); await page.locator('#sheet').getByRole('radio', { name: 'Bass clef' }).or(page.locator('#sheet').getByRole('button', { name: 'Bass clef' })).first().click();
+  expect((await list(page)).join()).not.toContain('Clef'); await inApp(page, `closeSheet()`); await inApp(page, `detectStaves([0])`);
+  expect((await kinds(page))[2]).toBe('ba:SATB'); expect((await list(page)).join()).not.toContain('Clef');
+});

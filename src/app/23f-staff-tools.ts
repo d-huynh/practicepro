@@ -70,17 +70,20 @@ function keepGroups(sy: StaffSystem, o: StaffSystem | undefined) {
 }
 
 /* ---------- Unusual systems (PDF-18) ----------
-   Systems that differ from the song's others, to be checked by hand: other staves than most, no words, a staff without
+   Systems that differ from the song's others, to be checked by hand: other staves than most, a clef that can't be made out, no words, a staff without
    words where it usually has some, more lines of words for the same voices than usual. sy.ok = what was said about it when
    it was marked as right; it comes back only when something else is unusual. */
 interface OddSystem { n: number; si: number; why: string[]; key: string }
 function oddSystems(): OddSystem[] {
-  const all = Object.entries(piece?.score?.systems || {}).sort((a, b) => +a[0] - +b[0]).flatMap(([n, l]) => l.map((sy, si) => ({ n: +n, si, sy }))); if (all.length < 2) return [];
+  const all = Object.entries(piece?.score?.systems || {}).sort((a, b) => +a[0] - +b[0]).flatMap(([n, l]) => l.map((sy, si) => ({ n: +n, si, sy }))), vague = (sy: StaffSystem) => sy.staves.map((s, i) => s.q === 1 && !isPf(s) ? i : -1).filter(i => i >= 0);
+  if (all.length < 2 && !all.some(o => vague(o.sy).length)) return [];
+  // What is usual is told by the systems whose clefs are clear, if there are any.
   const shape = (sy: StaffSystem) => sy.staves.map(s => isPf(s) ? 'p' : 's').join(''), count = new Map<string, number>();
-  for (const { sy } of all) count.set(shape(sy), (count.get(shape(sy)) || 0) + 1);
+  const clear = all.filter(o => !vague(o.sy).length), told = clear.length ? clear : all;
+  for (const { sy } of told) count.set(shape(sy), (count.get(shape(sy)) || 0) + 1);
   const most = Math.max(...count.values()), usual = [...count].find(c => c[1] === most)![0];
   // Another layout is usual too when a fifth of the song has it (piano interludes).
-  const common = (k: string) => count.get(k) === most || (count.get(k)! > 1 && count.get(k)! >= all.length * 0.2);
+  const common = (k: string) => count.get(k) === most || (count.get(k)! > 1 && count.get(k)! >= told.length * 0.2);
   // For each staff k of a system: how many lines of words its voices have above each other. A staff with several lines of its own
   // (above and below it, too) counts them all, until someone has said who sings them.
   const stacks = new Map(all.map(({ n, sy }) => {
@@ -96,6 +99,7 @@ function oddSystems(): OddSystem[] {
   for (const { n, si, sy } of all) {
     const k = shape(sy), why: string[] = [], key: string[] = [], add = (c: string, t: string) => { key.push(c); why.push(t); }, has = stacks.get(sy)!;
     if (!common(k)) { const m = sy.staves.length; add('staves' + k, m !== usual.length ? txn('{n} staves, usually {m}', m, { m: usual.length }) : tx('Its staves differ from the others')); }
+    const v = vague(sy); if (v.length) add('clef' + v, sy.staves.length > 1 ? tx('Clef unclear: {parts}', { parts: v.map(i => staffShort(sy.staves[i])).join(', ') }) : tx('Clef unclear'));
     const sung = sy.staves.map((s, i) => ownP(s) ? i : -1).filter(i => i >= 0), like = all.filter(o => layoutKey(o.sy) === layoutKey(sy)).map(o => stacks.get(o.sy)!);
     if (anyWords && sung.length && sung.every(i => !has[i])) add('none', tx('No lyrics'));
     else if (sung.length) {
@@ -135,7 +139,8 @@ function oddMenu(btn: HTMLButtonElement, o: OddSystem) {
   // Those with the same said about them can be marked together (a score where two voices often have words of their own).
   const same = odd.filter(x => x.key === o.key), ok = (l: OddSystem[]) => () => editSystems((all: Systems) => { for (const x of l) { const sy = all[x.n]?.[x.si]; if (sy) sy.ok = x.key; } });
   const i = odd.indexOf(o), next = odd.length > 1 ? odd[(i + 1) % odd.length] : null;
-  toolMenu(btn, [[tx('It’s right'), ok([o])], ...(same.length > 1 ? [[txn('All {n} like this are right', same.length), ok(same)]] : []), ...(next ? [[tx('Next unusual system'), () => goOdd(next)]] : [])], o.why.join('. ') + '.');
+  const group = /staves|clef/.test(o.key) && groupChoices(o.n, o.si).length > 0;
+  toolMenu(btn, [...(group ? [[tx('Group with other staves…'), () => groupMenu(btn, o.n, o.si)]] : []), [tx('It’s right'), ok([o])], ...(same.length > 1 ? [[txn('All {n} like this are right', same.length), ok(same)]] : []), ...(next ? [[tx('Next unusual system'), () => goOdd(next)]] : [])], o.why.join('. ') + '.');
 }
 $('#syOddBtn').onclick = (e: UiEvent) => {
   const nums = barNums(piece.score);

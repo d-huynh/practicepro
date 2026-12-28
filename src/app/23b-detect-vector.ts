@@ -205,7 +205,7 @@ function vectorStaves(p: VPage, hs: VLine[], x0: number, x1: number) {
   return { staves, used };
 }
 // The systems of a page as findSystems gives them, read from its drawing. x0, x1: the margins, in pixels.
-function vectorSystems(p: VPage, x0: number, x1: number) {
+function vectorSystems(p: VPage, x0: number, x1: number, groups: number[][] = []) {
   const hs = joinLines(p.hs, 3, 0.4), vs = joinLines(p.vs, 2, 0.6);
   // Barlines set as signs of a music font.
   for (const g of p.glyphs) { const c = g.ch.codePointAt(0) || 0; if (c >= 0xe030 && c <= 0xe03b && g.b > g.t) vs.push({ at: (g.l + g.r) / 2, a: g.t, b: g.b, th: Math.min(4, g.r - g.l) }); }
@@ -216,7 +216,7 @@ function vectorSystems(p: VPage, x0: number, x1: number) {
   // Staves are one system when an upright line runs from one to the next: at their left end or a barline through both.
   const joined = (A: any, B: any) => vs.some(v => v.a <= A.b + A.sp * 0.3 && v.b >= B.t - B.sp * 0.3 && v.at >= Math.min(A.lx, B.lx) - A.sp * 3 && v.at <= Math.max(A.rx, B.rx) + A.sp);
   const systems: any[][] = [];
-  staves.forEach((st, i) => { if (i && joined(staves[i - 1], st)) systems[systems.length - 1].push(st); else systems.push([st]); });
+  staves.forEach((st, i) => { if (i && (grouped(staves[i - 1], st, groups, p.H) || joined(staves[i - 1], st))) systems[systems.length - 1].push(st); else systems.push([st]); });
   // All ink except the staff lines, for the splits between staves and for where the music starts.
   const music = p.glyphs.filter(g => g.music && g.ch !== ' ' && g.r > g.l), ink: (VBox & { curve?: boolean })[] = [
     ...p.boxes, ...music, ...hs.filter(l => !used.has(l)).map(l => ({ l: l.a, r: l.b, t: l.at - l.th / 2, b: l.at + l.th / 2 })), ...vs.map(v => ({ l: v.at - v.th / 2, r: v.at + v.th / 2, t: v.a, b: v.b }))
@@ -377,12 +377,12 @@ function vectorBars(sys: any[], vs: VLine[], heads: VBox[]) {
 // What a page's own data gives, inside its margins; picture = the page is (mostly) a scan or photo.
 interface VectorFound { systems: any[][]; words: VWord[]; dashes: VBox[]; W: number; H: number; picture: boolean; pdf: boolean }
 const vecCache = new Map<string, VectorFound>();
-async function vectorOf(n: number): Promise<VectorFound> {
+async function vectorOf(n: number, groups = handGroups(n)): Promise<VectorFound> {
   const e = pdfDoc?.find((t: any) => +t.pg.dataset.p === n); if (!e) return { systems: [], words: [], dashes: [], W: 0, H: 0, picture: true, pdf: false };
-  const c = cropOf(piece.score, n), turn = turnOf(piece.score, n), k = [piece.id, e.key, n, c.l, c.r, turn].join(':'), old = vecCache.get(k); if (old) return old;
+  const c = cropOf(piece.score, n), turn = turnOf(piece.score, n), k = [piece.id, e.key, n, c.l, c.r, turn, groups.join(';')].join(':'), old = vecCache.get(k); if (old) return old;
   let v: VectorFound = { systems: [], words: [], dashes: [], W: 0, H: 0, picture: false, pdf: true };
   // A PDF whose drawing can't be read still has its picture.
-  try { const page = await e.doc.getPage(e.n); holdPage(page); const p = await readVectors(page, turn); v = { ...vectorSystems(p, c.l * p.W, c.r * p.W), W: p.W, H: p.H, picture: p.picture > 0.5, pdf: true }; } catch (err) { console.warn('vector detection', err); }
+  try { const page = await e.doc.getPage(e.n); holdPage(page); const p = await readVectors(page, turn); v = { ...vectorSystems(p, c.l * p.W, c.r * p.W, groups), W: p.W, H: p.H, picture: p.picture > 0.5, pdf: true }; } catch (err) { console.warn('vector detection', err); }
   vecCache.set(k, v); return v;
 }
 /* One result out of both: the PDF's own data first, the picture for what it lacks (Dan 2026-12-24). Per system:
@@ -406,6 +406,7 @@ function combineSystems(V: { systems: any[][]; words: VWord[] }, I: any[][]): Fi
     if (taken.has(v)) continue;
     const sys = v.map(s => ({ ...s })), from: FinalSystem['from'] = { staves: 'vector', bars: 'vector', words: 'vector' };
     const near = I.flat(), like = sys.map(a => near.find(b => hit(a, b)));
+    sys.forEach((a, k) => { a.clef = like[k]?.clef; });   // seen in the picture only
     const edges = I.find(i => i.length === sys.length && i.every((b, k) => hit(sys[k], b)))?.[0].edges;
     if ((sys[0].edges?.length || 0) < 3 && (edges?.length || 0) > (sys[0].edges?.length || 0)) { sys[0].edges = edges; from.bars = 'image'; }
     if (!hasWords && !sys.some(a => a.lyr) && like.some(b => b?.lyr)) {

@@ -672,7 +672,7 @@ function renderStCtx() {
   // On a tilted scan: clear of the leaning box where the tool bar is (a staff: along all of it).
   const c = cropOf(piece.score, n), lean = j == null ? [c.l, c.r].map(x => lyRise(el, x)) : [lyRise(el, stSel.tx ?? c.l)];
   const top = el.y + Math.min(...lean), bot = el.y + el.h + Math.max(...lean), up = j == null ? 8 : pg.querySelector('.lylbl.far') ? 54 : 32, down = j == null ? 8 : 20;   // clear of a text line's handles and label
-  const b = (label: string, fn: any, cls?: string) => h('button', { type: 'button', class: 'btn' + (cls ? ' ' + cls : ''), onclick: (e: UiEvent) => { e.stopPropagation(); fn(e.currentTarget); } }, label);
+  const b = (label: string, fn: any, cls?: string, title?: string) => h('button', { type: 'button', class: 'btn' + (cls ? ' ' + cls : ''), ...(title && { title }), onclick: (e: UiEvent) => { e.stopPropagation(); fn(e.currentTarget); } }, label);
   if (lyBar && lyBar.l !== el) lyBar = null;
   const splits = j == null ? [] : lySecs(piece.score!.systems![n][si], k, el, c).slice(1);
   const items = lyBar ? partsBarItems(piece.score!.systems![n][si], el, c) : j == null ? [
@@ -680,6 +680,7 @@ function renderStCtx() {
     b(tx('Voices…'), () => staffSheet(n, si, k)),
     bigStaff(el as Staff) ? b(tx('Split in two'), (t: HTMLButtonElement) => askArrange(t, 'split', n, si, k)) : null,
     pianoMate(piece.score!.systems![n][si].staves, k) >= 0 ? b(tx('Piano staff'), (t: HTMLButtonElement) => askArrange(t, 'merge', n, si, k)) : null,
+    groupChoices(n, si).length ? b(tx('Group'), (t: HTMLButtonElement) => groupMenu(t, n, si), '', tx('Put staves found separately together as one system')) : null,
     b(tx('Remove'), () => { stSel = null; delStaff(n, si, k); }, 'danger')
   ] : [
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Previous line of text'), title: tx('Previous line of text'), disabled: !lyStep(-1, true), onclick: (e: UiEvent) => { e.stopPropagation(); lyStep(-1); } }, '‹'),

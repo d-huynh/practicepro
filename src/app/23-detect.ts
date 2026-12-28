@@ -1,8 +1,8 @@
 // Detection only guesses kinds and voices: fix one system, then give every system with as many staves the same.
 function copyVoices(n: number, si: number) {
   const src = piece.score!.systems?.[n]?.[si]; if (!src) return;
-  const kinds: any = src.staves.map(s => ({ c: staffKind(s), p: s.p, dv: s.dv, vs: s.vs && [...s.vs] })); let m = 0;
-  editSystems((all: Systems) => { for (const sy of Object.values(all).flat()) if (sy !== src && sy.staves.length === kinds.length) { sy.staves.forEach((s, i: number) => { Object.assign(s, kinds[i]); if (!s.dv) delete s.dv; if (!s.vs) delete s.vs; else s.vs = [...s.vs]; }); m++; } });
+  const kinds: any = src.staves.map(s => ({ c: staffKind(s), p: s.p, dv: s.dv, vs: s.vs && [...s.vs] })), sure = src.staves.map(s => s.q !== 1); let m = 0;
+  editSystems((all: Systems) => { for (const sy of Object.values(all).flat()) if (sy !== src && sy.staves.length === kinds.length) { sy.staves.forEach((s, i: number) => { Object.assign(s, kinds[i]); if (!s.dv) delete s.dv; if (!s.vs) delete s.vs; else s.vs = [...s.vs]; if (sure[i]) clefSaid(s); }); m++; } });
   toast(txn('Kinds and voices copied to {n} systems.', m));
 }
 // Re-detect one system: what detection finds where it is replaces it (kinds and voices kept when the staff count
@@ -13,7 +13,7 @@ function copyVoices(n: number, si: number) {
 function keepVoices(sy: StaffSystem, o: StaffSystem | undefined) {
   if (!o || o.staves.length !== sy.staves.length || sy.staves.some((s, i) => (s.c === 'pf') !== (staffKind(o.staves[i]) === 'pf'))) return false;
   if (o.staves.every((x: Staff) => !x.p && staffKind(x) === 'tr') && sy.staves.some(s => s.p)) return false;   // nothing set: the old guess for an odd count
-  sy.staves.forEach((s, i) => { s.c = staffKind(o.staves[i]); s.p = o.staves[i].p; if (o.staves[i].dv) s.dv = o.staves[i].dv; if (o.staves[i].vs) s.vs = o.staves[i].vs; });
+  sy.staves.forEach((s, i) => { s.c = staffKind(o.staves[i]); s.p = o.staves[i].p; if (o.staves[i].dv) s.dv = o.staves[i].dv; if (o.staves[i].vs) s.vs = o.staves[i].vs; if (o.staves[i].q === 0) clefSaid(s); });
   return true;
 }
 // Detecting again also keeps what was set by hand on the lines of words (Dan 2026-12-25): who sings a line, its splits, verses,
@@ -62,7 +62,7 @@ async function redetectIn(n: number, si: number, old: StaffSystem | undefined) {
   } catch (e: any) { toast(tx('Could not read the page: {error}', { error: e.message || e }), 5000); return; }
   if (!got) { toast(tx('No staves found here. Adjust this system by hand.'), 4000); return; }
   if (piece.score!.systems?.[n]?.[si] !== old) return;
-  for (const sy of got) { keepGroups(sy, old); if (old!.ok) sy.ok = old!.ok; keepVoices(sy, old); keepLines(sy, old); keepBarEdits(sy, old); keepUncounted(sy, old!.bars, old!.nc!); keepBarMarks(sy, old!.bars, old!.mt); }
+  for (const sy of got) { keepGroups(sy, old); if (old!.ok) sy.ok = old!.ok; if (old!.jn) sy.jn = 1; keepVoices(sy, old); keepLines(sy, old); keepBarEdits(sy, old); keepUncounted(sy, old!.bars, old!.nc!); keepBarMarks(sy, old!.bars, old!.mt); }
   stSel = null;
   // The new systems replace the picked one and any other old system they now cover (a system that was split in two,
   // or a stray staff from an earlier detection), so no old staves are left lying under the new ones.
@@ -110,7 +110,8 @@ const DETECT_LEVELS = [
   { ink: 185, row: 0.16, lo: 0.65, hi: 1.45, gap: 2 },
   { ink: 215, row: 0.1, lo: 0.6, hi: 1.6, gap: 3 },
 ];
-function findSystems(g: any, x0: number, x1: number, lv = DETECT_LEVELS[0]) {
+// groups: [top line, bottom line] of systems whose staves were put together by hand (page fractions, see handGroups).
+function findSystems(g: any, x0: number, x1: number, lv = DETECT_LEVELS[0], groups: number[][] = []) {
   const { w, h: H } = g, span = x1 - x0, dark = new Uint8Array(g.gray.length);
   for (let j = 0; j < dark.length; j++) dark[j] = g.gray[j] < lv.ink ? 1 : 0;
   const at = (x: number, y: number) => y >= 0 && y < H && dark[y * w + x];
@@ -191,10 +192,47 @@ function findSystems(g: any, x0: number, x1: number, lv = DETECT_LEVELS[0]) {
     return false;
   };
   const systems: any[] = [];
-  staves.forEach((st, i) => { if (i && joined(staves[i - 1], st)) systems[systems.length - 1].push(st); else systems.push([st]); });
+  staves.forEach((st, i) => { if (i && (grouped(staves[i - 1], st, groups, H) || joined(staves[i - 1], st))) systems[systems.length - 1].push(st); else systems.push([st]); });
+  // Where a staff's left end was missed, or lines of the facing page show at the edge of a scan, the system's other
+  // staves tell where it starts.
+  for (const sys of systems) { const lx = sys.map((st: any) => st.lx).sort((a: number, b: number) => a - b)[sys.length >> 1]; for (const st of sys) st.clef = clefOf(st, dark, w, H) || (Math.abs(st.lx - lx) > st.sp ? clefOf({ ...st, lx }, dark, w, H) : ''); }
   lyricCuts(systems, dark, w, H, x0, x1);
   for (const sys of systems) sys[0].edges = findBars(sys, dark, w, H, x0, x1, g.tilt || 0);
   return systems;
+}
+/* The clef at the start of a staff, told by its size and place in staff spaces: 'tr', 'ba', 'c' (alto, tenor), or '' when
+   none can be made out (cut off, smudged): then the kind of the staff is only a guess (Staff.q). The staff lines are taken
+   out first; what is left is looked at piece by piece. */
+function clefOf(st: any, dark: Uint8Array, w: number, H: number): string {
+  const sp = (st.b - st.t) / 4, xa = Math.max(0, Math.round(st.lx - sp * 0.5)), xb = Math.min(w, Math.round(st.lx + sp * 7)), ya = Math.max(0, Math.round(st.t - sp * 2.5)), yb = Math.min(H, Math.round(st.b + sp * 2.5));
+  const W = xb - xa, h = yb - ya, m = new Uint8Array(W * h), thin = Math.max(3, Math.round(sp * 0.38));
+  for (let y = 0; y < h; y++) for (let x = 0; x < W; x++) m[y * W + x] = dark[(y + ya) * w + x + xa];
+  // Bent lines stand a little higher or lower here than in the middle of the page.
+  let off = 0, most = 0;
+  for (let d = 0; d <= sp * 0.7; d++) for (const e of d ? [-d, d] : [0]) { let c = 0; for (const r of st.rows) { const y = r + e - ya; if (y >= 0 && y < h) for (let x = 0; x < W; x++) c += m[y * W + x]; } if (c > most * 1.05) { most = c; off = e; } }
+  for (let x = 0; x < W; x++) for (const q of st.rows) for (let y = Math.max(0, q + off - ya - 3); y <= Math.min(h - 1, q + off - ya + 3); y++) {
+    if (!m[y * W + x]) continue;
+    let a = y, b = y; while (a > 0 && m[(a - 1) * W + x]) a--; while (b < h - 1 && m[(b + 1) * W + x]) b++;
+    if (b - a + 1 <= thin) for (let q = a; q <= b; q++) m[q * W + x] = 0;
+  }
+  // Pieces of ink (cuts of up to two rows are bridged): left, width, top (from the staff's top line), height, ink.
+  const parts: { l: number; w: number; t: number; h: number; n: number }[] = [];
+  for (let i = 0; i < m.length; i++) {
+    if (!m[i]) continue;
+    let l = W, r = 0, t = h, b = 0, n = 0; const todo = [i]; m[i] = 0;
+    while (todo.length) {
+      const q = todo.pop()!, x = q % W, y = (q - x) / W; n++; l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y);
+      for (let Y = Math.max(0, y - 2); Y <= Math.min(h - 1, y + 2); Y++) for (let X = Math.max(0, x - 1); X <= Math.min(W - 1, x + 1); X++) if (m[Y * W + X]) { m[Y * W + X] = 0; todo.push(Y * W + X); }
+    }
+    if (n > sp * sp * 0.12) parts.push({ l: (l + xa - st.lx) / sp, w: (r - l + 1) / sp, t: (t + ya - off - st.t) / sp, h: (b - t + 1) / sp, n: n / sp / sp });
+  }
+  const within = (v: number, a: number, b: number) => v >= a && v <= b, first = parts.filter(p => p.l < 2.5);
+  if (first.some(p => p.l > 0.3 && within(p.w, 1.8, 3.4) && p.h > 5.6 && p.t < -0.7 && p.n > 3.8)) return 'tr';
+  // A bass clef falls apart where the staff lines were: its head, and the bow with its tail.
+  if (first.some(p => within(p.w, 1.4, 2.8) && within(p.t, -0.5, 0.8) && within(p.h, 2.3, 3.5) && p.n > 1.4)) return 'ba';
+  if (first.some(p => within(p.w, 0.6, 1.3) && within(p.t, -0.4, 0.9) && within(p.h, 0.8, 1.8) && parts.some(q => within(q.l - p.l, 0.4, 1.7) && within(q.w, 0.6, 1.5) && within(q.t, -0.5, 0.6) && within(q.h, 2.3, 3.5)))) return 'ba';
+  if (first.some(p => within(p.w, 1.4, 3.2) && within(p.h, 3.5, 4.8) && p.n > 3)) return 'c';
+  return '';
 }
 /* Barlines of one system: the page x (pixels, at the middle of the system's height) where each bar begins and ends:
    [start, end of bar 1, end of bar 2, …]. Choir scores mostly stop their barlines at each staff (the words are in
@@ -569,7 +607,9 @@ function evenLines(systems: any[], dark: any, w: number) {
 }
 // Guess kind and voices from the number of staves in a system.
 // Three staves, or the last two of six, each with words of its own are voices, not a piano (PDF-20).
-function guessStaves(sys: any[]) {
+// kinds: known already (a system put together by hand, like another one of the song).
+function guessStaves(sys: any[] & { kinds?: string[][] }) {
+  if (sys.kinds) return sys.kinds;
   const n = sys.length, sung = (A: any) => A.lyr?.some((l: any) => l.w.length > 2);
   if (n === 3 && sung(sys[1]) && sung(sys[2])) return [['tr', 'S'], ['tr', 'A'], ['ba', 'B']];
   if (n === 6 && sung(sys[4]) && sung(sys[5])) return sys.map((): string[] => ['tr', '']);
@@ -602,7 +642,7 @@ function lowerWords(sys: any, H: number, W: number): { staves: any[]; ly?: any[]
   // On a tilted scan the line keeps its true height and carries the tilt (sk, as on staves) instead of growing to cover it.
   const lyOut = (l: any) => ({ y: r3(l.a / H), h: r3((l.e - l.a + 1) / H), ...(W && l.w?.length && { w: l.w.map(([p, q]: number[]) => [r3(p / W), r3(q / W)]) }), ...(W && l.ext && { ext: l.ext.map((x: number) => r3(x / W)) }), ...(sk && { sk }) });
   // Two staves with no words under either: a piano part (grand staff), not S+A and T+B.
-  const kinds = sys.length === 2 && !sys.some((x: any) => x.lyr?.length || x.lyrUp?.length) ? [['pf', '']] : guessStaves(sys), out = [];
+  const kinds = !sys.kinds && sys.length === 2 && !sys.some((x: any) => x.lyr?.length || x.lyrUp?.length) ? [['pf', '']] : guessStaves(sys), out = [];
   let i = 0;
   for (const [c, p] of kinds) {
     const parts = c === 'pf' ? sys.slice(i, i + 2) : [sys[i]]; i += parts.length;
@@ -617,7 +657,7 @@ function lowerWords(sys: any, H: number, W: number): { staves: any[]; ly?: any[]
     const y = Math.max(0, t / H);
     // l: where the staff lines are inside the band: [offset from y, height] (page fractions), for the point line.
     const ly = parts.flatMap((x: any) => x.lyrBelow ? [] : x.lyr || []).map(lyOut);
-    out.push({ c, p, y: r3(y), h: r3((Math.min(H, b) - Math.max(0, t)) / H), l: [r3(A.t / H - y), r3((B.b - A.t) / H)], ...(sk && { sk }), ...(ly.length && { ly }) });
+    out.push({ c, p, y: r3(y), h: r3((Math.min(H, b) - Math.max(0, t)) / H), l: [r3(A.t / H - y), r3((B.b - A.t) / H)], ...(sk && { sk }), ...(c !== 'pf' && A.clef === '' && { q: 1 }), ...(ly.length && { ly }) });
   }
   // Lines between staves belong to the staff above them, and lines under the last staff to that one when other staves
   // have words too: its band reaches down over them, as on the other staves (Dan 2026-12-24). When they are the
@@ -687,27 +727,28 @@ function leftover(g: any, sys: any, x0: number, x1: number) {
 const sysCache = new Map(), detectTry = new Map();
 // What Detect uses (Dan 2026-12-24): the PDF's own data first (23b-detect-vector), the picture of the page for what that
 // lacks. Same shape as imageSystemsOf; a photo or a scan has only the picture.
-async function systemsOf(n: number, level = 0) {
-  const r = await imageSystemsOf(n, level); if (!r) return null;
-  const V = await vectorOf(n);
+// groups: staves put together by hand stay one system.
+async function systemsOf(n: number, level = 0, groups = handGroups(n)) {
+  const r = await imageSystemsOf(n, level, groups); if (!r) return null;
+  const V = await vectorOf(n, groups);
   return V.systems.length ? { ...r, systems: combineSystems(V, r.systems).map(f => f.sys) } : r;
 }
 let grayKeep: any = null;   // the last page read, for "Try again"
 const grayKey = (n: number, c: Crop) => [piece.id, n, c.l, c.r, turnOf(piece.score, n)].join(':');
-async function imageSystemsOf(n: number, level = 0) {
-  const c = cropOf(piece.score, n), pk = grayKey(n, c), key = pk + ':' + level;
+async function imageSystemsOf(n: number, level = 0, groups = handGroups(n)) {
+  const c = cropOf(piece.score, n), pk = grayKey(n, c), key = pk + ':' + level + ':' + groups.join(';');
   if (sysCache.has(key)) return sysCache.get(key);
   const g = grayKeep?.k === pk ? grayKeep.g : await pageGray(n); if (!g) return null;
   grayKeep = { k: pk, g };
   const x0 = Math.round(c.l * g.w), x1 = Math.round(c.r * g.w);
   // A tilted scan: detect on the page straightened; each system keeps its slope (sk), so its boxes are drawn leaning.
   if (!g.straight) g.straight = straighten(g, x0, x1);
-  const cx = (x0 + x1) / 2, t = g.straight.t, find = (lv: any) => findSystems(g.straight.g, x0, x1, lv).map(sy => ownTilt(sy, lv));
+  const cx = (x0 + x1) / 2, t = g.straight.t, find = (lv: any) => findSystems(g.straight.g, x0, x1, lv, groups).map(sy => ownTilt(sy, lv));
   // A system that leans differently from the page by 0.1° or more is read again with the page straightened for it.
   const lean = (sy: any, k: number) => sy.map((st: any) => ({ ...st, ...(Math.abs(k) >= 0.0009 && { sk: [r3(cx / g.w), Math.round(k * g.w / g.h * 1e4) / 1e4] }) }));
   const ownTilt = (sy: any, lv: any) => {
     const d = leftover(g.straight.g, sy, x0, x1); if (Math.abs(d) < 0.00175) return lean(sy, t);
-    const own = findSystems(sheared(g, cx, t + d), x0, x1, lv).find((o: any) => o.length === sy.length && o.every((st: any, i: number) => Math.abs((st.t + st.b) - (sy[i].t + sy[i].b)) < 2 * st.sp));
+    const own = findSystems(sheared(g, cx, t + d), x0, x1, lv, groups).find((o: any) => o.length === sy.length && o.every((st: any, i: number) => Math.abs((st.t + st.b) - (sy[i].t + sy[i].b)) < 2 * st.sp));
     // Its lines may bend instead of lean: then the second reading can miss where a staff starts, and bars with it. It
     // counts only when it finds as much as the first.
     const asGood = own && own.every((st: any, i: number) => st.lx <= sy[i].lx + st.sp) && (own[0].edges?.length || 0) >= (sy[0].edges?.length || 0);
@@ -744,7 +785,7 @@ async function detectStaves(every: number[], one: boolean) {
         const old = sys[n] || [];
         for (const sy of list) {
           const t = sysTop(sy), b = sysBot(sy);
-          const was = old.find((x: StaffSystem) => Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0.5 * Math.min(b - t, sysBot(x) - sysTop(x))); keepGroups(sy, was); if (was?.ok) sy.ok = was.ok;
+          const was = old.find((x: StaffSystem) => Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0.5 * Math.min(b - t, sysBot(x) - sysTop(x))); keepGroups(sy, was); if (was?.ok) sy.ok = was.ok; if (was?.jn && was.staves.length === sy.staves.length) sy.jn = 1;
           keepVoices(sy, old.find((x: StaffSystem) => x.staves.length === sy.staves.length && Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0));
           for (const x of old) if (Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0.5 * Math.min(b - t, sysBot(x) - sysTop(x))) keepLines(sy, x);
           const same = old.find((x: StaffSystem) => (x.nc || x.mt || x.be) && Math.min(b, sysBot(x)) - Math.max(t, sysTop(x)) > 0.5 * Math.min(b - t, sysBot(x) - sysTop(x)));

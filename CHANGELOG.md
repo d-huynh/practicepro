@@ -2,6 +2,13 @@
 
 The newest changes are on top.
 
+## December 28, 2026
+
+**Added**
+
+- For editors: put staves together as one system when a bad scan made **Detect** find them one by one. Tap a staff on the **Systems** tab, then **Group**. The staves take their clefs and voices from the first system with as many staves, and the lyrics between them are found as well. You can do it for all places like it at once, and detecting again keeps it.
+- For editors: the list of unusual systems on the **Systems** tab now also shows staves whose clef can't be made out, for example because it was cut off. Detect a song again to get it.
+
 ## December 27, 2026
 
 **Fixed**
