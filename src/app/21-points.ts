@@ -138,54 +138,40 @@ function renumberLinks(ids0: any[]) {
   }
   vCache = null; compIdx = -2;
 }
-// Margins mode: whole pages, the cut-off parts shaded, a handle on each margin. Page 1 sets the default.
+// Puts the crop and the margins on the pages; in Crop also their frames and handles (21a-crop.ts).
 function renderMargins() {
   scoreEl.querySelectorAll('.mg').forEach((e: any) => e.remove());
   const sc = piece?.score; if (!isSheet(sc) || isLine(scoreEl)) return;
-  scoreEl.querySelectorAll('.pclip').forEach((clip: HTMLDivElement) => { const pg = clip.querySelector<HTMLElement>('.page'); if (pg) setClip(clip, cropOf(sc, +(pg as HTMLElement).dataset.p!)); });
+  scoreEl.querySelectorAll('.pclip').forEach((clip: HTMLDivElement) => { const pg = clip.querySelector<HTMLElement>('.page'); if (pg) setClip(clip, scrollOf(sc, +(pg as HTMLElement).dataset.p!)); });
   if (scoreEl.classList.contains('pages')) {
-    const comp = scoreEl === compEl, box = comp ? compMain : main, ft = fitOf(sc); let cut = false, fit = false;
+    const comp = scoreEl === compEl, box = comp ? compMain : main, ft = viewFit(sc); let cut = false, fit = false;
     if (!comp) syncSide();
     keepPageSpot(box, scoreEl, () => cut = applyCut(scoreEl, sc, cutMode()));
-    fit = applyFit(scoreEl, box, cutMode() ? 1 : ft.f, ft.l, comp ? compZoom : zoom);
+    fit = applyFit(scoreEl, box, ft.f, ft.l, comp ? compZoom : zoom);
     if (cut || fit) { if (comp) { if (compPdf) drawCompPdf(++compToken); } else if (pdfDoc) drawPdfPages(++renderToken); }
   }
-  if (mode === 'crop') renderAlignLines();
-  if (mode === 'crop' && !cropShow) scoreEl.querySelectorAll('.page').forEach((pg: HTMLElement) => renderCropPage(pg, +pg.dataset.p!));
-  if (mode !== 'margins') return;
-  scoreEl.querySelectorAll('.page').forEach((pg: HTMLElement) => {
-    const n = +pg.dataset.p!, c = marginOf(sc, n), own = n > 0 && !!cleanCrop(sc!.pageCrop?.[n]);
-    const names: any = { l: tx('Left margin'), r: tx('Right margin'), t: tx('Top margin'), b: tx('Bottom margin') };
-    const sides = ['l', 'r', 't', 'b'];
-    sides.forEach(sd => pg.append(h('div', { class: 'mg mshade ' + sd, style: shadeCss(sd, c) })));
-    sides.forEach(sd => pg.append(h('button', { type: 'button', class: 'mg mhandle', 'data-side': sd, 'aria-label': names[sd], style: handleCss(sd, c) })));
-    if (n === 0) pg.append(h('span', { class: 'mg mtag' }, tx('All pages')));
-    else if (own) pg.append(h('button', { type: 'button', class: 'mg mtag', onclick: () => setPageCrop(n, null) }, tx('Own margins · Use page 1’s')));
-  });
+  if (mode !== 'crop') return;
+  scoreEl.classList.toggle('cropprev', cropShow); renderAlignLines(); scoreEl.querySelectorAll('.page').forEach((pg: HTMLElement) => renderCropPage(pg, +pg.dataset.p!));
 }
-// The shaded part outside a margin. Top and bottom shades sit between the left and right ones.
+// The shaded part outside a frame. Top and bottom shades sit between the left and right ones.
 const shadeCss = (sd: string, c: any) => sd === 'l' ? `width:${c.l * 100}%` : sd === 'r' ? `width:${(1 - c.r) * 100}%`
   : `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;height:${(sd === 't' ? c.t : 1 - c.b) * 100}%`;
 const handleCss = (sd: string, c: any) => sd === 'l' || sd === 'r' ? `left:${c[sd] * 100}%` : `top:${c[sd] * 100}%`;
-function setPageCrop(n: number, c: boolean | Crop | null | undefined) {
-  const sc: any = piece.score; c = cleanCrop(c!);
-  if (n === 0) { if (hasCrop(c)) sc!.crop = c; else delete sc!.crop; }
-  else { sc!.pageCrop = sc!.pageCrop || {}; if (c) sc!.pageCrop[n] = c; else delete sc!.pageCrop[n]; if (!Object.keys(sc!.pageCrop).length) delete sc!.pageCrop; }
-  savePiece(); renderMargins();
-}
 let mgDrag: any = null;
 scoreEl.addEventListener('pointerdown', (e: UiEvent) => {
-  const hd = e.target.closest<HTMLElement>('.mhandle, .cguide'); if (!cutMode() || !hd || e.button > 0) return;
+  const hd = e.target.closest<HTMLElement>('.mhandle, .cguide'); if (mode !== 'crop' || !hd || e.button > 0) return;
   const pg = hd.closest<HTMLElement>('.page'), n = +(pg as HTMLElement).dataset.p!;
-  mgDrag = { hd, pg, n, side: (hd as HTMLElement).dataset.side, c: { ...(mode === 'crop' ? { ...NO_CUT, ...structuredClone(cutOf(piece.score, n)) } : marginOf(piece.score, n)) }, id: e.pointerId };
-  hd.classList.add('dragging'); e.preventDefault();
+  const cut = cutOf(piece.score, n), inner = cropFrame === 'margins';
+  mgDrag = { hd, pg, n, side: (hd as HTMLElement).dataset.side, inner, lim: inner && cut || NO_CUT, c: inner ? scrollOf(piece.score, n) : { ...NO_CUT, ...structuredClone(cut) }, id: e.pointerId };
+  if (cropShow && !inner) pg!.parentElement!.classList.add('cutting');   // the hidden part shows while an edge moves
+  cropAt = n; syncCropPage(); hd.classList.add('dragging'); e.preventDefault();
   try { hd.setPointerCapture(e.pointerId); } catch {}
 });
 scoreEl.addEventListener('pointermove', (e: UiEvent) => {
   const d = mgDrag; if (!d || e.pointerId !== d.id) return;
   e.preventDefault();
-  const r = d.pg.getBoundingClientRect(), fr = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
-  const x = fr((e.clientX - r.left) / r.width), y = fr((e.clientY - r.top) / r.height), sd = d.side;
+  const r = d.pg.getBoundingClientRect(), fr = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(v * 1000) / 1000));
+  const x = fr((e.clientX - r.left) / r.width, d.lim.l, d.lim.r), y = fr((e.clientY - r.top) / r.height, d.lim.t, d.lim.b), sd = d.side;
   if (sd === 'l') d.c.l = Math.min(x, d.c.r - 0.1); else if (sd === 'r') d.c.r = Math.max(x, d.c.l + 0.1);
   else if (sd === 't') d.c.t = Math.min(y, d.c.b - 0.1); else if (sd === 'b') d.c.b = Math.max(y, d.c.t + 0.1);
   d.moved = true;
@@ -195,18 +181,16 @@ scoreEl.addEventListener('pointermove', (e: UiEvent) => {
     d.hd.style.left = s[+sd[1]] * 100 + '%'; return;
   }
   d.hd.style.cssText = handleCss(sd, d.c);
+  if (d.inner) { d.pg.querySelector('.mframe').style.cssText = frameCss(d.c); return; }
   // Left / right also move the ends of the top and bottom shades and handles.
   for (const s of ['l', 'r', 't', 'b']) { const sh = d.pg.querySelector('.mshade.' + s); if (sh) sh.style.cssText = shadeCss(s, d.c); }
 });
 const mgDrop = (e: UiEvent) => {
   const d = mgDrag; if (!d || e.pointerId !== d.id) return;
-  mgDrag = null; d.hd.classList.remove('dragging'); ptDragEnd = Date.now();
-  if (d.moved) mode === 'crop' ? setCut(d.n, d.c, d.side) : setPageCrop(d.n, d.c);
+  mgDrag = null; d.hd.classList.remove('dragging'); d.pg.parentElement.classList.remove('cutting'); ptDragEnd = Date.now();
+  if (d.moved) d.inner ? setMargin(d.n, d.c, d.side) : setCut(d.n, d.c, d.side);
 };
 scoreEl.addEventListener('pointerup', mgDrop); scoreEl.addEventListener('pointercancel', mgDrop);
-$('#ctxMarginsBtn').onclick = () => { staffEdit = false; setMode('margins'); };
-$('#mgDoneBtn').onclick = () => { setMode(videoOnly() ? 'points' : 'sync'); setTab('page'); };
-$('#mgAllBtn').onclick = () => { const sc = piece.score; if (!sc!.pageCrop) return toast(tx('All pages already use page 1’s margins.')); delete sc!.pageCrop; savePiece(); renderMargins(); toast(tx('Every page now uses page 1’s margins.')); };
 // Voice staves (to-do 26): the staff layout belongs to the score's pages, not to points.
 // sc.systems = { page: [ { staves: [{ c, p, y, h }] } ] }: the systems of each page, top to bottom, each with its
 // staves top to bottom. y = top of a staff's band and h = its height, fractions of the page height.

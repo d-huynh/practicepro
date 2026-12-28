@@ -10,7 +10,7 @@ const pageViews = new Map<HTMLElement, PageView>();   // by pane (main, compMain
 const pageViewOf = (box: HTMLElement) => { const v = pageViews.get(box); return v?.alive() ? v : null; };
 
 // Gives the memory of a picture back at once; browsers (Safari above all) would keep it for a while.
-function freeCanvas(cv: HTMLCanvasElement | null | undefined) { if (cv) { cv.width = cv.height = 0; delete cv.dataset.done; } }
+function freeCanvas(cv: HTMLCanvasElement | null | undefined) { if (cv) { cv.width = cv.height = 0; delete cv.dataset.done; delete cv.dataset.paper; } }
 
 /* What PDF.js holds of pages it has read */
 const held = new Set<any>(); let holdT: number | undefined;   // its pages, the one used last at the end
@@ -88,7 +88,7 @@ async function drawPage(v: PageView, t: PdfPage) {
     freeCanvas(cv); if (e?.name !== 'RenderingCancelledException' && v.alive()) { t.bad = true; console.warn('page ' + t.n, e); } return;
   } finally { v.now = null; }
   if (!v.alive()) return freeCanvas(cv);
-  const old = t.pg.querySelector('canvas'); cv.dataset.done = '1'; old?.replaceWith(cv); freeCanvas(old); pageCvs.set(t.key, cv);
+  const old = t.pg.querySelector('canvas'); cv.dataset.done = '1'; old?.replaceWith(cv); freeCanvas(old); pageCvs.set(t.key, cv); tintPaper(t.pg.closest<HTMLElement>('.pclip'));
 }
 function letGo(t: PdfPage) {
   const cv = t.pg.querySelector('canvas'); if (cv?.dataset.done) { freeCanvas(cv); if (pageCvs.get(t.key) === cv) pageCvs.delete(t.key); }

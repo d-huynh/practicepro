@@ -157,9 +157,9 @@ function follow(el: HTMLElement, horiz?: boolean, pt?: number[] | null, box = ma
   if (pt && !bar && (barLeads(box) || (box === main && recBars()))) return;   // the score follows the bars (25a, 27a)
   if (box === main && !bar && heldAt != null && mode !== 'practice') { if (heldAt === curIdx) return; heldAt = null; }
   if (box === main && scoreEl.isContentEditable && scoreEl.contains(document.activeElement)) return;
-  // Editing the page itself (Staves, Margins, Edit points): while paused the view stays where the editor put it
+  // Editing the page itself (Staves, Crop, Edit points): while paused the view stays where the editor put it
   // (a redraw on resize or focus change used to scroll it back to the current point, often the top of page 1).
-  if (box === main && audio.paused && (staffOn() || mode === 'margins' || mode === 'crop' || ptOn())) return;
+  if (box === main && audio.paused && (staffOn() || mode === 'crop' || ptOn())) return;
   if (byHand(box) || !el.isConnected || box.hidden) return;
   const v = restOf(box), to = followSpot(box, el, horiz!, pt!, v, endX, band), pk = pt ? spotKey(el.dataset.p, pt) : null;
   const line = pk ? lineIn(box) : null, onto = () => { if (line) line.on = line.strips.find(s => s.pg === el) || null; };

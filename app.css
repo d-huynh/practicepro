@@ -226,6 +226,7 @@ button.ttl:hover { background: var(--raise); }
 :root[data-paper="dark"][data-hlstyle="tint"] :is(.page, .hlsample) { --bm: 32%; }
 /* A cropped page (sc.cut): it sits behind a window with the width all aligned pages share; only its picture is cut, so labels
    may stand in the free space beside it. --vt/--vr/--vb: how much is hidden at the top, right and bottom. */
+.pclip.cut { background: var(--paper, #fff); }   /* the paper's own color beside a page cropped closer than the others */
 .pclip.cut > .page { position: absolute; overflow: visible; background: none; }
 .pclip.cut > .page > :is(canvas, img) { clip-path: var(--cp); }
 /* A photo turned to stand straight (sc.cut.rot); PDF pages are drawn turned. --cpi: --cp for the turned picture. */
@@ -267,7 +268,7 @@ button.ttl:hover { background: var(--raise); }
 .pnum.sel { background: var(--accent); color: var(--accent-ink); }
 .pnum.next { background: #ffe25e; border-color: #c99700; color: #151a2d; transform: scale(1.15); }
 .mode-points .page { cursor: default; }
-/* Margins mode: the whole page with the cut-off parts shaded, and a handle on each margin. */
+/* Crop: the cut-off parts shaded, and a handle on each edge. */
 .mshade { position: absolute; top: 0; bottom: 0; background: rgba(20,24,40,.42); pointer-events: none; z-index: 1; }
 .mshade.l { left: 0; } .mshade.r { right: 0; }
 .mhandle { position: absolute; top: 0; bottom: 0; width: 36px; padding: 0; border: 0; background: transparent; cursor: ew-resize; touch-action: none; z-index: 3; }
@@ -278,7 +279,7 @@ button.ttl:hover { background: var(--raise); }
 .mhandle::after { content: ""; position: absolute; top: 50%; left: 2px; width: 16px; height: 48px; margin-top: -24px; border-radius: 0 9px 9px 0; background: var(--accent); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
 .mhandle[data-side="r"]::after { left: auto; right: 2px; border-radius: 9px 0 0 9px; }
 .mhandle.dragging::before { width: 3px; }
-/* Top and bottom: the same, turned sideways; grips at a quarter of the width, clear of the tag in the middle. */
+/* Top and bottom: the same, turned sideways; grips at a quarter of the width. */
 .mshade.t { top: 0; bottom: auto; } .mshade.b { top: auto; bottom: 0; }
 .mhandle[data-side="t"], .mhandle[data-side="b"] { left: 0; right: 0; bottom: auto; width: auto; height: 36px; cursor: ns-resize; }
 .mhandle[data-side="b"] { margin-top: -36px; }
@@ -287,21 +288,32 @@ button.ttl:hover { background: var(--raise); }
 .mhandle[data-side="t"]::after, .mhandle[data-side="b"]::after { top: 2px; left: 25%; width: 48px; height: 16px; margin: 0 0 0 -24px; border-radius: 0 0 9px 9px; }
 .mhandle[data-side="b"]::after { top: auto; bottom: 2px; border-radius: 9px 9px 0 0; }
 .mhandle[data-side="t"].dragging::before, .mhandle[data-side="b"].dragging::before { width: auto; height: 3px; }
-.mtag { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); z-index: 3; font: 600 .75rem/1.2 var(--f-ui); padding: 4px 10px; border-radius: 999px; border: 0; background: rgba(255,255,255,.92); color: #222; box-shadow: 0 1px 3px rgba(0,0,0,.25); white-space: nowrap; }
-button.mtag { cursor: pointer; color: var(--pt-ink, #1d2a8f); }
 /* Crop: a dashed line where the staves start and end, with a grip near the top, clear of the crop's own handles. */
 .cguide { position: absolute; top: 0; bottom: 0; width: 0; padding: 0; border: 0; border-left: 2px dashed var(--accent); margin-left: -1px; background: none; touch-action: none; cursor: ew-resize; z-index: 4; pointer-events: none; }
 .cguide::after { content: ""; position: absolute; top: 20%; left: -17px; width: 32px; height: 32px; box-sizing: border-box; border: 9px solid transparent; border-radius: 50%; background: var(--accent) padding-box; pointer-events: auto; }
 .cguide.level { left: 0; right: 0; bottom: auto; width: auto; height: 0; border-left: 0; border-top: 2px dashed var(--accent); margin: -1px 0 0; cursor: ns-resize; }
 .cguide.level::after { top: -17px; left: 75%; }
+.cguide.thin { border-left-width: 1px; margin-left: -.5px; } .cguide.thin.level { border-top-width: 1px; margin: -.5px 0 0; } .cguide.thin::after { content: none; }
+/* Crop's two frames: the one without handles is a faint outline. Margins are the lighter one: white grips, a light shade outside. */
+.mframe, .cframe { position: absolute; box-sizing: border-box; border: 1.5px solid var(--accent); opacity: .5; pointer-events: none; z-index: 1; }
+.mframe.on { border: 0; opacity: 1; box-shadow: 0 0 0 200vmax rgba(20,24,40,.12); }
+.mhandle.inner::before { width: 1.5px; } .mhandle.inner:is([data-side="t"], [data-side="b"])::before { width: auto; height: 1.5px; }
+.mhandle.inner::after { background: #fff; box-shadow: inset 0 0 0 2px var(--accent), 0 1px 4px rgba(0,0,0,.3); }
+/* Preview: the hidden part shows only while an edge of the crop is dragged. */
+.pages.cropprev .mshade { display: none; }
+.pages.cropprev .pclip.cutting { overflow: visible; z-index: 2; } .pages.cropprev .cutting .mshade { display: block; }
+.pages.cropprev .cutting > .page > :is(canvas, img) { clip-path: none; }
+.crframe { display: flex; } .crframe .btn:first-child { border-radius: 9px 0 0 9px; } .crframe .btn:last-child { border-radius: 0 9px 9px 0; border-left: 0; }
+#crFrame + #crScope { flex: 0 1 auto; margin-left: 8px; }
+@media (max-width: 640px) { #cropCtx { flex-wrap: wrap; } #cropCtx #crScope { order: 5; flex: 1 0 100%; margin-left: 0; } }
 #cropCtx .tsp { flex: 0; } #crOffBtn { margin-left: auto; }
 /* Side by side the pages are small, and so are the grips. */
 .side .mhandle::after { width: 11px; height: 34px; margin-top: -17px; }
 .side .mhandle:is([data-side="t"], [data-side="b"])::after { width: 34px; height: 11px; margin: 0 0 0 -17px; }
 .side .mhandle { width: 26px; } .side .mhandle[data-side="r"] { margin-left: -26px; }
 .side .mhandle:is([data-side="t"], [data-side="b"]) { width: auto; height: 26px; } .side .mhandle[data-side="b"] { margin-top: -26px; }
-@media (max-width: 420px) { #cropRow { gap: 3px; } #crShowBtn .tl { display: none; } #cropCtx { gap: 3px; } #crScope { gap: 3px; } #crScope .btn { padding: 2px 6px; font-size: .78rem; } }
-@media (max-width: 385px) { #cropRow .btn.icon { width: 34px; } #crScope .btn { padding: 2px 4px; font-size: .74rem; } :root:lang(uk) #crScope .btn { padding: 2px 3px; font-size: .69rem; } }
+@media (max-width: 420px) { #cropRow { gap: 3px; } #cropRow .tab { padding: 2px 4px; gap: 2px; font-size: .78rem; } #crShowBtn .tl { display: none; } #cropCtx { gap: 3px; } #crScope { gap: 3px; } #crScope .btn { padding: 2px 6px; font-size: .78rem; } }
+@media (max-width: 385px) { #cropRow .btn.icon, #crShowBtn { width: 30px; min-width: 30px; padding: 2px 0; justify-content: center; } #crAlignBtn .ti { display: none; } :root:not(:lang(en)) #cropRow .btn:not(.icon) { font-size: .74rem; } #crScope .btn { padding: 2px 4px; font-size: .74rem; } :root:lang(uk) #crScope .btn { padding: 2px 3px; font-size: .69rem; } }
 /* Voice staves of the selected point (Edit › Systems): one band per staff; label drags/changes voice, bottom edge resizes. */
 /* The band itself lets taps through (they add points); its label, ✕ and grip take them. Points stay on top. */
 /* The band itself is .staff::before: on a tilted scan it leans (--lean), while the label and handles stay above the text boxes. */
@@ -422,7 +434,7 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 /* Phones: Systems and Lyrics are spelled out only while open. */
 @media (max-width: 420px) { #tabRow .tab:is(#ctxSysBtn, #ctxLyrBtn):not([aria-pressed="true"]) .tl { display: none; } }
 .pdfbar .tab { font-variant-numeric: tabular-nums; }
-@media (max-width: 420px) { :is(#ctxCropBtn, #ctxMarginsBtn) .tl { display: none; } .pdfctx .btn, .pdfbar .btn { padding: 2px 7px; } .pdfctx .btn.icon, .pdfbar .btn.icon { min-width: 30px; } }
+@media (max-width: 420px) { #ctxCropBtn .tl { display: none; } .pdfctx .btn, .pdfbar .btn { padding: 2px 7px; } .pdfctx .btn.icon, .pdfbar .btn.icon { min-width: 30px; } }
 /* Phones, Point tab: tighter, and Add and Remove show only their icon, as does Section on the Bar tab (screen readers still get the name), so Preview
    fits. Where the words are longer (German, Ukrainian) or the phone is narrower, Starts shows only its icon too. */
 @media (max-width: 420px) {

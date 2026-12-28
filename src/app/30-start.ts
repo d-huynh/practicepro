@@ -188,6 +188,7 @@ function ptSnap(o: any) {
   const r: any = { pts: points(), sel: selPoint };
   if ('sys' in o) r.sys = piece.score!.systems || null;
   if ('cut' in o) r.cut = piece.score!.cut || null;
+  if ('mg' in o) r.mg = [piece.score!.crop || null, piece.score!.pageCrop || null];
   if ('tb' in o) r.tb = [allBarTimes(), o.tb[0]];
   if ('an' in o) { const lv = viewsOf(piece).lv; r.links = lv?.score.links; r.an = piece.anchors; r.aa = piece.alt?.anchors; r.loose = piece.loose; }
   if ('ly' in o) r.ly = textSnap(o.ly.score?.text ?? null);
@@ -200,6 +201,7 @@ function ptStep(from: any[], to: any[]) { const s = from.pop(); if (!s) return;
   // Bars changed by hand: their tapped times go back too, unless more were tapped since.
   if ('tb' in o && JSON.stringify(allBarTimes()) === JSON.stringify(o.tb[1])) { setAllBarTimes(o.tb[0]); navSoon(); }
   if ('cut' in o) { for (const { n, d, a } of turnsTo(piece.score!, o.cut || {})) turnTimes(piece, n, d, a); if (o.cut) piece.score!.cut = o.cut; else delete piece.score!.cut; }
+  if ('mg' in o) { const sc = piece.score!, [c, pc] = o.mg; if (c) sc.crop = c; else delete sc.crop; if (pc) sc.pageCrop = pc; else delete sc.pageCrop; }
   // A section started from a point: the text goes back too, with every track's times on its lines.
   if ('ly' in o) { if (o.ly.score) piece.alt = { ...piece.alt!, score: o.ly.score }; else delete piece.alt; piece.split = o.ly.split; storedSets().forEach((st, i) => { if (o.ly.sets[i]) st.lyrics = o.ly.sets[i]; else delete st.lyrics; }); }
   if ('an' in o) { const lv = viewsOf(piece).lv; if (lv) { if (o.links) lv.score.links = o.links; else delete lv.score.links; } piece.anchors = o.an; if (o.aa && piece.alt) piece.alt.anchors = o.aa; piece.loose = o.loose || []; forgetTimes(); vCache = null; compIdx = -2; } const byId = new Map(o.pts.map((q: any) => [q.id, q])); for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q: any = a.pid && byId.get(a.pid); if (q) { a.page = q.page; a.pt = q.pt.slice(); } } deriveLinked(); curIdx = -2; savePiece(); tick(); renderDots(); updatePointsHint(); setMode(mode, true); if ('ly' in o) textBesideChanged(); else if ('an' in o) redrawTextBeside(); }
@@ -214,7 +216,7 @@ $('#ptDelBtn').onclick = () => { if (selPoint == null || !points().length) retur
 // One Undo step takes them all away. The view does not move.
 $('#ptSysBtn').onclick = (e: UiEvent) => {
   const v = pageInView(); if (!v) return;
-  if (!Object.values(piece?.score?.systems || {}).some(l => l.length)) return toast(tx('No systems found yet. Detect them first: Page › Detect.'), 5000);
+  if (!Object.values(piece?.score?.systems || {}).some(l => l.length)) return toast(tx('No systems found yet. Detect them first: Systems › Detect.'), 5000);
   // Always a menu, so one stray tap adds nothing (Dan). Every choice only fills in systems without a point at their start.
   const items = pageRanges(v, addSystemPoints, null, tx('All missing systems'));
   toolMenu(e.currentTarget as HTMLButtonElement, pageNums().length > 1 ? items : items.slice(-1), tx('Add a point at the start of each system that has none there. Locked pages are skipped.'));
@@ -222,7 +224,7 @@ $('#ptSysBtn').onclick = (e: UiEvent) => {
 async function addSystemPoints(every: any[]) {
   const sc = piece.score, btn = $('#ptSysBtn'), only = every.length === 1 ? every[0] : null;
   const withSys = every.filter((n: number) => pageSystems(sc, n).length);
-  if (!withSys.length) return toast(only == null ? tx('No systems found yet. Detect them first: Page › Detect.') : tx('No systems on page {n} yet. Detect them first: Page › Detect.', { n: only + 1 }), 5000);
+  if (!withSys.length) return toast(only == null ? tx('No systems found yet. Detect them first: Systems › Detect.') : tx('No systems on page {n} yet. Detect them first: Systems › Detect.', { n: only + 1 }), 5000);
   const pages = withSys.filter((n: number) => !pageLocked(n)), locked = withSys.length - pages.length;
   if (!pages.length) return toast(only == null ? tx('Every page is locked.') : tx('Page {n} is locked. Tap Page › Unlock first.', { n: only + 1 }));
   btn.disabled = true;
@@ -301,7 +303,7 @@ function wakeZoom() { const z = $('#zoomPill'); z.classList.remove('idle'); clea
 const wakeOnTouch = (fn: any) => (e: UiEvent) => { if (mode !== 'practice' && !(e.type === 'pointerdown' && e.pointerType === 'touch')) fn(); };
 ['pointerdown', 'touchstart'].forEach(ev => { main.addEventListener(ev, wakeOnTouch(wakeZoom), { passive: true }); $('#zoomPill').addEventListener(ev, wakeZoom, { passive: true }); });
 $('#zoomPill').addEventListener('click', wakeZoom); $('#zoomPill').classList.add('idle');
-$('#zoomLbl').onclick = () => { if (isLyrics()) return; setZoom(1); if (isLine(scoreEl)) lineReset(main); else if (isPages() && !cutMode()) alignFit(scoreEl, main, fitOf(piece.score).l); };
+$('#zoomLbl').onclick = () => { if (isLyrics()) return; setZoom(1); if (isLine(scoreEl)) lineReset(main); else if (isPages()) alignFit(scoreEl, main, viewFit(piece.score).l); };
 // The second pane (score beside the lyrics) zooms on its own: pinch, ctrl+wheel or its own − % + control.
 let compZoom = 1, compZoomT: number | undefined;
 const compPages = () => !compMain.hidden && compEl.classList.contains('pages');

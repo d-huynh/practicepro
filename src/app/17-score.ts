@@ -25,7 +25,7 @@ async function renderScore() {
     return;
   }
   if (sc.kind === 'lyrics') { renderLyrics(); putBack(); return; }
-  const vars = () => { scoreEl.classList.add('pages'); scoreEl.style.setProperty('--zoom', zoom); scoreEl.style.setProperty('--fit', cutMode() ? 1 : fitOf(sc).f); };
+  const vars = () => { scoreEl.classList.add('pages'); scoreEl.style.setProperty('--zoom', zoom); scoreEl.style.setProperty('--fit', viewFit(sc).f); };
   if (line) {
     vars(); lineLook(scoreEl);
     if (!await buildLine(scoreEl, sc, main, () => tok === renderToken, imgURLs)) return;
@@ -39,7 +39,7 @@ async function renderScore() {
   pdfDoc = todo.length ? todo : null;
   if (pdfDoc) drawPdfPages(tok);
   renderDots(); renderMargins(); highlight(true);
-  if (!main.scrollLeft && zoom === 1 && !cutMode()) alignFit(scoreEl, main, fitOf(sc).l);
+  if (!main.scrollLeft && zoom === 1) alignFit(scoreEl, main, viewFit(sc).l);
 }
 async function drawPdfPages(tok: number) {
   if (!pdfDoc) return;

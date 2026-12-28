@@ -2,6 +2,21 @@
 
 The newest changes are on top.
 
+## December 28, 2026
+
+**Added**
+
+- For editors: **Margins** are now part of **Crop**. Choose **Crop** or **Margins** to pick which frame has the handles; the other one stays visible as a faint line. Crop hides what is outside. Margins only say how far the score scrolls and what fills the width. Both work for all pages, from a page on, or for one page, and both can be undone. Margins you already have stay.
+- For editors: in the crop **Preview** you can still drag the edges, and thin dashed lines show how the pages line up.
+- For editors: **Realign** appears in **Crop** when a page is out of line. It lines the page up again and keeps your crop.
+
+**Changed**
+
+- For editors: **Align pages** is now called **Auto crop**. It first finds the systems on pages that have none, makes the staves the same size on every page, sets margins if there were none, and tells you what it did. The first page of music keeps its height, because of the title.
+- For editors: a page cropped closer than the others gets blank space in the color of its paper, so the staves stay in line.
+- For editors: the crop choices name the page, such as **Only page 3**, and the **Page** button stays in the toolbar while you crop.
+- For editors: **Detect** is now only on the **Systems** tab, no longer on **Page**.
+
 ## December 27, 2026
 
 **Fixed**
