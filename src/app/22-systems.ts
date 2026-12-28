@@ -439,7 +439,7 @@ function defaultSystem(y: number) {
   return { staves: [{ c: 'tr', p: 'SA', y: r3(top), h }, { c: 'ba', p: 'TB', y: r3(top + h + gap), h }] };
 }
 // Full screen while editing points or staves: the PDF pane gets the whole window (header, text pane, player bar hidden).
-// Only the app's own panels; the view keeps its spot. Leaving Edit or opening Margins ends it.
+// Only the app's own panels; the view keeps its spot. Crop keeps it (Dan 2026-12-28); leaving Edit ends it.
 let pdfFull = false;
 // Toggles `cls` on #pieceView, keeping the same part of the page at the pane's top left as it grows or shrinks.
 function applyFullClass(cls: string, on: boolean) {
@@ -453,12 +453,12 @@ function applyFullClass(cls: string, on: boolean) {
 }
 // While timing (no tab open) the dock with playback and timing controls stays, since timing needs it.
 function syncPdfFull() {
-  const edit = !!activeTab() && mode === 'sync' || staffOn();
-  if (!ctxOn()) pdfFull = false;
+  const edit = !!activeTab() && mode === 'sync' || staffOn() || mode === 'crop';
+  if (!ctxOn() && mode !== 'crop') pdfFull = false;
   const ch = [applyFullClass('pdffull', pdfFull && edit), applyFullClass('pdffull-pr', pdfFull && !edit)];
   if (!ch.some(Boolean)) return;
-  const el = $('#ptFullBtn'), l = tx(pdfFull ? 'Leave full screen' : 'Full screen');
-  el.setAttribute('aria-pressed', String(pdfFull)); el.setAttribute('aria-label', l); el.title = l;
+  const l = tx(pdfFull ? 'Leave full screen' : 'Full screen');
+  for (const el of [$('#ptFullBtn'), $('#crFullBtn')]) { el.setAttribute('aria-pressed', String(pdfFull)); el.setAttribute('aria-label', l); el.title = l; }
 }
 function syncPdfBar() {
   const st = staffOn();
@@ -1280,7 +1280,7 @@ function syncPtPrev() {
 }
 syncPtPrev();
 $('#ptAddBtn').onclick = () => { ptAdd = !ptAdd; updatePointsHint(); };
-$('#ptFullBtn').onclick = () => { pdfFull = !pdfFull; syncPdfBar(); };
+$('#ptFullBtn').onclick = $('#crFullBtn').onclick = () => { pdfFull = !pdfFull; syncPdfBar(); };
 $('#stDetectBtn').onclick = (e: UiEvent) => {
   if (stSel && stSel.j == null && stSelEl()) return redetectSystem(stSel.n, stSel.si);
   const v = pageInView(); if (!v) return;

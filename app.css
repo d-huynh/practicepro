@@ -275,6 +275,8 @@ button.ttl:hover { background: var(--raise); }
 #crFrame .btn { --line-c: var(--crop-c); box-shadow: inset 0 -3px 0 var(--line-c); } #crFrame [data-frame="margins"] { --line-c: var(--margin-c); } #crFrame [data-frame="align"] { --line-c: var(--align-c); }
 #crFrame .btn[aria-pressed="true"] { background: var(--line-c); border-color: var(--line-c); color: #fff; }
 #crRealignBtn { box-shadow: inset 0 -3px 0 var(--align-c); }
+#crRealignBtn .ti { display: none; }   /* only where the word has no room */
+@media (max-width: 420px) { :root:not(:lang(en)) #crRealignBtn .ti { display: block; } :root:not(:lang(en)) #crRealignBtn .tl { display: none; } }
 /* Crop: the cut-off parts shaded, and a handle on each edge. */
 .mshade { position: absolute; top: 0; bottom: 0; background: rgba(20,24,40,.42); pointer-events: none; z-index: 1; }
 .mshade.l { left: 0; } .mshade.r { right: 0; }
@@ -322,7 +324,7 @@ button.ttl:hover { background: var(--raise); }
 .side .mhandle { width: 26px; } .side .mhandle[data-side="r"] { margin-left: -26px; }
 .side .mhandle:is([data-side="t"], [data-side="b"]) { width: auto; height: 26px; } .side .mhandle[data-side="b"] { margin-top: -26px; }
 @media (max-width: 420px) { #cropRow { gap: 3px; } #cropRow .tab { padding: 2px 4px; gap: 2px; font-size: .78rem; } #crShowBtn .tl { display: none; } #cropCtx { gap: 3px; } #crScope { gap: 3px; } #crScope .btn { padding: 2px 6px; font-size: .78rem; } }
-@media (max-width: 385px) { #cropCtx > .btn, #crFrame .btn { padding: 2px 5px; font-size: .74rem; } #cropRow .btn.icon, #crShowBtn { width: 30px; min-width: 30px; padding: 2px 0; justify-content: center; } #crAlignBtn .ti { display: none; } :root:not(:lang(en)) #cropRow .btn:not(.icon) { font-size: .74rem; } #crScope .btn { padding: 2px 4px; font-size: .74rem; } :root:lang(uk) #crScope .btn { padding: 2px 3px; font-size: .69rem; } }
+@media (max-width: 385px) { #cropCtx > .btn, #crFrame .btn { padding: 2px 5px; font-size: .74rem; } #cropRow .btn.icon, #cropCtx .btn.icon, #crShowBtn { width: 30px; min-width: 30px; padding: 2px 0; justify-content: center; } #crAlignBtn .ti { display: none; } :root:not(:lang(en)) #cropRow .btn:not(.icon) { font-size: .74rem; } #crScope .btn { padding: 2px 4px; font-size: .74rem; } :root:lang(uk) #crScope .btn { padding: 2px 3px; font-size: .69rem; } }
 /* Voice staves of the selected point (Edit › Systems): one band per staff; label drags/changes voice, bottom edge resizes. */
 /* The band itself lets taps through (they add points); its label, ✕ and grip take them. Points stay on top. */
 /* The band itself is .staff::before: on a tilted scan it leans (--lean), while the label and handles stay above the text boxes. */

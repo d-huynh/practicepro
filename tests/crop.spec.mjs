@@ -180,6 +180,9 @@ test('The ⋮ menu left Add staves to Systems, and text boxes to Lyrics; the too
     await page.locator('#editBtn').click(); await page.locator('#ctxPageBtn').click(); await page.locator('#ctxCropBtn').click();
     await inApp(page, "document.querySelector('#crRealignBtn').hidden = false");
     for (const row of ['#pdfBar', '#cropCtx', '#crScope']) expect(await page.locator(row).evaluate(e => e.scrollWidth - e.clientWidth), `${lang} ${row}`).toBeLessThanOrEqual(0);
+    const y = await page.evaluate(() => ['#crFrame', '#crRealignBtn', '#crOffBtn', '#crRedoBtn'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return r.top + r.height / 2; }));
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/${lang}-crop.png`, clip: { x: 0, y: 120, width: 360, height: 190 } });
+    expect(Math.max(...y) - Math.min(...y), `${lang}: one line`).toBeLessThan(3);
     await page.locator('#crDoneBtn').click(); await page.locator('#ctxPageBtn').click();   // off, the loop opens it again
     for (const tab of ['#ctxPageBtn', '#ctxBarBtn', '#ctxSysBtn', '#ctxLyrBtn']) {
       await page.locator(tab).click();
@@ -195,6 +198,18 @@ test('The ⋮ menu left Add staves to Systems, and text boxes to Lyrics; the too
   await page.locator('#ptMoreBtn').click(); await expect(page.locator('#toolMenu button')).toHaveCount(2); await page.keyboard.press('Escape');
   await page.locator('#ctxPageBtn').click(); await expect(page.locator('#stDetectBtn')).toBeHidden(); await expect(page.locator('#ctxCropBtn')).toBeVisible();
   await page.locator('#ctxLyrBtn').click(); await expect(page.locator('#lyDrawBtn')).toBeVisible();
+});
+
+test('Crop has the full screen button and keeps full screen; Undo and Redo are at the end of the second toolbar', async ({ page }) => {
+  await open(page); const full = page.locator('#crFullBtn'), dock = page.locator('#dock');
+  await expect(page.locator('#cropCtx > :nth-last-child(2)')).toHaveId('crUndoBtn'); await expect(page.locator('#cropCtx > :last-child')).toHaveId('crRedoBtn');
+  await expect(dock).toBeVisible(); await full.click();
+  await expect(full).toHaveAttribute('aria-pressed', 'true'); await expect(dock).toBeHidden(); await expect(page.locator('#cropCtx')).toBeVisible();
+  // It goes on when the tool is closed and opened again, until it is switched off.
+  await page.locator('#crDoneBtn').click(); await expect(dock).toBeHidden(); await expect(page.locator('#ptFullBtn')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#ctxCropBtn').click(); await expect(dock).toBeHidden();
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/full.png` });
+  await full.click(); await expect(dock).toBeVisible(); await expect(full).toHaveAttribute('aria-pressed', 'false');
 });
 
 // Drags the left or right handle of page n by dx.
