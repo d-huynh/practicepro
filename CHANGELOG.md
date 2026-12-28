@@ -6,6 +6,9 @@ The newest changes are on top.
 
 **Added**
 
+- For editors: **Detect** on the **Systems**, **Bars** and **Lyrics** tabs now asks for this page, from this page on or the unlocked pages, and says how many pages that is. While it works through several pages, a message shows how far it is.
+- For editors: **Detect** on the **Lyrics** tab finds only the lyrics boxes again. Staves and bars stay, and so does what you set by hand. Tick **Locked pages too** to include locked pages.
+- For editors: **Clear** (the trash button) on the same tabs takes away what was detected, for the same choice of pages, so you can draw it by hand. On **Systems** that is the systems with their bars and lyrics, on **Bars** the bars, on **Lyrics** the lyrics boxes. What you added by hand stays, except boxes drawn in a system that goes. Points and timings stay. One **Undo** brings it all back.
 - For editors: put staves together as one system when a bad scan made **Detect** find them one by one. Tap a staff on the **Systems** tab, then **Group**. The staves take their clefs and voices from the first system with as many staves, and the lyrics between them are found as well. You can do it for all places like it at once, and detecting again keeps it.
 - For editors: verses under each other can be adjusted together. Pick a line of text on the **Lyrics** tab: dragging or snapping an end, **Split** and moving a split now work on all the verses there. **All 4 lines ▾** narrows it to the lines you pick, or to one. Voices picked after a split count for all lines split together.
 - For editors: the list of unusual systems on the **Systems** tab now also shows staves whose clef can't be made out, for example because it was cut off. Detect a song again to get it.

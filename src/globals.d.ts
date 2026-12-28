@@ -90,6 +90,8 @@ interface StaffSystem {
   gr?: number; ok?: string;
   /** 1 = found as separate systems and put together by hand: detecting again keeps them together. */
   jn?: number;
+  /** 1 = added by hand with Add staves: Clear leaves it. */
+  hand?: number;
 }
 /** From bar i on: the meter, the tempo as q beats per minute of u quarter notes each, and the key k by its English name
     ("D minor"). s: a section starts at the bar, written as its label in the text ("Verse 2", "#B"). */

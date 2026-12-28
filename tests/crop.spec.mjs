@@ -180,21 +180,17 @@ test('The ⋮ menu left Add staves to Systems, and text boxes to Lyrics; the too
     await page.locator('#editBtn').click(); await page.locator('#ctxPageBtn').click(); await page.locator('#ctxCropBtn').click();
     await inApp(page, "document.querySelector('#crRealignBtn').hidden = false");
     for (const row of ['#pdfBar', '#cropCtx', '#crScope']) expect(await page.locator(row).evaluate(e => e.scrollWidth - e.clientWidth), `${lang} ${row}`).toBeLessThanOrEqual(0);
-    await page.locator('#crDoneBtn').click();
-  }
-  for (const lang of ['en', 'de', 'uk']) {
-    await page.evaluate(l => PP.ls.set('lang', l), lang); await page.reload();
-    await page.waitForFunction(() => window.PPBoot?.started()); await page.evaluate(() => PP.openPiece('crop-song'));
-    await expect(page.locator('#score .page canvas').nth(3)).toBeAttached();
-    await page.locator('#editBtn').click();
-    for (const tab of ['#ctxPageBtn', '#ctxBarBtn', '#ctxSysBtn']) {
+    await page.locator('#crDoneBtn').click(); await page.locator('#ctxPageBtn').click();   // off, the loop opens it again
+    for (const tab of ['#ctxPageBtn', '#ctxBarBtn', '#ctxSysBtn', '#ctxLyrBtn']) {
       await page.locator(tab).click();
+      // With the unusual systems' button too, where it can show.
+      if (/Sys|Lyr/.test(tab)) await inApp(page, "(b => { b.hidden = false; b.querySelector('.tl').textContent = '⚠ 12'; })(document.querySelector('#syOddBtn'))");
       const over = await page.locator('#ctxScroll').evaluate(e => e.scrollWidth - e.clientWidth);
       expect(over, `${lang} ${tab}`).toBeLessThanOrEqual(0);
       if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/${lang}-${tab.slice(1)}.png`, clip: { x: 0, y: 0, width: 360, height: 220 } });
     }
   }
-  await page.locator('#stAddBtn').click();
+  await page.locator('#ctxSysBtn').click(); await page.locator('#stAddBtn').click();
   expect(await inApp(page, 'piece.score.systems[0].length')).toBe(1);
   await page.locator('#ptMoreBtn').click(); await expect(page.locator('#toolMenu button')).toHaveCount(2); await page.keyboard.press('Escape');
   await page.locator('#ctxPageBtn').click(); await expect(page.locator('#stDetectBtn')).toBeHidden(); await expect(page.locator('#ctxCropBtn')).toBeVisible();

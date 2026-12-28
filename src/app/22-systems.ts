@@ -1250,20 +1250,21 @@ $('#ctxLockBtn').onclick = (e: UiEvent) => {
 // Finding bar numbers changes little (staves, voices and text lines stay), so a locked page only asks for a second tap.
 let barArm: any = null;   // { pages, timer } while waiting for it
 function disarmBars() { clearTimeout(barArm?.timer); barArm = null; const b = $('#barDetectBtn'); b.classList.remove('armed'); setTool(b, tx('Detect') + (pageNums().length > 1 ? ' ▾' : ''), 'wand', tx('Detect bar numbers')); }
-function runBars(every: number[]) {
-  const locked = every.filter((n: number) => pageSystems(piece.score, n).length && pageLocked(n)).length;
-  if (!locked) return detectBars(every);
-  barArm = { pages: every, timer: setTimeout(disarmBars, 6000) };
+function runBars(n: number) {
+  if (!withSystems(n) || !pageLocked(n)) return detectBars([n]);
+  barArm = { pages: [n], timer: setTimeout(disarmBars, 6000) };
   const b = $('#barDetectBtn'); b.classList.add('armed'); setTool(b, tx('Locked: tap again'), 'lock', tx('Locked: tap again'));
-  toast(every.length > 1 ? txn('{n} pages are locked. Tap again to find their bar numbers anyway; staves and text lines stay as they are.', locked) : tx('Page {n} is locked. Tap again to find its bar numbers anyway; staves and text lines stay as they are.', { n: every[0] + 1 }), 5500);
+  toast(tx('Page {n} is locked. Tap again to find its bar numbers anyway; staves and text lines stay as they are.', { n: n + 1 }), 5500);
 }
 $('#barDetectBtn').onclick = (e: UiEvent) => {
   if (barArm) { const { pages } = barArm; disarmBars(); return detectBars(pages, true); }
   const v = pageInView(); if (!v) return;
-  if (pageNums().length < 2) return runBars([v.n]);
-  toolMenu(e.currentTarget as HTMLButtonElement, pageRanges(v, runBars), tx('Find the bars and their numbers in the systems.'));
+  if (pageNums().length < 2) return runBars(v.n);
+  barDetectMenu(e.currentTarget as HTMLButtonElement, v.n);
 };
+$('#ctxClearBtn').onclick = (e: UiEvent) => { const v = pageInView(); if (v) clearMenu(e.currentTarget as HTMLButtonElement, v.n); };
 $('#stAddBtn').onclick = () => addStaves();
+$('#lyDetectBtn').onclick = (e: UiEvent) => { const v = pageInView(); if (v) lyDetectMenu(e.currentTarget as HTMLButtonElement, v.n); };
 $('#lyDrawBtn').onclick = () => { stDraw = !stDraw; stSel = null; renderStaves(); };
 $('#barOffBtn').onclick = () => { if (barSel) { barSel = null; renderStaves(); } else uncountedBars(); };
 // Point preview (dashed markers on each staff): of the selected point, of every point, or off; remembered on this
@@ -1283,9 +1284,8 @@ $('#ptFullBtn').onclick = () => { pdfFull = !pdfFull; syncPdfBar(); };
 $('#stDetectBtn').onclick = (e: UiEvent) => {
   if (stSel && stSel.j == null && stSelEl()) return redetectSystem(stSel.n, stSel.si);
   const v = pageInView(); if (!v) return;
-  const run = (every: any[]) => detectStaves(every, every.length === 1);
-  if (pageNums().length < 2) return run([v.n]);
-  toolMenu(e.currentTarget as HTMLButtonElement, pageRanges(v, run, detectTry.has(piece.id + ':' + v.n) ? tx('This page again ({n})', { n: v.n + 1 }) : null), tx('Find systems, bars and lyrics automatically. Locked pages are skipped.'));
+  if (pageNums().length < 2) return detectStaves([v.n], true);
+  toolMenu(e.currentTarget as HTMLButtonElement, pageChoices(v.n, { ok: n => !pageLocked(n), run: detectStaves, again: detectTry.has(piece.id + ':' + v.n) }), tx('Find systems, bars and lyrics automatically. Locked pages are skipped.'));
 };
 // The Bar tab always shows bar numbers and has no use for handles.
 $('#stShowBtn').onclick = (e: UiEvent) => {

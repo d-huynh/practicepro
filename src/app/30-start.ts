@@ -229,8 +229,9 @@ async function addSystemPoints(every: any[]) {
   if (!pages.length) return toast(only == null ? tx('Every page is locked.') : tx('Page {n} is locked. Tap Page › Unlock first.', { n: only + 1 }));
   btn.disabled = true;
   try {
-    const add: any[] = [];
-    for (const n of pages) {
+    const add: any[] = [], id = piece.id;
+    for (const [i, n] of pages.entries()) {
+      if (!await detectStep(i, pages, id)) return;
       const c = cropOf(sc, n), list = pageSystems(sc, n);
       let det = null; try { det = await systemsOf(n); } catch { /* no page image: estimate x */ }
       for (const sy of list) {
@@ -244,6 +245,7 @@ async function addSystemPoints(every: any[]) {
         add.push({ id: 'q' + Math.random().toString(36).slice(2, 9), page: n, pt: [x, y] });
       }
     }
+    if (piece?.id !== id) return void $('#toast').classList.remove('show');
     const skipped = locked ? ' ' + txn('{n} locked pages left as they were.', locked) : '';
     if (!add.length) return toast(tx('Every system already has a point at its start.') + skipped, 4000);
     // Reading order: page, then system (top to bottom), then x.

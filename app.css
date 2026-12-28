@@ -453,9 +453,14 @@ button.lyps { pointer-events: auto; cursor: pointer; }
   #ptCtxRow[data-tab="point"] .btn:has(.ti) { padding: 2px 5px; gap: 3px; font-size: .78rem; }
   #ptCtxRow[data-tab="point"] :is(#ptAddBtn, #ptDelBtn) { padding: 2px 7px; }
 }
-/* Phones, Page, Bar and Systems tabs: tighter, so all their tools fit; Ukrainian is the longest. */
-@media (max-width: 420px) { #ptCtxRow:is([data-tab="page"], [data-tab="bar"], [data-tab="systems"]) { gap: 3px; } #ptCtxRow:is([data-tab="page"], [data-tab="bar"], [data-tab="systems"]) .ctxscroll { gap: 3px; } #ptCtxRow:is([data-tab="page"], [data-tab="bar"], [data-tab="systems"]) .btn:has(.ti) { padding: 2px 4px; gap: 2px; font-size: .78rem; } }
+/* Phones, Page, Bar, Systems and Lyrics tabs: tighter, so all their tools fit (Draw, Snap and Clear show only their icon); Ukrainian is the longest. */
+@media (max-width: 420px) { :is(#lyDrawBtn, #lySnapBtn, #ctxClearBtn) .tl { display: none; } #ctxClearBtn::after { content: "▾"; } }
+/* With the button of the unusual systems there is no room for the word Show either. */
+@media (max-width: 420px) { #syOddBtn:not([hidden]) ~ #stShowBtn .tl { display: none; } #syOddBtn:not([hidden]) ~ #stShowBtn::after { content: "▾"; } }
+@media (max-width: 420px) { #ptCtxRow:is([data-tab="page"], [data-tab="bar"], [data-tab="systems"], [data-tab="lyrics"]) { gap: 3px; } #ptCtxRow:is([data-tab="page"], [data-tab="bar"], [data-tab="systems"], [data-tab="lyrics"]) .ctxscroll { gap: 3px; } #ptCtxRow:is([data-tab="page"], [data-tab="bar"], [data-tab="systems"], [data-tab="lyrics"]) .btn:has(.ti) { padding: 2px 4px; gap: 2px; font-size: .78rem; } }
 @media (max-width: 385px) { :root:lang(uk) #stDetectBtn .tl { display: none; } :root:lang(uk) #ptCtxRow.many #stDetectBtn::after { content: "▾"; } }
+@media (max-width: 385px) { :root:not(:lang(en)) #barDetectBtn:not(.armed) .tl { display: none; } :root:not(:lang(en)) #ptCtxRow.many #barDetectBtn:not(.armed)::after { content: "▾"; } }
+@media (max-width: 385px) { .ctxscroll:has(#syOddBtn:not([hidden])) :is(#stDetectBtn, #lyDetectBtn) .tl { display: none; } #ptCtxRow.many .ctxscroll:has(#syOddBtn:not([hidden])) :is(#stDetectBtn, #lyDetectBtn)::after { content: "▾"; } }
 @media (max-width: 385px) { #ptSysBtn .tl { display: none; } #ptSysBtn::after { content: "▾"; } }
 /* Edit › Systems: a tap on a band or a dashed box picks it (handles + a small tool bar); drags on it still scroll. */
 .staff::before, .lyline { pointer-events: auto; cursor: pointer; }
