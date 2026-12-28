@@ -117,7 +117,7 @@ function makeOwn(t: Track) {
 function renderForBtn() {
   const b = $('#forBtn'); if (!b) return;
   const lbl = editFor ? partsLabel(editFor) : tx('All');
-  b.textContent = tx('For: {parts}', { parts: lbl });
+  b.replaceChildren(h('span', { class: 'forlong', text: tx('For: {parts}', { parts: lbl }) }), h('span', { class: 'forshort', text: lbl }));
   const l = tx('Timings for: {parts}. Tap to change.', { parts: lbl });
   b.title = l; b.setAttribute('aria-label', l);
 }

@@ -2,15 +2,16 @@
 // Two settings, both off by default (Settings › Scrolling and the playback sheet), for scores whose bars were found in Edit:
 // - barLit: the bar being played lights up.
 // - barScroll: the score follows bar by bar instead of point by point, in the way "Follow the music" says.
-// With either one on, a tap on a bar plays from its start. The times are those of barTimes: worked out, never stored.
-const barsOn = () => mode === 'practice' && (ls.get('barLit') || ls.get('barScroll')) && !!audio.src && !viewOn() && !videoOnly();
+// With either one on, a tap on a bar plays from its start. Both also count in Edit on the Bar tab (Dan 2026-12-28), except while
+// bar times are recorded: a tap times the bar then. The times are those of barTimes: worked out, never stored.
+const barsOn = () => (mode === 'practice' || (barTab() && !recBars())) && (ls.get('barLit') || ls.get('barScroll')) && !!audio.src && !viewOn() && !videoOnly();
 // seq: the bars in the order they are played. a: the same as if each were a point, for the scrolling code.
 interface BarPlay { t: number; end: number; k: number; pass: number }
 let barPlan: { key: unknown[]; sc: Score; bars: BarSpot[]; seq: BarPlay[]; a: Anchor[] } | null = null;
 function barsPlayed() {
   const sv = barsOn() ? viewsOf(piece).sv : null; if (!sv) return barPlan = null;
   const an = viewAnchors(piece, sv), len = trackLen(piece.tracks.find(t => t.id === activeTrack)) || Infinity;
-  const key = [piece, sv.score, sv.score.systems, an, an.length, piece.bars, activeTrack, len, practicePart(), ls.get('staffFollow')];
+  const key = [piece, sv.score, sv.score.systems, an, an.length, piece.bars, activeTrack, len, practicePart(), ls.get('staffFollow'), an.reduce((s, a) => s + a.t, 0)];
   if (barPlan && key.every((x, i) => x === barPlan!.key[i])) return barPlan;
   const { bars, est, pts } = barTimes(sv.score, an, len, true), all: { t: number; k: number; mq: number }[] = [];
   est.forEach((l, k) => l.forEach(e => all.push({ t: e.t, k, mq: e.mq })));

@@ -474,16 +474,18 @@ function cdTick(t: number) {
     el.classList.toggle('soon', n <= 5);
   }
 }
+// The player's clock: with tenths while recording times. Cut off, not rounded, so it never runs ahead (0:59.9, then 1:00.0).
+const fmtClock = (ms: number) => recording() ? fmt(ms) + '.' + Math.floor(Math.max(0, ms || 0) / 100) % 10 : fmt(ms);
 function updateTimes() {
   const d = (audio.duration || 0) * 1000;
-  $('#tCur').textContent = fmt(nowMs()); $('#tDur').textContent = fmt(d);
+  $('#tCur').textContent = fmtClock(nowMs()); $('#tDur').textContent = fmt(d);
   if (!seeking) { const sk = $('#seek'); sk.value = d ? Math.round(nowMs() / d * 1000) : 0; sk.style.setProperty('--p', sk.value / 1000); }
 }
 // still: the seek is part of an edit (nudging a time), so the views stay.
 function seekTo(ms: number, still?: boolean) { if (!audio.src) return; if (still) followOk.clear(); else letFollow(); if (rerec?.auto) { rerec = null; updateRerecUi(); } barRun = barGoal = null; if (viewSrc) { manSeg = -1; clearSys(); } if (manPt >= 0) { manPt = -1; highlight(true); } audio.currentTime = Math.max(0, ms) / 1000; tick(); }
 // Tapping a line, a dot or a section: go there and play, even when the player was paused, unless the singer
-// chose "Tap moves only" (to-do 65): then a tap while paused only moves the position. Practice mode only.
-const tapMovesOnly = () => viewOn() || pracLook() && ls.get('tapMove');
+// chose "Tap moves only" (to-do 65): then a tap while paused only moves the position. Practice, and the Bar tab in Edit.
+const tapMovesOnly = () => viewOn() || (pracLook() || barTab()) && ls.get('tapMove');
 function seekPlay(ms: number) { if (!audio.src) return; seekTo(ms); if (audio.paused && !tapMovesOnly()) audio.play().catch(() => {}); else if (audio.paused) highlight(true); }
 // Buttons that mean "play" (▶ in the gutter, Re-record) always play.
 function playFrom(ms: number) { if (!audio.src) return; seekTo(ms); if (audio.paused) audio.play().catch(() => {}); }

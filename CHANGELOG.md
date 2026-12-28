@@ -24,6 +24,8 @@ The newest changes are on top.
 
 **Changed**
 
+- For editors: on the **Bar** tab, playback now follows your practice settings. With **Highlight the bar** on, the bar being played lights up. With it or **Follow the bars** on, a tap on a bar plays from there, or only goes there if you chose **Tap moves only**. The tap still picks the bar for editing.
+- For editors: on the **Bar** tab, **Previous** and **Next** go only to points and bars that have a recorded time.
 - For editors: when you pick a key, the flats stand right under the sharps. In the **Show** menu the choices about lyrics stand together.
 - For editors: **Detect** understands hymns with an echo better. Verses stay for everyone when tenor and bass have words of their own only for a few bars, and those words go to tenor and bass. In practice they light up there, and the verses everywhere else. The line about the authors under the last system is no longer read as lyrics.
 - For editors: **Detect** now ends the boxes around the lyrics at the barline after the last word. A new box you draw or tap does the same. Ends you set by hand stay. Detect a song again to get it, or turn **Snap** off to keep the boxes at the words.
@@ -31,6 +33,9 @@ The newest changes are on top.
 - For editors: a page cropped closer than the others gets blank space in the color of its paper, so the staves stay in line.
 - For editors: the crop choices name the page, such as **Only page 3**, and the **Page** and full screen buttons stay in the toolbar while you crop. Undo and Redo are on the second toolbar, as on the other tabs.
 - For editors: **Detect** is now only on the **Systems** tab, no longer on **Page**.
+- For editors: while you record times, the clock shows tenths of a second.
+- For editors: in the **Compact** player, **Next** and **Undo** now stand on the same line as the playback buttons while you record times. The score gets the space.
+- For editors: full screen keeps the player on the screen while you record times.
 
 **Fixed**
 

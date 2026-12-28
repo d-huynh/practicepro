@@ -65,8 +65,27 @@ function applyBarSkin() {
     cr.prepend($('#prevBtn'), $('#rwBtn'), $('#playBtn'), $('#recBtn'), $('#ffBtn'), $('#fwdBtn'), cr.querySelector('.ctlgap'));
     cr.append($('#trackBtn'), $('#speedSel'), $('#undoIco'), $('#loopBtn'));
   }
+  placeRecRow(true);
   if (viewOn()) { $('#vAudio').after($('#trackBtn')); $('#viewRow').append($('#skinBtn'), $('#learnBtn')); }   // View only has its own row; the track (whose part lights up) and the options go along
   navMarks(); navSoon();   // the section buttons have another size and another bar to line up with
+}
+// Compact, while recording (Dan 2026-12-28): Next and Undo stand on the line of the playback buttons, so there is no third
+// line. Speed, track, “For” and Stop go beside the position bar to make room. The real buttons move, as with the two skins.
+let recInline = false;
+function placeRecRow(force?: boolean) {
+  const on = recording() && canRec() && ls.get('barSkin') !== 'large';
+  $('#syncRow').hidden = on || !recording() || !canRec();
+  if (on === recInline && !force) return;
+  recInline = on; $('#dock').classList.toggle('recinline', on);
+  const row = $('#syncRow');
+  if (on) {
+    $('#seek').before($('#speedSel')); $('#timesBox').before($('#trackBtn'), $('#forBtn'), $('#rerecStop'));
+    $('#progCompact .ctlrow').append($('#nextBtn'), $('#undoBtn'));
+  } else {
+    row.append($('#undoBtn'), $('#forBtn'), $('#nextBtn'), $('#rerecStop'));
+    if (ls.get('barSkin') !== 'large') $('#undoIco').before($('#trackBtn'), $('#speedSel'));
+  }
+  if (!force) { navMarks(); navSoon(); }
 }
 function skinPreview(large: boolean) {
   const g = (x: number, y: number, w: number, h2: number, r: number, op?: number) => `<rect x="${x}" y="${y}" width="${w}" height="${h2}" rx="${r}" fill="currentColor"${op ? ` opacity="${op}"` : ''}/>`;

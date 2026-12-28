@@ -440,7 +440,7 @@ function defaultSystem(y: number) {
 }
 // Full screen while editing points or staves: the PDF pane gets the whole window (header, text pane, player bar hidden).
 // Only the app's own panels; the view keeps its spot. Crop keeps it (Dan 2026-12-28); leaving Edit ends it.
-let pdfFull = false;
+let pdfFull = false, fullDock = false;
 // Toggles `cls` on #pieceView, keeping the same part of the page at the pane's top left as it grows or shrinks.
 function applyFullClass(cls: string, on: boolean) {
   const pv = $('#pieceView'); if (pv.classList.contains(cls) === on) return false;
@@ -451,11 +451,14 @@ function applyFullClass(cls: string, on: boolean) {
   if (pdfDoc) drawPdfPages(++renderToken);   // the page is wider or narrower now: sharp canvases at the new size
   return true;
 }
-// While timing (no tab open) the dock with playback and timing controls stays, since timing needs it.
+// While timing the dock with playback and timing controls stays, since timing needs it: with no tab open, or while recording
+// (Dan 2026-12-28). It then stays until full screen ends, so that the record button can be tapped again.
 function syncPdfFull() {
   const edit = !!activeTab() && mode === 'sync' || staffOn() || mode === 'crop';
   if (!ctxOn() && mode !== 'crop') pdfFull = false;
-  const ch = [applyFullClass('pdffull', pdfFull && edit), applyFullClass('pdffull-pr', pdfFull && !edit)];
+  fullDock = pdfFull && (fullDock || recording());
+  const bare = edit && (mode === 'crop' || !fullDock);
+  const ch = [applyFullClass('pdffull', pdfFull && bare), applyFullClass('pdffull-pr', pdfFull && !bare)];
   if (!ch.some(Boolean)) return;
   const l = tx(pdfFull ? 'Leave full screen' : 'Full screen');
   for (const el of [$('#ptFullBtn'), $('#crFullBtn')]) { el.setAttribute('aria-pressed', String(pdfFull)); el.setAttribute('aria-label', l); el.title = l; }
