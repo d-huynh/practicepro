@@ -55,6 +55,21 @@ test.describe('bars by hand', () => {
   });
 });
 
+test('a click beside or below the pages lets go; a drag there does not', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await edit(page, 'lyrics');
+  await inApp(page, `(piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: .3, h: .05 }], bars: [.1, .5, .9], ly: [{ y: .365, h: .014 }] }] }, setZoom(.5), renderStaves(), 1)`);
+  const beside = async () => { const [, y] = await spot(page, .5, .37), b = await boxOf(page, '#scoreMain'), p = await boxOf(page, '.page'); expect(p.x - b.x).toBeGreaterThan(60); return [b.x + 25, y]; };
+  const below = () => page.evaluate(() => { const m = document.querySelector('#scoreMain'), ps = document.querySelectorAll('.page'); m.scrollTop = m.scrollHeight; const r = ps[ps.length - 1].getBoundingClientRect(); return [r.left + r.width / 2, r.bottom + 30]; });
+  const picks = { line: `pickSt({ n: 0, si: 0, k: '', j: 0 })`, voices: `partsBar(0, 0, '', 0)`, staff: `(setTab('systems'), pickSt({ n: 0, si: 0, k: 0 }))`, bar: `pickBar(0, 0, 0)` };
+  for (const [what, pick] of Object.entries(picks)) for (const where of [beside, below]) {
+    await inApp(page, `(${pick}, 1)`); await expect(page.locator('.stctx'), what).toHaveCount(1);
+    const [x, y] = await where();
+    if (where === beside) { await drag(page, x, y, 0, -40); await expect(page.locator('.stctx'), what + ', dragged').toHaveCount(1); }
+    await page.mouse.click(x, y); await expect(page.locator('.stctx'), what).toHaveCount(0);
+  }
+});
+
 test.describe('text boxes by hand', () => {
   const LY = `{ 0: [{ staves: [{ c: 'tr', p: 'SA', y: .3, h: .05 }, { c: 'ba', p: 'TB', y: .4, h: .05 }], bars: [.1, .3, .5, .7, .9], ly: [{ y: .365, h: .014, x0: .1, x1: .3 }] }] }`;
   const lines = page => inApp(page, `lyAll(piece.score.systems[0][0]).map(o => o.l)`);

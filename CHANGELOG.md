@@ -22,6 +22,10 @@ The newest changes are on top.
 - For editors: the crop choices name the page, such as **Only page 3**, and the **Page** button stays in the toolbar while you crop.
 - For editors: **Detect** is now only on the **Systems** tab, no longer on **Page**.
 
+**Fixed**
+
+- For editors: a click on the empty background beside the pages now lets go of the picked text, staff or bar and closes its tools, like a click on an empty spot of the page.
+
 ## December 27, 2026
 
 **Fixed**

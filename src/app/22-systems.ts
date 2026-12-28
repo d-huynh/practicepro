@@ -1133,6 +1133,13 @@ scoreEl.addEventListener('click', (e: UiEvent) => {
   else if (sf) { const [n, si, k] = stIdx(sf); pickSt({ n, si, k }); }
   else if (stSel || barSel) { stSel = barSel = null; renderStaves(); }
 }, true);
+// The background beside the pages lets go as well (Dan 2026-12-28), when the press began there: not the end of a drag off the page.
+let pressBeside = false;
+main.addEventListener('pointerdown', (e: UiEvent) => { pressBeside = e.target === main; });
+main.addEventListener('click', (e: UiEvent) => {
+  if (!pressBeside || e.target !== main || !staffOn() || Date.now() - pinchEnd < 450) return;
+  if (stSel || barSel || barPick || barless) { stSel = barSel = barPick = barless = null; renderStaves(); }
+});
 /* Draw a text box (for a line of words detection missed): armed with Lyrics › Draw, or with a mouse just drag on the page (Systems and Lyrics tabs).
    The box goes to the staff it sits in (lyrics under a staff are inside its band), else the staff above it. */
 let lyDraw: any = null, drawEnd = 0;
