@@ -29,7 +29,7 @@ async function renderScore() {
   if (line) {
     vars(); lineLook(scoreEl);
     if (!await buildLine(scoreEl, sc, main, () => tok === renderToken, imgURLs)) return;
-    renderDots(); renderMargins(); highlight(true); return;
+    arriveView(main, sc); renderDots(); renderMargins(); highlight(true); return;
   }
   if (!aside) vars();
   const todo = await buildPages(aside || scoreEl, sc, () => tok === renderToken, imgURLs, () => highlight(true), true, scoreEl);
@@ -40,6 +40,7 @@ async function renderScore() {
   if (pdfDoc) drawPdfPages(tok);
   renderDots(); renderMargins(); highlight(true);
   if (!main.scrollLeft && zoom === 1) alignFit(scoreEl, main, viewFit(sc).l);
+  arriveView(main, sc);
 }
 async function drawPdfPages(tok: number) {
   if (!pdfDoc) return;

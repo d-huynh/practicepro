@@ -16,6 +16,7 @@ The newest changes are on top.
 - For editors: verses under each other can be adjusted together. Pick a line of text on the **Lyrics** tab: dragging or snapping an end, **Split** and moving a split now work on all the verses there. **All 4 lines ▾** narrows it to the lines you pick, or to one. Voices picked after a split count for all lines split together.
 - For editors: the list of unusual systems on the **Systems** tab now also shows staves whose clef can't be made out, for example because it was cut off. Detect a song again to get it.
 - For editors: **Margins** are now part of **Crop**. Choose **Crop** or **Margins** to pick which frame has the handles; the other one stays visible as a faint line. **Align** lets you move the lines that align a page, also on pages where no staves were found. Crop hides what is outside. Margins only say how far the score scrolls and what fills the width. Both work for all pages, from a page on, or for one page, and both can be undone. Margins you already have stay.
+- For editors: **Edit** opens with the tool you used last in this song, such as **Bars** or **Crop**, until you close the app.
 - Hold a mouse or a pen over a button to see what it does. This works in all toolbars and menus.
 - For editors: in the crop **Preview** you can still drag the edges, and thin dashed lines show how the pages line up.
 - For editors: in **Crop**, the edges of the crop are red, the margins blue and the lines that align the pages green. The buttons have the same colors.
@@ -33,6 +34,7 @@ The newest changes are on top.
 
 **Fixed**
 
+- Switching between practice and **Edit** keeps the sheet music where you scrolled it. In continuous view, **Edit** opens at the system you were looking at. While the music plays, the page keeps following it.
 - For editors: a click on the empty background beside the pages now lets go of the picked text, staff or bar and closes its tools, like a click on an empty spot of the page.
 
 ## December 27, 2026

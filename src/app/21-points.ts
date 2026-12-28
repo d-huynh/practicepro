@@ -49,8 +49,18 @@ function setTool(b: any, label: string, icon?: string | null | undefined, name?:
 const pageNums = () => [...scoreEl.querySelectorAll('.page')].map(pg => +pg.dataset.p);
 const narrow = matchMedia('(max-width: 420px)');
 const activeTab = () => !ctxOn() ? null : staffOn() ? staffTab : ptOn() ? 'point' : null;
+// Edit opens again with the tool used last in this song: a tab, 'crop', or none (Dan 2026-12-28). Only until the app is
+// closed: never stored, never part of the song. Add, Draw and full screen start off, so a tap changes nothing by surprise.
+const lastTool = new Map<string, string | null>();
+function openTool(tool: string | null | undefined) {
+  if (!tool) return;
+  if (isPages()) { if (tool === 'crop') setMode('crop'); else if (tool !== activeTab()) setTab(tool); return; }
+  // The text is being edited, with the PDF beside it: the tool shows once the PDF is tapped.
+  if (tool === 'point') ptEdit = true; else { staffTab = tool === 'crop' ? 'page' : tool; staffEdit = true; }
+}
 function updatePointCtx() {
   const on = ctxOn(), tab = activeTab();
+  if (on || mode === 'crop') lastTool.set(piece.id, on ? tab : 'crop');
   $('#tabRow').hidden = !on; $('#ptCtxRow').hidden = !tab;
   if (!on) return;
   const pts = points(), q = selPoint != null ? pts[selPoint] : null, bar = barPick ? pickedBar()?.num : q && pointBar(piece.score, q);

@@ -187,8 +187,43 @@ for (const [box, root] of [[main, scoreEl], [compMain, compEl]] as [HTMLElement,
 // Practice and Edit, or continuous view on and off, show the score in another way: built again when that changes.
 function syncLine() {
   if (!piece || viewBusy) return;
-  if (isPages() && scoreEl.classList.contains('pages') && isLine(scoreEl) !== lineOn(piece.score)) { renderScore(); return; }
-  if (splitOn() && compEl.classList.contains('pages') && isLine(compEl) !== lineOn(piece.alt!.score)) renderComp();
+  if (isPages() && scoreEl.classList.contains('pages') && isLine(scoreEl) !== lineOn(piece.score)) { leaveView(main, piece.score!); renderScore(); return; }
+  if (splitOn() && compEl.classList.contains('pages') && isLine(compEl) !== lineOn(piece.alt!.score)) { leaveView(compMain, piece.alt!.score!); renderComp(); }
+}
+// The line and the pages show the same music (Dan 2026-12-28): the other one opens at the system in view, or, when this one
+// wasn't moved, exactly where it was left. at: where each was left (pages: parts of the whole size); came: where this one opened.
+type Place = { a: number; b: number | null };
+const places = new WeakMap<Score, { line?: Place; pages?: Place; came?: Place; go?: Place | { n: number; y: number; first: boolean } }>();
+const placeOf = (box: HTMLElement): Place => { const l = lineIn(box); return l ? { a: l.x, b: l.y } : { a: box.scrollTop / (box.scrollHeight || 1), b: box.scrollLeft / (box.scrollWidth || 1) }; };
+function leaveView(box: HTMLElement, sc: Score) {
+  const r = places.get(sc) || {}, l = lineIn(box), now = placeOf(box), other = l ? r.pages : r.line;
+  const still = r.came && Math.abs(r.came.a - now.a) * (l ? lineK(l) : box.scrollHeight) < 4;
+  r[l ? 'line' : 'pages'] = now; r.go = still && other || systemInView(box, sc, l); places.set(sc, r);
+}
+function systemInView(box: HTMLElement, sc: Score, l: Line | null) {
+  if (l) { const s = l.strips.find(s => l.x <= s.at + s.w + LINE_GAP / 2) || l.strips.at(-1)!; return { n: s.n, y: s.t, first: s === l.strips[0] }; }
+  const top = box.getBoundingClientRect().top; let seen: { n: number; y: number; first: boolean } | undefined;
+  for (const pg of box.querySelectorAll<HTMLElement>('.page[data-p]')) {
+    const c = clipOf(pg).getBoundingClientRect(), e = pg.getBoundingClientRect(), n = +pg.dataset.p!; if (c.bottom <= top) continue;
+    seen ||= { n, y: 0.5, first: false };
+    for (const sys of lineSystems(sc, n)) { const [a, b] = sysReach(sys), y = (a + b) / 2; if (e.top + y * e.height > top) return { n, y, first: false }; }
+  }
+  return seen;
+}
+// Called when the pages or the line are built.
+function arriveView(box: HTMLElement, sc: Score) {
+  const r = places.get(sc), go = r?.go, l = lineIn(box); if (!r || !go) return;
+  r.go = undefined;
+  if (l) {
+    if ('n' in go) { const s = stripAt(l, go.n, [0.5, go.y]); if (s) { l.on = s; l.x = (lineX(l, s) + l.cw / 2 - l.px) / lineK(l); } }
+    else l.x = go.a;
+    if (!(l.lw > 0)) return;
+    placeLine(l); drawLineSoon(l.box === main ? scoreEl : compEl);
+  } else if ('n' in go) {
+    const e = box.querySelector(`.page[data-p="${go.n}"]`)?.getBoundingClientRect();
+    if (e) box.scrollTop = go.first ? 0 : box.scrollTop + e.top + go.y * e.height - box.getBoundingClientRect().top - 8;
+  } else { box.scrollTop = go.a * box.scrollHeight; box.scrollLeft = go.b! * box.scrollWidth; }
+  r.came = placeOf(box);
 }
 
 /* Following: like pages (25-follow.ts), sideways within a system up to its end */

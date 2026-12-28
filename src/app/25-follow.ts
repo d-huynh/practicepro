@@ -146,12 +146,24 @@ function laterOnSystem(c: Point, n: Point, sc: Score | null | undefined) {
 // they were scrolled. Only going somewhere (a seek, Prev/Next, a section, a view just opened) calls letFollow, which
 // allows it for a moment.
 const followOk = new Map();
-function letFollow(...boxes: undefined[]) { if (!boxes.length) heldAt = null; for (const b of boxes.length ? boxes : [main, compMain, $('#tpList')]) followOk.set(b, Date.now() + 400); }
+function letFollow(...boxes: undefined[]) { if (!boxes.length) { heldAt = null; endHold(); } for (const b of boxes.length ? boxes : [main, compMain, $('#tpList')]) followOk.set(b, Date.now() + 400); }
 const viewHeld = (box = main) => !!piece && mode !== 'practice' && audio.paused && Date.now() > (followOk.get(box) || 0);
 // A tap on a time on the page itself (Dan 2026-12-25): what was tapped is in view already, and the last timed point can be
 // systems away from it. The score stays where it is until the music reaches another point, or someone goes elsewhere.
 let heldAt: number | null = null;   // curIdx while held
 function holdView() { dropView(main); heldAt = curIdx; }
+// Between practice and Edit the score stays where it is (Dan 2026-12-28), as if it was just scrolled by hand (byHand) until
+// the music plays or someone goes somewhere: that sets the time back to 0. Text goes to its current line in Edit.
+function keepPlace(edit: boolean) {
+  heldAt = null; if (edit) letFollow($('#tpList'));
+  for (const [box, sc] of [[main, piece?.score], [compMain, piece?.alt?.score]] as [any, Score | undefined][]) {
+    if (!isSheet(sc)) { if (edit) letFollow(box); continue; }
+    if (!audio.paused) continue;
+    followOk.delete(box); dropView(box); regrip.add(box);
+    if (box === main) lastUserScroll = Infinity; else compUserScroll = Infinity;
+  }
+}
+function endHold() { if (lastUserScroll === Infinity) lastUserScroll = 0; if (compUserScroll === Infinity) compUserScroll = 0; }
 function follow(el: HTMLElement, horiz?: boolean, pt?: number[] | null, box = main, endX: number | null = null, band: Band | null = null, bar = false) {
   if (ls.get('follow') === 'off' || viewHeld(box)) return;
   if (pt && !bar && (barLeads(box) || (box === main && recBars()))) return;   // the score follows the bars (25a, 27a)

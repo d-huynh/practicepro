@@ -48,9 +48,10 @@ function setMode(m: string, silent?: boolean) {
   if ((m === 'points' || m === 'crop') && !isPages()) m = 'practice';
   if (m !== mode) rerec = null;
   const leftPrev = prevOn && m !== 'sync'; if (leftPrev) prevOn = false;
-  if (mode === 'practice' && m !== 'practice') { letFollow(); setLearn(false); }
+  const turned = (mode === 'practice') !== (m === 'practice') && !viewBusy;   // between practice and Edit
+  if (mode === 'practice' && m !== 'practice') setLearn(false);
   if (m === 'points' && mode !== 'points') ptAdd = true;
-  mode = m; takeActive = false; navSoon(); $('#pieceView').classList.toggle('practicing', m === 'practice');
+  mode = m; if (turned) keepPlace(m !== 'practice'); takeActive = false; navSoon(); $('#pieceView').classList.toggle('practicing', m === 'practice');
   [...$('#modeCtl').children].forEach(b => b.setAttribute('aria-selected', b.dataset.mode === m ? 'true' : 'false'));
   const ed = m !== 'practice'; $('#editBar').hidden = true; $('#timesBtn').hidden = !ed; $('#modeCtl').hidden = true; $('#tpanel').hidden = !ed || !tpOpen; if (ed && tpOpen) requestAnimationFrame(renderTPanel);
   const eb = $('#editBtn'); eb.setAttribute('aria-pressed', ed ? 'true' : 'false'); eb.textContent = ed ? tx('Done') : tx('Edit'); eb.setAttribute('aria-label', ed ? tx('Done editing') : tx('Edit timings, points and text'));
@@ -87,8 +88,8 @@ $('#modeCtl').addEventListener('click', (e: UiEvent) => { const b = e.target.clo
 $('#editBtn').addEventListener('click', () => {
   if (piece?.noViews) { piece.noViews = false; savePiece(); renderViewCtl(); }
   if (mode !== 'practice') { setMode('practice'); return; }
-  if (videoOnly()) return isPages() ? setMode('points') : editToolsSheet();
-  setMode('sync');
+  if (videoOnly() && !isPages()) return editToolsSheet();
+  const tool = lastTool.get(piece.id); setMode(videoOnly() ? 'points' : 'sync'); openTool(tool);
 });
 // Timings panel (Edit mode): every timing with nudges; tap the time to hear it.
 let tpOpen = false, tpT = 0;

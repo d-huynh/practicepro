@@ -101,6 +101,7 @@ async function renderComp(soft?: any) {
   if (compPdf) drawCompPdf(tok);
   if (tok !== compToken) return;
   if (!line && !compMain.scrollLeft && compZoom === 1) alignFit(compEl, compMain, fitOf(sc).l);
+  arriveView(compMain, sc!);
   renderCompPoints();
   (piece.alt!.anchors || []).forEach((a, i) => {
     if (a.page == null) return; const pg = pageAt(compEl, a.page, a.pt); if (!pg) return;
