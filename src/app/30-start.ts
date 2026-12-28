@@ -282,7 +282,7 @@ const seekEl = $('#seek');
 { const dock = $('#dock'); let t = 0; const on = () => { clearTimeout(t); dock.classList.add('navtouch'); }, off = () => { clearTimeout(t); t = setTimeout(() => dock.classList.remove('navtouch'), 900); };
   for (const el of [seekEl, $('#navTabs')]) { el.addEventListener('pointerdown', on); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, off); }
   let st = 0; $('#navTabs').addEventListener('scroll', () => { cancelAnimationFrame(st); st = requestAnimationFrame(() => { navLines(); navMore(); }); }, { passive: true }); }
-seekEl.addEventListener('input', () => { seeking = true; seekEl.style.setProperty('--p', seekEl.value / 1000); const d = (audio.duration || 0) * 1000; $('#tCur').textContent = fmt(seekEl.value / 1000 * d); });
+seekEl.addEventListener('input', () => { seeking = true; seekEl.style.setProperty('--p', seekEl.value / 1000); const d = (audio.duration || 0) * 1000; $('#tCur').textContent = fmtClock(seekEl.value / 1000 * d); });
 seekEl.addEventListener('change', () => { const d = (audio.duration || 0) * 1000; seeking = false; seekTo(navSnap(seekEl.value / 1000 * d)); lastUserScroll = 0; });
 const sp = $('#speedSel'); SPEEDS.forEach(v => sp.append(h('option', { value: v }, (v / 100) + '×'))); sp.value = speed;
 sp.onchange = () => { speed = +sp.value; applySpeed(); };

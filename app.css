@@ -685,6 +685,27 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 @media (max-width: 420px) { .ctlrow .recbtn { width: 36px; } .recdot { width: 30px; height: 30px; } #progLarge .recbtn { width: 38px; } #progLarge .recdot { width: 36px; height: 36px; }
   .ctlrowL:has(#recBtn:not([hidden])) { --recw: 40px; } .ctlrowL:has(#recBtn:not([hidden])) .jump:not(.recbtn) { width: 36px; } .ctlrowL:has(#recBtn:not([hidden])) .transportL { gap: 2px; } }
 @media (max-width: 370px) { .ctlrowL:has(#recBtn:not([hidden])) .jump:not(.recbtn) { width: 33px; } }
+/* Compact player while recording times: Next and Undo on the line of the playback buttons; speed, track and “For” beside the position bar. */
+.forshort { display: none; }
+.recinline #nextBtn { min-height: 44px; border-radius: 12px; padding: 3px 8px; margin-left: 4px; }
+.recinline #nextBtn b { font-size: 1rem; }
+.recinline #nextBtn small { font-size: .72rem; }
+.recinline .ctlgap { display: none; }
+.recinline .ctlrow:has(#nextBtn[hidden]) .ctlgap { display: block; }
+.recinline #undoBtn { flex: none !important; min-width: 40px; min-height: 44px !important; padding: 0; border: 0; background: transparent; box-shadow: none; transform: none; }
+.recinline #undoBtn svg { width: 22px; height: 22px; }
+.recinline #undoBtn span { display: none; }
+.recinline .seekrow { min-height: 34px; }
+.recinline .seekrow select, .recinline .seekrow .btn { min-height: 40px; margin-block: -4px; }
+.recinline .seekrow #trackBtn { flex: 0 1 auto; max-width: 30%; }
+.recinline .seekrow :is(#forBtn, #rerecStop) { flex: none; min-width: 36px; padding: 0 6px; border: 0; background: transparent; box-shadow: none; transform: none; color: var(--accent); font-size: .88rem; font-weight: 700; }
+@media (max-width: 600px) {
+  .recinline .forlong, .recinline .seekrow .tsep, .recinline #tDur { display: none; } .recinline .forshort { display: inline; }
+  .recinline .seekrow #trackBtn { max-width: 64px; }
+  .recinline #forBtn { max-width: 64px; }
+}
+@media (max-width: 420px) { .recinline .prog { margin-inline: -8px; } }
+@media (max-width: 350px) { .recinline #ffBtn { display: none; } }   /* Next needs the room; the position bar goes forward too */
 /* Playback control picker (Settings sheet): a small drawing of each skin instead of a text label. */
 .skinpick button { flex: 1; display: flex; align-items: center; justify-content: center; padding: 8px 10px; }
 .skinpick svg { color: var(--muted); }
