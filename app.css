@@ -358,9 +358,13 @@ button.ttl:hover { background: var(--raise); }
 .btime:is(.est, .known) { margin-bottom: 3px; } .btime.known { border-style: solid; }
 .btime.set { z-index: 3; border: 1px solid #222; background: #222; color: #fff; font-weight: 700; }
 .btime.known.tap { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 700; }
-/* Recording bars (27a): the bar Next times; a tap anywhere on the page is a tap on its bar. */
-.barnext { position: absolute; z-index: 1; box-sizing: border-box; pointer-events: none; border: 2px dashed var(--accent); border-radius: 5px; background: color-mix(in srgb, var(--hl) 55%, transparent); mix-blend-mode: multiply; }
-.recbars :is(.btime, .pnum, .dot, .sybars) { pointer-events: none; }
+/* Recording bars (27a): filled = the bar playing, outline with a tag = the one Next times; a tap anywhere on the page is a tap on its bar. */
+.barplay { position: absolute; z-index: 1; pointer-events: none; border-radius: 5px; background: color-mix(in srgb, var(--hl) 75%, transparent); mix-blend-mode: multiply; }
+.barnext { position: absolute; z-index: 3; box-sizing: border-box; pointer-events: none; border: 3px solid var(--accent); border-radius: 5px; }
+.barnexttag { position: absolute; top: 100%; left: -3px; padding: 1px 7px; border: 0; border-radius: 0 0 7px 7px; background: var(--accent); color: var(--accent-ink); font: 700 .74rem/18px var(--f-ui); white-space: nowrap; }
+button.barnexttag { pointer-events: auto; cursor: pointer; }
+button.barnexttag::after { content: ''; position: absolute; inset: -4px -10px -14px; }   /* room for a finger */
+.recbars :is(.btime.set, .pnum, .dot, .sybars) { pointer-events: none; }
 .recbars .pnum { opacity: .35; }
 .recbars .page { cursor: pointer; }
 .btime.far { border-color: #b3261e; color: #b3261e; } .btime.set.far { background: #b3261e; color: #fff; }
@@ -989,6 +993,7 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .tconf { color: var(--danger); font-size: .8em; }
 .gtag .gtime.sfrom { background: var(--accent); color: var(--bg); border-radius: 6px; }
 .gtag .gtime.just { outline: 2px solid var(--accent); outline-offset: -1px; border-radius: 6px; font-weight: 700; }
+#nextBtn.bars { box-shadow: inset 0 0 0 3px var(--accent); }   /* as the outline of the bar it times */
 #nextBtn.rerec { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .tr-tm { color: var(--accent); font-weight: 600; }
 .tr-tm.none { color: var(--muted); font-weight: 400; }

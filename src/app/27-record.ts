@@ -35,7 +35,7 @@ function undo() {
   commitLyricEdits();
   if (!undoStack.length) return toast(tx('Nothing to undo.'));
   const u = JSON.parse(undoStack.pop()); syncUndoIco();
-  piece.anchors = u.m; if (piece.alt) piece.alt.anchors = u.a; if (u.l) piece.loose = u.l; if (u.b) setBarTimes(piece, u.b); barRun = barGoal = null; vCache = null; compIdx = -2; forgetTimes();
+  piece.anchors = u.m; if (piece.alt) piece.alt.anchors = u.a; if (u.l) piece.loose = u.l; if (u.b) setBarTimes(piece, u.b); barRun = null; vCache = null; compIdx = -2; forgetTimes();
   // Filling a section with points also added lines, and picking a point changed links: they go back too, unless the text was changed since.
   const back = u.s && isLyrics() && piece.score!.text === u.now; if (back) { piece.score = { ...piece.score, ...u.s }; if (!u.s.links) delete piece.score!.links; vCache = null; altMd = null; opCache = {}; model = lyricModel(piece.score!); }
   if (undoStack.length <= takeDepth) takeActive = false;

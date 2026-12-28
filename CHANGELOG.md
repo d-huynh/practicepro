@@ -24,6 +24,9 @@ The newest changes are on top.
 
 **Changed**
 
+- For editors: timing only the important bars is easier. While you record times, pause and tap any bar: **Next** (or Enter) then times that bar, and the score stays there, also while the music plays. After that the score follows the music again. **✕** beside the bar lets it go.
+- For editors: while you record the times of bars, the bar being played is filled and the bar that **Next** times has an outline with the word Next. Next is always the bar after the one being played, unless you picked one.
+- For editors: while you record times, tap an estimated time to pick that bar and go to two seconds before it. A recorded time only goes there.
 - For editors: on the **Bar** tab, playback now follows your practice settings. With **Highlight the bar** on, the bar being played lights up. With it or **Follow the bars** on, a tap on a bar plays from there, or only goes there if you chose **Tap moves only**. The tap still picks the bar for editing.
 - For editors: on the **Bar** tab, **Previous** and **Next** go only to points and bars that have a recorded time.
 - For editors: when you pick a key, the flats stand right under the sharps. In the **Show** menu the choices about lyrics stand together.

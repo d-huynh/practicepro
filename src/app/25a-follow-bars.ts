@@ -31,6 +31,12 @@ function barsPlayed() {
 }
 // The systems of a bar: more than one when the staves were taken for systems of their own (sameSystems).
 const barSystems = (sc: Score, b: BarSpot) => { const as = sameSystems(sc, b.n); return pageSystems(sc, b.n).filter((_: StaffSystem, i: number) => as[i] === b.si); };
+// The style that puts a mark over a bar, from its top staff to its bottom one; pad = room above and below.
+function barBox(sc: Score, b: BarSpot, pg: HTMLElement, pad: number) {
+  const l = barSystems(sc, b), x0 = l[0].bars![b.i], x1 = l[0].bars![b.i + 1], A = l[0].staves[0], Z = l.at(-1)!.staves.at(-1)!, mid = A.sk?.[0] ?? (x0 + x1) / 2;
+  const top = staffLines(A, mid)[0] - pad, bot = staffLines(Z, mid)[1] + pad;
+  return `left:${x0 * 100}%;width:${(x1 - x0) * 100}%;top:${top * 100}%;height:${(bot - top) * 100}%` + lySkew(A, pg, x0, x1);
+}
 // Where the view goes for a bar: its start, on the singer's staff if it is known, else in the middle of the system.
 function barSpotPt(sc: Score, b: BarSpot) {
   const x = b.i ? sc.systems![b.n][b.si].bars![b.i] : b.x0, list = barSystems(sc, b).map((sy: StaffSystem) => [x, (sysTop(sy) + sysBot(sy)) / 2 + lyRise(sy.staves[0], x)]);
@@ -52,10 +58,8 @@ function barTick(t: number, force?: boolean) {
   const b = p!.bars[p!.seq[i].k], pg = pageAt(pane![1], b.n, p!.a[i].pt); if (!pg) { barNow = -1; barHlEl?.remove(); return; }
   barNow = i;
   if (ls.get('barLit')) {
-    const l = barSystems(p!.sc, b), x0 = l[0].bars![b.i], x1 = l[0].bars![b.i + 1], A = l[0].staves[0], Z = l.at(-1)!.staves.at(-1)!, mid = A.sk?.[0] ?? (x0 + x1) / 2;
-    const top = staffLines(A, mid)[0] - 0.006, bot = staffLines(Z, mid)[1] + 0.006;
     barHlEl ??= h('div', { class: 'barhl', 'aria-hidden': 'true' });
-    barHlEl!.setAttribute('style', `left:${x0 * 100}%;width:${(x1 - x0) * 100}%;top:${top * 100}%;height:${(bot - top) * 100}%` + lySkew(A, pg, x0, x1));
+    barHlEl!.setAttribute('style', barBox(p!.sc, b, pg, 0.006));
     if (barHlEl!.parentNode !== pg) pg.append(barHlEl!);
   } else barHlEl?.remove();
   if (ls.get('barScroll')) { const c = p!.a[i]; requestAnimationFrame(() => { if (barsOn() && pg.isConnected) follow(pg, true, c.pt, pane![0], b.x1, curStaff(c, p!.sc) as Band | null, true); }); }

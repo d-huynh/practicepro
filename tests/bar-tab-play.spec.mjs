@@ -49,7 +49,7 @@ test('Bar tab: Previous and Next go by recorded times, of points and tapped bars
   await expect.poll(() => inApp(page, `(r => { const m = main.getBoundingClientRect(), y = r.top + 0.75 * r.height; return y > m.top && y < m.bottom; })(scoreEl.querySelector('.page').getBoundingClientRect())`)).toBe(true);
   // While recording, too; the button that records keeps its own bar.
   await page.locator('#recBtn').click(); expect(await prev()).toBe(0); expect(await next()).toBe(8000);
-  await expect(page.locator('#nextLbl')).toContainText('Bar 5'); expect(await inApp(page, 'piece.bars.length')).toBe(1);
+  await expect(page.locator('#nextLbl')).toContainText('Bar 6'); expect(await inApp(page, 'piece.bars.length')).toBe(1);
   await page.locator('#recBtn').click();
   await inApp(page, `(setTab('point'), selPoint = 0, seekTo(0))`); await page.locator('#fwdBtn').click(); expect(await inApp(page, 'selPoint')).toBe(1);
 });

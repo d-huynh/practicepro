@@ -30,9 +30,9 @@ test('Next times bar after bar, the others are estimated, a landmark bar correct
   expect(await est()).toEqual(['1', '3', '5', '7', '9', '11', '13', '15']);
   // Further on without tapping: the bar about to start by the estimates is next.
   await at(page, 12600); await expect(page.locator('#nextLbl')).toContainText('Bar 7');
-  // Paused, a tap on a bar goes to just before it and makes it the next one; its time bends the estimates between.
-  await spot(page, 0.4, 0.75); await expect(page.locator('#nextLbl')).toContainText('Bar 6'); expect(await inApp(page, 'nowMs()')).toBeCloseTo(9000, -2);
-  await inApp(page, `(g => { audio.currentTime = 11.6; barGoal = g; tick(); })(barGoal)`); await page.locator('#nextBtn').click();
+  // Paused, a tap on a bar makes it the next one; its time bends the estimates between.
+  await spot(page, 0.4, 0.75); await expect(page.locator('#nextLbl')).toContainText('Bar 6'); expect(await inApp(page, 'nowMs()')).toBeCloseTo(12600, -2);
+  await at(page, 11600); await page.locator('#nextBtn').click();
   expect(await taps(page)).toEqual([[0, 1], [1, 3], [2, 5], [5, 11.6]]);
   expect((await est()).slice(2, 6)).toEqual(['5', '7.2', '9.4', '11.6']);
   // Undo takes it back. The tapped times are the only ones stored, and they travel with the song.
@@ -54,7 +54,7 @@ test('a tap on a bar while playing times it, and the score stays where it was sc
   const was = await top(); expect(was).toBeGreaterThan(200);
   expect(await inApp(page, `main.scrollHeight - main.clientHeight - main.scrollTop`)).toBeLessThan(3);
   const t = await inApp(page, 'nowMs()'); await spot(page, 0.6, 0.75);
-  const l = await taps(page); expect(l.length).toBe(2); expect(l[1][0]).toBe(6); expect(l[1][1] * 1000).toBeGreaterThan(t - 100); expect(l[1][1] * 1000).toBeLessThan(t + 1500);
+  await inApp(page, 'audio.pause()'); const l = await taps(page); expect(l.length).toBe(2); expect(l[1][0]).toBe(6); expect(l[1][1] * 1000).toBeGreaterThan(t - 100); expect(l[1][1] * 1000).toBeLessThan(t + 1500);
   await expect(page.locator('#nextLbl')).toContainText('Bar 8');
 });
 
@@ -93,4 +93,51 @@ test('tapped bars lead: a point that disagrees gives way, each track timing has 
   const sets = await inApp(page, `(() => { piece.bars = [{ t: 1000, page: 0, pt: [0.2, 0.15] }]; const t = piece.tracks[0]; makeOwn(t); recordBar(1); const s = storedPiece(piece);
     return [s.bars.length, s.tracks[0].times.bars.length, mapJSON(piece).tracks[0].times.bars.length]; })()`);
   expect(sets).toEqual([1, 2, 2]);
+});
+
+const three = [[1000, 0.2, 0.15], [3000, 0.4, 0.15], [5000, 0.6, 0.15]].map(([t, x, y]) => ({ t, page: 0, pt: [x, y] }));
+const left = (page, sel) => page.locator(sel).evaluateAll(l => l.map(e => [Math.round(parseFloat(e.style.left)), parseFloat(e.style.top) > 50 ? 2 : 1]));   // [x in %, system]
+const playing = page => inApp(page, 'audio.paused').then(p => !p);
+
+test('a target: the score waits there, Enter times it while the music goes on, then it follows again', { tag: '@key' }, async ({ page }) => {
+  await edit(page, { bars: three });
+  await inApp(page, `(setZoom(Math.max(1, zoom * main.clientHeight * 3 / scoreEl.querySelector('.page').offsetHeight)), 0)`); await page.waitForTimeout(600);
+  await page.locator('#recBtn').click();
+  // The bar playing and the one after it.
+  await at(page, 5500); expect(await left(page, '.barplay')).toEqual([[50, 1]]); expect(await left(page, '.barnext')).toEqual([[70, 1]]);
+  await inApp(page, `(main.dispatchEvent(new WheelEvent('wheel')), main.scrollTop = main.scrollHeight)`);
+  await spot(page, 0.6, 0.75); await expect(page.locator('#nextLbl')).toContainText('Bar 7');
+  const top = await inApp(page, 'main.scrollTop'), still = async () => expect(Math.abs(await inApp(page, 'main.scrollTop') - top)).toBeLessThan(3);
+  // Rewinding keeps it. The music plays bars of the first system; the score doesn't go there, nor when it stops.
+  await page.locator('#rwBtn').click(); await expect(page.locator('#nextLbl')).toContainText('Bar 7');
+  await inApp(page, 'audio.play()'); await expect.poll(() => inApp(page, 'nowMs()')).toBeGreaterThan(3200);
+  await expect(page.locator('#nextLbl')).toContainText('Bar 7'); expect(await left(page, '.barplay')).toEqual([[30, 1]]); await still();
+  await inApp(page, 'audio.pause()'); await page.waitForTimeout(800); await still();
+  await inApp(page, 'audio.play()'); await page.waitForTimeout(800); await still();
+  await page.keyboard.press('Enter');
+  expect(await playing(page)).toBe(true); expect(await inApp(page, 'barGoal')).toBe(null);
+  const l = await taps(page); expect(l.map(x => x[0])).toContain(6); const t = l.find(x => x[0] === 6)[1];
+  expect(await inApp(page, `recBarPlan().est[6][0].t / 1000`)).toBeCloseTo(t, 0);
+  await expect(page.locator('#nextLbl')).toContainText('Bar 8');
+  await inApp(page, 'audio.pause()');
+  // Back at the start: the score comes along.
+  await inApp(page, `(seekTo(1000), audio.play())`); await expect.poll(() => inApp(page, 'main.scrollTop')).toBeLessThan(top - 100); await inApp(page, 'audio.pause()');
+});
+
+test('while recording: an estimated time picks its bar and goes to shortly before it, a recorded one only goes there', async ({ page }) => {
+  await edit(page, { bars: three }); await page.locator('#recBtn').click();
+  const time = n => page.locator('.btime').and(page.getByRole('button', { name: new RegExp(`^Bar ${n}: `) }));
+  await time(6).click(); expect(await inApp(page, 'nowMs()')).toBeCloseTo(9000, -2); await expect(page.locator('#nextLbl')).toContainText('Bar 6'); expect(await playing(page)).toBe(false);
+  // The tag lets it go again; so does Escape.
+  await page.locator('button.barnexttag').click(); await expect(page.locator('#nextLbl')).toContainText('Bar 6'); expect(await inApp(page, 'barGoal')).toBe(null);
+  await time(8).click(); await expect(page.locator('#nextLbl')).toContainText('Bar 8'); await page.keyboard.press('Escape'); await expect(page.locator('#nextLbl')).toContainText('Bar 8'); await expect(page.locator('button.barnexttag')).toHaveCount(0);
+  await time(2).click(); expect(await inApp(page, 'nowMs()')).toBeCloseTo(3000, -2); await expect(page.locator('#nextLbl')).toContainText('Bar 3'); expect(await inApp(page, 'barGoal')).toBe(null);
+  // A recorded bar is timed again by picking the bar itself.
+  await spot(page, 0.4, 0.15); await expect(page.locator('#nextLbl')).toContainText('Bar 2'); await at(page, 3400); await page.keyboard.press('Enter');
+  expect(await taps(page)).toEqual([[0, 1], [2, 5], [1, 3.4]].sort((a, b) => a[1] - b[1]));
+});
+
+test('Next pressed just after a bar began by the estimates times that bar', async ({ page }) => {
+  await edit(page, { bars: three }); await page.locator('#recBtn').click();
+  expect(await inApp(page, `(p => { Object.defineProperty(audio, 'paused', { get: () => false, configurable: true }); const r = [6900, 7300, 8500].map(t => [recNow(t).next, recNow(t, true).next]); delete audio.paused; return r; })()`)).toEqual([[3, 3], [4, 3], [4, 4]]);
 });

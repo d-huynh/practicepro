@@ -177,12 +177,12 @@ function renderBarTimes() {
   // Everything is measured first, then added at once: many bars, one layout.
   const pages = new Map([...scoreEl.querySelectorAll('.page')].map((pg: HTMLElement): [number, { pg: HTMLElement; small: boolean; els: HTMLElement[] }] => [+pg.dataset.p!, { pg, small: pg.offsetWidth < 620, els: [] }]));
   const chips = new Map([...scoreEl.querySelectorAll('.sybars')].map((c: HTMLElement): [string, number] => [[(c.closest('.page') as HTMLElement).dataset.p, c.dataset.s, c.dataset.b].join(':'), c.offsetWidth]));
-  const pill = (n: number, pos: string, cls: string, ts: { t: number; off?: any }[], label: string, note?: string, before = '') => {
+  const pill = (n: number, pos: string, cls: string, ts: { t: number; off?: any }[], label: string, note?: string, before = '', rec?: () => void) => {
     const p = pages.get(n); if (!p) return;
     const small = p.small, most = small ? 1 : 3;   // a page on a phone
     p.els.push(h('button', { type: 'button', class: 'btime ' + cls + (small ? ' small' : '') + (ts.some(o => o.off) ? ' far' : ''), 'aria-label': label + (note ? '. ' + note : ''), title: note || label,
       style: pos,
-      onclick: (e: UiEvent) => { e.stopPropagation(); lastUserScroll = 0; seekTo(ts[0].t); holdView(); highlight(true); if (note) toast(note, 5000); } },
+      onclick: (e: UiEvent) => { e.stopPropagation(); if (rec && recBars()) return rec(); lastUserScroll = 0; seekTo(ts[0].t); holdView(); highlight(true); if (note) toast(note, 5000); } },
       before + (cls === 'est' ? '~' : '') + ts.slice(0, most).map(o => fmt(o.t, true)).join(' · ') + (ts.length > most ? ' +' + (ts.length - most) : '')));
   };
   const under = (n: number, y: number, x: number) => { const st = systemAt(sc, n, y, x)?.staves; return st?.length ? staffLines(st[st.length - 1], x)[1] : y + 0.012; };
@@ -193,7 +193,7 @@ function renderBarTimes() {
     const first = b.i === barNums(sc).get(sy).findIndex((_: any, i: number) => !sy.nc?.includes(i));
     const chip = chips.get(`${b.n}:${b.si}:${b.i}`);
     pill(b.n, `left:calc(${x * 100}% + ${chip ? chip + 3 + 'px' : first ? '0px' : '2%'});bottom:${barLblY(sy, x) * 100}%`, known ? 'known' + (ts[0].tap ? ' tap' : '') : 'est', ts, known ? tx('Bar {n}: start', { n: b.num }) : tx('Bar {n}: estimated start', { n: b.num }), far ? tx('This estimate may be wrong: the points around it don’t fit the number of bars.') : undefined,
-    first && !staffOn() && stShow('bars') && !(ts[0].tap && pages.get(b.n)?.small) ? tx('Bar {n}', { n: b.num }) + ' ' : '');
+    first && !staffOn() && stShow('bars') && !(ts[0].tap && pages.get(b.n)?.small) ? tx('Bar {n}', { n: b.num }) + ' ' : '', () => tapRecTime(k, ts));
   });
   // Points on the same spot (repeats) share one label.
   const spots: BarPoint[][] = [];

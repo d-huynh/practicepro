@@ -489,5 +489,5 @@ const tapMovesOnly = () => viewOn() || (pracLook() || barTab()) && ls.get('tapMo
 function seekPlay(ms: number) { if (!audio.src) return; seekTo(ms); if (audio.paused && !tapMovesOnly()) audio.play().catch(() => {}); else if (audio.paused) highlight(true); }
 // Buttons that mean "play" (▶ in the gutter, Re-record) always play.
 function playFrom(ms: number) { if (!audio.src) return; seekTo(ms); if (audio.paused) audio.play().catch(() => {}); }
-function skip(s: number) { seekTo(nowMs() + s * 1000); }
+function skip(s: number) { seekKeepGoal(nowMs() + s * 1000); }
 
