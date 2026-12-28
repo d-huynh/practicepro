@@ -366,6 +366,7 @@ button.barnexttag { pointer-events: auto; cursor: pointer; }
 button.barnexttag::after { content: ''; position: absolute; inset: -4px -10px -14px; }   /* room for a finger */
 .recbars :is(.pnum, .dot, .sybars) { pointer-events: none; }
 .recbars .pnum { opacity: .35; }
+.recbars .btime::after { content: ''; position: absolute; inset: -10px -5px -3px; } .recbars .btime.small::after { inset: -14px -4px -5px; }   /* a tap on the time plays, on the bar picks it */
 /* Bar tab and recording bars: only the points with a time, unless Show leaves them out. */
 .barsview:not(.timedpts) :is(.pnum, .dot), .barsview .pnum:not(.timed) { display: none; }
 .stedit.timedpts :is(.pnum.timed, .dot) { display: block; pointer-events: none; opacity: .5; }

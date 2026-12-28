@@ -4,7 +4,8 @@
    - The bar playing is filled, the one Next times has an outline and a tag. Next is always the bar after the one playing.
    - Paused, a tap on a bar makes it the target: Next times that one, whenever it comes, and until then the score stays where
      it is, also while the music plays. Once timed, the score follows the bar playing again.
-   - Paused, a tap on an estimated time does the same and moves the player to shortly before it. A recorded time: only there.
+     A second tap lets it go.
+   - A tap on a time plays from there, an estimated one from shortly before it. The target stays.
    - While the music plays, a tap on a bar gives it the time right then.
    - After a stop, the music starts again a little earlier (recLead), to hear what leads up to the bar.
    - The second toolbar moves or removes a recorded time, and says whether the score follows the music (recFollow).
@@ -125,15 +126,15 @@ function tapRecBar(pg: HTMLElement, e: UiEvent) {
   const r = pg.getBoundingClientRect(), key = barKeyAt(piece.score!, +pg.dataset.p!, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
   const { bars } = recBarPlan(), k = key ? bars.findIndex(b => `${b.n}:${b.si}:${b.i}` === key) : -1;
   if (k < 0) return toast(tx('No bar was found here. Bar › Detect looks for the bars of a page.'), 4000);
-  if (audio.paused) setGoal(k); else timeBarNow(k);
+  if (!audio.paused) timeBarNow(k); else if (goalBar(bars) === k) dropGoal(); else setGoal(k);
 }
 function timeBarNow(k: number) { const t = nowMs(), name = recBarName(recBarPlan().bars[k]); if (recordBar(k)) toast(name + ' · ' + fmt(t, true)); }
-// A tap on the time over bar k while recording bars. Of several estimates (times through), the one nearest to the player.
-function tapRecTime(k: number, ts: BarEst[]) {
-  if (!audio.paused) return timeBarNow(k);
-  if (ts[0].pt) return seekTo(ts[0].t, true);
-  const now = nowMs(), to = ts.reduce((m, o) => Math.abs(o.t - now) < Math.abs(m.t - now) ? o : m);
-  seekTo(Math.max(0, to.t - ls.get('recLead')), true); setGoal(k);
+// A tap on a time on the page while recording bars (Dan 2026-12-28): the music plays from there, and nothing is timed or picked. An
+// estimate, and the target's own time, start a little earlier. Of several estimates (times through), the one nearest to the player.
+function tapRecTime(k: number, ts: { t: number; pt?: boolean }[], known = !!ts[0].pt) {
+  const now = nowMs(), to = known ? ts[0] : ts.reduce((m, o) => Math.abs(o.t - now) < Math.abs(m.t - now) ? o : m);
+  seekKeepGoal(Math.max(0, to.t - (known && goalBar(recBarPlan().bars) !== k ? 0 : ls.get('recLead')))); recStop = null;
+  if (audio.paused) audio.play().catch(() => {});
 }
 
 // Where the music was stopped while recording bars. Started again right there, it goes back a little; not after a seek.

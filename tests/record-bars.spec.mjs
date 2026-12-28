@@ -124,15 +124,23 @@ test('a target: the score waits there, Enter times it while the music goes on, t
   await inApp(page, `(seekTo(1000), audio.play())`); await expect.poll(() => inApp(page, 'main.scrollTop')).toBeLessThan(top - 100); await inApp(page, 'audio.pause()');
 });
 
-test('while recording: an estimated time picks its bar and goes to shortly before it, a recorded one only goes there', async ({ page }) => {
+test('while recording: a tap on a bar picks it and a second one lets it go, a tap on a time plays from there', async ({ page }) => {
   await edit(page, { bars: three }); await page.locator('#recBtn').click();
-  const time = n => page.locator('.btime').and(page.getByRole('button', { name: new RegExp(`^Bar ${n}: `) }));
-  await time(6).click(); expect(await inApp(page, 'nowMs()')).toBeCloseTo(9000, -2); await expect(page.locator('#nextLbl')).toContainText('Bar 6'); expect(await playing(page)).toBe(false);
-  // The tag lets it go again; so does Escape.
-  await page.locator('button.barnexttag').click(); await expect(page.locator('#nextLbl')).toContainText('Bar 6'); expect(await inApp(page, 'barGoal')).toBe(null);
-  await time(8).click(); await expect(page.locator('#nextLbl')).toContainText('Bar 8'); await page.keyboard.press('Escape'); await expect(page.locator('#nextLbl')).toContainText('Bar 8'); await expect(page.locator('button.barnexttag')).toHaveCount(0);
-  await time(2).click(); expect(await inApp(page, 'nowMs()')).toBeCloseTo(3000, -2); await expect(page.locator('#nextLbl')).toContainText('Bar 3'); expect(await inApp(page, 'barGoal')).toBe(null);
-  // A recorded bar is timed again by picking the bar itself.
+  const time = n => page.locator('.btime').and(page.getByRole('button', { name: new RegExp(`^Bar ${n}: `) })), goal = () => inApp(page, 'barGoal && barGoal.k');
+  // Where it starts: the first time played after the tap.
+  const from = async n => { await time(n).click(); await expect.poll(() => playing(page)).toBe(true); await inApp(page, 'audio.pause()'); await page.waitForTimeout(100); return inApp(page, 'nowMs()'); };
+  const near = (t, ms) => { expect(t).toBeGreaterThanOrEqual(ms - 10); expect(t).toBeLessThan(ms + 1500); };
+  near(await from(6), 9000); expect(await goal()).toBe(null);   // estimated at 11 s
+  near(await from(2), 3000); expect(await goal()).toBe(null);   // recorded
+  // The target stays, and its own time has a lead-in too.
+  await spot(page, 0.4, 0.15); expect(await goal()).toBe(1); near(await from(2), 1000); expect(await goal()).toBe(1); near(await from(6), 9000); expect(await goal()).toBe(1);
+  // While it plays, a time jumps there and records nothing.
+  await inApp(page, 'audio.play()'); await time(3).click(); await inApp(page, 'audio.pause()'); expect((await taps(page)).length).toBe(3);
+  await spot(page, 0.4, 0.15); expect(await goal()).toBe(null);
+  // The tag and Escape let it go as well.
+  await spot(page, 0.6, 0.75); await page.locator('button.barnexttag').click(); expect(await goal()).toBe(null);
+  await spot(page, 0.6, 0.75); await page.keyboard.press('Escape'); await expect(page.locator('button.barnexttag')).toHaveCount(0);
+  // A recorded bar is timed again by picking it.
   await spot(page, 0.4, 0.15); await expect(page.locator('#nextLbl')).toContainText('Bar 2'); await at(page, 3400); await page.keyboard.press('Enter');
   expect(await taps(page)).toEqual([[0, 1], [2, 5], [1, 3.4]].sort((a, b) => a[1] - b[1]));
 });

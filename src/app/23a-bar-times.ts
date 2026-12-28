@@ -203,7 +203,7 @@ function renderBarTimes() {
   for (const s of spots) {
     const { q } = s[0], far = s.find(p => p.off), num = (p: BarPoint) => all.indexOf(p.q) + 1;
     pill(q.page, `left:${q.pt[0] * 100}%;top:calc(${under(q.page, q.pt[1], q.pt[0]) * 100}% + 3px)`, 'set', s, s.map(p => tx('Point {n}', { n: num(p) })).join(', '), far && tx(far.off > 0 ? 'Point {n} comes {s} s (about {b} bars) later than the bars suggest. A repeat, a change of tempo or meter, or a bar that wasn’t found?' : 'Point {n} comes {s} s (about {b} bars) earlier than the bars suggest. A skipped ending, a change of tempo or meter, or a barline too many?',
-      { n: num(far), s: (Math.abs(far.off) / 1000).toFixed(1), b: Math.abs(far.n).toFixed(1) }), '', () => { if (audio.paused) seekTo(s[0].t, true); else if (s[0].k >= 0) timeBarNow(s[0].k); });
+      { n: num(far), s: (Math.abs(far.off) / 1000).toFixed(1), b: Math.abs(far.n).toFixed(1) }), '', () => tapRecTime(-1, s, true));
   }
   for (const { pg, els } of pages.values()) pg.append(...els);
   // On a small page the bars can be narrower than their times: a time that would cover the one before it is left out
