@@ -163,7 +163,8 @@ scoreEl.addEventListener('pointerdown', (e: UiEvent) => {
   const pg = hd.closest<HTMLElement>('.page'), n = +(pg as HTMLElement).dataset.p!;
   const cut = cutOf(piece.score, n), inner = cropFrame === 'margins';
   mgDrag = { hd, pg, n, side: (hd as HTMLElement).dataset.side, inner, lim: inner && cut || NO_CUT, c: inner ? scrollOf(piece.score, n) : { ...NO_CUT, ...structuredClone(cut) }, id: e.pointerId };
-  if (cropShow && !inner) pg!.parentElement!.classList.add('cutting');   // the hidden part shows while an edge moves
+  if (cropFrame === 'align') { const at = alignLines(piece.score, n); mgDrag.c.s = at.s; if (mgDrag.side === 'v') mgDrag.c.v = at.v; }
+  if (cropShow && cropFrame === 'crop') pg!.parentElement!.classList.add('cutting');   // the hidden part shows while an edge moves
   cropAt = n; syncCropPage(); hd.classList.add('dragging'); e.preventDefault();
   try { hd.setPointerCapture(e.pointerId); } catch {}
 });

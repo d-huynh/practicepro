@@ -14,7 +14,7 @@
 const cutOf = (sc: Score | null | undefined, n: number): PageCut | null => sc?.cut?.[n] || null;
 const NO_CUT = { l: 0, r: 1, t: 0, b: 1 };
 const pageCount = (sc: Score) => scoreFiles(sc).reduce((n: number, it: FileRef) => n + (isPdfFile(it) ? it.pages || 1 : 1), 0) as number;
-let cropFrame: 'crop' | 'margins' = 'crop';   // the frame that has the handles
+let cropFrame: 'crop' | 'margins' | 'align' = 'crop';   // what can be dragged: an edge of one of the two frames, or the lines that align the pages
 let cropShow = false;   // Crop: the result shows instead of the whole pages with their handles
 // Crop shows the pages whole but aligned, the hidden part shaded ('whole').
 const cutMode = () => mode === 'crop' && !cropShow ? 'whole' : '';
@@ -116,8 +116,8 @@ function setCut(n: number, c: PageCut, side: string) {
         const s = o.s, x = s && from && (edge === 'l' || edge === 'r') ? s[0] + (c[edge] - from[0]) / (from[1] - from[0]) * (s[1] - s[0]) : c[edge], v = r3(Math.min(1, Math.max(0, x)));
         o[edge] = edge === 'l' ? Math.min(v, o.r - 0.1) : edge === 'r' ? Math.max(v, o.l + 0.1) : edge === 't' ? Math.min(v, o.b - 0.1) : Math.max(v, o.t + 0.1);
       }
-      if (o.s && (side.length > 1 || side === 'v')) {
-        const now = [o.s[0], o.s[1], o.v ?? null], was: (number | null)[] = o.was || [from0!.s![0], from0!.s![1], from0!.v ?? null];
+      if (o.s && from0?.s && (side.length > 1 || side === 'v')) {
+        const now = [o.s[0], o.s[1], o.v ?? null], was: (number | null)[] = o.was || [from0.s[0], from0.s[1], from0.v ?? null];
         if (was.some((x, i) => Math.abs((x ?? 0) - (now[i] ?? 0)) > 0.002)) o.was = was; else delete o.was;
       }
       if (kept(o)) cut[k] = o; else delete cut[k];
@@ -139,9 +139,10 @@ function syncCropRow() {
   const own = (l: any[]) => !!l.length && 'cut' in JSON.parse(l.at(-1));   // only steps made here
   $('#crUndoBtn').disabled = !own(pointsUndo); $('#crRedoBtn').disabled = !own(pointsRedo);
   if (!piece.score?.cut) cropShow = false;
-  const inner = cropFrame === 'margins', off = tx(inner ? 'Remove the margins' : 'Remove the crop');
+  const inner = cropFrame === 'margins', align = cropFrame === 'align', off = tx(inner ? 'Remove the margins' : align ? 'Take this page out of the alignment' : 'Remove the crop');
+  $('#crScope').classList.toggle('off', align);   // the lines are always for one page
   $('#crShowBtn').disabled = !piece.score?.cut; $('#crOffBtn').disabled = inner ? !hasMargins(piece.score) : !piece.score?.cut;
-  $('#crOffBtn').setAttribute('aria-label', off); $('#crOffBtn').title = inner ? off : tx('Show the whole page again. The file itself was never changed.');
+  $('#crOffBtn').setAttribute('aria-label', off); $('#crOffBtn').title = inner || align ? off : tx('Show the whole page again. The file itself was never changed.');
   for (const b of $('#crFrame').children) b.setAttribute('aria-pressed', String(b.dataset.frame === cropFrame));
   const lost = outOfLine(piece.score); $('#crRealignBtn').hidden = !lost.length;
   $('#crRealignBtn').title = tx('Line up again, without changing the crop: page {list}', { list: lost.map(n => n + 1).join(', ') });
@@ -151,17 +152,26 @@ function syncCropRow() {
 }
 const frameCss = (c: { l: number; r: number; t: number; b: number }) => `left:${c.l * 100}%;top:${c.t * 100}%;width:${(c.r - c.l) * 100}%;height:${(c.b - c.t) * 100}%`;
 // The two frames of a page: the picked one has handles, the other is only a faint outline. The dashed lines say how the page
-// lines up; they can be moved while the crop is picked and the whole pages show.
+// lines up; Align makes them movable (Dan 2026-12-28).
 function renderCropPage(pg: HTMLElement, n: number) {
-  const sc = piece.score, c = cutOf(sc, n), e = c || NO_CUT, m = scrollOf(sc, n), inner = cropFrame === 'margins', still = inner || cropShow;
-  const names: any = inner ? { l: tx('Left margin'), r: tx('Right margin'), t: tx('Top margin'), b: tx('Bottom margin') } : { l: tx('Left edge'), r: tx('Right edge'), t: tx('Top edge'), b: tx('Bottom edge') };
+  const sc = piece.score, c = cutOf(sc, n), e = c || NO_CUT, m = scrollOf(sc, n), inner = cropFrame === 'margins', align = cropFrame === 'align';
+  const names: any = align ? {} : inner ? { l: tx('Left margin'), r: tx('Right margin'), t: tx('Top margin'), b: tx('Bottom margin') } : { l: tx('Left edge'), r: tx('Right edge'), t: tx('Top edge'), b: tx('Bottom edge') };
   for (const sd of ['l', 'r', 't', 'b']) pg.append(h('div', { class: 'mg mshade ' + sd, style: shadeCss(sd, e) }));
   if (inner || hasCrop(marginOf(sc, n))) pg.append(h('div', { class: 'mg mframe' + (inner ? ' on' : ''), style: frameCss(m) }));
-  if (inner && hasCrop(c)) pg.append(h('div', { class: 'mg cframe', style: frameCss(e) }));
-  for (const sd of ['l', 'r', 't', 'b']) pg.append(h('button', { type: 'button', class: 'mg mhandle' + (inner ? ' inner' : ''), 'data-side': sd, 'aria-label': names[sd], style: handleCss(sd, inner ? m : e) }));
-  const line = (cls: string, side: string, label: string, style: string) => pg.append(still ? h('div', { class: `mg cguide thin${cls}`, 'aria-hidden': 'true', style }) : h('button', { type: 'button', class: 'mg cguide' + cls, 'data-side': side, 'aria-label': label, style }));
-  c?.s?.slice(0, c.s[2] ? 1 : 2).forEach((x, i) => line('', i ? 's1' : 's0', i ? tx('Where the staves end') : tx('Where the staves start'), `left:${x * 100}%`));
-  if (c?.v != null) line(' level', 'v', tx('Height that lines up on all pages'), `top:${c.v * 100}%`);
+  if ((inner || align) && hasCrop(c)) pg.append(h('div', { class: 'mg cframe', style: frameCss(e) }));
+  if (!align) for (const sd of ['l', 'r', 't', 'b']) pg.append(h('button', { type: 'button', class: 'mg mhandle' + (inner ? ' inner' : ''), 'data-side': sd, 'aria-label': names[sd], style: handleCss(sd, inner ? m : e) }));
+  const line = (cls: string, side: string, label: string, style: string) => pg.append(!align ? h('div', { class: `mg cguide thin${cls}`, 'aria-hidden': 'true', style }) : h('button', { type: 'button', class: 'mg cguide' + cls, 'data-side': side, 'aria-label': label, style }));
+  const at = align ? alignLines(sc, n) : c, faint = (own: unknown) => own ? '' : ' guess';   // faint: only a proposal, the page doesn't line up there yet
+  at?.s?.slice(0, at.s[2] ? 1 : 2).forEach((x, i) => line(faint(c?.s), i ? 's1' : 's0', i ? tx('Where the staves end') : tx('Where the staves start'), `left:${x * 100}%`));
+  if (at?.v != null) line(' level' + faint(c?.v != null), 'v', tx('Height that lines up on all pages'), `top:${at.v * 100}%`);
+}
+// The lines of a page to drag in Align. Where nothing was found (or Auto crop never ran) they start at the systems the page
+// has, else where the other pages have them.
+function alignLines(sc: Score | null | undefined, n: number): { s: number[]; v: number } {
+  const c = cutOf(sc, n), list = pageSystems(sc, n), bars = list.map(sy => sy.bars!).filter(b => b?.length > 1), rest = Object.values(sc?.cut || {}).filter(o => o.s && !o.s[2]), mid = (l: number[], or: number) => medianOf(l) ?? or;
+  const s = c?.s || (bars.length ? [commonEdge(bars.map(b => b[0]), -1), commonEdge(bars.map(b => b.at(-1)!), 1)] : [mid(rest.map(o => o.s![0]), 0.08), mid(rest.map(o => o.s![1]), 0.92)]);
+  const top = list[0]?.staves.reduce((a, b) => b.y < a.y ? b : a);
+  return { s: [...s], v: c?.v ?? (top ? r3(staffLines(top, s[0])[0]) : mid(rest.filter(o => o.v != null).map(o => o.v!), 0.12)) };
 }
 
 /* Margins: page 1's are the default (sc.crop); pages where they differ have their own (sc.pageCrop). */
@@ -239,6 +249,10 @@ $('#crOffBtn').onclick = () => {
   if (cropFrame === 'margins') {
     const all = allMargins(sc), gone = scopePages(n).filter(k => hasCrop(all[k])); if (!gone.length) return toast(tx('This page has no margins.'));
     for (const k of gone) all[k] = { ...NO_CUT }; return editCut(() => {}, all);
+  }
+  if (cropFrame === 'align') {
+    if (!cutOf(sc, n)?.s) return toast(tx('This page isn’t aligned.'));
+    return editCut(cut => { const c = cut[n]; delete c.s; delete c.v; delete c.was; if (!kept(c)) delete cut[n]; });
   }
   const lined = (c: PageCut) => !!c.s && !hasCrop(c), pages = scopePages(n), every = Object.keys(sc.cut || {}).every(k => pages.includes(+k)), gone = pages.filter(k => { const c = cutOf(sc, k); return c && (every || !lined(c)); });
   if (!gone.length) return toast(tx('This page isn’t cropped.'));

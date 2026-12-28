@@ -83,14 +83,15 @@ test('a crop can be changed by hand, taken back and removed', async ({ page }) =
   };
   await drag('l', 12); await expect.poll(async () => (await cut(page))[0].l).toBeGreaterThan(was[0].l + 0.005);
   (await places(page)).forEach((p, i) => near(p.width, before[i].width, 1));
-  // The line at the start of the staves moves the page.
+  // In Align, the line at the start of the staves moves the page.
+  await page.locator('[data-frame="align"]').click();
   await drag('s0', 20); await expect.poll(async () => (await cut(page))[0].s[0]).toBeGreaterThan(was[0].s[0] + 0.01);
   await page.locator('#crUndoBtn').click(); await page.locator('#crUndoBtn').click();
   await expect.poll(() => cut(page)).toEqual(was);
   await page.locator('#crUndoBtn').click(); await expect.poll(() => cut(page)).toBeUndefined();
   await expect(page.locator('#crUndoBtn')).toBeDisabled(); await expect(page.locator('.pclip.cut')).toHaveCount(0);
   await page.locator('#crRedoBtn').click(); await expect.poll(() => cut(page)).toEqual(was);
-  await page.locator('[data-scope="one"]').click(); await page.locator('#crOffBtn').click();
+  await page.locator('[data-frame="crop"]').click(); await page.locator('[data-scope="one"]').click(); await page.locator('#crOffBtn').click();
   await expect.poll(async () => Object.keys(await cut(page))).toEqual(['0', '1', '2']);   // the whole page shows, still in line
   const { l, r, t, b, s } = (await cut(page))[0]; expect([l, r, t, b, s]).toEqual([0, 1, 0, 1, was[0].s]);
   await page.locator('[data-scope="all"]').click(); await page.locator('#crOffBtn').click();
@@ -246,6 +247,17 @@ test('beside a page cropped closer than the others the paper keeps its color, an
   const paper = n => page.locator('.pclip').nth(n).evaluate(e => getComputedStyle(e).backgroundColor); await expect.poll(() => paper(1)).toMatch(/^rgb\(2(39|40), 22[45], 19[34]\)$/);
   await page.locator('#score .page').nth(0).scrollIntoViewIfNeeded(); expect(await paper(0)).toBe('rgb(255, 255, 255)');
   const [a, b] = await places(page); near(a.from, b.from); near(a.to, b.to); expect(before[1].from).toBeGreaterThan(0);
+});
+test('Align places the lines by hand, also on a page where no staves were found', async ({ page }) => {
+  await open(page); await align(page); const was = await cut(page); expect(was[3]).toBeUndefined();
+  await page.locator('[data-frame="align"]').click(); await expect(page.locator('.mhandle')).toHaveCount(0);
+  await expect(page.locator('.page[data-p="3"] .cguide.guess')).toHaveCount(3); await expect(page.locator('.page[data-p="1"] .cguide.guess')).toHaveCount(0);
+  await page.locator('#score .page').nth(3).scrollIntoViewIfNeeded(); await page.locator('#scoreMain').evaluate(e => { e.scrollTop = e.scrollHeight; const g = document.querySelector('.page[data-p="3"] [data-side="v"]'); e.scrollTop += g.getBoundingClientRect().top - e.getBoundingClientRect().top - 80; });
+  const g = await page.locator('.page[data-p="3"] [data-side="v"]').boundingBox(), x = g.x + g.width * 0.75, y = g.y + 1;
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + 30, { steps: 4 }); await page.mouse.up();
+  await expect.poll(async () => (await cut(page))[3]?.v).toBeGreaterThan(0); const c = await cut(page);
+  expect(c[3].s).toHaveLength(2); expect([c[0], c[1], c[2]]).toEqual([was[0], was[1], was[2]]); await expect(page.locator('#crRealignBtn')).toBeHidden();
+  await page.locator('#crOffBtn').click(); await expect.poll(() => cut(page)).toEqual(was);
 });
 test('Realign shows when a page is out of line, and keeps the crop', async ({ page }) => {
   await open(page); await align(page); const was = await cut(page), button = page.locator('#crRealignBtn'); await expect(button).toBeHidden();

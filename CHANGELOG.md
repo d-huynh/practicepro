@@ -8,9 +8,10 @@ The newest changes are on top.
 
 - For editors: put staves together as one system when a bad scan made **Detect** find them one by one. Tap a staff on the **Systems** tab, then **Group**. The staves take their clefs and voices from the first system with as many staves, and the lyrics between them are found as well. You can do it for all places like it at once, and detecting again keeps it.
 - For editors: the list of unusual systems on the **Systems** tab now also shows staves whose clef can't be made out, for example because it was cut off. Detect a song again to get it.
-- For editors: **Margins** are now part of **Crop**. Choose **Crop** or **Margins** to pick which frame has the handles; the other one stays visible as a faint line. Crop hides what is outside. Margins only say how far the score scrolls and what fills the width. Both work for all pages, from a page on, or for one page, and both can be undone. Margins you already have stay.
+- For editors: **Margins** are now part of **Crop**. Choose **Crop** or **Margins** to pick which frame has the handles; the other one stays visible as a faint line. **Align** lets you move the lines that align a page, also on pages where no staves were found. Crop hides what is outside. Margins only say how far the score scrolls and what fills the width. Both work for all pages, from a page on, or for one page, and both can be undone. Margins you already have stay.
 - Hold a mouse or a pen over a button to see what it does. This works in all toolbars and menus.
 - For editors: in the crop **Preview** you can still drag the edges, and thin dashed lines show how the pages line up.
+- For editors: in **Crop**, the edges of the crop are red, the margins blue and the lines that align the pages green. The buttons have the same colors.
 - For editors: **Realign** appears in **Crop** when a page is out of line. It lines the page up again and keeps your crop.
 
 **Changed**

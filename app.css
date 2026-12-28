@@ -235,7 +235,7 @@ button.ttl:hover { background: var(--raise); }
 /* Crop › Side by side: the pages in a row. --sw: width of a page at 100%, --drop: how far it is moved down, in widths. */
 .pages.side { flex-direction: row; align-items: flex-start; width: max-content; margin: 0; gap: 6px; padding: 8px; }
 .pages.side > .pclip { width: calc(var(--sw) * var(--zoom, 1)); margin-top: calc(var(--sw) * var(--zoom, 1) * var(--drop, 0)); }
-.calign { position: absolute; left: -100%; right: -100%; border-top: 1.5px solid var(--accent); margin-top: -1px; opacity: .8; pointer-events: none; z-index: 2; }
+.calign { position: absolute; left: -100%; right: -100%; border-top: 1.5px solid var(--align-c); margin-top: -1px; opacity: .8; pointer-events: none; z-index: 2; }
 /* One long line (25c-line.ts): the systems side by side. --lw: width of the first page at 100%, --h: height of the line and
    --w: width of a system, both in widths of that page. */
 .pages.oneline, #compMain .pages.oneline { flex-direction: row; align-items: flex-start; gap: calc(var(--lw) * var(--zoom, 1) * var(--gap)); width: max-content; margin: 0; padding: var(--py) var(--px); }
@@ -268,15 +268,22 @@ button.ttl:hover { background: var(--raise); }
 .pnum.sel { background: var(--accent); color: var(--accent-ink); }
 .pnum.next { background: #ffe25e; border-color: #c99700; color: #151a2d; transform: scale(1.15); }
 .mode-points .page { cursor: default; }
+/* Crop's three kinds of lines (Dan 2026-12-28), the same in every theme: the edges of the crop red, margins blue, and what
+   lines the pages up green and dashed. The buttons that go with them carry the same color. */
+:root { --crop-c: #cf3520; --margin-c: #1a62d6; --align-c: #0a7d52; }
+.mframe, .mhandle.inner { --line-c: var(--margin-c); }
+#crFrame .btn { --line-c: var(--crop-c); box-shadow: inset 0 -3px 0 var(--line-c); } #crFrame [data-frame="margins"] { --line-c: var(--margin-c); } #crFrame [data-frame="align"] { --line-c: var(--align-c); }
+#crFrame .btn[aria-pressed="true"] { background: var(--line-c); border-color: var(--line-c); color: #fff; }
+#crRealignBtn { box-shadow: inset 0 -3px 0 var(--align-c); }
 /* Crop: the cut-off parts shaded, and a handle on each edge. */
 .mshade { position: absolute; top: 0; bottom: 0; background: rgba(20,24,40,.42); pointer-events: none; z-index: 1; }
 .mshade.l { left: 0; } .mshade.r { right: 0; }
 .mhandle { position: absolute; top: 0; bottom: 0; width: 36px; padding: 0; border: 0; background: transparent; cursor: ew-resize; touch-action: none; z-index: 3; }
 .mhandle[data-side="r"] { margin-left: -36px; }
 /* The line sits on the margin; the grip is on the kept side, so it stays visible and grabbable at the page edge. */
-.mhandle::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--accent); }
+.mhandle::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--line-c, var(--crop-c)); }
 .mhandle[data-side="r"]::before { left: auto; right: 0; }
-.mhandle::after { content: ""; position: absolute; top: 50%; left: 2px; width: 16px; height: 48px; margin-top: -24px; border-radius: 0 9px 9px 0; background: var(--accent); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.mhandle::after { content: ""; position: absolute; top: 50%; left: 2px; width: 16px; height: 48px; margin-top: -24px; border-radius: 0 9px 9px 0; background: var(--line-c, var(--crop-c)); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
 .mhandle[data-side="r"]::after { left: auto; right: 2px; border-radius: 9px 0 0 9px; }
 .mhandle.dragging::before { width: 3px; }
 /* Top and bottom: the same, turned sideways; grips at a quarter of the width. */
@@ -289,21 +296,23 @@ button.ttl:hover { background: var(--raise); }
 .mhandle[data-side="b"]::after { top: auto; bottom: 2px; border-radius: 9px 9px 0 0; }
 .mhandle[data-side="t"].dragging::before, .mhandle[data-side="b"].dragging::before { width: auto; height: 3px; }
 /* Crop: a dashed line where the staves start and end, with a grip near the top, clear of the crop's own handles. */
-.cguide { position: absolute; top: 0; bottom: 0; width: 0; padding: 0; border: 0; border-left: 2px dashed var(--accent); margin-left: -1px; background: none; touch-action: none; cursor: ew-resize; z-index: 4; pointer-events: none; }
-.cguide::after { content: ""; position: absolute; top: 20%; left: -17px; width: 32px; height: 32px; box-sizing: border-box; border: 9px solid transparent; border-radius: 50%; background: var(--accent) padding-box; pointer-events: auto; }
-.cguide.level { left: 0; right: 0; bottom: auto; width: auto; height: 0; border-left: 0; border-top: 2px dashed var(--accent); margin: -1px 0 0; cursor: ns-resize; }
+.cguide { position: absolute; top: 0; bottom: 0; width: 0; padding: 0; border: 0; border-left: 2px dashed var(--align-c); margin-left: -1px; background: none; touch-action: none; cursor: ew-resize; z-index: 4; pointer-events: none; }
+.cguide::after { content: ""; position: absolute; top: 20%; left: -17px; width: 32px; height: 32px; box-sizing: border-box; border: 9px solid transparent; border-radius: 50%; background: var(--align-c) padding-box; pointer-events: auto; }
+.cguide.level { left: 0; right: 0; bottom: auto; width: auto; height: 0; border-left: 0; border-top: 2px dashed var(--align-c); margin: -1px 0 0; cursor: ns-resize; }
 .cguide.level::after { top: -17px; left: 75%; }
 .cguide.thin { border-left-width: 1px; margin-left: -.5px; } .cguide.thin.level { border-top-width: 1px; margin: -.5px 0 0; } .cguide.thin::after { content: none; }
 /* Crop's two frames: the one without handles is a faint outline. Margins are the lighter one: white grips, a light shade outside. */
-.mframe, .cframe { position: absolute; box-sizing: border-box; border: 1.5px solid var(--accent); opacity: .5; pointer-events: none; z-index: 1; }
+.mframe, .cframe { position: absolute; box-sizing: border-box; border: 1.5px solid var(--line-c, var(--crop-c)); opacity: .5; pointer-events: none; z-index: 1; }
 .mframe.on { border: 0; opacity: 1; box-shadow: 0 0 0 200vmax rgba(20,24,40,.12); }
 .mhandle.inner::before { width: 1.5px; } .mhandle.inner:is([data-side="t"], [data-side="b"])::before { width: auto; height: 1.5px; }
-.mhandle.inner::after { background: #fff; box-shadow: inset 0 0 0 2px var(--accent), 0 1px 4px rgba(0,0,0,.3); }
+.mhandle.inner::after { background: #fff; box-shadow: inset 0 0 0 2px var(--line-c, var(--crop-c)), 0 1px 4px rgba(0,0,0,.3); }
 /* Preview: the hidden part shows only while an edge of the crop is dragged. */
 .pages.cropprev .mshade { display: none; }
 .pages.cropprev .pclip.cutting { overflow: visible; z-index: 2; } .pages.cropprev .cutting .mshade { display: block; }
 .pages.cropprev .cutting > .page > :is(canvas, img) { clip-path: none; }
-.crframe { display: flex; } .crframe .btn:first-child { border-radius: 9px 0 0 9px; } .crframe .btn:last-child { border-radius: 0 9px 9px 0; border-left: 0; }
+.crframe { display: flex; } .crframe .btn { border-radius: 0; } .crframe .btn + .btn { border-left: 0; } .crframe .btn:first-child { border-radius: 9px 0 0 9px; } .crframe .btn:last-child { border-radius: 0 9px 9px 0; }
+.cguide.guess { opacity: .55; }   /* Align: a proposal until it is dragged */
+#crScope.off { opacity: .35; pointer-events: none; }
 #crFrame + #crScope { flex: 0 1 auto; margin-left: 8px; }
 @media (max-width: 640px) { #cropCtx { flex-wrap: wrap; } #cropCtx #crScope { order: 5; flex: 1 0 100%; margin-left: 0; } }
 #cropCtx .tsp { flex: 0; } #crOffBtn { margin-left: auto; }
@@ -313,7 +322,7 @@ button.ttl:hover { background: var(--raise); }
 .side .mhandle { width: 26px; } .side .mhandle[data-side="r"] { margin-left: -26px; }
 .side .mhandle:is([data-side="t"], [data-side="b"]) { width: auto; height: 26px; } .side .mhandle[data-side="b"] { margin-top: -26px; }
 @media (max-width: 420px) { #cropRow { gap: 3px; } #cropRow .tab { padding: 2px 4px; gap: 2px; font-size: .78rem; } #crShowBtn .tl { display: none; } #cropCtx { gap: 3px; } #crScope { gap: 3px; } #crScope .btn { padding: 2px 6px; font-size: .78rem; } }
-@media (max-width: 385px) { #cropRow .btn.icon, #crShowBtn { width: 30px; min-width: 30px; padding: 2px 0; justify-content: center; } #crAlignBtn .ti { display: none; } :root:not(:lang(en)) #cropRow .btn:not(.icon) { font-size: .74rem; } #crScope .btn { padding: 2px 4px; font-size: .74rem; } :root:lang(uk) #crScope .btn { padding: 2px 3px; font-size: .69rem; } }
+@media (max-width: 385px) { #cropCtx > .btn, #crFrame .btn { padding: 2px 5px; font-size: .74rem; } #cropRow .btn.icon, #crShowBtn { width: 30px; min-width: 30px; padding: 2px 0; justify-content: center; } #crAlignBtn .ti { display: none; } :root:not(:lang(en)) #cropRow .btn:not(.icon) { font-size: .74rem; } #crScope .btn { padding: 2px 4px; font-size: .74rem; } :root:lang(uk) #crScope .btn { padding: 2px 3px; font-size: .69rem; } }
 /* Voice staves of the selected point (Edit › Systems): one band per staff; label drags/changes voice, bottom edge resizes. */
 /* The band itself lets taps through (they add points); its label, ✕ and grip take them. Points stay on top. */
 /* The band itself is .staff::before: on a tilted scan it leans (--lean), while the label and handles stay above the text boxes. */
