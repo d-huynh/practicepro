@@ -171,7 +171,8 @@ function renderBarTimes() {
   recTick(nowMs(), true);   // the page was drawn again, or other tools opened
   if (mode !== 'practice') barTick(nowMs(), true);
   scoreEl.querySelectorAll('.btime').forEach((e: any) => e.remove());
-  if (!(barTimesOn() || recBars()) || !isPages() || (mode !== 'sync' && mode !== 'points') || lyricsTab()) return;
+  const barsToo = barTimesOn() || recBars(), ptsToo = barsView() ? stShow('pts') : barTimesOn();
+  if (!(barsToo || ptsToo) || !isPages() || (mode !== 'sync' && mode !== 'points') || lyricsTab()) return;
   const r = liveBarTimes(); if (!r) return;
   const sc = piece.score!, all = sc.points || [];
   // Everything is measured first, then added at once: many bars, one layout.
@@ -186,7 +187,7 @@ function renderBarTimes() {
       before + (cls === 'est' ? '~' : '') + ts.slice(0, most).map(o => fmt(o.t, true)).join(' · ') + (ts.length > most ? ' +' + (ts.length - most) : '')));
   };
   const under = (n: number, y: number, x: number) => { const st = systemAt(sc, n, y, x)?.staves; return st?.length ? staffLines(st[st.length - 1], x)[1] : y + 0.012; };
-  r.bars.forEach((b, k) => {
+  if (barsToo) r.bars.forEach((b, k) => {
     const ts = r.est[k]; if (!ts.length) return;
     const sy = sc.systems![b.n][b.si], x = sy.bars![b.i], far = ts.some(o => o.off), known = !!ts[0].pt;
     // The first bar of a system has its number too: its label when the systems are shown, else as part of this one.
@@ -197,11 +198,12 @@ function renderBarTimes() {
   });
   // Points on the same spot (repeats) share one label.
   const spots: BarPoint[][] = [];
-  for (const p of r.pts) { if (p.tap || !barTimesOn()) continue; const s = spots.find(([o]) => o.q.page === p.q.page && Math.abs(o.q.pt[0] - p.q.pt[0]) < 0.01 && systemAt(sc, o.q.page, o.q.pt[1], o.q.pt[0]) === systemAt(sc, p.q.page, p.q.pt[1], p.q.pt[0]) && Math.abs(o.q.pt[1] - p.q.pt[1]) < 0.2); if (s) s.push(p); else spots.push([p]); }
+  for (const p of r.pts) { if (p.tap || !ptsToo || (!barTimesOn() && pages.get(p.q.page)?.small)) continue;   // a small page: only their numbers, or they would cover the bars' times
+    const s = spots.find(([o]) => o.q.page === p.q.page && Math.abs(o.q.pt[0] - p.q.pt[0]) < 0.01 && systemAt(sc, o.q.page, o.q.pt[1], o.q.pt[0]) === systemAt(sc, p.q.page, p.q.pt[1], p.q.pt[0]) && Math.abs(o.q.pt[1] - p.q.pt[1]) < 0.2); if (s) s.push(p); else spots.push([p]); }
   for (const s of spots) {
     const { q } = s[0], far = s.find(p => p.off), num = (p: BarPoint) => all.indexOf(p.q) + 1;
     pill(q.page, `left:${q.pt[0] * 100}%;top:calc(${under(q.page, q.pt[1], q.pt[0]) * 100}% + 3px)`, 'set', s, s.map(p => tx('Point {n}', { n: num(p) })).join(', '), far && tx(far.off > 0 ? 'Point {n} comes {s} s (about {b} bars) later than the bars suggest. A repeat, a change of tempo or meter, or a bar that wasn’t found?' : 'Point {n} comes {s} s (about {b} bars) earlier than the bars suggest. A skipped ending, a change of tempo or meter, or a barline too many?',
-      { n: num(far), s: (Math.abs(far.off) / 1000).toFixed(1), b: Math.abs(far.n).toFixed(1) }));
+      { n: num(far), s: (Math.abs(far.off) / 1000).toFixed(1), b: Math.abs(far.n).toFixed(1) }), '', () => { if (audio.paused) seekTo(s[0].t, true); else if (s[0].k >= 0) timeBarNow(s[0].k); });
   }
   for (const { pg, els } of pages.values()) pg.append(...els);
   // On a small page the bars can be narrower than their times: a time that would cover the one before it is left out

@@ -38,6 +38,8 @@ function pointBar(sc: Score | null | undefined, q: Point) {
 // Point = adding and moving points; the other three work on the systems drawn on the pages.
 let staffTab = 'systems';   // which of page / bar / systems / lyrics is open while the systems are shown
 const barTab = () => staffOn() && staffTab === 'bar';   // the bars are edited
+// Where the bars and the points with a time are shown together (Show › Points with times): the Bar tab, and recording bars.
+const barsView = () => barTab() || (recBars() && !staffOn()), timedPts = () => barsView() && stShow('pts');
 const lyricsTab = () => staffOn() && staffTab === 'lyrics';   // only the lines of text are edited
 const ctxOn = () => isPages() && (mode === 'points' || mode === 'sync');
 // Icon + short label of a toolbar button; `name` is the full name for screen readers.
@@ -62,7 +64,7 @@ function openTool(tool: string | null | undefined) {
 function updatePointCtx() {
   const on = ctxOn(), tab = activeTab();
   if (on || mode === 'crop') lastTool.set(piece.id, on ? tab : 'crop');
-  $('#tabRow').hidden = !on; $('#ptCtxRow').hidden = !tab;
+  $('#tabRow').hidden = !on; const tools = recTools() ? 'rec' : tab; $('#ptCtxRow').hidden = !tools;
   if (!on) return;
   const pts = points(), q = selPoint != null ? pts[selPoint] : null, bar = barPick ? pickedBar()?.num : q && pointBar(piece.score, q);
   const page = pageInView()?.n ?? q?.page ?? 0, locked = pageLocked(page);
@@ -74,8 +76,8 @@ function updatePointCtx() {
     setTool($(`#tabRow [data-tab="${k}"]`), tab === k && k === 'page' && many ? (narrow.matches ? ((name + nums.length).length > 7 ? n : name) + '/' + nums.length : tx('Page {n} of {m}', { n, m: nums.length })) : tab === k || none ? name : String(n), icon, k === 'page' && locked ? name + ' 🔒' : name);
   }
   for (const b of $('#tabRow').querySelectorAll('.tab')) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
-  for (const b of $('#ctxScroll').children) b.hidden = !tab || !b.dataset.for.split(' ').includes(tab) || (b.id === 'syOddBtn' && !odd.length);
-  $('#ptCtxRow').dataset.tab = tab || ''; $('#ptCtxRow').classList.toggle('many', many);
+  for (const b of $('#ctxScroll').children) b.hidden = !tools || !b.dataset.for.split(' ').includes(tools) || (b.id === 'syOddBtn' && !odd.length);
+  $('#ptCtxRow').dataset.tab = tools || ''; $('#ptUndoBtn').hidden = $('#ptRedoBtn').hidden = tools === 'rec'; if (tools === 'rec') syncRecTools(); $('#ptCtxRow').classList.toggle('many', many);
   const open = nums.filter(n => !pageLocked(n)).length;
   if (!many) $('#ctxPagesBtn').hidden = true;
   // Phones: only how many are unlocked, with the open lock.

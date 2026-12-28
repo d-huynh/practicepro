@@ -482,7 +482,7 @@ function updateTimes() {
   if (!seeking) { const sk = $('#seek'); sk.value = d ? Math.round(nowMs() / d * 1000) : 0; sk.style.setProperty('--p', sk.value / 1000); }
 }
 // still: the seek is part of an edit (nudging a time), so the views stay.
-function seekTo(ms: number, still?: boolean) { if (!audio.src) return; if (still) followOk.clear(); else letFollow(); if (rerec?.auto) { rerec = null; updateRerecUi(); } barRun = barGoal = null; if (viewSrc) { manSeg = -1; clearSys(); } if (manPt >= 0) { manPt = -1; highlight(true); } audio.currentTime = Math.max(0, ms) / 1000; tick(); }
+function seekTo(ms: number, still?: boolean) { if (!audio.src) return; if (still) followOk.clear(); else letFollow(); if (rerec?.auto) { rerec = null; updateRerecUi(); } barRun = barGoal = null; recMoved = null; if (viewSrc) { manSeg = -1; clearSys(); } if (manPt >= 0) { manPt = -1; highlight(true); } audio.currentTime = Math.max(0, ms) / 1000; tick(); }
 // Tapping a line, a dot or a section: go there and play, even when the player was paused, unless the singer
 // chose "Tap moves only" (to-do 65): then a tap while paused only moves the position. Practice, and the Bar tab in Edit.
 const tapMovesOnly = () => viewOn() || (pracLook() || barTab()) && ls.get('tapMove');

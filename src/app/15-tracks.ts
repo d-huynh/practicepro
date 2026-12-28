@@ -145,6 +145,7 @@ function togglePlay() {
   if (activeTrack === SILENT && mode === 'practice' && !piece.anchors.length) { toast(tx('No timings yet: use Next line, or time the text with the clock in Edit.')); return; }
   // The file could not be opened, or a streamed one was renamed online while the song was open: load it again, then play.
   if (audio.paused && audio.error && !viewSrc) { const pos = audio.currentTime || 0; loadTrack(activeTrack).then(ok => { if (!ok || audio.error) { if (audioURL) toast(tx('Could not play: {message}', { message: audio.error?.message || '' })); return; } if (pos) audio.currentTime = pos; audio.play().catch(() => {}); }); return; }
+  if (audio.paused) recRewind();
   if (audio.paused) audio.play().catch((e: any) => toast(tx('Could not play: {message}', { message: e.message }))); else audio.pause();
 }
 let wakeLock: WakeLockSentinel | null = null;
@@ -155,8 +156,8 @@ function resumeFollow() {
   lastUserScroll = 0; compUserScroll = 0;
   const t = nowMs(); highlight(true); compTick(t, true);
 }
-audio.addEventListener('play', () => { if (pv.el && !pv.el.paused) pv.el.pause(); if (manSeg >= 0) manSeg = -1; manPt = -1; resumeFollow(); setPlayIcons(); loopTick(); try { navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {}); } catch {} });
-audio.addEventListener('pause', () => { setPlayIcons(); takeActive = false; cancelAnimationFrame(raf); tick(); try { wakeLock?.release(); } catch {} wakeLock = null; });
+audio.addEventListener('play', () => { recRewind(); if (pv.el && !pv.el.paused) pv.el.pause(); if (manSeg >= 0) manSeg = -1; manPt = -1; resumeFollow(); setPlayIcons(); loopTick(); try { navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {}); } catch {} });
+audio.addEventListener('pause', () => { setPlayIcons(); takeActive = false; cancelAnimationFrame(raf); recStop = recBars() ? nowMs() : null; tick(); try { wakeLock?.release(); } catch {} wakeLock = null; });
 audio.addEventListener('ended', () => {
   setPlayIcons();
   const vc = piece && mode === 'practice' && (piece.myRow ?? piece.verseRow) ? verses() : null;

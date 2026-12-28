@@ -141,3 +141,52 @@ test('Next pressed just after a bar began by the estimates times that bar', asyn
   await edit(page, { bars: three }); await page.locator('#recBtn').click();
   expect(await inApp(page, `(p => { Object.defineProperty(audio, 'paused', { get: () => false, configurable: true }); const r = [6900, 7300, 8500].map(t => [recNow(t).next, recNow(t, true).next]); delete audio.paused; return r; })()`)).toEqual([[3, 3], [4, 3], [4, 4]]);
 });
+
+test('the recording toolbar moves and removes the last time, stops following and shows the bar playing', async ({ page }) => {
+  await edit(page, { bars: three });
+  await inApp(page, `(setZoom(Math.max(1, zoom * main.clientHeight * 3 / scoreEl.querySelector('.page').offsetHeight)), 0)`); await page.waitForTimeout(600);
+  await expect(page.locator('#ptCtxRow')).toBeHidden(); await page.locator('#recBtn').click();
+  const sel = page.locator('#recSel'), times = async () => (await taps(page)).map(x => x[1]);
+  await expect(page.locator('#recEarly')).toBeDisabled(); await expect(sel).toHaveText('No time yet');
+  await at(page, 3050); await expect(sel).toHaveText('Bar 2 0:03.0');
+  // Moved past the player it is still the one being moved.
+  await page.locator('#recLate').click(); await page.locator('#recLate').click(); await expect(sel).toHaveText('Bar 2 0:03.2'); await page.locator('#recEarly').click();
+  expect(await times()).toEqual([1, 3.1, 5]);
+  await page.locator('#recClear').click(); expect(await times()).toEqual([1, 5]); await expect(sel).toHaveText('Bar 1 0:01.0');
+  await page.locator('#undoBtn').click(); expect(await times()).toEqual([1, 3.1, 5]);
+  // Not following: the music goes on in the second system, the score stays; the button brings the bar playing into view.
+  const top = () => inApp(page, 'main.scrollTop');
+  await inApp(page, `(main.dispatchEvent(new WheelEvent('wheel')), main.scrollTop = 0)`); await page.locator('#recFollow').click(); await expect(page.locator('#recFollow')).toHaveAttribute('aria-pressed', 'false');
+  await inApp(page, `(seekTo(9500), audio.play())`); await page.waitForTimeout(1200); expect(await top()).toBeLessThan(3);
+  await page.locator('#recJump').click(); await expect.poll(top).toBeGreaterThan(200);
+  await inApp(page, `(main.dispatchEvent(new WheelEvent('wheel')), main.scrollTop = 0)`); await page.locator('#recFollow').click(); await expect.poll(top).toBeGreaterThan(200);
+  await inApp(page, 'audio.pause()');
+  for (const b of await page.locator('#ctxScroll .btn:visible').all()) expect(await b.getAttribute('title')).toBeTruthy();
+  // All of it fits on a small phone, also with long words.
+  await page.setViewportSize({ width: 360, height: 740 }); await inApp(page, `$('#recSel').textContent = 'Такт 100 1:10.4'`);
+  expect(await inApp(page, `$('#ctxScroll').scrollWidth - $('#ctxScroll').clientWidth`)).toBeLessThanOrEqual(0);
+});
+
+test('while recording, the music starts a little earlier after a stop, not after a seek', async ({ page }) => {
+  await edit(page, { bars: three }); await page.locator('#recBtn').click();
+  const stop = async () => { await inApp(page, 'audio.pause()'); await page.waitForTimeout(150); return inApp(page, 'nowMs()'); };
+  await inApp(page, 'seekTo(8000)'); await page.locator('#playBtn').click(); await expect.poll(() => inApp(page, 'nowMs()')).toBeGreaterThan(8100);
+  const a = await stop(); expect(a).toBeLessThan(11000);
+  await spot(page, 0.6, 0.75); await page.locator('#playBtn').click(); const b = await stop();
+  expect(b).toBeLessThan(a - 500); expect(b).toBeGreaterThanOrEqual(a - 2010); await expect(page.locator('#nextLbl')).toContainText('Bar 7');   // the target stays
+  await inApp(page, 'seekTo(6000)'); await page.locator('#playBtn').click(); expect(await stop()).toBeGreaterThanOrEqual(5990);
+  await page.locator('#recBtn').click(); await inApp(page, 'audio.play()'); const c = await stop(); await inApp(page, 'audio.play()'); expect(await stop()).toBeGreaterThanOrEqual(c - 5);   // only while recording
+});
+
+test('points with a time show with the bars; Previous and Next stop there only then', async ({ page }) => {
+  await start(page); const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics');
+  Object.assign(sc, { points: [{ id: 'a', page: 0, pt: [0.75, 0.15] }, { id: 'b', page: 0, pt: [0.2, 0.75] }], systems: { 0: [sys(0.1), sys(0.7)] } });
+  await openSong(page, { ...p, score: sc, alt: undefined, split: false, layoutChosen: true, vstate: undefined, zoom: 1, anchors: [{ t: 7500, page: 0, pt: [0.75, 0.15], pid: 'a' }], bars: three });
+  await expect(page.locator('.page[data-p="0"] canvas')).toBeVisible(); await page.locator('#editBtn').click();
+  const seen = () => page.locator('.pnum:visible').allTextContents(), go = async () => { await inApp(page, 'seekTo(5100)'); await page.locator('#fwdBtn').click(); return Math.round(await inApp(page, 'nowMs()') / 100) / 10; };
+  const toggle = async () => { await page.locator('#stShowBtn').click(); await page.getByRole('menuitemcheckbox', { name: 'Points with times' }).click(); await page.keyboard.press('Escape'); await inApp(page, 'closeToolMenu()'); };
+  await inApp(page, `setTab('bar')`); expect(await seen()).toEqual(['1']); await expect(page.locator('.btime.set')).toHaveCount(await page.evaluate(() => document.querySelector('.page').offsetWidth < 620 ? 0 : 1)); expect(await go()).toBe(7.5);
+  await toggle(); expect(await seen()).toEqual([]); await expect(page.locator('.btime.set')).toHaveCount(0); expect(await go()).toBe(5.1);   // no later stop: it stays
+  // The same choice while bars are recorded, with no tab open.
+  await inApp(page, `(setTab(null), setRec(true))`); expect(await seen()).toEqual([]); await toggle(); expect(await seen()).toEqual(['1']); expect(await go()).toBe(7.5);
+});

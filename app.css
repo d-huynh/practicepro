@@ -364,8 +364,12 @@ button.ttl:hover { background: var(--raise); }
 .barnexttag { position: absolute; top: 100%; left: -3px; padding: 1px 7px; border: 0; border-radius: 0 0 7px 7px; background: var(--accent); color: var(--accent-ink); font: 700 .74rem/18px var(--f-ui); white-space: nowrap; }
 button.barnexttag { pointer-events: auto; cursor: pointer; }
 button.barnexttag::after { content: ''; position: absolute; inset: -4px -10px -14px; }   /* room for a finger */
-.recbars :is(.btime.set, .pnum, .dot, .sybars) { pointer-events: none; }
+.recbars :is(.pnum, .dot, .sybars) { pointer-events: none; }
 .recbars .pnum { opacity: .35; }
+/* Bar tab and recording bars: only the points with a time, unless Show leaves them out. */
+.barsview:not(.timedpts) :is(.pnum, .dot), .barsview .pnum:not(.timed) { display: none; }
+.stedit.timedpts :is(.pnum.timed, .dot) { display: block; pointer-events: none; opacity: .5; }
+.recsel { flex: none; padding: 0 6px; font-size: .85rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; } .recsel[hidden] { display: none; }
 .recbars .page { cursor: pointer; }
 .btime.far { border-color: #b3261e; color: #b3261e; } .btime.set.far { background: #b3261e; color: #fff; }
 .sybaroff { position: absolute; z-index: 1; pointer-events: none; background: repeating-linear-gradient(135deg, rgba(90,90,90,.34) 0 3px, transparent 3px 8px); }
@@ -465,7 +469,7 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 @media (max-width: 420px) { :is(#lyDrawBtn, #lySnapBtn, #ctxClearBtn) .tl { display: none; } #ctxClearBtn::after { content: "▾"; } }
 /* With the button of the unusual systems there is no room for the word Show either. */
 @media (max-width: 420px) { #syOddBtn:not([hidden]) ~ #stShowBtn .tl { display: none; } #syOddBtn:not([hidden]) ~ #stShowBtn::after { content: "▾"; } }
-@media (max-width: 420px) { #ptCtxRow:is([data-tab="page"], [data-tab="bar"], [data-tab="systems"], [data-tab="lyrics"]) { gap: 3px; } #ptCtxRow:is([data-tab="page"], [data-tab="bar"], [data-tab="systems"], [data-tab="lyrics"]) .ctxscroll { gap: 3px; } #ptCtxRow:is([data-tab="page"], [data-tab="bar"], [data-tab="systems"], [data-tab="lyrics"]) .btn:has(.ti) { padding: 2px 4px; gap: 2px; font-size: .78rem; } }
+@media (max-width: 420px) { #ptCtxRow[data-tab="rec"] .tl { display: none; } #ptCtxRow[data-tab="rec"] .btn { padding: 2px 5px; font-size: .78rem; min-width: 30px; justify-content: center; } #ptCtxRow[data-tab="rec"] .ctxscroll { gap: 3px; } .recsel { padding: 0 2px; font-size: .78rem; } #ptCtxRow:is([data-tab="page"], [data-tab="bar"], [data-tab="systems"], [data-tab="lyrics"]) { gap: 3px; } #ptCtxRow:is([data-tab="page"], [data-tab="bar"], [data-tab="systems"], [data-tab="lyrics"]) .ctxscroll { gap: 3px; } #ptCtxRow:is([data-tab="page"], [data-tab="bar"], [data-tab="systems"], [data-tab="lyrics"]) .btn:has(.ti) { padding: 2px 4px; gap: 2px; font-size: .78rem; } }
 @media (max-width: 385px) { :root:lang(uk) #stDetectBtn .tl { display: none; } :root:lang(uk) #ptCtxRow.many #stDetectBtn::after { content: "▾"; } }
 @media (max-width: 385px) { :root:not(:lang(en)) #barDetectBtn:not(.armed) .tl { display: none; } :root:not(:lang(en)) #ptCtxRow.many #barDetectBtn:not(.armed)::after { content: "▾"; } }
 @media (max-width: 385px) { .ctxscroll:has(#syOddBtn:not([hidden])) :is(#stDetectBtn, #lyDetectBtn) .tl { display: none; } #ptCtxRow.many .ctxscroll:has(#syOddBtn:not([hidden])) :is(#stDetectBtn, #lyDetectBtn)::after { content: "▾"; } }

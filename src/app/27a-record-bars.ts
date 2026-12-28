@@ -6,6 +6,8 @@
      it is, also while the music plays. Once timed, the score follows the bar playing again.
    - Paused, a tap on an estimated time does the same and moves the player to shortly before it. A recorded time: only there.
    - While the music plays, a tap on a bar gives it the time right then.
+   - After a stop, the music starts again a little earlier (recLead), to hear what leads up to the bar.
+   - The second toolbar moves or removes a recorded time, and says whether the score follows the music (recFollow).
    Only tapped times are stored (piece.bars), for every voice; the estimates follow from them.
    Open Point tab, or no bars found: Next times the points, as before. Text in focus: its lines. */
 // The last bar timed, while the player goes on from there (gap = how long the bar before it took, if that was timed too).
@@ -15,15 +17,17 @@ let barGoal: { at: BarTime; bars: BarSpot[]; k: number } | null = null;
 const hasBars = (sc: Score | null | undefined) => !!sc?.systems && Object.values(sc.systems).some(l => l.some(sy => sy.bars?.length! > 1));
 const barRec = () => mode === 'sync' && isPages() && !ptOn() && !videoOnly() && hasBars(piece.score);
 const recBars = () => recOn && barRec();
+// The recording tools stand in the second toolbar, unless the systems, lyrics or page tools are open.
+const recTools = () => recBars() && (!staffOn() || barTab());
 const barHint = () => recOn ? tx('Press play, then Next as each bar starts. Or pause and tap any bar to time that one next.') : tx('Tap ● to time the bars. To add, move or remove points, tap Point.');
 
 // Where the bars start by what is known now, in the order they are played; len = how long the bar lasts.
-let recPlan: { key: unknown[]; bars: BarSpot[]; est: BarEst[][]; seq: { t: number; k: number; len: number }[] } | null = null;
+let recPlan: { key: unknown[]; bars: BarSpot[]; est: BarEst[][]; seq: { t: number; k: number; len: number }[]; taps: number[] } | null = null;
 function recBarPlan() {
   const an = piece.anchors, key = [piece, piece.score, piece.score!.systems, piece.bars, an, an.length, activeTrack, an.reduce((s, a) => s + a.t, 0)];
   if (recPlan && key.every((x, i) => x === recPlan!.key[i])) return recPlan;
   const { bars, est } = liveBarTimes()!;
-  return recPlan = { key, bars, est, seq: est.flatMap((l, k) => bars[k].off ? [] : l.map(e => ({ t: e.t, k, len: e.mq * bars[k].len }))).sort(byT) };
+  return recPlan = { key, bars, est, taps: tapBars(piece.score!, bars, piece.bars || []), seq: est.flatMap((l, k) => bars[k].off ? [] : l.map(e => ({ t: e.t, k, len: e.mq * bars[k].len }))).sort(byT) };
 }
 // The target's index in the bars as they are now; -1 = none.
 function goalBar(bars: BarSpot[]) {
@@ -55,8 +59,9 @@ function recTick(t: number, force?: boolean) {
     if (piece?.score && isPages() && mode === 'sync') { $('#nextBtn').hidden = !points().length && !barRec(); if (barRec()) $('#hint').textContent = barHint(); }
   }
   if (!on) { nextBarEl?.remove(); playBarEl?.remove(); return; }
-  const { play, next } = recNow(t), key = [play, next, !!barGoal].join(); if (key === recShown && !force) return;
+  const { play, next } = recNow(t), sel = recSel(t), key = [play, next, !!barGoal, sel.k, sel.o?.t].join(); if (key === recShown && !force) return;
   recShown = key;
+  if (recTools()) syncRecTools(sel);
   const sc = piece.score!, { bars } = recBarPlan(), p = bars[play], b = bars[next];
   $('#nextLbl').textContent = b ? recBarName(b) + ' · ' + tx('Page {page}', { page: b.n + 1 }) : tx('End of the score');
   playBarEl ??= h('div', { class: 'barplay', 'aria-hidden': 'true' });
@@ -68,7 +73,7 @@ function recTick(t: number, force?: boolean) {
   nextBarEl!.replaceChildren(barGoal ? h('button', { type: 'button', class: 'barnexttag', title: tx('Follow the music again'), 'aria-label': tx('Follow the music again'), onclick: (e: UiEvent) => { e.stopPropagation(); dropGoal(); } }, tx('Next') + ' ✕') : h('span', { class: 'barnexttag', 'aria-hidden': 'true' }, tx('Next')));
   // Both in view: from the bar playing to the end of the next one. At the end of a system, the system that comes.
   const same = p && b && p.n === b.n && p.si === b.si && b.i > p.i, to = p && (same || !b) ? p : b, pg = recPage(to); if (!pg) return;
-  const free = () => !barGoal && !lastUserScroll;
+  const free = () => !barGoal && !lastUserScroll && ls.get('recFollow');
   if (free()) requestAnimationFrame(() => { if (recBars() && free() && pg.isConnected) follow(pg, true, barSpotPt(sc, to), main, (same ? b : to).x1, null, true); });
 }
 function setGoal(k: number) {
@@ -109,7 +114,7 @@ function recordBar(k: number) {
   pushUndo(); takeActive = false;
   setBarTimes(piece, [...keep, barTimeAt(sc, b, t)]);
   if (!piece.mapTrack && activeTrack !== SILENT) piece.mapTrack = activeTrack;
-  barRun = { t, k, gap: last && k === last.k + 1 ? t - last.t : undefined }; barGoal = null; lastUserScroll = 0;
+  recMoved = null; barRun = { t, k, gap: last && k === last.k + 1 ? t - last.t : undefined }; barGoal = null; lastUserScroll = 0;
   barsChanged();
   if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
   return true;
@@ -128,8 +133,46 @@ function tapRecTime(k: number, ts: BarEst[]) {
   if (!audio.paused) return timeBarNow(k);
   if (ts[0].pt) return seekTo(ts[0].t, true);
   const now = nowMs(), to = ts.reduce((m, o) => Math.abs(o.t - now) < Math.abs(m.t - now) ? o : m);
-  seekTo(Math.max(0, to.t - 2000), true); setGoal(k);
+  seekTo(Math.max(0, to.t - ls.get('recLead')), true); setGoal(k);
 }
+
+// Where the music was stopped while recording bars. Started again right there, it goes back a little; not after a seek.
+let recStop: number | null = null;
+function recRewind() {
+  const at = recStop, t = nowMs(); recStop = null;
+  if (at == null || !recBars() || Math.abs(t - at) > 60 || t > audio.duration * 1000 - 60) return;
+  seekKeepGoal(Math.max(0, t - ls.get('recLead')));
+}
+
+/* ---------- The tools in the second toolbar while recording bars (Dan 2026-12-28) ---------- */
+// The time they change: the one just moved while the player is near it, else the target's, else the last one recorded before the player.
+let recMoved: number | null = null;   // its time
+function recSel(t: number): { k: number; o?: BarTime } {
+  const l = piece.bars || [], at = recBarPlan().taps, goal = goalBar(recBarPlan().bars), near = (k: number) => l.filter((_, i) => at[i] === k).sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t))[0];
+  if (goal >= 0) return { k: goal, o: near(goal) };
+  let i = recMoved == null || Math.abs(recMoved - t) > 3000 ? -1 : l.findIndex(o => o.t === recMoved);
+  if (i < 0) l.forEach((o, j) => { if (at[j] >= 0 && o.t <= t && (i < 0 || o.t > l[i].t)) i = j; });
+  return i < 0 ? { k: -1 } : { k: at[i], o: l[i] };
+}
+function syncRecTools({ k, o } = recSel(nowMs())) {
+  const b = recBarPlan().bars[k];
+  $('#recSel').textContent = b ? recBarName(b) + ' ' + (o ? fmt(o.t, true) : '–') : tx('No time yet');
+  for (const id of ['#recEarly', '#recLate', '#recClear']) $(id).disabled = !o;
+  $('#recFollow').setAttribute('aria-pressed', String(ls.get('recFollow')));
+}
+function moveRecTime(d: number | null) {
+  const { k, o } = recSel(nowMs()), run = barRun; if (!o) return;
+  const name = recBarName(recBarPlan().bars[k]), t = Math.max(0, o.t + (d || 0)); recMoved = d == null ? null : t;
+  editBarTime(o, d); if (d != null && run) barRun = run.t === o.t ? { ...run, t } : run;
+  if (d == null) toast(tx('Removed the time of {bar}. Undo brings it back.', { bar: name })); recTick(nowMs(), true);
+}
+$('#recEarly').onclick = () => moveRecTime(-100); $('#recLate').onclick = () => moveRecTime(100); $('#recClear').onclick = () => moveRecTime(null);
+$('#recFollow').onclick = () => { ls.set('recFollow', !ls.get('recFollow')); lastUserScroll = 0; if (audio.paused) followOk.clear(); recTick(nowMs(), true); };
+// A look at the bar playing. The score then stays there when it doesn't follow, or a target waits.
+$('#recJump').onclick = () => {
+  const t = nowMs(), { seq, bars } = recBarPlan(), k = seq.findLast(s => s.t <= t)?.k ?? recNow(t).next, b = bars[k]; if (!b) return;
+  lastUserScroll = 0; bringPoint({ page: b.n, pt: barSpotPt(piece.score!, b) });
+};
 
 /* ---------- One bar's times (Bar tab › Start time) ---------- */
 const recIndex = (x: { n: number; home: number; i: number }) => recBarPlan().bars.findIndex(b => b.n === x.n && b.si === x.home && b.i === x.i);
