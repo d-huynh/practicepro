@@ -330,7 +330,7 @@ test.describe('preparing a song', () => {
     await page.locator('#editBtn').click();
     const times = await inApp(page, `JSON.stringify(piece.anchors)`);
     await inApp(page, `detectStaves([0])`); await inApp(page, `setTab('bar')`);
-    expect(await page.locator('.btime').count()).toBe(0);
+    expect(await page.locator('.btime.est, .btime.known').count()).toBe(0);   // the points' own times show
     await inApp(page, `pickBar(0, 0, 1)`);
     await page.locator('.barctx .btn', { hasText: 'Meter' }).click();
     await page.locator('#sheetPanel [role=radio]', { hasText: '2/4' }).click();

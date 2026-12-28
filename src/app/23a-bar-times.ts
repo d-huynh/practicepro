@@ -119,7 +119,8 @@ function barTimes(sc: Score, anchors: Anchor[], durMs = Infinity, again = false,
   for (const g of gaps) { g.w = g.b.w - g.a.w; g.s = g.dt / g.w; }
   // Far off: three quarters of a bar or more from where the tempo (the one set, else that of the points around) leads.
   // One vote per stretch between two points, so a single long wrong one doesn't outvote the rest; that takes three of them.
-  const refOf = (g: BarGap, i: number) => { const near = gaps.slice(Math.max(0, i - 3), i + 4); return g.known ? 1 : near.length < 3 ? null : median(near.map(o => [o.s, 1])); };
+  // A stretch shorter than a bar counts less: a point can stand on any beat, and which one is only read from its place in the bar.
+  const refOf = (g: BarGap, i: number) => { const near = gaps.slice(Math.max(0, i - 3), i + 4); return g.known ? 1 : near.length < 3 ? null : median(near.map(o => [o.s, Math.min(1, o.w / (bars[o.a.k].len * (bars[o.a.k].mq || mq0)))])); };
   gaps.forEach((g, i) => {
     if (g.a.tap && g.b.tap && g.b.k - g.a.k === 1) return;   // two bars tapped one after the other: that long it was
     const ref = refOf(g, i); if (ref == null) return;
@@ -181,7 +182,7 @@ function renderBarTimes() {
   const pill = (n: number, pos: string, cls: string, ts: { t: number; off?: any }[], label: string, note?: string, before = '', rec?: () => void) => {
     const p = pages.get(n); if (!p) return;
     const small = p.small, most = small ? 1 : 3;   // a page on a phone
-    p.els.push(h('button', { type: 'button', class: 'btime ' + cls + (small ? ' small' : '') + (ts.some(o => o.off) ? ' far' : ''), 'aria-label': label + (note ? '. ' + note : ''), title: note || label,
+    p.els.push(h('button', { type: 'button', class: 'btime ' + cls + (small ? ' small' : '') + (note ? ' far' : ''), 'aria-label': label + (note ? '. ' + note : ''), title: note || label,
       style: pos,
       onclick: (e: UiEvent) => { e.stopPropagation(); if (rec && recBars()) return rec(); lastUserScroll = 0; seekTo(ts[0].t); holdView(); highlight(true); if (note) toast(note, 5000); } },
       before + (cls === 'est' ? '~' : '') + ts.slice(0, most).map(o => fmt(o.t, true)).join(' · ') + (ts.length > most ? ' +' + (ts.length - most) : '')));
@@ -189,7 +190,7 @@ function renderBarTimes() {
   const under = (n: number, y: number, x: number) => { const st = systemAt(sc, n, y, x)?.staves; return st?.length ? staffLines(st[st.length - 1], x)[1] : y + 0.012; };
   if (barsToo) r.bars.forEach((b, k) => {
     const ts = r.est[k]; if (!ts.length) return;
-    const sy = sc.systems![b.n][b.si], x = sy.bars![b.i], far = ts.some(o => o.off), known = !!ts[0].pt;
+    const sy = sc.systems![b.n][b.si], x = sy.bars![b.i], known = !!ts[0].pt, far = !known && ts.some(o => o.off);   // a time of its own is no guess (Dan 2026-12-28): only the estimates around it can be off
     // The first bar of a system has its number too: its label when the systems are shown, else as part of this one.
     const first = b.i === barNums(sc).get(sy).findIndex((_: any, i: number) => !sy.nc?.includes(i));
     const chip = chips.get(`${b.n}:${b.si}:${b.i}`);

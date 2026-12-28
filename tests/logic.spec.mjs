@@ -113,6 +113,9 @@ test('estimated bar times: between points, meter, tempo, repeats, jumps', { tag:
   expect((await run([[0, 0, 0], [4, 0, 8], [0, 0, 16]])).bars).toEqual(['=0 =16', '2 18', '4', '6', '=8', '10', '12', '14']);
   // A point that comes far too early is marked, with the bars before it; steady ones are not.
   expect(await run([[0, 0, 0], [2, 0, 4], [4, 0, 8], [7, 0, 9]])).toEqual({ bars: ['=0', '2', '=4', '6', '=8', '!8.3', '!8.7', '=!9'], off: ['q3'] });
+  // Points on other beats than the first, printed a little closer than they sound: nothing is marked, the pace is steady.
+  const beats = await run([[0, 0, 0], [0, 0.18, 0.5], [1, 0, 2], [1, 0.18, 2.5], [1, 0.33, 3], [7, 0, 14]]);
+  expect(beats.off).toEqual([]); expect(beats.bars.join(' ')).not.toContain('!');
   // A pickup of one beat in 2/2 at 60 halves a minute, counted or not; the meter goes on after it.
   for (const nc of ['', 'a.nc = [0];']) expect((await run([[0, 0, 1]], `a.mt = [{ i: 0, m: '2/2', q: 60, u: 2, len: 2 }];${nc}`)).bars.slice(0, 4)).toEqual(['=1', '2', '4', '6']);
   // A split bar of which one part has its own length: the other gets the rest.

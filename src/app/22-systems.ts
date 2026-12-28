@@ -1267,7 +1267,7 @@ $('#barDetectBtn').onclick = (e: UiEvent) => {
   if (pageNums().length < 2) return runBars(v.n);
   barDetectMenu(e.currentTarget as HTMLButtonElement, v.n);
 };
-$('#ctxClearBtn').onclick = (e: UiEvent) => { const v = pageInView(); if (v) clearMenu(e.currentTarget as HTMLButtonElement, v.n); };
+$('#ctxClearBtn').onclick = (e: UiEvent) => { const v = pageInView(); if (v) (ptOn() ? pointClearMenu : clearMenu)(e.currentTarget as HTMLButtonElement, v.n); };
 $('#stAddBtn').onclick = () => addStaves();
 $('#lyDetectBtn').onclick = (e: UiEvent) => { const v = pageInView(); if (v) lyDetectMenu(e.currentTarget as HTMLButtonElement, v.n); };
 $('#lyDrawBtn').onclick = () => { stDraw = !stDraw; stSel = null; renderStaves(); };
@@ -1337,9 +1337,9 @@ function toolMenu(btn: HTMLButtonElement, items: any[], desc = '') {
   if ($('#toolMenu')) return closeToolMenu();
   const m = h('div', { class: 'pl-menu', role: 'menu', id: 'toolMenu', ...(desc && { 'aria-describedby': 'toolDesc' }) },
     desc ? h('p', { class: 'pl-desc', id: 'toolDesc' }, desc) : null,
-    // [label, fn, on, multi]: on true/false = a choice of several (ticked when on); multi = each ticked by itself, the menu stays open.
-    ...items.map(([label, fn, on, multi]) => h('button', { class: 'pl-mi' + (on ? ' on' : ''), role: on == null ? 'menuitem' : multi ? 'menuitemcheckbox' : 'menuitemradio', ...(on != null && { 'aria-checked': String(!!on) }),
-      onclick: (e: UiEvent) => { if (multi) { const b = e.currentTarget; (b as HTMLElement).setAttribute('aria-checked', String((b as HTMLElement).classList.toggle('on'))); } else closeToolMenu(); fn(); } }, label)));
+    // null = a line between groups. [label, fn, on, multi]: on true/false = a choice of several (ticked when on); multi = each ticked by itself, the menu stays open.
+    ...items.map(it => { if (!it) return h('hr', { class: 'pl-sep' }); const [label, fn, on, multi] = it; return h('button', { class: 'pl-mi' + (on ? ' on' : ''), role: on == null ? 'menuitem' : multi ? 'menuitemcheckbox' : 'menuitemradio', ...(on != null && { 'aria-checked': String(!!on) }),
+      onclick: (e: UiEvent) => { if (multi) { const b = e.currentTarget; (b as HTMLElement).setAttribute('aria-checked', String((b as HTMLElement).classList.toggle('on'))); } else closeToolMenu(); fn(); } }, label); }));
   if (items.length > 8) m.style.maxHeight = '60vh';
   document.body.append(m);
   const r = btn.getBoundingClientRect(), w = m.offsetWidth, mh = m.offsetHeight;

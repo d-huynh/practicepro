@@ -93,7 +93,9 @@ function updatePointCtx() {
   if (barArm && (tab !== 'bar' || (barArm.pages.length === 1 && barArm.pages[0] !== page))) disarmBars();
   $('#ptUndoBtn').disabled = !pointsUndo.length; $('#ptRedoBtn').disabled = !pointsRedo.length;
   if (!barArm) setTool($('#barDetectBtn'), tx('Detect') + (many ? ' ▾' : ''), 'wand', tx('Detect bar numbers'));
-  setTool($('#ctxClearBtn'), tx('Clear') + ' ▾', 'trash', tx('Clear'));
+  setTool($('#ctxClearBtn'), tx('Clear') + ' ▾', tab === 'point' ? 'eraser' : 'trash', tx('Clear'));
+  $('#ctxClearBtn').title = tab === 'point' ? tx('Clear the times of points, or remove points') : tx('Take away what was detected, to draw it by hand');
+  if (tab === 'point') { syncPointList(q); $('#ctxClearBtn').disabled = !pts.length; } else $('#ctxClearBtn').disabled = false;
   setTool($('#lyDetectBtn'), tx('Detect') + (many || locked ? ' ▾' : ''), 'wand', tx('Detect lyrics'));
   syncDetectBtn();
 }

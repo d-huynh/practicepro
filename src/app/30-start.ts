@@ -66,12 +66,18 @@ function setManPt(k: number | null, t?: number | null | undefined) {
   highlight(true);
 }
 // Point tools: Previous / Next select point by point, timed or not (Dan). A timed one also moves the audio to its
-// time, as before; an untimed one leaves the audio alone and only scrolls into view.
+// time, as before (all, or only those picked in its list: walkSet); an untimed one leaves the audio alone and only scrolls into view.
 function stepSel(dir: number) {
-  const pts = points(), k = selPoint == null ? (dir > 0 ? 0 : pts.length - 1) : selPoint + dir;
-  if (k < 0) { bringPoint(pts[0]); return toast(tx('This is the first point.')); }
-  if (k >= pts.length) { bringPoint(pts.at(-1)!); return toast(tx('That was the last point.')); }
-  const q = pts[k], x = noAudio() ? null : ptTiming(q);
+  const pts = points(), { set, list } = walkSet(), k = selPoint == null ? (dir > 0 ? list[0] : list.at(-1)!) : dir > 0 ? list.find(i => i > selPoint!) : list.findLast(i => i < selPoint!);
+  if (k == null) {
+    bringPoint(pts[selPoint!] || pts[0]);
+    return toast(set === 'timed' ? (dir < 0 ? tx('No earlier point with a time.') : tx('No later point with a time.')) : set === 'untimed' ? (dir < 0 ? tx('No earlier point without a time.') : tx('No later point without a time.')) : dir < 0 ? tx('This is the first point.') : tx('That was the last point.'));
+  }
+  goPoint(k);
+}
+// Selects a point in the Point tools: a timed one also moves the audio.
+function goPoint(k: number) {
+  const q = points()[k], x = noAudio() ? null : ptTiming(q);
   selPoint = k; renderDots(); updatePointsHint();
   if (x) { lastUserScroll = 0; compUserScroll = 0; seekTo(x.t + 5); }
   bringPoint(q);

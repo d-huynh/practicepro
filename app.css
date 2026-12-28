@@ -35,6 +35,9 @@ button { touch-action: manipulation; cursor: pointer; }
 .brand svg { color: var(--accent); }
 .brand .byline { font-weight: 500; font-size: .72rem; color: var(--muted); letter-spacing: .01em; white-space: nowrap; }
 .brand .byline:empty { display: none; }
+/* Beside the version while the app looks for an update, downloads or opens it (index.html). */
+.verbusy { display: inline-block; width: 9px; height: 9px; margin-left: 5px; border: 1.5px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: plspin .8s linear infinite; }
+.verbusy[hidden] { display: none; }
 /* Title, byline and short version share one baseline; on narrow phones the last two drop below the title together. */
 .brandbtn { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; min-width: 0; min-height: 40px; align-content: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; line-height: 1.2; }
 .brandbtn svg { align-self: center; }
@@ -371,6 +374,7 @@ button.barnexttag::after { content: ''; position: absolute; inset: -4px -10px -1
 .barsview:not(.timedpts) :is(.pnum, .dot), .barsview .pnum:not(.timed) { display: none; }
 .stedit.timedpts :is(.pnum.timed, .dot) { display: block; pointer-events: none; opacity: .5; }
 .recsel { flex: none; padding: 0 6px; font-size: .85rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; } .recsel[hidden] { display: none; }
+#ptListBtn { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .recbars .page { cursor: pointer; }
 .btime.far { border-color: #b3261e; color: #b3261e; } .btime.set.far { background: #b3261e; color: #fff; }
 .sybaroff { position: absolute; z-index: 1; pointer-events: none; background: repeating-linear-gradient(135deg, rgba(90,90,90,.34) 0 3px, transparent 3px 8px); }
@@ -457,15 +461,17 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 @media (max-width: 420px) { #tabRow .tab:is(#ctxSysBtn, #ctxLyrBtn):not([aria-pressed="true"]) .tl { display: none; } }
 .pdfbar .tab { font-variant-numeric: tabular-nums; }
 @media (max-width: 420px) { #ctxCropBtn .tl { display: none; } .pdfctx .btn, .pdfbar .btn { padding: 2px 7px; } .pdfctx .btn.icon, .pdfbar .btn.icon { min-width: 30px; } }
-/* Phones, Point tab: tighter, and Add and Remove show only their icon, as does Section on the Bar tab (screen readers still get the name), so Preview
-   fits. Where the words are longer (German, Ukrainian) or the phone is narrower, Starts shows only its icon too. */
+/* Phones, Point tab: tighter, and all but the first button (time and count of points) show only their icon, as does Section on the Bar tab
+   (screen readers still get the name). */
 @media (max-width: 420px) {
-  #ptAddBtn .tl, #ptDelBtn .tl, #ptSecBtn .tl, :root:not(:lang(en)) #ptSysBtn .tl { display: none; }
-  #ptSecBtn::after, :root:not(:lang(en)) #ptSysBtn::after { content: "▾"; }
+  #ptAddBtn .tl, #ptDelBtn .tl, #ptSecBtn .tl, #ptSysBtn .tl, #ptPrevBtn .tl { display: none; }
+  #ptSecBtn::after, #ptSysBtn::after, #ptPrevBtn::after { content: "▾"; }
   #ptCtxRow[data-tab="point"] { gap: 3px; }
   #ptCtxRow[data-tab="point"] .btn:has(.ti) { padding: 2px 5px; gap: 3px; font-size: .78rem; }
+  #ptListBtn { padding: 1px 6px; font-size: .74rem; line-height: 1.15; white-space: pre; text-align: left; }
   #ptCtxRow[data-tab="point"] :is(#ptAddBtn, #ptDelBtn) { padding: 2px 7px; }
 }
+@media (max-width: 385px) { #ptCtxRow[data-tab="point"] .btn:is(:has(.ti), #ptAddBtn, #ptDelBtn, #ptListBtn) { padding-left: 4px; padding-right: 4px; gap: 2px; } #ptCtxRow[data-tab="point"] .btn.icon { min-width: 28px; padding: 2px 4px; } }
 /* Phones, Page, Bar, Systems and Lyrics tabs: tighter, so all their tools fit (Draw, Snap and Clear show only their icon); Ukrainian is the longest. */
 @media (max-width: 420px) { :is(#lyDrawBtn, #lySnapBtn, #ctxClearBtn) .tl { display: none; } #ctxClearBtn::after { content: "▾"; } }
 /* With the button of the unusual systems there is no room for the word Show either. */
@@ -474,7 +480,6 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 @media (max-width: 385px) { :root:lang(uk) #stDetectBtn .tl { display: none; } :root:lang(uk) #ptCtxRow.many #stDetectBtn::after { content: "▾"; } }
 @media (max-width: 385px) { :root:not(:lang(en)) #barDetectBtn:not(.armed) .tl { display: none; } :root:not(:lang(en)) #ptCtxRow.many #barDetectBtn:not(.armed)::after { content: "▾"; } }
 @media (max-width: 385px) { .ctxscroll:has(#syOddBtn:not([hidden])) :is(#stDetectBtn, #lyDetectBtn) .tl { display: none; } #ptCtxRow.many .ctxscroll:has(#syOddBtn:not([hidden])) :is(#stDetectBtn, #lyDetectBtn)::after { content: "▾"; } }
-@media (max-width: 385px) { #ptSysBtn .tl { display: none; } #ptSysBtn::after { content: "▾"; } }
 /* Edit › Systems: a tap on a band or a dashed box picks it (handles + a small tool bar); drags on it still scroll. */
 .staff::before, .lyline { pointer-events: auto; cursor: pointer; }
 .staff > * { pointer-events: auto; }
@@ -1144,6 +1149,8 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 .pl-note, .pl-empty { padding: 6px 8px; white-space: pre-wrap; }
 .pl-menu { position: fixed; z-index: 60; min-width: 210px; max-height: calc(100vh - 16px); overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 6px; box-shadow: 0 8px 28px rgba(0,0,0,.22); display: flex; flex-direction: column; }
 .pl-mi { text-align: left; background: none; border: 0; border-radius: 8px; padding: 10px 12px; color: inherit; font: inherit; }
+.pl-sep { flex: none; width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
+.pgrow.cur { font-weight: 700; }
 .pl-mi:hover, .pl-mi:focus-visible { background: var(--raise); outline: none; }
 .pl-desc { flex: none; width: 0; min-width: 100%; box-sizing: border-box; margin: 0 0 4px; padding: 6px 12px 9px; border-bottom: 1px solid var(--line); font-size: .82rem; line-height: 1.35; color: var(--muted); }
 .pl-menu:has(> .pl-desc) { min-width: 250px; }

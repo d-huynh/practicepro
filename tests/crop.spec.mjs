@@ -184,10 +184,12 @@ test('The ⋮ menu left Add staves to Systems, and text boxes to Lyrics; the too
     if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/${lang}-crop.png`, clip: { x: 0, y: 120, width: 360, height: 190 } });
     expect(Math.max(...y) - Math.min(...y), `${lang}: one line`).toBeLessThan(3);
     await page.locator('#crDoneBtn').click(); await page.locator('#ctxPageBtn').click();   // off, the loop opens it again
-    for (const tab of ['#ctxPageBtn', '#ctxBarBtn', '#ctxSysBtn', '#ctxLyrBtn']) {
+    for (const tab of ['#ctxPageBtn', '#ctxPointBtn', '#ctxBarBtn', '#ctxSysBtn', '#ctxLyrBtn']) {
       await page.locator(tab).click();
       // With the unusual systems' button too, where it can show.
       if (/Sys|Lyr/.test(tab)) await inApp(page, "(b => { b.hidden = false; b.querySelector('.tl').textContent = '⚠ 12'; })(document.querySelector('#syOddBtn'))");
+      // The longest: a time over a minute, several times, more than a hundred points.
+      if (/Point/.test(tab)) await inApp(page, "(b => { b.querySelector('.tl').textContent = '1:02.3 +1\\n112/140 ▾'; })(document.querySelector('#ptListBtn'))");
       const over = await page.locator('#ctxScroll').evaluate(e => e.scrollWidth - e.clientWidth);
       expect(over, `${lang} ${tab}`).toBeLessThanOrEqual(0);
       if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/${lang}-${tab.slice(1)}.png`, clip: { x: 0, y: 0, width: 360, height: 220 } });

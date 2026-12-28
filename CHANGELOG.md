@@ -6,6 +6,9 @@ The newest changes are on top.
 
 **Added**
 
+- For editors: the **Point** tab shows the time of the selected point and how many points have one. Tap it for a list of the points. Pick all points, those with a time or those without, and **Previous** and **Next** in the player go through the same ones.
+- For editors: **Clear** on the **Point** tab takes away only the times or the points themselves, on this page, from this page on or everywhere. One **Undo** brings it all back.
+- A small turning ring beside the version at the top shows that the app is looking for an update or loading it, before it opens again by itself.
 - For editors: a pickup or another short bar can have its own length. Tap the bar on the **Bar** tab, then **Meter**, and pick how many beats it has, such as 1 beat in 2/2. The other bars keep the full meter, and the estimated bar times follow.
 - For editors: the key of a bar can be just its sharps or flats. Major or minor can stay on **Not sure**.
 - For editors: **Lyrics boxes** in the **Show** menu hides all the boxes around the lyrics.
@@ -45,6 +48,7 @@ The newest changes are on top.
 
 **Fixed**
 
+- For editors: the recorded time of a bar no longer says that it may be a wrong estimate. Estimated times are also marked red less often by mistake when points stand on other beats than the first.
 - Switching between practice and **Edit** keeps the sheet music where you scrolled it. In continuous view, **Edit** opens at the system you were looking at. While the music plays, the page keeps following it.
 - For editors: a click on the empty background beside the pages now lets go of the picked text, staff or bar and closes its tools, like a click on an empty spot of the page.
 

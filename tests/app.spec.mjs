@@ -126,10 +126,16 @@ test('an update never mixes two versions and leaves the songs alone', { tag: '@k
 
   site.release('new');
   const seen = new Set();
+  // The ring beside the version turns from the look for an update until the page reloads.
+  await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
+    const el = document.querySelector('#verBusy'), l = [];
+    new MutationObserver(() => { const s = el.hidden ? '' : el.title; if (s !== l.at(-1)) { l.push(s); if (!document.querySelector('meta[name=release]')) sessionStorage.setItem('ring', l.join('|')); } }).observe(el, { attributes: true });
+  }));
   await page.reload();
   await expect.poll(async () => { const v = await runs(); seen.add(v); return v; }, { intervals: [50], timeout: 20000 }).toBe('new+new');
   expect([...seen].filter(v => !['old+old', 'new+new', 'loading'].includes(v))).toEqual([]);
-  await ready(); expect(await saved()).toEqual(was);
+  expect(await page.evaluate(() => sessionStorage.getItem('ring'))).toMatch(/(^|\|)Updating…$/);   // the browser can be quicker than the look
+  await ready(); await expect(page.locator('#verBusy')).toBeHidden(); expect(await saved()).toEqual(was);
   await page.close(); site.close();
 });
 
