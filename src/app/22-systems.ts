@@ -452,9 +452,8 @@ function syncPdfBar() {
   const st = staffOn();
   syncPdfFull();
   main.classList.toggle('ptedit', ptOn()); if (!ptOn()) { ptAdd = false; main.classList.remove('ptadd'); }
-  $('#marginRow').hidden = mode !== 'margins';
   syncCropRow();
-  $('#pdfBar').hidden = !(ctxOn() || mode === 'margins' || mode === 'crop');
+  $('#pdfBar').hidden = !(ctxOn() || mode === 'crop');
   main.classList.toggle('stedit', st);
   // Systems › Show: labels that are switched off (the Bar tab always shows its numbers).
   for (const k of ['clef', 'lyr', 'bars']) main.classList.toggle('sthide-' + k, st && !stShow(k) && !(k === 'bars' && staffTab === 'bar') && !(k === 'lyr' && staffTab === 'lyrics'));
@@ -467,7 +466,7 @@ function syncPdfBar() {
   main.classList.toggle('stdraw', st && stDraw);
   updatePointCtx();
 }
-// Page › Detect reads the page in view; pressed again on that page it tries looser settings.
+// Systems › Detect reads the page in view; pressed again on that page it tries looser settings.
 function syncDetectBtn() {
   const b = $('#stDetectBtn');
   // With a staff picked, the button re-detects that staff's system.
@@ -555,7 +554,7 @@ function renderStaves() {
     : any && staffTab === 'bar' ? tx('Tap a bar to set its section, key, meter and tempo.')
     : any && lyricsTab() ? tx('Tap a line of words for its tools, then drag it to move it. Draw adds a line that was missed.')
     : any ? tx('Tap a staff or a dashed line of text for its tools; tap it again for all its settings. Drag a label to move it. A missed line of words: Lyrics › Draw.')
-    : tx('No staves yet. Tap Page › Detect, or Systems › Add staves for a treble and bass staff.');
+    : tx('No staves yet. Tap Systems › Detect, or Systems › Add staves for a treble and bass staff.');
   // Lines of text nobody sings yet (no voices on their staves or picked): flagged red with '?'.
   const noP = Object.entries(sc!.systems || {}).reduce((m, [key, list]) => m + list.reduce((m2, sy) => m2 + lyAll(sy).filter((o) => lySecs(sy, o.k, o.l, cropOf(sc, +key)).some(x => !x.ps)).length, 0), 0);
   if (noP && !stDraw && !barSel) $('#hint').textContent = txn('{n} lines of text have no voices yet (red ?): tap one, then its chip.', noP) + ' ' + $('#hint').textContent;

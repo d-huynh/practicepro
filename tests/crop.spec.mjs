@@ -9,6 +9,7 @@ function pdf(pages = PAGES) {
     const k = -(p?.tilt || 0) * Math.PI / 180, C = Math.cos(k), S = Math.sin(k);
     const out = ['0 g 0 G 0.7 w', `${C} ${S} ${-S} ${C} ${306 - 306 * C + 396 * S} ${396 - 306 * S - 396 * C} cm`], line = (a, b, c, d) => out.push(`${a} ${b} m ${c} ${d} l S`), text = (x, y, size, s) => out.push(`BT /F1 ${size} Tf ${x} ${y} Td (${s}) Tj ET`);
     if (!p) { text(200, 500, 30, 'A title'); return out.join('\n'); }
+    if (p.paper) out.push(`q ${p.paper} rg -300 -300 1300 1500 re f Q`);
     if (p.dirt) out.push('0 0 14 792 re f');
     text(p.x + 40, 750, 14, 'Words above the music');
     for (const top of p.tops || [660, 480, 300]) {
@@ -37,7 +38,7 @@ async function open(page, pages = PAGES) {
   await expect(page.locator('#score .page canvas').nth(pages.length - 1)).toBeAttached();
   await page.locator('#editBtn').click(); await page.locator('#ctxPageBtn').click(); await page.locator('#ctxCropBtn').click();
 }
-async function align(page) { await page.locator('#crAlignBtn').click(); await expect(page.locator('#toast')).toContainText('lined up'); }
+async function align(page) { await page.locator('#crAlignBtn').click(); await expect(page.locator('#toast')).toContainText('lined up the staves'); }
 // Where the staves of each page start and end on the screen, how large the page is drawn, and the size of its window.
 const places = page => page.evaluate(P => [...document.querySelectorAll('#score .page')].map((pg, i) => {
   const r = pg.getBoundingClientRect(), c = pg.parentNode.getBoundingClientRect(), p = P[i];
@@ -46,7 +47,7 @@ const places = page => page.evaluate(P => [...document.querySelectorAll('#score 
 const cut = page => inApp(page, 'structuredClone(piece.score.cut)');
 const near = (a, b, d = 3) => expect(Math.abs(a - b)).toBeLessThan(d);
 
-test('Align pages lines up the staves of every page and hides ugly edges, in practice too', async ({ page }) => {
+test('Auto crop lines up the staves of every page and hides ugly edges, in practice too', async ({ page }) => {
   await open(page); const whole = await places(page);
   await align(page);
   for (const show of ['whole', 'preview', 'practice']) {
@@ -57,8 +58,8 @@ test('Align pages lines up the staves of every page and hides ugly edges, in pra
     expect(b.width).toBeGreaterThan(a.width * 1.15);   // smaller staves are enlarged
     near(c.width, a.width, 4);                         // only short systems: moved, not enlarged
     near(d.width, d.view, 1);                          // no music and nothing ugly: as it was
-    for (const p of [a, b, c]) near(p.view, whole[0].view, 1);
-    if (show !== 'whole') { expect(a.width).toBeGreaterThan(whole[0].width); expect(a.high).toBeLessThan(a.width * 792 / 612 * 0.8); }
+    for (const p of [a, b, c]) near(p.view, d.view, 1);
+    if (show !== 'whole') { expect(a.width).toBeGreaterThan(a.view); expect(a.high).toBeLessThan(a.width * 792 / 612 * 0.8); }
   }
   const c = await cut(page); expect(Object.keys(c)).toEqual(['0', '1', '2']);
   expect(c[1].l).toBeGreaterThan(14 / 612); expect(c[1].l).toBeLessThan(130 / 612);   // the dark edge is hidden, the voice's name shows
@@ -90,7 +91,8 @@ test('a crop can be changed by hand, taken back and removed', async ({ page }) =
   await expect(page.locator('#crUndoBtn')).toBeDisabled(); await expect(page.locator('.pclip.cut')).toHaveCount(0);
   await page.locator('#crRedoBtn').click(); await expect.poll(() => cut(page)).toEqual(was);
   await page.locator('[data-scope="one"]').click(); await page.locator('#crOffBtn').click();
-  await expect.poll(async () => Object.keys(await cut(page))).toEqual(['1', '2']);
+  await expect.poll(async () => Object.keys(await cut(page))).toEqual(['0', '1', '2']);   // the whole page shows, still in line
+  const { l, r, t, b, s } = (await cut(page))[0]; expect([l, r, t, b, s]).toEqual([0, 1, 0, 1, was[0].s]);
   await page.locator('[data-scope="all"]').click(); await page.locator('#crOffBtn').click();
   await expect.poll(() => cut(page)).toBeUndefined();
   await page.locator('#crDoneBtn').click(); await expect(page.locator('#ctxCropBtn')).toBeVisible();
@@ -112,6 +114,9 @@ test('cropping by hand counts for all pages, from this page on, or only this pag
   await page.locator('[data-scope="one"]').click(); await drag(1, 'l', 60);
   await expect.poll(async () => (await l())[1]).toBeGreaterThan(all[0] + 0.03);
   const one = await l(); expect([one[0], one[2], one[3]]).toEqual([from[0], from[2], from[3]]);
+  // The buttons name the page: the one last changed, then the one in view.
+  await expect(page.locator('#crScope .btn')).toHaveText(['All pages', 'From page 2 on', 'Only page 2']);
+  await page.locator('#scoreMain').hover(); await page.mouse.wheel(0, 9000); await expect(page.locator('[data-scope="one"]')).toHaveText('Only page 4'); await expect(page.locator('#crPageBtn')).toContainText('4');
   // On aligned pages the same strip beside the staves shows everywhere, wherever they are on the page.
   await align(page); await page.locator('[data-scope="all"]').click(); await drag(0, 'l', 25);
   const beside = c => (c.s[0] - c.l) / (c.s[1] - c.s[0]);
@@ -119,7 +124,7 @@ test('cropping by hand counts for all pages, from this page on, or only this pag
 });
 
 const TILTED = [{ x: 60, w: 480, sp: 6, tops: [600, 420, 240] }, { x: 60, w: 480, sp: 6, tilt: 1.5 }, { x: 60, w: 480, sp: 6, tilt: -0.8 }];
-test('Align pages straightens tilted pages; what is on them moves along and comes back with Undo', async ({ page }) => {
+test('Auto crop straightens tilted pages; what is on them moves along and comes back with Undo', async ({ page }) => {
   await open(page, TILTED); await page.locator('#crDoneBtn').click();
   // Detected while tilted, with a point on the first note line of page 2 and its lyrics position moved.
   await inApp(page, 'detectStaves([0, 1, 2], false)');
@@ -128,7 +133,7 @@ test('Align pages straightens tilted pages; what is on them moves along and come
   await inApp(page, `(piece.bars = [{ t: 1000, page: 1, pt: [0.8, 0.3] }], null)`);
   const look = () => inApp(page, 'JSON.parse(JSON.stringify([piece.score.systems, piece.score.points, piece.bars, piece.score.cut || null]))'), was = await look();
   expect(Math.abs(was[0][1][0].staves[0].sk[1])).toBeGreaterThan(0.01);
-  await page.locator('#ctxCropBtn').click(); await align(page); await expect(page.locator('#toast')).toContainText('2 pages straightened');
+  await page.locator('#ctxCropBtn').click(); await align(page); await expect(page.locator('#toast')).toContainText('straightened 2');
   const [sys, pts, bars, c] = await look();
   near(c[1].rot, -1.5, 0.08); near(c[2].rot, 0.8, 0.08); expect(c[0].rot).toBeUndefined();
   // The stored systems are where Detect finds them on the straight page.
@@ -150,21 +155,21 @@ test('Align pages straightens tilted pages; what is on them moves along and come
   await page.locator('#crOffBtn').click(); await expect.poll(async () => (await look())[3]).toBeNull();
   const off = await look(); near(off[1][0].pt[1], was[1][0].pt[1], 0.001); near(off[0][1][0].staves[0].y, was[0][1][0].staves[0].y, 0.002);
 });
-test('side by side, the first systems of all pages stand equally high', async ({ page }) => {
+test('side by side, the first systems of all pages after the first stand equally high', async ({ page }) => {
   await open(page, TILTED); await align(page); await page.locator('#crSideBtn').click();
   const lines = () => page.evaluate(() => [...document.querySelectorAll('#score .calign')].map(e => e.getBoundingClientRect().top));
-  const tops = () => page.evaluate(() => { const l = window.__pp('piece.score.cut'); return [...document.querySelectorAll('#score .page')].map((pg, i) => { const r = pg.getBoundingClientRect(); return [r.left, r.top + l[i].v * r.height]; }); });
+  const tops = () => page.evaluate(() => { const l = window.__pp('piece.score.cut'); return [...document.querySelectorAll('#score .page')].map((pg, i) => { const r = pg.getBoundingClientRect(); return [r.left, r.top + (l[i].v || 0) * r.height]; }); });
   for (const preview of [false, true]) {
     if (preview) await page.locator('#crShowBtn').click();
-    await expect.poll(async () => (await lines()).length).toBe(3);
-    const t = await tops(); expect(t[1][0]).toBeGreaterThan(t[0][0] + 100); near(t[0][1], t[1][1], 1.5); near(t[0][1], t[2][1], 1.5);
-    const y = await lines(); near(y[0], t[0][1], 2);
+    await expect.poll(async () => (await lines()).length).toBe(2);   // not on the first page: it has the title
+    const t = await tops(); expect(t[2][0]).toBeGreaterThan(t[1][0] + 100); near(t[1][1], t[2][1], 1.5);
+    const y = await lines(); near(y[0], t[1][1], 2);
   }
   await page.locator('#crSideBtn').click(); await expect(page.locator('#score')).not.toHaveClass(/side/);
   await page.locator('#crSideBtn').click(); await page.locator('#crDoneBtn').click(); await expect(page.locator('#score')).not.toHaveClass(/side/);
 });
 
-test('The ⋮ menu left Add staves to Systems, Margins to Page and text boxes to Lyrics; the tools fit on a phone', async ({ page }) => {
+test('The ⋮ menu left Add staves to Systems, and text boxes to Lyrics; the tools fit on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await open(page);
   for (const lang of ['en', 'de', 'uk']) {
@@ -172,7 +177,8 @@ test('The ⋮ menu left Add staves to Systems, Margins to Page and text boxes to
     await page.waitForFunction(() => window.PPBoot?.started()); await page.evaluate(() => PP.openPiece('crop-song'));
     await expect(page.locator('#score .page canvas').nth(3)).toBeAttached();
     await page.locator('#editBtn').click(); await page.locator('#ctxPageBtn').click(); await page.locator('#ctxCropBtn').click();
-    for (const row of ['#pdfBar', '#crScope']) expect(await page.locator(row).evaluate(e => e.scrollWidth - e.clientWidth), `${lang} ${row}`).toBeLessThanOrEqual(0);
+    await inApp(page, "document.querySelector('#crRealignBtn').hidden = false");
+    for (const row of ['#pdfBar', '#cropCtx', '#crScope']) expect(await page.locator(row).evaluate(e => e.scrollWidth - e.clientWidth), `${lang} ${row}`).toBeLessThanOrEqual(0);
     await page.locator('#crDoneBtn').click();
   }
   for (const lang of ['en', 'de', 'uk']) {
@@ -190,8 +196,78 @@ test('The ⋮ menu left Add staves to Systems, Margins to Page and text boxes to
   await page.locator('#stAddBtn').click();
   expect(await inApp(page, 'piece.score.systems[0].length')).toBe(1);
   await page.locator('#ptMoreBtn').click(); await expect(page.locator('#toolMenu button')).toHaveCount(2); await page.keyboard.press('Escape');
-  await page.locator('#ctxPageBtn').click(); await page.locator('#ctxMarginsBtn').click();
-  await expect(page.locator('#marginRow')).toBeVisible(); await page.locator('#mgDoneBtn').click();
-  await expect(page.locator('#ctxMarginsBtn')).toBeVisible();
+  await page.locator('#ctxPageBtn').click(); await expect(page.locator('#stDetectBtn')).toBeHidden(); await expect(page.locator('#ctxCropBtn')).toBeVisible();
   await page.locator('#ctxLyrBtn').click(); await expect(page.locator('#lyDrawBtn')).toBeVisible();
+});
+
+// Drags the left or right handle of page n by dx.
+async function drag(page, n, side, dx) {
+  await page.locator('#score .page').nth(n).scrollIntoViewIfNeeded();
+  const g = await page.locator(`.page[data-p="${n}"] .mhandle[data-side="${side}"]`).boundingBox(), m = await page.locator('#scoreMain').boundingBox(), y = Math.max(m.y + 60, Math.min(g.y + g.height / 2, m.y + m.height - 60)), x = side === 'l' ? g.x + 4 : g.x + g.width - 4;
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y, { steps: 4 }); await page.mouse.up();
+}
+const margins = page => inApp(page, 'JSON.parse(JSON.stringify([0, 1, 2, 3].map(n => marginOf(piece.score, n))))');
+test('margins are a second frame in Crop: set by Auto crop, measured from the staves, and they never change the crop', async ({ page }) => {
+  await open(page); await align(page); const was = await cut(page), set = await margins(page);
+  const beside = (m, n, side) => side === 'l' ? (was[n].s[0] - m[n].l) / (was[n].s[1] - was[n].s[0]) : (m[n].r - was[n].s[1]) / (was[n].s[1] - was[n].s[0]);
+  for (const n of [0, 1, 2]) near(beside(set, n, 'l'), 0.02, 0.004);
+  await page.locator('[data-frame="margins"]').click(); await drag(page, 0, 'l', 40);
+  await expect.poll(async () => (await margins(page))[0].l).toBeGreaterThan(set[0].l + 0.02);
+  const m = await margins(page); near(beside(m, 0, 'l'), beside(m, 1, 'l'), 0.004); near(beside(m, 0, 'l'), beside(m, 2, 'l'), 0.004);
+  expect(await cut(page)).toEqual(was);
+  // Auto crop leaves margins alone that are there; Undo and the trash button know them too.
+  await align(page); expect(await margins(page)).toEqual(m); await page.locator('#crUndoBtn').click();
+  await page.locator('#crUndoBtn').click(); await expect.poll(() => margins(page)).toEqual(set);
+  await page.locator('#crOffBtn').click(); await expect.poll(() => inApp(page, 'hasMargins(piece.score)')).toBe(false); expect(await cut(page)).toEqual(was);
+  await page.locator('#crUndoBtn').click(); await expect.poll(() => margins(page)).toEqual(set);
+  // In practice the part inside the margins fills the width.
+  await page.locator('#crDoneBtn').click(); await page.locator('#editBtn').click();
+  const at = async n => (await places(page))[n], box = await page.locator('#scoreMain').boundingBox(), a = await at(0);
+  expect(a.from - box.x).toBeGreaterThanOrEqual(0); expect(a.from - box.x).toBeLessThan(box.width * 0.04); expect(box.x + box.width - a.to).toBeLessThan(box.width * 0.06);
+});
+test('margins and crops saved before keep their place', async ({ page }) => {
+  await open(page); await page.locator('#crDoneBtn').click();
+  await inApp(page, '(piece.score.crop = { l: 0.1, r: 0.9 }, piece.score.pageCrop = { 2: { l: 0.2, r: 0.8, t: 0.1, b: 0.9 } }, savePiece())');
+  await page.locator('#ctxCropBtn').click(); const old = await margins(page);
+  await align(page); await expect(page.locator('#toast')).not.toContainText('margins'); expect(await margins(page)).toEqual(old);
+  await page.locator('[data-frame="margins"]').click(); await page.locator('[data-scope="one"]').click(); await drag(page, 1, 'r', -30);
+  await expect.poll(async () => (await margins(page))[1].r).toBeLessThan(0.9); const now = await margins(page); expect([now[0], now[2], now[3]]).toEqual([old[0], old[2], old[3]]);
+});
+test('in the preview the edges can be dragged and the lines still show', async ({ page }) => {
+  await open(page); await align(page); await page.locator('#crShowBtn').click(); const was = await cut(page);
+  await expect(page.locator('.page[data-p="1"] .cguide.thin')).toHaveCount(3); await expect(page.locator('button.cguide')).toHaveCount(0);
+  await drag(page, 0, 'l', -30); await expect.poll(async () => (await cut(page))[0].l).toBeLessThan(was[0].l - 0.01);
+  const c = await cut(page); for (const n of [0, 1, 2]) expect([c[n].s, c[n].v]).toEqual([was[n].s, was[n].v]);
+});
+test('beside a page cropped closer than the others the paper keeps its color, and the staves stay in line', async ({ page }) => {
+  await open(page, PAGES.map((p, i) => p && { ...p, paper: i === 1 ? '0.94 0.88 0.76' : null })); await align(page); await page.locator('[data-scope="one"]').click();
+  const before = await places(page); await drag(page, 1, 'l', 60); await expect.poll(async () => (await cut(page))[1].l).toBeGreaterThan(0.2);
+  await page.locator('#crShowBtn').click();
+  const paper = n => page.locator('.pclip').nth(n).evaluate(e => getComputedStyle(e).backgroundColor); await expect.poll(() => paper(1)).toMatch(/^rgb\(2(39|40), 22[45], 19[34]\)$/);
+  await page.locator('#score .page').nth(0).scrollIntoViewIfNeeded(); expect(await paper(0)).toBe('rgb(255, 255, 255)');
+  const [a, b] = await places(page); near(a.from, b.from); near(a.to, b.to); expect(before[1].from).toBeGreaterThan(0);
+});
+test('Realign shows when a page is out of line, and keeps the crop', async ({ page }) => {
+  await open(page); await align(page); const was = await cut(page), button = page.locator('#crRealignBtn'); await expect(button).toBeHidden();
+  await inApp(page, `(c => setCut(1, { ...c, s: [c.s[0] + 0.03, c.s[1]], l: c.l + 0.01 }, 's0'))(structuredClone(piece.score.cut[1]))`);
+  await expect(button).toBeVisible(); await button.click(); await expect(button).toBeHidden();
+  const c = await cut(page); expect(c[1]).toEqual({ ...was[1], l: c[1].l }); expect(c[1].l).toBeGreaterThan(was[1].l);
+  // A page that has staves but was never lined up.
+  await inApp(page, `editCut(c => { c[1] = { l: 0.05, r: 0.95, t: 0, b: 1, a: c[1].a }; })`); await expect(button).toBeVisible(); await button.click();
+  await expect.poll(async () => (await cut(page))[1].s).toEqual(was[1].s); expect((await cut(page))[1]).toMatchObject({ l: 0.05, r: 0.95, t: 0, b: 1, v: was[1].v });
+});
+test('Auto crop detects the systems of pages that have none, and only those', async ({ page }) => {
+  await open(page); await inApp(page, 'detectStaves([0])');
+  await inApp(page, `editSystems(sys => { sys[0].pop(); sys[0][0].staves[0].p = 'T'; })`); const mine = await inApp(page, 'JSON.stringify(piece.score.systems[0])');
+  await align(page); await expect(page.locator('#toast')).toContainText('Detected the systems on 2 pages');
+  expect(await inApp(page, '[0, 1, 2, 3].map(n => pageSystems(piece.score, n).length)')).toEqual([2, 3, 3, 0]);
+  expect(await inApp(page, 'JSON.stringify(piece.score.systems[0])')).toBe(mine);
+  await align(page); await expect(page.locator('#toast')).not.toContainText('etected');
+  await page.locator('#crUndoBtn').click(); await page.locator('#crUndoBtn').click(); await expect.poll(() => inApp(page, 'Object.keys(piece.score.systems)')).toEqual(['0']);
+});
+test('staves get the same size on every page, also where all systems are a little shorter', async ({ page }) => {
+  const full = { x: 60, w: 480, sp: 6 }; await open(page, [full, full, { x: 80, w: 440, sp: 6 }, full, { x: 60, w: 480, sp: 4.5 }]); await align(page);
+  const c = await cut(page), wide = n => c[n].s[1] - c[n].s[0];
+  near(wide(2), wide(0), 0.012); expect(c[2].s[2]).toBe(1); near(wide(4), wide(0), 0.004); expect(c[4].s[2]).toBeUndefined();
+  expect(c[0].v).toBeUndefined(); near(c[1].v, c[3].v, 0.002);   // the first page isn't lined up up and down
 });

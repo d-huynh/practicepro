@@ -564,7 +564,7 @@ test.describe('preparing a song', () => {
   test('page locks and margins stay after edits', async ({ page }) => {
     await start(page); await openExample(page);
     await page.locator('#editBtn').click();
-    await inApp(page, `(toggleLock(0), setPageCrop(0, { l: 0.1, r: 0.9, t: 0.05, b: 0.95 }))`);
+    await inApp(page, `(toggleLock(0), editCut(() => {}, { 0: { l: 0.1, r: 0.9, t: 0.05, b: 0.95 } }))`);
     const kept = async () => { const sc = (await stored(page, EXAMPLE)).score; return { locks: sc.lockedPages, crop: sc.crop, staves: sc.systems?.[0] }; };
     await expect.poll(async () => (await kept()).crop?.l).toBe(0.1);
     const was = await kept(); expect(was.locks).toEqual({ 0: 1 }); expect(was.crop).toEqual({ l: 0.1, r: 0.9, t: 0.05, b: 0.95 });

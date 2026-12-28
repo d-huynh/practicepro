@@ -307,7 +307,7 @@ scoreEl.addEventListener('click', (e: UiEvent) => {
     else if (pracLook() && sg) seekToSeg(+(sg as HTMLElement).dataset.i!);
     return;
   }
-  if (mode === 'margins' || mode === 'crop' || staffOn() || e.target.closest<HTMLElement>('.staff')) return;
+  if (mode === 'crop' || staffOn() || e.target.closest<HTMLElement>('.staff')) return;
   const pg = e.target.closest<HTMLElement>('.page');
   if (recBars()) return pg ? tapRecBar(pg, e) : undefined;
   const pn = e.target.closest<HTMLElement>('.pnum');

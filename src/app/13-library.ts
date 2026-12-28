@@ -56,22 +56,36 @@ const cleanCrop = (c: boolean | Crop | undefined) => {
   return t > 0.001 || b < 0.999 ? { l, r, t, b } : { l, r };
 };
 const marginOf = (sc: Score | null | undefined, n: any) => { const c = cleanCrop(n > 0 && sc?.pageCrop?.[n]) || cleanCrop(sc?.crop) || { l: 0, r: 1 }; return { t: 0, b: 1, ...c }; };
-// The same within the part of the page that shows (sc.cut, see 21a-crop.ts).
-function cropOf(sc: Score | null | undefined, n: any) {
+// Within the part of the page that shows (sc.cut, see 21a-crop.ts): how far follow-along scrolls.
+function scrollOf(sc: Score | null | undefined, n: any) {
   const m = marginOf(sc, n), c = cutOf(sc, n); if (!c) return m;
   const x = { l: Math.max(m.l, c.l), r: Math.min(m.r, c.r), t: Math.max(m.t, c.t), b: Math.min(m.b, c.b) };
   return x.r - x.l >= 0.1 && x.b - x.t >= 0.1 ? x : { l: c.l, r: c.r, t: c.t, b: c.b };
 }
+// The part of a page that is read for staves, words and bars: what the crop shows. Margins only stand in for it on pages
+// without a crop, so margins close to the staves never hide the names of the voices from Detect.
+function cropOf(sc: Score | null | undefined, n: any) { const c = cutOf(sc, n); return c ? { l: c.l, r: c.r, t: c.t, b: c.b } : marginOf(sc, n); }
 const hasCrop = (c: any) => !!c && (c.l > 0.001 || c.r < 0.999 || c.t > 0.001 || c.b < 0.999);
+const hasMargins = (sc: Score | null | undefined) => [sc?.crop, ...Object.values(sc?.pageCrop || {})].some(c => hasCrop(cleanCrop(c)));
 // Fit width (100%) fills the area inside page 1's left/right margins (Dan, 2026-12-19); the rest of the page
-// still shows when you scroll sideways. While setting margins the whole page fits.
-// Aligned pages already fill the width with their staves.
+// still shows when you scroll sideways. Aligned pages share one window (cutView): there the margins of all of them count.
 const fitOf = (sc: Score | null | undefined) => {
-  const c = marginOf(sc, 0), own = cutOf(sc, 0); if (own?.s) return { f: 1, l: 0 };
-  if (!own || (c.l < 0.001 && c.r > 0.999)) return own ? { f: 1, l: 0 } : { f: 1 / (c.r - c.l), l: c.l };
-  const v = cutView(sc!, 0, false), l = Math.max(0, (c.l - v.x) / v.w), r = Math.min(1, (c.r - v.x) / v.w);
-  return r - l >= 0.1 ? { f: 1 / (r - l), l } : { f: 1, l: 0 };
+  const lined = Object.entries(sc?.cut || {}).filter(([, c]) => c.s), c = marginOf(sc, 0), whole = { f: 1, l: 0 };
+  const fit = (l: number, r: number) => r - l >= 0.1 ? { f: 1 / (r - l), l } : whole;
+  if (lined.length) {
+    const [n, o] = lined[0], v = cutView(sc!, +n, false), w = o.s![1] - o.s![0], L = (o.s![0] - v.x) / w, W = v.w / w; let l = 1, r = 0;
+    for (const [k, { s, ...e }] of lined) {
+      const m = marginOf(sc, +k), at = (x: number) => ((x - s![0]) / (s![1] - s![0]) + L) / W;
+      l = Math.min(l, m.l > 0.001 ? Math.max(0, at(Math.max(m.l, e.l))) : 0); r = Math.max(r, m.r < 0.999 ? Math.min(1, at(Math.min(m.r, e.r))) : 1);
+    }
+    return fit(l, r);
+  }
+  if (c.l < 0.001 && c.r > 0.999) return whole;
+  if (!cutOf(sc, 0)) return fit(c.l, c.r);
+  const v = cutView(sc!, 0, false); return fit(Math.max(0, (c.l - v.x) / v.w), Math.min(1, (c.r - v.x) / v.w));
 };
+// The main pane in Crop shows everything; its preview a little smaller, so there is room to drag an edge outwards.
+const viewFit = (sc: Score | null | undefined) => mode === 'crop' ? { f: cropShow && !sideOn() ? 0.9 : 1, l: 0 } : fitOf(sc);
 // Sets el's --fit. When it changes the view keeps its place: at 100% it lines up with the left margin.
 function applyFit(el: HTMLElement, box: HTMLElement, f: any, l: number, z: number) {
   const old = +el.style.getPropertyValue('--fit') || 1; if (Math.abs(old - f!) < 1e-4) return false;
@@ -115,7 +129,7 @@ function pdfSizes(id: string, doc: any): Promise<number[][]> {
 async function buildPages(root: any, sc: Score | null | undefined, alive: any, urls: string[], onImg: any, labels: boolean, reuseIn: any) {
   const todo: PdfPage[] = []; let p = 0;
   // Each page sits in a .pclip that carries its margins (data-cl/cr/ct/cb) for follow-along.
-  const put = (pg: HTMLElement) => { const n = +pg.dataset.p!, c = cropOf(sc, n), clip = h('div', { class: 'pclip' }, pg), lbl = pg.querySelector<HTMLElement>(':scope > .lbl'); if (lbl) clip.append(lbl); setClip(clip, c); root.append(clip); };
+  const put = (pg: HTMLElement) => { const n = +pg.dataset.p!, c = scrollOf(sc, n), clip = h('div', { class: 'pclip' }, pg), lbl = pg.querySelector<HTMLElement>(':scope > .lbl'); if (lbl) clip.append(lbl); setClip(clip, c); root.append(clip); };
   for (const it of scoreFiles(sc)) {
     const m = await idb.get('media', it!.id!); if (!alive()) return null;
     if (!isPdfFile(it) && m && (sc!.kind === 'pdf' || isPdfFile(m) || await sniffFile(m.blob) === 'application/pdf')) { it!.type = 'application/pdf'; if (m.type !== it!.type) { m.type = it!.type; idb.put('media', m); } }
