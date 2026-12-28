@@ -21,7 +21,7 @@ The newest changes are on top.
 - For editors: **Detect** now ends the boxes around the lyrics at the barline after the last word. A new box you draw or tap does the same. Ends you set by hand stay. Detect a song again to get it, or turn **Snap** off to keep the boxes at the words.
 - For editors: **Align pages** is now called **Auto crop**. It first finds the systems on pages that have none, makes the staves the same size on every page, sets margins if there were none, and tells you what it did. The first page of music keeps its height, because of the title.
 - For editors: a page cropped closer than the others gets blank space in the color of its paper, so the staves stay in line.
-- For editors: the crop choices name the page, such as **Only page 3**, and the **Page** button stays in the toolbar while you crop.
+- For editors: the crop choices name the page, such as **Only page 3**, and the **Page** and full screen buttons stay in the toolbar while you crop. Undo and Redo are on the second toolbar, as on the other tabs.
 - For editors: **Detect** is now only on the **Systems** tab, no longer on **Page**.
 
 **Fixed**
