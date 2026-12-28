@@ -474,9 +474,11 @@ function cdTick(t: number) {
     el.classList.toggle('soon', n <= 5);
   }
 }
+// The player's clock: with tenths while recording times. Cut off, not rounded, so it never runs ahead (0:59.9, then 1:00.0).
+const fmtClock = (ms: number) => recording() ? fmt(ms) + '.' + Math.floor(Math.max(0, ms || 0) / 100) % 10 : fmt(ms);
 function updateTimes() {
   const d = (audio.duration || 0) * 1000;
-  $('#tCur').textContent = fmt(nowMs()); $('#tDur').textContent = fmt(d);
+  $('#tCur').textContent = fmtClock(nowMs()); $('#tDur').textContent = fmt(d);
   if (!seeking) { const sk = $('#seek'); sk.value = d ? Math.round(nowMs() / d * 1000) : 0; sk.style.setProperty('--p', sk.value / 1000); }
 }
 // still: the seek is part of an edit (nudging a time), so the views stay.

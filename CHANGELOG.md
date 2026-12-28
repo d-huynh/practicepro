@@ -30,6 +30,9 @@ The newest changes are on top.
 - For editors: a page cropped closer than the others gets blank space in the color of its paper, so the staves stay in line.
 - For editors: the crop choices name the page, such as **Only page 3**, and the **Page** and full screen buttons stay in the toolbar while you crop. Undo and Redo are on the second toolbar, as on the other tabs.
 - For editors: **Detect** is now only on the **Systems** tab, no longer on **Page**.
+- For editors: while you record times, the clock shows tenths of a second.
+- For editors: in the **Compact** player, **Next** and **Undo** now stand on the same line as the playback buttons while you record times. The score gets the space.
+- For editors: full screen keeps the player on the screen while you record times.
 
 **Fixed**
 

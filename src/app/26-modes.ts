@@ -36,7 +36,8 @@ function syncRecUi() {
   const b = $('#recBtn'), on = recording();
   b.hidden = !canRec(); b.setAttribute('aria-pressed', on ? 'true' : 'false');
   b.title = on ? tx('Stop recording times') : tx('Record times'); b.setAttribute('aria-label', tx('Record times'));
-  $('#syncRow').hidden = !on || !canRec();
+  placeRecRow();
+  updateTimes();   // tenths of a second only while recording
   syncUndoIco();
 }
 // With the recording row hidden, Undo for time changes sits in the player bar once there is something to undo.
@@ -64,7 +65,7 @@ function setMode(m: string, silent?: boolean) {
   if (videoOnly()) $('#hint').textContent = piece.anchors.length ? '' : tx('Add timestamps like “0:45” at the start of lyric lines (⋯ › Edit lyrics) to link lines to the video.');
   const stepper = kind === 'lyrics' || points().length > 0 || barRec();
   $('#nextBtn').hidden = !stepper;
-  $('#undoBtn').innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>' + tx('Undo');
+  $('#undoBtn').innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span>' + tx('Undo') + '</span>'; $('#undoBtn').setAttribute('aria-label', tx('Undo'));
   $('#undoBtn').style.flex = stepper ? '' : '1';
   $('#undoBtn').style.minHeight = stepper ? '' : '40px';
   syncPdfBar();
