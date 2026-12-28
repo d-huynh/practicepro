@@ -77,7 +77,7 @@ function stepSel(dir: number) {
   bringPoint(q);
 }
 // follow() leaves a paused view alone while editing, so a point picked with the buttons is brought into view here.
-function bringPoint(q: Point) {
+function bringPoint(q: Pick<Point, 'page' | 'pt'>) {
   const pg = scoreEl.querySelector(`.page[data-p="${q.page}"]`); if (!pg || main.hidden) return;
   const to = followSpot(main, pg, true, q.pt, restOf(main), null, null); glide(main, to.top, to.left);
 }
@@ -122,13 +122,30 @@ function stepEdit(dir: number) {
   stay();
   toast(pages ? (dir < 0 ? tx('This is the first point.') : tx('That was the last point.')) : (dir < 0 ? tx('This is the first line.') : tx('That was the last line.')));
 }
+// Bar tab (Dan 2026-12-28): Previous / Next go by recorded times only, those of points and of tapped bars, in the order of the
+// music, also while recording. Points without a time are passed over.
+function stepTimed(dir: number) {
+  const p = partIn(null), pts = points(), stops: { t: number; page: number; pt: number[]; k: number }[] = [];
+  const all = [...piece.anchors.filter(a => a.page != null && a.pt && forPart(a, p, null)).map(a => ({ t: a.t, page: a.page!, pt: a.pt!, k: a.pid ? pts.findIndex(q => q.id === a.pid) : -1 })),
+    ...(piece.bars || []).map(b => ({ t: b.t, page: b.page, pt: b.pt, k: -1 }))].sort(byT);
+  for (const x of all) { const l = stops.at(-1); if (l && x.t - l.t < 250) { if (l.k < 0 && x.k >= 0) stops[stops.length - 1] = x; } else stops.push(x); }   // a point and its bar: one stop
+  if (!stops.length) return skip(dir * 5);
+  const now = nowMs(), i = stops.findLastIndex(x => x.t <= now + 30), k = dir > 0 ? i + 1 : i >= 0 && now - stops[i].t > 1500 ? i : i - 1;
+  const x = stops[Math.max(0, Math.min(stops.length - 1, k))], show = () => { if (audio.paused) bringPoint(x); };
+  lastUserScroll = 0; compUserScroll = 0;
+  if (k >= stops.length) { show(); return toast(tx('That was the last timing.')); }
+  if (k < 0) { seekTo(0); return show(); }
+  seekTo(x.t + 5); highlight(true); clearPicks();
+  if (x.k >= 0) { selPoint = x.k; scoreEl.querySelector(`.pnum[data-q="${x.k}"]`)?.classList.add('pick'); }
+  show();
+}
 const clearPicks = () => document.querySelectorAll<HTMLElement>('.seg.pick, .marker.pick, .pnum.pick').forEach(e => e.classList.remove('pick'));
 audio.addEventListener('play', clearPicks);
 const stepsEdit = () => mode === 'sync' && !recOn && !rerec && (isPages() ? points().length > 0 : isLyrics() && !!model && model.fin > 0 && !rawTa?.isConnected);
 const stepsSel = () => ptOn() && points().length > 0;
-const stepPrev = () => stepsSel() ? stepSel(-1) : stepsEdit() ? stepEdit(-1) : isPages() && mode === 'practice' && points().length ? stepPoint(-1) : jumpPoint(-1);
-const stepNext = () => stepsSel() ? stepSel(1) : stepsEdit() ? stepEdit(1) : isPages() && mode === 'practice' && points().length ? stepPoint(1) : jumpPoint(1);
-$('#prevBtn').onclick = () => navOn('skip') && navSecs.length && !stepsSel() ? navSkip(-1) : stepPrev();
+const stepPrev = () => barTab() ? stepTimed(-1) : stepsSel() ? stepSel(-1) : stepsEdit() ? stepEdit(-1) : isPages() && mode === 'practice' && points().length ? stepPoint(-1) : jumpPoint(-1);
+const stepNext = () => barTab() ? stepTimed(1) : stepsSel() ? stepSel(1) : stepsEdit() ? stepEdit(1) : isPages() && mode === 'practice' && points().length ? stepPoint(1) : jumpPoint(1);
+$('#prevBtn').onclick = () => navOn('skip') && navSecs.length && !stepsSel() && !barTab() ? navSkip(-1) : stepPrev();
 // Side by side or one above the other: follows the screen until the person picks one (remembered).
 const splitRow = () => getComputedStyle($('#scoreWrap')).flexDirection === 'row';
 function applySplitDir() {
@@ -175,7 +192,7 @@ $('#splitBtn').onclick = () => {
   clearTimeout(resizeT); resizeT = setTimeout(() => { if (pdfDoc) drawPdfPages(++renderToken); if (compPdf) drawCompPdf(++compToken); highlight(true); compTick(nowMs(), true); }, 150);
 };
 window.addEventListener('resize', () => { if (piece && splitOn()) applySplitDir(); if (piece) navSoon(); });
-$('#fwdBtn').onclick = () => navOn('skip') && navSecs.length && !stepsSel() ? navSkip(1) : stepNext();
+$('#fwdBtn').onclick = () => navOn('skip') && navSecs.length && !stepsSel() && !barTab() ? navSkip(1) : stepNext();
 try { navigator.mediaSession.setActionHandler('previoustrack', stepPrev); navigator.mediaSession.setActionHandler('nexttrack', stepNext); } catch {}
 $('#undoBtn').onclick = $('#undoIco').onclick = undo;
 $('#recBtn').onclick = () => setRec(!recOn);

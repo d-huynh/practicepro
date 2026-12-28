@@ -37,6 +37,7 @@ function pointBar(sc: Score | null | undefined, q: Point) {
 // Page is the page in view (what its tools work on), Point the selected point and Bar the bar it is in.
 // Point = adding and moving points; the other three work on the systems drawn on the pages.
 let staffTab = 'systems';   // which of page / bar / systems / lyrics is open while the systems are shown
+const barTab = () => staffOn() && staffTab === 'bar';   // the bars are edited
 const lyricsTab = () => staffOn() && staffTab === 'lyrics';   // only the lines of text are edited
 const ctxOn = () => isPages() && (mode === 'points' || mode === 'sync');
 // Icon + short label of a toolbar button; `name` is the full name for screen readers.

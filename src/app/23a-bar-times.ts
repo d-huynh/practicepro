@@ -169,6 +169,7 @@ const barTimesOn = () => !!ls.get('barTimes');
 const liveBarTimes = () => { const sv = viewsOf(piece).sv; return sv ? barTimes(sv.score, viewAnchors(piece, sv), trackLen(piece.tracks.find(t => t.id === activeTrack)) || Infinity) : null; };
 function renderBarTimes() {
   recTick(nowMs(), true);   // the page was drawn again, or other tools opened
+  if (mode !== 'practice') barTick(nowMs(), true);
   scoreEl.querySelectorAll('.btime').forEach((e: any) => e.remove());
   if (!(barTimesOn() || recBars()) || !isPages() || (mode !== 'sync' && mode !== 'points') || lyricsTab()) return;
   const r = liveBarTimes(); if (!r) return;
@@ -224,14 +225,15 @@ function pickedBar() {
   return x ? { ...x, si, home, num: barNums(piece.score).get(sy)[i], off: !!sy.nc?.includes(i), sec: pageSystems(piece.score, n)[home].mt?.find(o => o.i === i)?.s || '' } : null;
 }
 function pickBar(n: number, si: number, i: number) { staffTab = 'bar'; stSel = barSel = null; stDraw = false; barPick = { n, si, i }; renderStaves(); }
-// A tap on the page in the Bar tab: the bar there; next to the bars, or on the picked one: nothing picked.
+// A tap on the page in the Bar tab: the bar there; next to the bars, or on the picked one: nothing picked. When taps play
+// bars (barsOn), it also plays from there, and the picked one stays picked.
 function tapBar(e: UiEvent) {
   const pg = e.target.closest<HTMLElement>('.page'), was = barPick; barPick = stSel = barless = null;
   if (pg && recBars()) return tapRecBar(pg, e);
   if (pg) {
     const r = pg.getBoundingClientRect(), n = +pg.dataset.p!, x = (e.clientX - r.left) / r.width, sy = systemAt(piece.score, n, (e.clientY - r.top) / r.height, x), b = sy?.bars || [];
     const i = b.findIndex((v, j) => j + 1 < b.length && x >= v && x < b[j + 1]), si = pageSystems(piece.score, n).indexOf(sy!);
-    if (i >= 0 && !(was && was.n === n && was.si === si && was.i === i)) return pickBar(n, si, i);
+    if (i >= 0 && !(was && was.n === n && was.si === si && was.i === i && !barsOn())) { pickBar(n, si, i); if (!e.target.closest('.barhx')) tapToBar(pg, e); return; }
     if (sy && b.length < 2) barless = { n, si };
   }
   renderStaves();

@@ -23,6 +23,8 @@ The newest changes are on top.
 
 **Changed**
 
+- For editors: on the **Bar** tab, playback now follows your practice settings. With **Highlight the bar** on, the bar being played lights up. With it or **Follow the bars** on, a tap on a bar plays from there, or only goes there if you chose **Tap moves only**. The tap still picks the bar for editing.
+- For editors: on the **Bar** tab, **Previous** and **Next** go only to points and bars that have a recorded time.
 - For editors: when you pick a key, the flats stand right under the sharps. In the **Show** menu the choices about lyrics stand together.
 - For editors: **Detect** understands hymns with an echo better. Verses stay for everyone when tenor and bass have words of their own only for a few bars, and those words go to tenor and bass. In practice they light up there, and the verses everywhere else. The line about the authors under the last system is no longer read as lyrics.
 - For editors: **Detect** now ends the boxes around the lyrics at the barline after the last word. A new box you draw or tap does the same. Ends you set by hand stay. Detect a song again to get it, or turn **Snap** off to keep the boxes at the words.
