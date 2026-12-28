@@ -49,8 +49,9 @@ function editBars(n: number, si: number, e: BarEdit) {
         });
         if (nc.length) sy.nc = nc; else delete sy.nc;
       }
-      // A joined bar keeps what its two parts had; where both had something, the first one's.
-      if (sy.mt) { const mt: BarMark[] = []; for (const o of sy.mt) { const i = to(o.i) ?? o.i - 1, same = mt.find(x => x.i === i); if (same) Object.assign(same, { ...o, ...same }); else mt.push({ ...o, i }); } sy.mt = mt; }
+      // A joined bar keeps what its two parts had; where both had something, the first one's. A length of its own is gone after
+      // a split or a join.
+      if (sy.mt) { const mt: BarMark[] = [], cut = 'split' in e ? [e.split] : 'join' in e ? [e.join - 1, e.join] : []; for (const m of sy.mt) { const o = { ...m }; if (cut.includes(o.i)) { delete o.len; if (Object.keys(o).length < 2) continue; } const i = to(o.i) ?? o.i - 1, same = mt.find(x => x.i === i); if (same) Object.assign(same, { ...o, ...same }); else mt.push({ ...o, i }); } if (mt.length) sy.mt = mt; else delete sy.mt; }
     }
     if (!was.some(Boolean)) return;
     const b = list[0].bars!;

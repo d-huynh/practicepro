@@ -471,6 +471,7 @@ function syncPdfBar() {
   for (const k of ['clef', 'lyr', 'bars']) main.classList.toggle('sthide-' + k, st && !stShow(k) && !(k === 'bars' && staffTab === 'bar') && !(k === 'lyr' && staffTab === 'lyrics'));
   // Dan 2026-12-25: the staves' boxes can be hidden and all words colored by voice, in the tabs that have the Show button.
   main.classList.toggle('sthide-staff', st && staffTab !== 'page' && !stShow('staff'));
+  main.classList.toggle('sthide-lybox', st && staffTab !== 'page' && !stShow('lybox'));   // Dan 2026-12-28; the picked one stays
   main.classList.toggle('lyrfill', st && staffTab !== 'page' && ls.get('lyrFill'));
   // Dan 2026-12-23: the staves are only a faint background while something else is edited.
   main.classList.toggle('stfaint', st && staffTab !== 'systems');
@@ -1291,8 +1292,9 @@ $('#stDetectBtn').onclick = (e: UiEvent) => {
 $('#stShowBtn').onclick = (e: UiEvent) => {
   const bar = staffTab === 'bar', lyr = lyricsTab(), label = (k: string, l: string) => [l, () => { ls.set('stShow.' + k, !stShow(k)); renderStaves(); }, stShow(k), true];
   const times = [tx('Estimated bar times'), () => { ls.set('barTimes', !barTimesOn()); renderDots(); }, barTimesOn(), true];
-  const fill = [tx('Color all lyrics by voice'), () => { ls.set('lyrFill', !ls.get('lyrFill')); syncPdfBar(); }, ls.get('lyrFill'), true], boxes = label('staff', tx('Staff highlights'));
-  toolMenu(e.currentTarget as HTMLButtonElement, lyr ? [fill, boxes, label('odd', tx('Unusual systems'))] : [...(bar ? [times] : []), fill, boxes, label('clef', tx('Staff labels')), label('lyr', tx('Lyrics labels')),
+  const fill = [tx('Color all lyrics by voice'), () => { ls.set('lyrFill', !ls.get('lyrFill')); syncPdfBar(); }, ls.get('lyrFill'), true], boxes = label('staff', tx('Staff highlights')), words = label('lybox', tx('Lyrics boxes'));
+  // What belongs to the lyrics stands together (Dan 2026-12-28).
+  toolMenu(e.currentTarget as HTMLButtonElement, lyr ? [words, fill, boxes, label('odd', tx('Unusual systems'))] : [...(bar ? [times] : []), words, label('lyr', tx('Lyrics labels')), fill, boxes, label('clef', tx('Staff labels')),
     ...(bar ? [] : [label('bars', tx('Bar numbers')), times, label('odd', tx('Unusual systems')), [tx('System handles'), () => { ls.set('stHandles', !stHandles()); renderStaves(); }, stHandles(), true]])], tx('Choose what to show on the pages.'));
 };
 // Page › the list of pages with their locks; a tap jumps there.

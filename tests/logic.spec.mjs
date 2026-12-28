@@ -113,6 +113,10 @@ test('estimated bar times: between points, meter, tempo, repeats, jumps', { tag:
   expect((await run([[0, 0, 0], [4, 0, 8], [0, 0, 16]])).bars).toEqual(['=0 =16', '2 18', '4', '6', '=8', '10', '12', '14']);
   // A point that comes far too early is marked, with the bars before it; steady ones are not.
   expect(await run([[0, 0, 0], [2, 0, 4], [4, 0, 8], [7, 0, 9]])).toEqual({ bars: ['=0', '2', '=4', '6', '=8', '!8.3', '!8.7', '=!9'], off: ['q3'] });
+  // A pickup of one beat in 2/2 at 60 halves a minute, counted or not; the meter goes on after it.
+  for (const nc of ['', 'a.nc = [0];']) expect((await run([[0, 0, 1]], `a.mt = [{ i: 0, m: '2/2', q: 60, u: 2, len: 2 }];${nc}`)).bars.slice(0, 4)).toEqual(['=1', '2', '4', '6']);
+  // A split bar of which one part has its own length: the other gets the rest.
+  expect((await run([[0, 0, 0]], `a.nc = [2]; a.mt = [{ i: 0, m: '4/4', q: 60, u: 1 }, { i: 2, len: 1 }];`)).bars.slice(0, 5)).toEqual(['=0', '4', '7', '8', '12']);
   // A split bar shares one bar's time with its rest.
   expect((await run([[1, 0, 2], [5, 0, 8]], `a.nc = [3];`)).bars.slice(1, 6)).toEqual(['=2', '4', '5', '6', '=8']);
 });

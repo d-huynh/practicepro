@@ -434,6 +434,29 @@ test.describe('preparing a song', () => {
     await page.locator('#navTabs .navtab', { hasText: 'B' }).first().click();
     await expect.poll(() => inApp(page, 'nowMs()')).toBeGreaterThanOrEqual(later.t);
   });
+  test('a pickup with its own length, a key without major or minor', async ({ page }) => {
+    await start(page); await openExample(page); await page.locator('#editBtn').click();
+    await inApp(page, `(isLyrics() && switchView(), 1)`); await expect.poll(() => inApp(page, 'isPages()')).toBe(true);
+    await inApp(page, `(piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SATB', y: .2, h: .06 }], bars: [.1, .2, .5, .7, .9] }] }, setTab('bar'), pickBar(0, 0, 0), 1)`);
+    const mt = () => inApp(page, `piece.score.systems[0][0].mt`), btn = name => page.locator('.barctx').getByRole('button', { name }), pick = name => page.locator('#sheetPanel').getByRole('radio', { name, exact: true }).click();
+    await btn('Meter').click(); await pick('2/2'); await pick('1');
+    expect(await mt()).toEqual([{ i: 0, m: '2/2', len: 2 }]);
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-len.png' });
+    await page.locator('#barLen').fill('1,5'); await page.locator('#barLen').press('Enter'); expect((await mt())[0].len).toBe(3);
+    await pick('Whole bar'); expect(await mt()).toEqual([{ i: 0, m: '2/2' }]);
+    await pick('1'); await inApp(page, 'closeSheet()'); await expect(btn('Meter: 2/2 · 1 of 2 beats')).toBeVisible();
+    // The signs alone are a key; major or minor can follow, and go again.
+    await btn('Key').click(); await pick('2♯'); expect((await mt())[0].k).toBe('2#');
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-key.png' });
+    await pick('B minor'); expect((await mt())[0].k).toBe('B minor'); await pick('3♭'); expect((await mt())[0].k).toBe('C minor');
+    await pick('Not sure'); expect((await mt())[0].k).toBe('3b'); await pick('No sharps or flats'); expect((await mt())[0].k).toBe('0'); await pick('2♭');
+    // Flats stand right under the sharps.
+    const x = await page.locator('.segctl.keys button').evaluateAll(l => l.map(b => Math.round(b.getBoundingClientRect().left))); expect(x.slice(1, 8)).toEqual(x.slice(8));
+    await inApp(page, 'closeSheet()'); await expect(btn('Key: 2♭')).toBeVisible();
+    // Only the picked bar is short, the next ones keep the meter; a split takes the length off.
+    expect(await inApp(page, `barLine(piece.score).map(b => b.len)`)).toEqual([2, 4, 4, 4]);
+    expect(await inApp(page, `(editBars(0, 0, { split: 0, x: .15 }), piece.score.systems[0][0].mt)`)).toEqual([{ i: 0, m: '2/2', k: '2b' }]);
+  });
   test('a section on a bar joins those of the text', async ({ page }) => {
     await start(page);
     const sys = [{ staves: [{ y: .1, h: .1, p: 'SATB' }], bars: [.1, .3, .5, .7, .9], mt: [{ i: 0, s: 'Verse 1' }, { i: 1, s: '#A' }, { i: 2, s: '#B' }] }];
@@ -982,8 +1005,16 @@ test.describe('the voice picker', () => {
     await expect(fills).toHaveCount(0); expect(await box()).not.toBe('0');
     await choose('Color all lyrics by voice'); await expect(fills).toHaveCount(4);   // the split line has two parts
     await choose('Staff highlights'); expect(await box()).toBe('0');
-    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-color.png' });
     await inApp(page, `setTab('systems')`); await expect(fills).toHaveCount(4); expect(await box()).toBe('0');
+    // All boxes of the lyrics can go too, except the picked one and those edited along with it; the choices about lyrics stand together.
+    const seen = () => page.locator('.lyline').evaluateAll(l => l.filter(e => getComputedStyle(e).opacity !== '0').length);
+    await page.locator('#stShowBtn').click(); const names = await page.getByRole('menuitemcheckbox').allTextContents(), at = names.indexOf('Lyrics boxes'); await inApp(page, 'closeToolMenu()');
+    expect(names.slice(at, at + 3)).toEqual(['Lyrics boxes', 'Lyrics labels', 'Color all lyrics by voice']);
+    expect(await seen()).toBe(3); await choose('Lyrics boxes'); expect(await seen()).toBe(0); await expect(page.locator('.lylbl:visible, .lyps:visible')).toHaveCount(0);
+    await inApp(page, `(setTab('lyrics'), pickSt({ n: 0, si: 0, k: '', j: 0 }), 1)`); expect(await seen()).toBe(await page.locator('.lyline:is(.sel, .with)').count());
+    if (process.env.SHOT) { await page.locator('#stShowBtn').click(); await page.screenshot({ path: process.env.SHOT + '-show.png' }); await inApp(page, 'closeToolMenu()'); }
+    await choose('Lyrics boxes'); expect(await seen()).toBe(3); await inApp(page, `(stSel = null, setTab('systems'), 1)`);
     await inApp(page, `setTab('page')`); await expect(fills).toHaveCount(0); expect(await box()).not.toBe('0');   // no Show button there
     await inApp(page, `setTab('lyrics')`); await choose('Color all lyrics by voice'); await choose('Staff highlights'); await expect(fills).toHaveCount(0); expect(await box()).not.toBe('0');
   });

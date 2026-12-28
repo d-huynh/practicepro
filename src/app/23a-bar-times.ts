@@ -1,7 +1,8 @@
 /* ---------- Bars: section, key, meter, tempo and estimated times ----------
-   sy.mt = [{ i, m, q, u, k, s }]: from bar i of the system on, the meter m ("3/4"), the tempo: q beats per minute, each u
-   quarter notes long (0.5 eighth, 1 quarter, 1.5 dotted quarter, 2 half), and the key k ("D minor"). Each holds until a
-   later bar has its own. s: a section or rehearsal letter starts at the bar ("Verse 2", "#B"), see barSections.
+   sy.mt = [{ i, m, q, u, k, s, len }]: from bar i of the system on, the meter m ("3/4"), the tempo: q beats per minute, each u
+   quarter notes long (0.5 eighth, 1 quarter, 1.5 dotted quarter, 2 half), and the key k ("D minor", or only its signs, "2#",
+   "3b", "0", when major or minor isn't known). Each holds until a later bar has its own. len: this bar alone is that many
+   quarter notes long, such as a pickup (Dan 2026-12-28). s: a section or rehearsal letter starts at the bar ("Verse 2", "#B"), see barSections.
 
    Bars tapped along with the music (piece.bars, 27a-record-bars.ts) are the firmest times; the others follow from them.
 
@@ -30,6 +31,7 @@ function sameSystems(sc: Score, n: number) {
   }
   return out;
 }
+const barFull = (m: string) => parseMeter(m)?.q || 4;   // in quarter notes
 // Every bar in reading order. at = where it starts, in quarter notes; len = its length; mq = ms per quarter note from the
 // tempo set for it (null = none). blk: bars whose count runs on; a system without bars, or a page without systems, starts a new one.
 function barLine(sc: Score | null | undefined): BarSpot[] {
@@ -49,18 +51,20 @@ function barLine(sc: Score | null | undefined): BarSpot[] {
         if (own?.q) { q = own.q; u = own.u || beatOf(m); }
         // Where the notes start: after the clef and key at the start of a system, else just after the barline.
         const w = b![i + 1] - b![i], x0 = b![i] + (i ? Math.min(0.025, w * 0.2) : Math.min(0.07, w * 0.4));
-        out.push({ n, si, i, num: nums.get(sy)[i], off: !!sy.nc?.includes(i), blk, x0, x1: b![i + 1], at: 0, len: parseMeter(m)?.q || 4, m, q, u, mq: q ? 60000 / (q * u) : null, key });
+        out.push({ n, si, i, num: nums.get(sy)[i], off: !!sy.nc?.includes(i), blk, x0, x1: b![i + 1], at: 0, len: own?.len || barFull(m), own: own?.len, m, q, u, mq: q ? 60000 / (q * u) : null, key });
       }
     });
   }
   // Bars that don't count: the rest of a split bar shares the length of the bar before it, a pickup is a part of a bar; by width.
-  const wide = (x: BarSpot) => x.x1 - x.x0, mid = out.map(wide).sort((a, b) => a - b)[out.length >> 1];
+  // A length set by hand stays; the other parts of a split bar share what it leaves.
+  const wide = (x: BarSpot) => x.x1 - x.x0, mid = out.map(wide).sort((a, b) => a - b)[out.length >> 1], pickup = (x: BarSpot) => Math.min(1, Math.max(0.1, wide(x) / mid));
   for (let k = 0; k < out.length; k++) {
     if (!out[k].off) {
       let e = k + 1; while (e < out.length && out[e].off && out[e].blk === out[k].blk) e++;
-      if (e > k + 1) { const part = out.slice(k, e), sum = part.reduce((s, x) => s + wide(x), 0), len = out[k].len; for (const x of part) x.len = len * wide(x) / sum; }
+      const part = out.slice(k, e), free = part.filter(x => !x.own), sum = free.reduce((s, x) => s + wide(x), 0), left = part.reduce((s, x) => s - (x.own || 0), barFull(out[k].m));
+      if (left > 0) { if (part.length > 1) for (const x of free) x.len = left * wide(x) / sum; } else for (const x of free) if (x.off) x.len *= pickup(x);
       k = e - 1;
-    } else out[k].len *= Math.min(1, Math.max(0.1, wide(out[k]) / mid));
+    } else if (!out[k].own) out[k].len *= pickup(out[k]);
   }
   let at = 0; for (const x of out) { x.at = at; at += x.len; }
   return out;
@@ -232,20 +236,24 @@ function tapBar(e: UiEvent) {
   }
   renderStaves();
 }
-const barSigns = (sy: StaffSystem, i: number) => { const o = sy.mt?.find(x => x.i === i); return !o ? '' : [o.s && labelDisp(o.s), o.k && '♪' + keyShort(keyLabel(o.k)), o.m, o.q && tempoText(o.q, o.u || 1)].filter(Boolean).join(' · '); };
+// A bar's own length in the beats of its meter: "1 of 2 beats"; '' = a whole bar.
+const barBeats = (m: string, len: number) => Math.round(len * (parseMeter(m)?.d || 4) / 4 * 100) / 100;
+const barLenText = (m: string, len: number | undefined) => !len || len === barFull(m) ? '' : tx('{n} of {all} beats', { n: barBeats(m, len), all: parseMeter(m)?.n || 4 });
+const barSigns = (sy: StaffSystem, i: number) => { const o = sy.mt?.find(x => x.i === i); return !o ? '' : [o.s && labelDisp(o.s), o.k && '♪' + keyShort(keyLabel(o.k)), o.m, o.len && barLenText(barLine(piece.score).find(x => x.i === i && piece.score!.systems![x.n][x.si] === sy)?.m || '', o.len), o.q && tempoText(o.q, o.u || 1)].filter(Boolean).join(' · '); };
 function renderBarCtx() {
   const x = pickedBar(); if (!x) { barPick = null; return renderBarless(); }
   const pg = scoreEl.querySelector(`.page[data-p="${x.n}"]`), sy = pickedSys()!; if (!pg) return;
   const A = sy.staves[0], B = sy.staves[sy.staves.length - 1], b = sy.bars!, top = staffLines(A, b[x.i])[0], bot = staffLines(B, b[x.i])[1];
   pg.append(h('div', { class: 'sybarpick', 'aria-hidden': 'true', style: `left:${b[x.i] * 100}%;width:${(b[x.i + 1] - b[x.i]) * 100}%;top:${top * 100}%;height:${(bot - top) * 100}%` }), ...barHandles(sy, x.i, top, bot));
   const btn = (label: string, fn: () => void, more = {}) => h('button', { type: 'button', class: 'btn', ...more, onclick: (e: UiEvent) => { e.stopPropagation(); fn(); } }, label);
+  const meter = [x.m, barLenText(x.m, x.own)].filter(Boolean).join(' · ');
   // Clear of the times under the system, and of the labels above it.
   const gap = barTimesOn() ? 26 : 6, up = (barLblUp(sy, b[x.i]) * pg.offsetHeight) + 24;
   placeStCtx(h('div', { class: 'stctx barctx', role: 'toolbar', 'aria-label': tx('Bar tools') },
     h('b', { class: 'barnum' }, x.off ? tx('Bar not counted') : tx('Bar {n}', { n: x.num })),
     btn(x.sec ? labelDisp(x.sec) : tx('Section'), () => barSheet('section'), { 'aria-label': tx('Section') + (x.sec ? ': ' + labelDisp(x.sec) : '') }),
     btn(x.key ? keyLabel(x.key) : tx('Key'), () => barSheet('key'), { 'aria-label': tx('Key') + (x.key ? ': ' + keyLabel(x.key) : '') }),
-    btn(x.m || tx('Meter'), () => barSheet(), { 'aria-label': tx('Meter') + (x.m ? ': ' + x.m : '') }),
+    btn(meter || tx('Meter'), () => barSheet(), { 'aria-label': tx('Meter') + (meter ? ': ' + meter : '') }),
     btn(x.q ? tempoText(x.q, x.u) : tx('Tempo'), () => barSheet(), { 'aria-label': tx('Tempo') + (x.q ? ': ' + tempoText(x.q, x.u) : '') }),
     btn(barTimeText(x) || tx('Start time'), () => barSheet('start'), { 'aria-label': tx('Start time') + (barTimeText(x) ? ': ' + barTimeText(x) : '') }),
     btn(tx('Split'), splitBar, { title: tx('Add a barline where you tapped the bar') }),
@@ -261,7 +269,7 @@ function renderBarless() {
   placeStCtx(h('div', { class: 'stctx barctx', role: 'toolbar', 'aria-label': tx('Bar tools') }, h('span', { class: 'small', style: 'align-self:center;padding:0 6px' }, tx('No bars found here.')),
     b(tx('Add bars by hand'), '', () => addBars(n, si)), b('✕', ' icon', () => { barless = null; renderStaves(); }, { 'aria-label': tx('Close') })), pg, n, sysTop(sy), sysBot(sy), 6, 6, (c.l + c.r) / 2);
 }
-// Changes the picked bar's own section, key, meter or tempo; undefined takes that part off again (one step for Undo).
+// Changes the picked bar's own section, key, meter, tempo or length; undefined takes that part off again (one step for Undo).
 function setBarMark(ch: Partial<BarMark>) {
   const x = pickedBar(); if (!x) return;
   const { n, i } = x;
@@ -271,7 +279,8 @@ function setBarMark(ch: Partial<BarMark>) {
     if (!o.q) { delete o.q; delete o.u; }
     if (!o.k) delete o.k;
     if (!o.s) delete o.s;
-    if (o.m || o.q || o.k || o.s) l.push(o);
+    if (!o.len) delete o.len;
+    if (o.m || o.q || o.k || o.s || o.len) l.push(o);
     if (l.length) sy.mt = l.sort((a, b) => a.i - b.i); else delete sy.mt;
   });
 }
@@ -285,8 +294,9 @@ function keepBarMarks(sy: StaffSystem, bars: number[] | undefined, mt: BarMark[]
 }
 
 /* ---------- Key and section of a bar (Dan 2026-12-24) ---------- */
-// Stored by its English name, shown in the reader's language.
-const keyLabel = (k: string) => keyName(KEY_TABLE.flat().find(x => x.en === k)?.name || k);
+// Stored by its English name, shown in the reader's language; one known only by its signs ("2#") shows those.
+const signsLabel = (n: number) => n ? Math.abs(n) + (n > 0 ? '♯' : '♭') : '♮', signsOf = (k: string) => k === '0' ? 0 : /^[1-7][#b]$/.test(k) ? keySigns(k) : null;
+const keyLabel = (k: string) => signsOf(k) != null ? signsLabel(signsOf(k)!) : keyName(KEY_TABLE.flat().find(x => x.en === k)?.name || k);
 // The bars marked as the start of a section, in reading order. Staves taken for systems of their own count as one.
 function barSections(sc: Score | null | undefined): BarSection[] {
   const out: BarSection[] = [];

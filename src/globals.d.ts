@@ -95,9 +95,9 @@ interface StaffSystem {
 }
 /** From bar i on: the meter, the tempo as q beats per minute of u quarter notes each, and the key k by its English name
     ("D minor"). s: a section starts at the bar, written as its label in the text ("Verse 2", "#B"). */
-interface BarMark { i: number; m?: string; q?: number; u?: number; k?: string; s?: string }
+interface BarMark { i: number; m?: string; q?: number; u?: number; k?: string; s?: string; len?: number }
 /** A bar in the count of the whole piece, for the estimated times (23a-bar-times). */
-interface BarSpot { n: number; si: number; i: number; num: number; off: boolean; blk: number; x0: number; x1: number; at: number; len: number; m: string; q: number; u: number; mq: number | null; key: string }
+interface BarSpot { n: number; si: number; i: number; num: number; off: boolean; blk: number; x0: number; x1: number; at: number; len: number; m: string; q: number; u: number; mq: number | null; key: string; own?: number }
 /** A bar where a section starts; si, i: the system on page n and its bar. */
 interface BarSection { n: number; si: number; i: number; s: string }
 /** tap: the time was tapped for this bar; pt: that, or a point's own time. */

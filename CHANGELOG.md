@@ -6,6 +6,9 @@ The newest changes are on top.
 
 **Added**
 
+- For editors: a pickup or another short bar can have its own length. Tap the bar on the **Bar** tab, then **Meter**, and pick how many beats it has, such as 1 beat in 2/2. The other bars keep the full meter, and the estimated bar times follow.
+- For editors: the key of a bar can be just its sharps or flats. Major or minor can stay on **Not sure**.
+- For editors: **Lyrics boxes** in the **Show** menu hides all the boxes around the lyrics.
 - For editors: **Detect** on the **Systems**, **Bars** and **Lyrics** tabs now asks for this page, from this page on or the unlocked pages, and says how many pages that is. While it works through several pages, a message shows how far it is.
 - For editors: **Detect** on the **Lyrics** tab finds only the lyrics boxes again. Staves and bars stay, and so does what you set by hand. Tick **Locked pages too** to include locked pages.
 - For editors: **Clear** (the trash button) on the same tabs takes away what was detected, for the same choice of pages, so you can draw it by hand. On **Systems** that is the systems with their bars and lyrics, on **Bars** the bars, on **Lyrics** the lyrics boxes. What you added by hand stays, except boxes drawn in a system that goes. Points and timings stay. One **Undo** brings it all back.
@@ -20,6 +23,7 @@ The newest changes are on top.
 
 **Changed**
 
+- For editors: when you pick a key, the flats stand right under the sharps. In the **Show** menu the choices about lyrics stand together.
 - For editors: **Detect** understands hymns with an echo better. Verses stay for everyone when tenor and bass have words of their own only for a few bars, and those words go to tenor and bass. In practice they light up there, and the verses everywhere else. The line about the authors under the last system is no longer read as lyrics.
 - For editors: **Detect** now ends the boxes around the lyrics at the barline after the last word. A new box you draw or tap does the same. Ends you set by hand stay. Detect a song again to get it, or turn **Snap** off to keep the boxes at the words.
 - For editors: **Align pages** is now called **Auto crop**. It first finds the systems on pages that have none, makes the staves the same size on every page, sets margins if there were none, and tells you what it did. The first page of music keeps its height, because of the title.
