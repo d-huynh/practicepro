@@ -53,6 +53,10 @@ The build also minifies `app.css`, `themes.css`, `format.js` and `cloud.js`. It 
 
 `npm install` once, then `npm run build`. It checks all types and components and builds the site into `_site/`. Built files are never committed: there is no `app.js` or `version.js` in this repository.
 
+## Tooltips
+
+Every button in a toolbar or menu says what it does while a mouse or a pen is held over it. Give each new button a short `title` (translated, see Languages): what it does, not its name again. An icon button without a `title` shows its `aria-label`. `src/app/26b-tooltips.ts` does the rest, for all buttons, also those added later.
+
 ## Preview version (`/next/`, switched off)
 
 A second copy of the app, for trying risky changes with songs of its own. To publish it, set `PREVIEW: 'on'` at the top of `.github/workflows/pages.yml`; `'off'` takes it down again. While it is off, a preview installed on a phone still opens, with its songs, but gets no updates.

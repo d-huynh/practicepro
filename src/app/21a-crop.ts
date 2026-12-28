@@ -130,6 +130,7 @@ const cropPage = () => mgDrag?.n ?? cropAt ?? pageInView()?.n ?? 0;
 function syncCropPage() {
   if (mode !== 'crop') return; const n = cropPage() + 1, m = pageNums().length, at = tx('Page {n} of {m}', { n, m });
   const [all, from, one] = $('#crScope').children; all.textContent = tx('All pages'); from.textContent = tx('From page {n} on', { n }); one.textContent = tx('Only page {n}', { n });
+  all.title = tx('Changes count for every page'); from.title = tx('Changes count for page {n} and all after it', { n }); one.title = tx('Changes count for page {n} only', { n });
   setTool($('#crPageBtn'), m < 2 ? tx('Page {n}', { n }) : narrow.matches ? n + '/' + m : at, 'page', at);
 }
 for (const k of ['scroll', 'wheel', 'touchmove', 'pointerdown']) main.addEventListener(k, () => { if (mode !== 'crop' || mgDrag) return; if (k !== 'scroll') cropAt = null; syncCropPage(); }, { passive: true });

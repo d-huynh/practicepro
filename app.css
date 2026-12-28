@@ -887,6 +887,9 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .pw-lines .gapl { height: .5em; }
 .linkbtn { border: 0; background: none; color: var(--accent); font-weight: 700; padding: 4px 0; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
 /* --dock-h: height of the player bar, 0 while it is hidden (app.js), so messages sit above the playback controls. */
+/* Tooltips for mouse and pen (src/app/26b-tooltips.ts). */
+#tip { position: fixed; inset: auto; margin: 0; border: 0; width: max-content; max-width: min(280px, calc(100vw - 12px)); padding: 5px 9px; border-radius: 8px; background: var(--ink); color: var(--bg); font: 500 .8rem/1.35 var(--f-ui); box-shadow: 0 2px 8px rgba(0,0,0,.25); pointer-events: none; z-index: 100; }
+#tip:not(.show) { display: none; }
 #toast { position: fixed; left: 50%; width: max-content; bottom: max(24px + env(safe-area-inset-bottom, 0px), var(--dock-h, 0px) + 10px); transform: translateX(-50%); background: var(--hl); color: var(--hl-ink); border: 1px solid color-mix(in srgb, var(--hl) 78%, var(--hl-ink)); box-shadow: 0 4px 16px rgba(0,0,0,.25); padding: 10px 14px; border-radius: 10px; font-size: .92rem; max-width: min(92vw, 460px); z-index: 30; opacity: 0; pointer-events: none; transition: opacity .2s; text-align: center; }
 #toast.show { opacity: 1; }
 .sheet:not([hidden]) ~ #toast { bottom: auto; top: calc(16px + env(safe-area-inset-top, 0px)); }

@@ -7,6 +7,7 @@ The newest changes are on top.
 **Added**
 
 - For editors: **Margins** are now part of **Crop**. Choose **Crop** or **Margins** to pick which frame has the handles; the other one stays visible as a faint line. Crop hides what is outside. Margins only say how far the score scrolls and what fills the width. Both work for all pages, from a page on, or for one page, and both can be undone. Margins you already have stay.
+- Hold a mouse or a pen over a button to see what it does. This works in all toolbars and menus.
 - For editors: in the crop **Preview** you can still drag the edges, and thin dashed lines show how the pages line up.
 - For editors: **Realign** appears in **Crop** when a page is out of line. It lines the page up again and keeps your crop.
 
