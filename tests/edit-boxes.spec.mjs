@@ -107,6 +107,41 @@ test.describe('text boxes by hand', () => {
 });
 
 // A staff the detection can't find (one of its lines is missing) between two others: its notes are not words.
+test.describe('verses under each other', () => {
+  // Four verses between the staves (the third a little narrower), and words of one staff above them.
+  const V = `{ 0: [{ staves: [{ c: 'tr', p: 'SA', y: .3, h: .05 }, { c: 'ba', p: 'TB', y: .46, h: .05 }], bars: [.1, .3, .5, .7, .9],
+    ly: [{ y: .27, h: .014, x0: .1, x1: .9 }, ...[0, 1, 2, 3].map(i => ({ y: r3(.365 + i * .018), h: .014, x0: i === 2 ? .15 : .1, x1: .8 }))] }] }`;
+  const verses = page => inApp(page, `piece.score.systems[0][0].ly.slice(1).map(l => ({ a: l.x0, b: l.x1, sp: (l.sp || []).map(s => s.x), ps: [l.ps, ...(l.sp || []).map(s => s.ps)] }))`);
+  const other = page => inApp(page, `piece.score.systems[0][0].ly[0]`), width = page => page.evaluate(() => document.querySelector('.page').offsetWidth);
+  const open = async page => { await edit(page, 'lyrics'); await inApp(page, `(ls.set('lySnap', true), piece.score.systems = ${V}, renderStaves(), 1)`); await page.mouse.click(...await spot(page, .4, .39)); };
+  const pull = async (page, sel, dx) => { const b = await boxOf(page, sel); await drag(page, b.x + b.width / 2, b.y + b.height / 2, dx * await width(page)); };
+  const which = page => page.locator('.stctx .btn', { hasText: '▾' });
+
+  test('an end moves and snaps in all of them, or only in the picked ones; one undo', { tag: '@key' }, async ({ page }) => {
+    await open(page); await expect(which(page)).toHaveText('All 4 lines ▾'); await expect(page.locator('.lyline.with')).toHaveCount(3);
+    const was = await verses(page), top = await other(page);
+    await pull(page, '.lygrip.side.r', -.095); expect((await verses(page)).map(l => l.b)).toEqual([.7, .7, .7, .7]);   // on the barline
+    expect((await verses(page)).map(l => l.a)).toEqual([.1, .1, .15, .1]); expect(await other(page)).toEqual(top);
+    await page.locator('#ptUndoBtn').click(); expect(await verses(page)).toEqual(was);
+    // Without the fourth.
+    await page.mouse.click(...await spot(page, .4, .39)); await which(page).click(); await page.locator('#toolMenu .pl-mi', { hasText: 'Line 4' }).click(); await page.keyboard.press('Escape');
+    await expect(which(page)).toHaveText('3 of 4 lines ▾'); await expect(page.locator('.lyline.with')).toHaveCount(2);
+    await pull(page, '.lygrip.side.l', .195); expect((await verses(page)).map(l => l.a)).toEqual([.3, .3, .3, .1]);
+    await which(page).click(); await page.locator('#toolMenu .pl-mi', { hasText: 'Only this line' }).click(); await expect(page.locator('.lyline.with')).toHaveCount(0);
+    await pull(page, '.lygrip.side.r', -.095); expect((await verses(page)).map(l => l.b)).toEqual([.8, .7, .8, .8]);
+    await which(page).click(); await page.locator('#toolMenu .pl-mi', { hasText: 'All 4 lines' }).click(); await expect(page.locator('.lyline.with')).toHaveCount(3);
+  });
+  test('split at the same place, with the same voices; the split moves and goes in all of them', { tag: '@key' }, async ({ page }) => {
+    await open(page); await btn(page, /^Split$/).click();
+    let v = await verses(page); const x = v[0].sp[0]; expect(x).toBeCloseTo(.4, 1); expect(v.map(l => l.sp)).toEqual([[x], [x], [x], [x]]); expect((await other(page)).sp).toBeUndefined();
+    await expect(page.locator('.lysecname')).toContainText('4 lines');
+    await page.locator('.stctx .btn', { hasText: /^T\+B$/ }).click(); v = await verses(page); expect(v.map(l => l.ps[1])).toEqual(['TB', 'TB', 'TB', 'TB']);
+    await page.mouse.click(...await spot(page, .25, .39)); await pull(page, '.lysplit', .095); v = await verses(page); expect(v.map(l => l.sp)).toEqual([[.5], [.5], [.5], [.5]]);
+    await page.locator('#ptUndoBtn').click(); expect((await verses(page)).map(l => l.sp)).toEqual([[x], [x], [x], [x]]);
+    await page.mouse.click(...await spot(page, .25, .39)); await btn(page, 'Remove split').click(); expect((await verses(page)).map(l => l.sp)).toEqual([[], [], [], []]);
+  });
+});
+
 test('the notes of a missed staff are not read as words', async ({ page }) => {
   const out = ['0 g 0 G 0.7 w'], line = (a, b, c, d) => out.push(`${a} ${b} m ${c} ${d} l S`);
   for (const top of [700, 520]) for (let i = 0; i < 5; i++) line(60, top - i * 6, 550, top - i * 6);

@@ -572,7 +572,7 @@ function renderStaves() {
   const nums = barNums(sc);
   for (const [key, list] of Object.entries(sc!.systems || {})) {
     const n = +key, pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!pg) continue;
-    const c = cropOf(sc, n);
+    const c = cropOf(sc, n), mates = stSel?.n === n ? lyMatesOfSel().map(o => o.l) : [];
     list.forEach((sy, si) => {
       const st = sy.staves;
       st.forEach((s, k) => {
@@ -594,7 +594,7 @@ function renderStaves() {
         // Unpicked lines are thin frames only (tap one to pick it); the picked one gets its label and its handles,
         // which sit outside the box (top and bottom, apart sideways) so they don't crowd the lines next to it.
         // Each section shows who sings it (chips at its left end); the picked line's chips open its parts.
-        pg.append(h('div', { class: 'lyline' + (k === '' ? ' all' : '') + (sel ? ' sel' : '') + (secs.some(x => !x.ps) ? ' noparts' : ''), ...a, 'aria-label': sel ? null : lbl + ' · ' + secs.map(secPN).join(' | '), style: lyBox(l, pg, x0, x1) },
+        pg.append(h('div', { class: 'lyline' + (k === '' ? ' all' : '') + (sel ? ' sel' : mates.includes(l) ? ' with' : '') + (secs.some(x => !x.ps) ? ' noparts' : ''), ...a, 'aria-label': sel ? null : lbl + ' · ' + secs.map(secPN).join(' | '), style: lyBox(l, pg, x0, x1) },
           ...secs.filter(x => normParts(x.ps)).map(x => h('div', { class: 'lyfill', 'aria-hidden': 'true', style: `left:${at(x.a)};width:${((x.b - x.a) / w * 100).toFixed(2)}%;background:${lyStripes(x.ps)}` })),
           ...secs.filter(x => !sel || x.i).map(x => h('button', { class: 'lyps' + (x.auto ? ' auto' : '') + (x.ps ? '' : ' none') + (x.ps && x.ps !== 'SATB' ? ' p' + x.ps : ''), type: 'button', ...a, 'data-sec': x.i, 'aria-label': tx('Sung by {parts}. Tap to change.', { parts: secPN(x) }), style: sel ? `left:${at(x.a)}` : x.i || x0 < c.l + 0.06 ? `left:calc(${at(x.a)} + 3px)` : 'right:calc(100% + 3px)' }, secPN(x) + (l.v?.length && !x.i ? ' · ' + tx('V{n}', { n: l.v.join(',') }) : ''))),
           ...secs.slice(1).map(x => sel ? h('button', { type: 'button', class: 'lysplit', ...a, 'data-sp': x.i - 1, style: `left:${at(x.a)}`, 'aria-label': tx('Where the parts change: drag sideways') }) : h('span', { class: 'lydiv', style: `left:${at(x.a)}` })),
@@ -670,7 +670,8 @@ function renderStCtx() {
   const { n, si, k, j } = stSel, pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!pg) return;
   // On a tilted scan: clear of the leaning box where the tool bar is (a staff: along all of it).
   const c = cropOf(piece.score, n), lean = j == null ? [c.l, c.r].map(x => lyRise(el, x)) : [lyRise(el, stSel.tx ?? c.l)];
-  const top = el.y + Math.min(...lean), bot = el.y + el.h + Math.max(...lean), up = j == null ? 8 : pg.querySelector('.lylbl.far') ? 54 : 32, down = j == null ? 8 : 20;   // clear of a text line's handles and label
+  // The lines that change with a picked one stay in sight too.
+  const stack = [el, ...lyMatesOfSel().map(o => o.l)], top = Math.min(...stack.map(l => l.y)) + Math.min(...lean), bot = Math.max(...stack.map(l => l.y + l.h)) + Math.max(...lean), up = j == null ? 8 : pg.querySelector('.lylbl.far') ? 54 : 32, down = j == null ? 8 : 20;   // clear of a text line's handles and label
   const b = (label: string, fn: any, cls?: string, title?: string) => h('button', { type: 'button', class: 'btn' + (cls ? ' ' + cls : ''), ...(title && { title }), onclick: (e: UiEvent) => { e.stopPropagation(); fn(e.currentTarget); } }, label);
   if (lyBar && lyBar.l !== el) lyBar = null;
   const splits = j == null ? [] : lySecs(piece.score!.systems![n][si], k, el, c).slice(1);
@@ -685,9 +686,10 @@ function renderStCtx() {
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Previous line of text'), title: tx('Previous line of text'), disabled: !lyStep(-1, true), onclick: (e: UiEvent) => { e.stopPropagation(); lyStep(-1); } }, '‹'),
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Next line of text'), title: tx('Next line of text'), disabled: !lyStep(1, true), onclick: (e: UiEvent) => { e.stopPropagation(); lyStep(1); } }, '›'),
     b(tx('Sung by: {parts}', { parts: lySecs(piece.score!.systems![n][si], k, el, c).map(secPN).join(' | ') }), () => partsBar(n, si, k, j)),
-    b(tx('Split'), () => splitHere(n, si, k, j)),
+    lyStack(n, si, k, j).rows.length > 1 ? b(stackLabel(n, si, k, j) + ' ▾', (t: HTMLButtonElement) => stackMenu(t, n, si, k, j), '', tx('Choose which lines change together')) : null,
+    b(tx('Split'), () => splitHere(n, si, k, j), '', tx('Cut the line in two where you tapped, for example when the voices change')),
     // Of several splits, the one nearest to where the box was tapped.
-    splits.length ? b(tx('Remove split'), () => lyUnsplit(n, si, k, j, splits.reduce((m, x) => Math.abs(x.a - (stSel.tx ?? 0)) < Math.abs(m.a - (stSel.tx ?? 0)) ? x : m).i)) : null,
+    splits.length ? b(tx('Remove split'), () => lyUnsplit(n, si, k, j, splits.reduce((m, x) => Math.abs(x.a - (stSel.tx ?? 0)) < Math.abs(m.a - (stSel.tx ?? 0)) ? x : m).i, true), '', tx('Take the nearest split out again')) : null,
     b(tx('Add a line below'), () => addLineBelow(n, si, k, j)),
     b(tx('Remove'), () => { stSel = null; editStaff(n, si, (st: Staff[], s2: any) => { const own = k === '' ? s2 : st[k]; if (!own?.ly) return; own.ly.splice(j, 1); if (!own.ly.length) delete own.ly; }); }, 'danger')
   ];
@@ -812,27 +814,32 @@ function lyStep(d: number, test?: boolean) {
 // The new line takes the parts, splits and width of the one above (the next verse of the same words, usually).
 const addLineBelow = (n: number, si: number, k: LineOwner, j: number) => { addBelow(n, si, k, j); suggestWords(); };
 const addBelow = (n: number, si: number, k: LineOwner, j: number) => editStaff(n, si, (st: Staff[], s2: any) => { const list = k === '' ? s2.ly : st[k]?.ly, l = list?.[j]; if (!l) return; list.splice(j + 1, 0, { y: r3(Math.min(0.995 - l.h, l.y + l.h + 0.002)), h: l.h, hand: 1, ...(l.sk && { sk: l.sk }), ...(l.ps != null && { ps: l.ps }), ...(l.vs && { vs: [...l.vs] }), ...(l.sp && { sp: l.sp.map((x: any) => ({ ...x })) }), ...(l.x0 != null && { x0: l.x0 }), ...(l.x1 != null && { x1: l.x1 }) }); stSel = { n, si, k, j: j + 1 }; });
-// Split a line where the parts change; the new section starts with the same parts. Returns which one it is (0 = not split).
-function lySplit(n: number, si: number, k: LineOwner, j: number) {
+// Split a line where the parts change; the new section starts with the same parts. all: the lines that go along too (23h). Returns which one it is (0 = not split).
+function lySplit(n: number, si: number, k: LineOwner, j: number, all = false) {
   const c = cropOf(piece.score, n), sy = piece.score!.systems?.[n]?.[si], [, l] = lyLine(n, si, k, j); if (!sy || !l) return 0;
   const secs = lySecs(sy, k, l, c), tx0 = stSel?.tx, at = tx0 != null && secs.find(x => tx0 > x.a + 0.02 && tx0 < x.b - 0.02);
   // Where the box was tapped (Dan 2026-12-21), else the middle of its widest section.
   const w = at || secs.reduce((m, x) => x.b - x.a > m.b - m.a ? x : m, secs[0]);
   if (w.b - w.a < 0.04) { toast(tx('This box is too narrow to split.')); return 0; }
   const nw = { x: at ? r3(tx0) : r3((w.a + w.b) / 2), ps: w.ps, ...(w.vs && { vs: [...w.vs] }) };
-  editStaff(n, si, () => { l.sp = [...(l.sp || []), nw].sort((a, b) => a.x - b.x); });
-  toast(tx('Line split. Pick who sings the right part; drag the handle to where the parts change.'), 4500);
+  const mates = all ? lyMates(n, si, k, j) : []; let more = 0;
+  editStaff(n, si, () => { more = splitMates(sy, mates, nw.x, c); l.sp = [...(l.sp || []), nw].sort((a, b) => a.x - b.x); });
+  toast(more ? txn('{n} lines split. Pick who sings the right part; drag the handle to where the parts change.', more + 1) : tx('Line split. Pick who sings the right part; drag the handle to where the parts change.'), 4500);
   return l.sp!.indexOf(nw) + 1;
 }
 // Split in the tool bar: the voices of the right part open at once (Dan 2026-12-23), since a split means they change.
-function splitHere(n: number, si: number, k: LineOwner, j: number) { const sec = lySplit(n, si, k, j); if (sec) partsBar(n, si, k, j, sec); }
+function splitHere(n: number, si: number, k: LineOwner, j: number) { const sec = lySplit(n, si, k, j, true); if (sec) partsBar(n, si, k, j, sec); }
 // Takes split i (1 = the first) out again; the words right of it go back to the part before it.
-function lyUnsplit(n: number, si: number, k: LineOwner, j: number, i: number) {
-  editStaff(n, si, () => { const l = lyLine(n, si, k, j)[1]; if (!l?.sp) return; l.sp.splice(i - 1, 1); if (!l.sp.length) delete l.sp; });
+function lyUnsplit(n: number, si: number, k: LineOwner, j: number, i: number, all = false) {
+  const mates = all ? lyMates(n, si, k, j) : [];
+  editStaff(n, si, () => {
+    const l = lyLine(n, si, k, j)[1], x = l?.sp?.[i - 1]?.x; if (!l || x == null) return;
+    for (const o of [l, ...mates.map(m => m.l)]) { const at = splitAt(o, x); if (at < 0) continue; o.sp!.splice(at, 1); if (!o.sp!.length) delete o.sp; }
+  });
 }
-// Who sings a section of a line: its part codes, or null = automatic (only the first section).
-function setLyParts(n: number, si: number, k: LineOwner, j: number, sec: number, v: string | string[] | null) {
-  const codes = v == null ? null : [...v];
+// Who sings a section of a line: its part codes, or null = automatic (only the first section). all: also in the lines split with it.
+function setLyParts(n: number, si: number, k: LineOwner, j: number, sec: number, v: string | string[] | null, all = false) {
+  const codes = v == null ? null : [...v], mine = lyLine(n, si, k, j)[1], mates = all && mine ? splitLike(mine, lyMates(n, si, k, j)) : [];
   let msg = '';
   editStaff(n, si, (st: Staff[], sy: StaffSystem) => {
     const [, l] = lyLine(n, si, k, j); if (!l) return;
@@ -841,6 +848,11 @@ function setLyParts(n: number, si: number, k: LineOwner, j: number, sec: number,
     else if (l.sp?.[sec - 1]) setLineCodes(l.sp[sec - 1], codes || []);
     // Half of a voice takes nothing away: the other half may still sing the other line.
     const took = was != null && l.ps && !l.vs ? lyTakeVoices(sy, l, was, l.ps, c) : '';
+    for (const o of mates) {
+      const to = sec ? o.l.sp![sec - 1] : o.l;
+      if (codes) setLineCodes(to, codes); else if (!sec) { delete o.l.ps; delete o.l.vs; }
+      lyBandFit(sy, o.k, o.l);
+    }
     msg = [lyBandFit(sy, k, l), took].filter(Boolean).join(' ');
   });
   if (msg) toast(msg, 4000);
@@ -1005,6 +1017,7 @@ scoreEl.addEventListener('pointerdown', (e: UiEvent) => {
   const pg = b.closest<HTMLElement>('.page'), c = cropOf(piece.score, n), sug = b.classList.contains('side') && lySug?.l === l && lySug.w ? lySug : null, [a, z] = sug ? [sug.a, sug.b] : lySpan(l, c);
   lyHx = { sug, sy: piece.score!.systems![n][si], b, box: b.closest<HTMLElement>('.lyline'), pg, n, si, k, j, c, a, z, x0: e.clientX, id: e.pointerId, moved: false,
     what: b.classList.contains('l') ? 'l' : b.classList.contains('r') ? 'r' : +(b as HTMLElement).dataset.sp!, sp: (l.sp || []).map((x) => ({ ...x })) };
+  lyHx.mates = dragMates(lyHx, l);
   e.preventDefault(); e.stopPropagation();
   try { b.setPointerCapture(e.pointerId); } catch {}
 }, true);
@@ -1020,7 +1033,7 @@ scoreEl.addEventListener('pointermove', (e: UiEvent) => {
   else { const i = d.what, lo = i ? d.sp[i - 1].x : d.a, hi = d.sp[i + 1]?.x ?? d.z; d.sp[i].x = r3(Math.min(hi - 0.02, Math.max(lo + 0.02, x))); }
   if (typeof d.what === 'number') d.b.style.left = ((d.sp[d.what].x - d.a) / (d.z - d.a) * 100) + '%';
   else { d.box.style.left = d.a * 100 + '%'; d.box.style.right = (1 - d.z) * 100 + '%'; }
-  d.box.classList.add('dragging');
+  moveMates(d); d.box.classList.add('dragging');
 }, true);
 const lyHxDrop = (e: UiEvent) => {
   const d = lyHx; if (!d || e.pointerId !== d.id) return;
@@ -1030,10 +1043,10 @@ const lyHxDrop = (e: UiEvent) => {
   editStaff(d.n, d.si, () => {
     const [, l] = lyLine(d.n, d.si, d.k, d.j); if (!l) return;
     if (d.sug) { l.w = d.sug.w; delete l.ext; if (l.x0 != null) l.x0 = d.sug.a; if (l.x1 != null) l.x1 = d.sug.b; }
-    // Only the dragged end is set. Back at a margin = no limit on that side (kept as the margin when the box would
-    // otherwise hug the detected words).
-    if (d.what === 'l') { if (Math.abs(d.a - d.c.l) < 0.006 && !l.w?.length) delete l.x0; else l.x0 = r3(Math.abs(d.a - d.c.l) < 0.006 ? d.c.l : d.a); }
-    if (d.what === 'r') { if (Math.abs(d.z - d.c.r) < 0.006 && !l.w?.length) delete l.x1; else l.x1 = r3(Math.abs(d.z - d.c.r) < 0.006 ? d.c.r : d.z); }
+    // Only the dragged end is set, here and in the lines that go along.
+    if (d.what === 'l') setLyEnd(l, 'l', d.a, d.c);
+    if (d.what === 'r') setLyEnd(l, 'r', d.z, d.c);
+    dropMates(d);
     if (d.sp.length) l.sp = d.sp.sort((p: any, q: any) => p.x - q.x); else delete l.sp;
   });
 };
@@ -1323,26 +1336,27 @@ function usedMixes() {
 function partsBarItems(sy: StaffSystem, el: any, c: Crop) {
   const { n, si, k, j } = stSel, secs = lySecs(sy, k, el, c), S = secs[Math.min(lyBar.sec, secs.length - 1)], cur = S.auto ? null : S.ps || '';
   const now = S.ps || '', half = lineCodes(S).some(v => v.length > 1), everyone = now === 'SATB' && !half, pick: VoicePick = { value: everyone && !lyBar.more ? [] : [...lineCodes(S)], all: tx('All'), mixes: usedMixes(), onChange: () => {} }; pick.more = lyBar.more ?? (!everyone && needsMore(pick));
+  const along = splitLike(el, lyMates(n, si, k, j)).length;   // split together: they get the voices too
   // Dan: once a voice is picked, everything open for the box closes (the box is let go too).
   const close = () => { lyBar = null; stSel = null; };
   const tg = (label: string, on: boolean, fn: () => void, aria?: string) => h('button', { type: 'button', class: 'btn tog', 'aria-pressed': String(!!on), ...(aria && { 'aria-label': aria, title: aria }), onclick: (e: UiEvent) => { e.stopPropagation(); fn(); } }, label);
-  const set = (v: string[], done: boolean) => { if (done) close(); setLyParts(n, si, k, j, S.i, v.length ? v : done ? 'SATB' : ''); }, all = voiceChoices(pick, set);
+  const set = (v: string[], done: boolean) => { if (done) close(); setLyParts(n, si, k, j, S.i, v.length ? v : done ? 'SATB' : '', true); }, all = voiceChoices(pick, set);
   // S1, S2, A1 … in one tap (Dan 2026-12-26); third voices, mezzo and baritone are in the line's settings.
   const halves = [...'SATB'].flatMap(b => divChoices(pick, b, v => set(v, !pick.more)).filter(x => /[12]$/.test(x.k)).map(x => tg(b + x.label, x.on, x.pick, x.name))); const bar = (row2: boolean) => all.filter(x => !!x.row2 === row2).map(x => tg(x.label, x.k ? x.on && (x.k.length > 1 || pick.value.includes(x.k)) : everyone && !pick.more, x.pick, x.name));
   // Rows, so nothing has to be scrolled into view (Dan 2026-12-23): All and single voices on top, then their halves, combinations below.
   const row = (...l: any[]) => h('div', { class: 'lyrow' }, ...l.filter(Boolean));
   return [row(
-    secs.length > 1 ? h('span', { class: 'small muted lysecname', style: 'align-self:center;padding:0 4px' }, S.i ? tx('After split {n}', { n: S.i }) : tx('Start')) : null,
+    secs.length > 1 ? h('span', { class: 'small muted lysecname', style: 'align-self:center;padding:0 4px' }, (S.i ? tx('After split {n}', { n: S.i }) : tx('Start')) + (along ? ' · ' + txn('{n} lines', along + 1) : '')) : null,
     // The voices singing it now (Automatic ones too) are pressed.
     ...bar(false),
     tg('+', pick.more!, () => { lyBar.more = !pick.more; renderStaves(); }, tx('Pick several voices')),
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Done'), title: tx('Done'), onclick: (e: UiEvent) => { e.stopPropagation(); close(); renderStaves(); } }, '✓')),
   row(...halves),
   row(
-    S.i === 0 ? tg(tx('Auto'), cur == null, () => { close(); setLyParts(n, si, k, j, 0, null); }, k === '' ? tx('Automatic: {parts}', { parts: autoPN(sy, k, el) }) : tx('Like its staff: {parts}', { parts: autoPN(sy, k, el) })) : null,
+    S.i === 0 ? tg(tx('Auto'), cur == null, () => { close(); setLyParts(n, si, k, j, 0, null, true); }, k === '' ? tx('Automatic: {parts}', { parts: autoPN(sy, k, el) }) : tx('Like its staff: {parts}', { parts: autoPN(sy, k, el) })) : null,
     ...bar(true),
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('All settings of this line'), title: tx('All settings of this line'), onclick: (e: UiEvent) => { e.stopPropagation(); close(); lyricLineSheet(n, si, k, j, S.i); } }, '⋯'),
-    S.i ? h('button', { type: 'button', class: 'btn', onclick: (e: UiEvent) => { e.stopPropagation(); lyBar = null; lyUnsplit(n, si, k, j, S.i); } }, tx('Remove split')) : null)];
+    S.i ? h('button', { type: 'button', class: 'btn', onclick: (e: UiEvent) => { e.stopPropagation(); lyBar = null; lyUnsplit(n, si, k, j, S.i, true); } }, tx('Remove split')) : null)];
 }
 function toolOutside(e: UiEvent) { if (!e.target.closest<HTMLElement>('#toolMenu') && !(toolMenu as any).btn?.contains(e.target)) closeToolMenu(); }
 function toolEsc(e: UiEvent) { if (e.key === 'Escape') closeToolMenu(); }

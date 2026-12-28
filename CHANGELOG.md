@@ -7,6 +7,7 @@ The newest changes are on top.
 **Added**
 
 - For editors: put staves together as one system when a bad scan made **Detect** find them one by one. Tap a staff on the **Systems** tab, then **Group**. The staves take their clefs and voices from the first system with as many staves, and the lyrics between them are found as well. You can do it for all places like it at once, and detecting again keeps it.
+- For editors: verses under each other can be adjusted together. Pick a line of text on the **Lyrics** tab: dragging or snapping an end, **Split** and moving a split now work on all the verses there. **All 4 lines ▾** narrows it to the lines you pick, or to one. Voices picked after a split count for all lines split together.
 - For editors: the list of unusual systems on the **Systems** tab now also shows staves whose clef can't be made out, for example because it was cut off. Detect a song again to get it.
 - For editors: **Margins** are now part of **Crop**. Choose **Crop** or **Margins** to pick which frame has the handles; the other one stays visible as a faint line. **Align** lets you move the lines that align a page, also on pages where no staves were found. Crop hides what is outside. Margins only say how far the score scrolls and what fills the width. Both work for all pages, from a page on, or for one page, and both can be undone. Margins you already have stay.
 - Hold a mouse or a pen over a button to see what it does. This works in all toolbars and menus.
