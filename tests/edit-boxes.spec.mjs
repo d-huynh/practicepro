@@ -142,6 +142,25 @@ test.describe('verses under each other', () => {
   });
 });
 
+test('a box of words ends at the barline after its last word, by itself', { tag: '@key' }, async ({ page }) => {
+  await edit(page, 'lyrics');
+  const ends = (lines, snap = true) => inApp(page, `(ls.set('lySnap', ${snap}), (() => {
+    const sy = { staves: [{ c: 'tr', p: 'SA', y: .3, h: .05 }], bars: [.1, .3, .5, .7, .9], ly: ${JSON.stringify(lines)} };
+    barEnds(sy, 0); const c = cropOf(piece.score, 0); return sy.ly.map(l => r3(lySpan(l, c)[1])); })())`);
+  const at = (y, w, more) => ({ y, h: .012, w, ...more });
+  // In the middle of a bar; hanging over the barline a little; a held note up to it; past the last bar; set by hand; "Fit to the words".
+  expect(await ends([at(.36, [[.12, .2], [.52, .58]]), at(.38, [[.45, .504]]), at(.4, [[.32, .4]], { ext: [.32, .698] }), at(.42, [[.85, .95]]), at(.44, [[.12, .2]], { x1: .22 }), at(.46, [[.12, .2]], { be: 0 })]))
+    .toEqual([.7, .5, .7, .958, .22, .208]);
+  // Up to the next box in the same row, not into it.
+  expect(await ends([at(.36, [[.12, .2]]), at(.36, [[.28, .4]])])).toEqual([.27, .5]);
+  expect(await ends([at(.36, [[.12, .2]])], false)).toEqual([.208]);
+  // Detect does it, and detecting again keeps an end set by hand.
+  await inApp(page, `(ls.set('lySnap', true), piece.score.systems = {}, 1)`); await inApp(page, `detectStaves([0])`);
+  const off = () => inApp(page, `piece.score.systems[0].flatMap(sy => lyAll(sy).filter(o => o.l.w && o.l.x1 == null && !sy.bars.some(b => Math.abs(b - lySpan(o.l, cropOf(piece.score, 0))[1]) < .001))).length`);
+  expect(await inApp(page, `piece.score.systems[0].flatMap(lyAll).length`)).toBeGreaterThan(3); expect(await off()).toBe(0);
+  await inApp(page, `(lyAll(piece.score.systems[0][0])[0].l.x1 = .6, detectStaves([0]))`); expect(await inApp(page, `lyAll(piece.score.systems[0][0])[0].l.x1`)).toBe(.6);
+});
+
 test('the notes of a missed staff are not read as words', async ({ page }) => {
   const out = ['0 g 0 G 0.7 w'], line = (a, b, c, d) => out.push(`${a} ${b} m ${c} ${d} l S`);
   for (const top of [700, 520]) for (let i = 0; i < 5; i++) line(60, top - i * 6, 550, top - i * 6);

@@ -9,7 +9,7 @@
   const get = (): any => lyLine(n, si, k, j)[1];
   const read = () => {
     const sy = piece.score!.systems![n][si], line = get(), c = cropOf(piece.score, n), secs = lySecs(sy, k, line, c), [p0, p1] = lySpan(line, c);
-    return { sy, line, c, secs, auto: autoPN(sy, k, line), whole: p0 <= c.l + 0.006 && p1 >= c.r - 0.006, fits: line.w?.length && (line.x0 != null || line.x1 != null),
+    return { sy, line, c, secs, auto: autoPN(sy, k, line), whole: p0 <= c.l + 0.006 && p1 >= c.r - 0.006, fits: line.w?.length && (line.x0 != null || line.x1 != null || line.be),
       vs: [...(line.v || [])] as number[], own: !!line.own, nV: Math.max(4, verses()?.vi?.count || 0, ...(line.v || [])) };
   };
   // The line can go away under the sheet (Undo): then the last state stays until the sheet closes.
@@ -47,7 +47,7 @@
 <div class="field"><span class="lbl2">{tx('Width')}</span>
   <div class="row">
     {#if !m.whole}<button class="btn" type="button" onclick={() => width(l => { if (l.w?.length) { l.x0 = m.c.l; l.x1 = m.c.r; } else { delete l.x0; delete l.x1; } })}>{tx('Whole width')}</button>{/if}
-    {#if m.fits}<button class="btn" type="button" onclick={() => width(l => { delete l.x0; delete l.x1; })}>{tx('Fit to the words')}</button>{/if}</div>
+    {#if m.fits}<button class="btn" type="button" onclick={() => width(l => { delete l.x0; delete l.x1; l.be = 0; })}>{tx('Fit to the words')}</button>{/if}</div>
   <span class="muted small">{tx('Drag the handles at the ends of the line to limit it to part of the width, e.g. words that only some voices sing later in the system.')}</span></div>
 <div class="field"><span class="lbl2">{tx('Words for')}</span>
   <Segment class="wrap" label={tx('Words for')} items={[['' as LineOwner, tx('Whole system')], ...m.sy.staves.map((s: Staff, i: number): [LineOwner, string] => [i, tx('Staff {n}', { n: i + 1 }) + ' · ' + (s.p ? staffVoices(s) : kindName(staffKind(s)))])]} value={k} onpick={move} />

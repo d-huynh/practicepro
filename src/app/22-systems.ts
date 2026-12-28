@@ -298,12 +298,12 @@ function autoCodes(sy: StaffSystem, k: LineOwner, ps: Parts) { const l = k === '
 // Their name on the page: S+A, S1, All.
 const secPN = (s: { ps?: Parts; vs?: string[] }) => { const l = lineCodes(s); return l.some(c => c.length > 1) ? l.map(partShort).join('+') : lyPN(s.ps || ''); };
 const autoPN = (sy: StaffSystem, k: LineOwner, l: WordLine) => { const ps = autoParts(sy, k, l); return secPN({ ps, vs: autoCodes(sy, k, ps) }); };
-// The box's ends: set by hand (x0 / x1), else hugging the detected words (Dan 2026-12-21: handles close to the
+// The box's ends: set by hand (x0 / x1), else on the right the end of the last word's bar (l.be, 23i), else hugging the detected words (Dan 2026-12-21: handles close to the
 // actual text), else the margins. lyReach: how far a point may sit and still use the line: only ends set by hand
 // limit it (a melisma often runs past the last syllable).
 const LY_PAD = 0.008;
 // A held note's line after the last word, or before the first (held from the system above), is part of the box (l.ext).
-const lySpan = (l: any, c: Crop) => [l.x0 ?? (l.w?.length ? Math.max(c.l, Math.min(l.w[0][0], l.ext?.[0] ?? 1) - LY_PAD) : c.l), l.x1 ?? (l.w?.length ? Math.min(c.r, Math.max(l.w[l.w.length - 1][1], l.ext?.[1] ?? 0) + LY_PAD) : c.r)];
+const lySpan = (l: any, c: Crop) => [l.x0 ?? (l.w?.length ? Math.max(c.l, Math.min(l.w[0][0], l.ext?.[0] ?? 1) - LY_PAD) : c.l), l.x1 ?? (l.w?.length ? Math.min(c.r, l.be || Math.max(l.w[l.w.length - 1][1], l.ext?.[1] ?? 0) + LY_PAD) : c.r)];
 const lyReach = (l: WordLine, c: Crop) => [l.x0 ?? c.l, l.x1 ?? c.r];
 // The line's sections, left to right: { i, a, b, ps, vs, auto } (i 0 = from the start of the box; i ≥ 1 = l.sp[i - 1]).
 function lySecs(sy: StaffSystem, k: any, l: WordLine, c: Crop) {
@@ -339,7 +339,7 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
   };
   // Box o is over at x: its words have ended and box q, further right in the same row, has begun.
   const over = (o: any, q: any, x: number) => {
-    const a = lySpan(q.l, c)[0], [oa, ob] = lySpan(o.l, c);
+    const a = lySpan(q.l, c)[0], [oa, ob] = lyWordSpan(o.l, c);
     return a > oa && a >= ob - 0.01 && x >= a - 0.02 && Math.abs(lyMid(o.l) + lyRise(o.l, a) - lyMid(q.l) - lyRise(q.l, a)) < Math.min(o.l.h, q.l.h) / 2;
   };
   // The lines sung at page x: those whose box reaches it (a little slack: points sit just before the note).
@@ -362,7 +362,7 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
     mine = mine.filter(o => !mine.some(q => q !== o && over(o, q, x)));
     // Two voices on one staff with words of their own only here and there ("dat dat" above the alto's words): where the
     // singer's own have none, the staff's other words are for both.
-    const on = (o: any) => { const [a, b] = lySpan(o.l, c); return x >= a - 0.02 && x <= b + 0.01; };
+    const on = (o: any) => { const [a, b] = lyWordSpan(o.l, c); return x >= a - 0.02 && x <= b + 0.01; };
     if (!mix && part.length === 1 && mine.length && !mine.some(on)) {
       const both = here.filter(o => { if (o.l.ps != null || o.l.sp || !on(o) || !splitPart(sy, o.l)) return false; const k = lyStaffOf(sy, o); return ownP(sy.staves[k]).includes(part); });
       if (both.length) mine = both;
@@ -733,17 +733,18 @@ async function suggestWords() {
   let w = null; try { w = await boxWords(sel.n, l); } catch {}
   if (lySug?.l !== l) return;
   if (!w?.length || stSelEl() !== l) { lySug = null; return; }
-  const [ra, rb] = lyReach(l, cropOf(piece.score, sel.n));
-  // An end that sits on a barline was put there: it stays.
-  const bars = lySnapOn() && piece.score!.systems?.[sel.n]?.[sel.si]?.bars || [], on = (x: number | undefined) => x != null && bars.some(v => Math.abs(v - x) < 0.0015);
-  lySug = { l, w, a: on(l.x0) ? l.x0 : r3(Math.max(ra, w[0][0] - LY_PAD)), b: on(l.x1) ? l.x1 : r3(Math.min(rb, w[w.length - 1][1] + LY_PAD)) };
+  const c = cropOf(piece.score, sel.n), sy = piece.score!.systems?.[sel.n]?.[sel.si], [ra, rb] = lyReach(l, c);
+  // An end that sits on a barline was put there: it stays. The right one goes to the end of the last word's bar, unless the box was
+  // drawn shorter than the words.
+  const bars = lySnapOn() && sy?.bars || [], on = (x: number | undefined) => x != null && bars.some(v => Math.abs(v - x) < 0.0015);
+  lySug = { l, w, a: on(l.x0) ? l.x0 : r3(Math.max(ra, w[0][0] - LY_PAD)), b: on(l.x1) ? l.x1 : (sy && w.at(-1)![1] < rb - 0.004 ? barEnd(sy, l, c, w, undefined) : null) ?? r3(Math.min(rb, w[w.length - 1][1] + LY_PAD)) };
   renderStaves();
   toast(tx('Dashed: where the words seem to start and end. Used when you let go of the box; drag an end to set it yourself.'), 4500);
 }
 function applySug(sg: any) {
   if (!sg.w) return false;
   for (const [key, list] of Object.entries(piece.score!.systems || {})) for (const [si, sy] of list.entries()) if (lyAll(sy).some(o => o.l === sg.l)) {
-    editStaff(+key, si, () => { const l = sg.l; l.w = sg.w; delete l.ext; if (l.x0 != null) l.x0 = sg.a; if (l.x1 != null) l.x1 = sg.b; });
+    editStaff(+key, si, () => { const l = sg.l; l.w = sg.w; delete l.ext; if (l.x0 != null) l.x0 = sg.a; if (l.x1 != null) l.x1 = sg.b; else if (l.be !== 0) l.be = barEnd(sy, l, cropOf(piece.score, +key)); if (l.be == null) delete l.be; barEnds(sy, +key, true); });
     return true;
   }
   return false;
@@ -865,10 +866,10 @@ function lyTakeVoices(sy: StaffSystem, l: WordLine, was: any[], now: string, c: 
   const add = [...now].filter(v => !was.includes(v)); if (!add.length || now === 'SATB') return '';
   const all: any = lyAll(sy), gapOf = (x: WordLine) => lyGap(sy, x), group = (x: WordLine) => all.filter((o: any) => gapOf(o.l) === gapOf(x)).map((o: any) => o.l);
   const verses = (x: WordLine) => x.v?.length ? x.v : [group(x).indexOf(x) + 1];
-  const [a, b] = lySpan(l, c), mine = verses(l), out = [];
+  const [a, b] = lyWordSpan(l, c), mine = verses(l), out = [];
   for (const o of all) {
     const x = o.l; if (x === l || x.sp || gapOf(x) === gapOf(l)) continue;
-    const [p, q] = lySpan(x, c); if (q <= a || p >= b) continue;
+    const [p, q] = lyWordSpan(x, c); if (q <= a || p >= b) continue;
     if (group(x).length > 1 && !verses(x).some((v: any) => mine.includes(v))) continue;
     const cur = lyBase(sy, o.k, x); if (!cur || !add.some(v => cur.includes(v))) continue;
     const left = normParts([...cur].filter(v => !add.includes(v)).join('')); if (!left) continue;
@@ -1094,7 +1095,7 @@ const stDrop = (e: UiEvent) => {
         const list = d.k === '' ? sy.ly : st[d.k]?.ly; if (!list?.[d.j]) return;
         const nl = { ...list[d.j], y: d.s.y, h: d.s.h };
         if (d.dx) { nl.x0 = r3(d.span[0] + d.dx); nl.x1 = r3(d.span[1] + d.dx); if (nl.sp) nl.sp = nl.sp.map(s => ({ ...s, x: r3(s.x + d.dx) })); }
-        if (Math.abs(d.dx) > 0.01 || Math.abs(d.s.y + d.s.h / 2 - d.s0.y - d.s0.h / 2) > d.s0.h * 0.4) { delete nl.w; delete nl.ext; }   // moved to other words
+        if (Math.abs(d.dx) > 0.01 || Math.abs(d.s.y + d.s.h / 2 - d.s0.y - d.s0.h / 2) > d.s0.h * 0.4) { delete nl.w; delete nl.ext; delete nl.be; }   // moved to other words
         list[d.j] = nl; list.sort((a, b) => a.y - b.y); stSel = { n: d.n, si: d.si, k: d.k, j: list.indexOf(nl) };
       });
       suggestWords();
@@ -1187,12 +1188,12 @@ function addTappedLine(n: number, x: number, y: number) {
   const sc = piece.score, sy = systemAt(sc, n, y, x), c = cropOf(sc, n);
   if (!sy) return addDrawnLine(n, y, 0.012, [c.l, c.r]);   // says that there are no staves
   const at = (o: { l: WordLine }) => o.l.y + lyRise(o.l, x), all = lyAll(sy);
-  const hit = all.find(o => { const [a, b] = lySpan(o.l, c); return y >= at(o) && y <= at(o) + o.l.h && x >= a && x <= b; });
+  const hit = all.find(o => { const [a, b] = lyWordSpan(o.l, c); return y >= at(o) && y <= at(o) + o.l.h && x >= a && x <= b; });
   if (hit) { stDraw = false; stSel = { n, si: pageSystems(sc, n).indexOf(sy), k: hit.k, j: hit.j, tx: r3(x) }; return renderStaves(); }
   const usual = [[sy], pageSystems(sc, n), Object.values(sc!.systems || {}).flat()].map(l => l.flatMap(s => lyAll(s)).map(o => o.l.h).sort((a, b) => a - b)).find(l => l.length);
   const [t, b] = staffLines(sy.staves[0]), hh = usual ? usual[usual.length >> 1] : r3(Math.max(0.008, (b - t) * 0.55));
   let l = c.l, r = c.r;
-  for (const o of all) { if (Math.abs(at(o) + o.l.h / 2 - y) > hh * 0.7) continue; const [p, q] = lySpan(o.l, c); if (q <= x) l = Math.max(l, q + 0.004); if (p >= x) r = Math.min(r, p - 0.004); }
+  for (const o of all) { if (Math.abs(at(o) + o.l.h / 2 - y) > hh * 0.7) continue; const [p, q] = lyWordSpan(o.l, c); if (q <= x) l = Math.max(l, q + 0.004); if (p >= x) r = Math.min(r, p - 0.004); }
   addDrawnLine(n, r3(Math.min(0.995 - hh, Math.max(0, y - hh / 2))), hh, [l, r], x);
 }
 scoreEl.addEventListener('pointerup', lyDrawDrop); scoreEl.addEventListener('pointercancel', lyDrawDrop);
@@ -1210,7 +1211,7 @@ function addDrawnLine(n: number, y: number, hh: number, xs: number[], at = (xs[0
   const c = cropOf(piece.score, n), line: any = { y, h: hh, hand: 1, ...(xs && xs[0] > c.l + 0.006 && { x0: xs[0] }), ...(xs && xs[1] < c.r - 0.006 && { x1: xs[1] }) };
   if (tilt) line.sk = tilt;
   const to = k < 0 ? '' : k;
-  editStaff(n, si, (list: any[], sy: StaffSystem) => { const s = to === '' ? sy : list[k]; s.ly = [...(s.ly || []), line].sort((a, b) => a.y - b.y); stSel = { n, si, k: to, j: s.ly.indexOf(line) }; });
+  editStaff(n, si, (list: any[], sy: StaffSystem) => { const s = to === '' ? sy : list[k]; s.ly = [...(s.ly || []), line].sort((a, b) => a.y - b.y); stSel = { n, si, k: to, j: s.ly.indexOf(line) }; barEnds(sy, n, true); });
   suggestWords();
   toast(to === '' ? tx('Line of text added for the whole system. Tap it again to set who sings it.') : tx('Line of text added to staff {n}. Tap it again to set who sings it and whose words they are.', { n: k + 1 }), 4000);
 }

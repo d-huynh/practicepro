@@ -60,7 +60,8 @@ test('Detect takes the staves, bars and words from the PDF\'s own data', async (
 });
 for (const outlines of [false, true]) test(`the last staff holds its words, and boxes reach along the lines of held notes (${outlines ? 'from the picture' : 'from the PDF'})`, async ({ page }) => {
   await open(page, pdf({ both: true, held: true, outlines, copyright: false })); await inApp(page, 'detectStaves([0])');
-  const r = await inApp(page, `piece.score.systems[0].map(sy => ({ shared: (sy.ly || []).length, staves: sy.staves.map(s => ({ end: s.y + s.h, ly: (s.ly || []).map(l => ({ end: l.y + l.h, box: lySpan(l, cropOf(piece.score, 0)) })) })) }))`);
+  const r = await inApp(page, `piece.score.systems[0].map(sy => ({ shared: (sy.ly || []).length, staves: sy.staves.map(s => ({ end: s.y + s.h, ly: (s.ly || []).map(l => ({ end: l.y + l.h, box: lyWordSpan(l, cropOf(piece.score, 0)), bar: sy.bars.includes(lySpan(l, cropOf(piece.score, 0))[1]) })) })) }))`);
+  expect(r.flatMap(sy => sy.staves.flatMap(s => s.ly.map(l => l.bar)))).toEqual([true, true, true, true]);   // the box itself: to the barline
   for (const sy of r) {
     expect(sy.shared).toBe(0); expect(sy.staves.map(s => s.ly.length)).toEqual([1, 1]);
     const bass = sy.staves[1]; expect(bass.end).toBeGreaterThanOrEqual(bass.ly[0].end); expect(Math.abs(bass.ly[0].box[1] - 400 / 612)).toBeLessThan(0.015);

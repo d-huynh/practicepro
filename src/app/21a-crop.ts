@@ -311,7 +311,7 @@ function turnSystem(sy: StaffSystem, d: number, a: number) {
   if (sy.be) sy.be = { add: sy.be.add.map(fx), del: sy.be.del.map(fx) };
   for (const { l } of lyAll(sy)) {
     const f = along(lyMid(l), l.sk);
-    if (l.w) l.w = l.w.map(p => p.map(f)); if (l.ext) l.ext = l.ext.map(f); if (l.x0 != null) l.x0 = f(l.x0); if (l.x1 != null) l.x1 = f(l.x1);
+    if (l.w) l.w = l.w.map(p => p.map(f)); if (l.ext) l.ext = l.ext.map(f); if (l.x0 != null) l.x0 = f(l.x0); if (l.x1 != null) l.x1 = f(l.x1); if (l.be) l.be = f(l.be);
     if (l.sp) l.sp = l.sp.map(s => ({ ...s, x: f(s.x) })); box(l);
   }
   const by = sy.staves.map(box);

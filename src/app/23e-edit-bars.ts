@@ -40,7 +40,7 @@ function editBars(n: number, si: number, e: BarEdit) {
       if ('split' in e) { b.splice(e.split + 1, 0, r3(e.x)); markBarEdit(sy, [r3(e.x)], []); }
       else if ('join' in e) { const [x] = b.splice(e.join, 1); markBarEdit(sy, [], [x]); }
       else { const x = b[e.move]; b[e.move] = r3(x + dx); markBarEdit(sy, [b[e.move]], [x]); }
-      sy.bars = b;
+      sy.bars = b; barEnds(sy, n, true);
       if (sy.nc) {
         const off = new Set(sy.nc), nc = b.slice(1).map((_, i) => i).filter(i => {
           if ('split' in e) return off.has(i > e.split ? i - 1 : i);

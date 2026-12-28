@@ -98,6 +98,7 @@ async function groupStaves(groups: StaffGroup[]) {
   editSystems((all: Systems) => {
     for (const { g, sy } of made) all[g.n] = [...all[g.n].filter(x => !g.list.includes(x)), sy];
     for (const n of pages) dropInStaff(all[n]);
+    for (const { g, sy } of made) barEnds(sy, g.n);
     stSel = null;
   });
   toast(txn('{n} systems put together. Undo takes it back.', made.length), 4500);

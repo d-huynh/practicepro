@@ -58,6 +58,8 @@ interface WordLine {
   ext?: number[];
   /** Ends set by hand; absent = around the words. */
   x0?: number; x1?: number;
+  /** The right end Detect found: the end of the bar of the last word (23i); 0 = at the words, by hand. */
+  be?: number;
   /** Who sings it; absent = by its place. sp: from x on, other voices. */
   ps?: Parts; sp?: { x: number; ps?: Parts; vs?: string[] }[];
   /** The part codes (S1, A2 …), when ps, which has their letters, can't say it all; see lineCodes. */
