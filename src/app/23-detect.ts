@@ -667,11 +667,13 @@ function lowerWords(sys: any, H: number, W: number): { staves: any[]; ly?: any[]
   const Z = out[out.length - 1];
   // Under a piano whose singers have their words under their own staves, nothing is sung: notes and accents read as words.
   const below = L.lyrBelow && !(Z.c === 'pf' && out.some(s => s.ly)) ? L.lyr.map(lyOut) : [];
-  if (below.length && Z.c !== 'pf' && (out.length === 1 || out.some(s => s.ly))) {
+  // Words of the lower staff alone here and there leave the verses between the staves to everyone.
+  const echo = below.length > 0 && out.length === 2 && Z.c !== 'pf' && out[0].ly?.length > 1 && isEcho(below, out[0].ly[0]);
+  if (below.length && Z.c !== 'pf' && !echo && (out.length === 1 || out.some(s => s.ly))) {
     const last = below[below.length - 1]; Z.ly = below; Z.h = r3(Math.min(1, Math.max(Z.y + Z.h, last.y + last.h + 0.002)) - Z.y);
     return { staves: out };
   }
-  if (below.length) { const top = r3(below[0].y - 0.002); if (Z.y + Z.h > top && top > Z.y + 0.01) Z.h = r3(top - Z.y); return { staves: out, ly: below }; }
+  if (below.length && !echo) { const top = r3(below[0].y - 0.002); if (Z.y + Z.h > top && top > Z.y + 0.01) Z.h = r3(top - Z.y); return { staves: out, ly: below }; }
   // Words in one gap only (a hymn: verses between the treble and bass staff) are everyone's too.
   const withLy = out.filter(s => s.ly);
   if (withLy.length === 1 && out.length === 2) {
@@ -680,6 +682,7 @@ function lowerWords(sys: any, H: number, W: number): { staves: any[]; ly?: any[]
     const top = r3(ly[0].y - 0.002), bot = r3(ly[ly.length - 1].y + ly[ly.length - 1].h + 0.002);
     if (A.y + A.h > top && top > A.y + 0.01) A.h = r3(top - A.y);
     if (B && B.y < bot && bot < B.y + B.h - 0.01) { const e = B.y + B.h; if (B.l) B.l = [r3(B.l[0] + B.y - bot), B.l[1]]; B.y = bot; B.h = r3(e - bot); }
+    if (echo) { const l = below[below.length - 1]; B.ly = below; B.h = r3(Math.min(1, Math.max(B.y + B.h, l.y + l.h + 0.002)) - B.y); }
     return { staves: out, ly };
   }
   return { staves: out };

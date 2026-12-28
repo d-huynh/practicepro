@@ -275,17 +275,26 @@ function splitPart(sy: StaffSystem, l: WordLine) {
   const k = lyStaffOf(sy, me), s = sy.staves[k], p = normParts(ownP(s)); if (p.length !== 2) return null;
   const side = (x: any) => lyMid(x) < staffMid(s, x.sk?.[0]) ? 0 : 1;
   const sides = new Set(all.filter(o => !o.l.own && lyStaffOf(sy, o) === k).map(o => side(o.l)));
+  // Never at the same time (an echo above the staff, then more words below it): for both voices.
+  if (sides.size === 2 && !all.some(o => o.l !== l && !o.l.own && lyStaffOf(sy, o) === k && side(o.l) !== side(l) && beside(o.l, l))) return null;
   return sides.size === 2 ? p[side(l)] : null;
 }
 // Words above their own staff's lines leave the line beside them in the gap to everyone, unless both are sung at once.
 const beside = (x: WordLine, l: WordLine) => { const a = (o: WordLine) => o.x0 ?? o.w?.[0]?.[0] ?? 0, b = (o: WordLine) => o.x1 ?? o.w?.at(-1)?.[1] ?? 1; return a(x) < b(l) && a(l) < b(x); };
+// Verses between two staves stay everyone's when the lower staff has words of its own only for a part of the way: an echo ("and heaven
+// and nature sing"), a bass that goes on alone (Dan 2026-12-28, Joy to the World). How much of line l those words (own) cover.
+const isEcho = (own: WordLine[], l: WordLine) => {
+  const s = (o: WordLine) => [o.w?.[0]?.[0] ?? o.x0 ?? 0, o.w?.at(-1)?.[1] ?? o.x1 ?? 1], [a, b] = s(l);
+  return own.length > 0 && own.reduce((n, o) => { const [p, q] = s(o); return n + Math.max(0, Math.min(b, q) - Math.max(a, p)); }, 0) < (b - a) * 0.6;
+};
 function autoParts(sy: StaffSystem, k: LineOwner, l: WordLine) {
   const one = splitPart(sy, l); if (one) return one;
   if (k !== '') return ownP(sy.staves[k]) || sysParts(sy);
   const all = sysParts(sy); if (!l || sy.staves.filter((s: Staff) => ownP(s)).length < 2) return all;
-  const gaps = [...new Set([...(sy.ly || []).map(x => lyGap(sy, x)), ...sy.staves.flatMap((s: Staff, i) => s.ly?.some(x => lyMid(x) > staffMid(s) || beside(x, l)) ? [i] : [])])].sort((a, b) => a - b);
+  const at = lyGap(sy, l), verses = sy.ly!.filter(x => lyGap(sy, x) === at).length > 1, echo = (s: Staff, i: number) => verses && i === at + 1 && isEcho(s.ly || [], l);
+  const gaps = [...new Set([...(sy.ly || []).map(x => lyGap(sy, x)), ...sy.staves.flatMap((s: Staff, i) => !echo(s, i) && s.ly?.some(x => lyMid(x) > staffMid(s) || beside(x, l)) ? [i] : [])])].sort((a, b) => a - b);
   if (gaps.length < 2) return all;
-  const g = Math.max(0, lyGap(sy, l)), prev = gaps.filter(x => x < g).pop() ?? -1;
+  const g = Math.max(0, at), prev = gaps.filter(x => x < g).pop() ?? -1;
   return normParts(sy.staves.slice(prev + 1, g + 1).map((s: Staff) => ownP(s)).join('')) || all;
 }
 const lyBase = (sy: StaffSystem, k: LineOwner, l: any) => l.ps != null ? l.ps : autoParts(sy, k, l);
@@ -350,6 +359,9 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
     if (mix) mine = here;   // every part's words
     else if (part) {
       mine = here.filter(o => { const s = secAt(o, x, slack); return overlaps(s.ps, part) && !otherHalf(s); });
+      // Words for everyone and words of the singer's own staff: its own where it has some, else everyone's.
+      const auto = (o: any) => o.l.ps == null && !o.l.sp, common = mine.filter(o => o.k === '' && auto(o)), own = mine.filter(o => o.k !== '' && auto(o));
+      if (common.length && own.length) { const on = own.filter(o => { const [a, b] = lyWordSpan(o.l, c); return x >= a - 0.02 && x <= b + 0.01; }), off = on.length ? common : own; mine = mine.filter(o => !off.includes(o) && (!own.includes(o) || on.includes(o))); }
       // Old layouts: words detected under one staff only were everyone's.
       if (!mine.length && all.every(o => o.l.ps == null && !o.l.sp) && new Set(all.map(o => o.k)).size === 1) mine = here;
       // Of divisi staves and words, the singer's.
@@ -385,7 +397,7 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
   const now = linesAt(x0), out = now.map(o => band(o, x0, false));
   if (!who && ls.get('lyrSystem')) {
     // Where the upper voice's own words sit in the middle of the words it shares, the shared ones count by any of their words.
-    const shared = (o: any) => o.l.ps == null && !o.l.sp && !!splitPart(sy, o.l) && (o.l.w || []).some(([p, q]: number[]) => linesAt((p + q) / 2, 0).includes(o));
+    const shared = (o: any) => o.l.ps == null && !o.l.sp && (o.k === '' || !!splitPart(sy, o.l)) && (o.l.w || []).some(([p, q]: number[]) => linesAt((p + q) / 2, 0).includes(o));
     for (const o of all) {
       const cur = now.includes(o) ? secAt(o, x0, 0.02) : null; if (cur && !sings(cur)) continue;   // lit as a whole already
       for (const s of lySecs(sy, o.k, o.l, c)) {

@@ -12,7 +12,7 @@ interface VPage { W: number; H: number; hs: VLine[]; vs: VLine[]; boxes: (VBox &
 const MUSIC_FONT = /bravura|leland(?![ -]?text)|maestro|opus(?![ -]?text)|petrucci|emmentaler|feta|gonville|sonata|engraver|finale|november|petaluma|sebastian|leipzig|inkpen|helsinki|reprise|norfolk|jazzperc|broadway|music|score|kousaku|chaconne|figurato/i;
 const isPua = (s: string) => { const c = s.codePointAt(0) || 0; return c >= 0xe000 && c <= 0xf8ff; };
 
-const LEGAL = /©|\(c\)|copyright|rights reserved|\bInc\b|\b(19|20)\d\d\b/i;
+const LEGAL = /©|\(c\)|copyright|rights reserved|\bInc\b|\b(1[5-9]|20)\d\d\b/i;
 
 // Everything drawn on a page, in pixels of the page at 1600 wide: follows the PDF's drawing commands as pdf.js lists them.
 async function readVectors(page: any, turn = 0): Promise<VPage> {
@@ -271,10 +271,19 @@ function vectorLyrics(systems: any[][], words: VWord[], p: VPage, level: VLine[]
   for (const rs of rows) for (const r of rs) { const m = new Map<string, number>(); for (const w of r) if (letters(w.s) && !chord.test(w.s)) m.set(key(w), (m.get(key(w)) || 0) + 1); for (const [k, n] of m) if (n >= 3) count.set(k, (count.get(k) || 0) + n); }
   const main = [...count].sort((a, b) => b[1] - a[1])[0]; if (!main) return;
   const size = +main[0].split('|')[1], isLy = (w: VWord) => key(w) === main[0];
+  // Under verses that start together, one more row that starts much later, its syllables under none of theirs: the lower staff's own
+  // words, an echo ("and heaven and nature sing"), though the rows are equally far apart.
+  const late = (ly: VWord[][]) => {
+    const own = ly.map(r => r.filter(w => letters(w.s) && isLy(w))), last = own.at(-1)!, up = own.slice(0, -1); if (up.length < 2 || last.length < 3) return false;
+    const from = (r: VWord[]) => Math.min(...r.map(w => w.l)), a = up.map(from), all = up.flat(), W = Math.max(...all.map(w => w.r)) - Math.min(...a);
+    const mid = (w: VWord) => (w.l + w.r) / 2, under = last.filter(w => all.some(o => Math.abs(mid(o) - mid(w)) < size * 0.35 || Math.abs(o.l - w.l) < size * 0.25));
+    return Math.max(...a) - Math.min(...a) < size * 2 && from(last) - Math.max(...a) > W * 0.2 && under.length <= last.length * 0.75;
+  };
   // Of the rows above staff B (down to it), the lowest ones that are B's own; A: the staff above them, if any.
   const upper = (rs: VWord[][], A: any, B: any, only: boolean) => {
     const ly = rs.filter(r => r.some(w => letters(w.s) && !chord.test(w.s) && isLy(w)));
     if (!ly.length || ly.some(r => r.some(w => /^\d{1,2}[.)]$/.test(w.s)))) return [];   // printed verse numbers
+    if (late(ly) && B.t - ly.at(-1)![0].y < B.sp * 8) return ly.slice(-1);
     const y = (r: VWord[]) => r[0].y, wide = ly.map((r, i) => i > 0 && y(r) - y(ly[i - 1]) > size * 1.7);
     // Rows all equally far apart are verses in a loose layout, not words of another voice.
     if (ly.length > 2 && wide.filter(Boolean).length > 1) { const d = ly.slice(1).map((r, i) => y(r) - y(ly[i])); if (Math.max(...d) - Math.min(...d) < size * 0.3) return []; }
@@ -305,7 +314,7 @@ function vectorLyrics(systems: any[][], words: VWord[], p: VPage, level: VLine[]
       const other = !own.length && real.length >= 5 && Math.abs(real[0].size - size) <= size * 0.2 && Math.max(...real.map(w => w.r)) - Math.min(...real.map(w => w.l)) > p.W * 0.35;
       if (!own.length && !other) continue;
       const main1 = (other ? r.filter(w => Math.abs(w.size - real[0].size) < 1) : r.filter(w => Math.abs(w.size - size) <= size * 0.06)).filter(w => !OCTAVE.test(w.s)).sort((a, b) => a.l - b.l), lsize = other ? real[0].size : size, t = lineTop(main1, lsize), b = lineEnd(main1, lsize);
-      if (g.below && t - end > sp * 6) break;   // what follows further down (copyright, page number) is not sung
+      if (g.below && t - end > (out.length ? Math.min(sp * 6, lsize * 1.3) : sp * 6)) break;   // what follows further down (copyright, page number) is not sung
       end = b;
       const w = main1.filter(o => /[\p{L}\p{N}]/u.test(o.s));
       const ext = w.length ? heldLines(w[0].l, w[w.length - 1].r, [

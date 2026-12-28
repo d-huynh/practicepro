@@ -4,11 +4,11 @@ import { test, expect, start, inApp } from './helpers.mjs';
 
 const BARS = [[60, 180, 300, 420, 550], [60, 200, 310, 430, 550]], WORDS = ['Sing', 'a', 'new', 'song', 'to', 'day', 'my', 'friends'];
 // boxes: the lines are thin filled boxes instead of strokes, as some programs draw them. outlines: the words are shapes, not text.
-function pdf({ boxes = false, outlines = false, copyright = true, both = false, held = false } = {}) {
+function pdf({ boxes = false, outlines = false, copyright = true, both = false, held = false, echo = false } = {}) {
   const out = ['0 g 0 G 0.7 w'], line = (x0, y0, x1, y1) => out.push(boxes ? `${x0 - (x0 === x1 ? 0.35 : 0)} ${y0 - (y0 === y1 ? 0.35 : 0)} ${x1 - x0 || 0.7} ${y1 - y0 || 0.7} re f` : `${x0} ${y0} m ${x1} ${y1} l S`);
   const text = (x, y, size, s) => outlines ? [...s].forEach((c, i) => out.push(`${x + i * size * 0.5} ${y} ${size * 0.4} ${size * 0.5} re ${x + i * size * 0.5 + 1} ${y + 1} ${size * 0.4 - 2} ${size * 0.5 - 2} re f*`)) : out.push(`BT /F1 ${size} Tf ${x} ${y} Td (${s}) Tj ET`);
   BARS.forEach((bars, k) => {
-    const top = 700 - k * 220, low = top - 90;
+    const top = 700 - k * 220, low = top - (echo ? 110 : 90);
     for (const y of [top, low]) for (let i = 0; i < 5; i++) line(60, y - i * 6, 550, y - i * 6);
     line(60, low - 24, 60, top);
     for (const x of bars.slice(1)) for (const y of [top, low]) line(x, y - 24, x, y);
@@ -16,11 +16,14 @@ function pdf({ boxes = false, outlines = false, copyright = true, both = false, 
     out.push(`${bars[1] + 40} ${top - 27} 7 5 re f`); line(bars[1] + 47, top - 24, bars[1] + 47, top);
     WORDS.forEach((w, i) => text(85 + i * 57 + (held && k && !i ? 30 : 0), top - 48, 11, w));
     if (both) WORDS.slice(0, 4).forEach((w, i) => text(85 + i * 57, low - 48, 11, w));
+    // Two more verses, and words of the lower staff alone: above it in the first system, below it in the second.
+    if (echo) { for (const y of [60, 72]) WORDS.forEach((w, i) => text(85 + i * 57, top - y, 11, w)); WORDS.slice(0, 4).forEach((w, i) => text((k ? 85 : 339) + i * 50, k ? low - 48 : top - 84, 11, w)); }
     // held notes: a line after the last word, and one before the first, held from the system above
     if (held) { line(85 + 3 * 57 + 28, low - 49, 400, low - 49); if (k) line(84, top - 49, 100, top - 49); }
     out.push(`BT /F2 11 Tf 100 ${top + 12} Td (mf) Tj ET`);
   });
   if (copyright && !outlines) text(150, 330, 11, 'Copyright 2026 by the makers of this test');
+  if (echo) text(60, 288, 11, 'Words: a maker of tests, 1719; Tune: another one, 1848');
   const body = out.join('\n'), objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>', `<< /Length ${body.length} >>\nstream\n${body}\nendstream`,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Times-BoldItalic >>'];
@@ -57,6 +60,16 @@ test('Detect takes the staves, bars and words from the PDF\'s own data', async (
   // Again, only the bars, and one system: the same
   await inApp(page, 'detectStaves([0], true)'); await inApp(page, 'detectBars([0])'); await inApp(page, 'redetectSystem(0, 1)');
   expect(await sys()).toEqual(r);
+});
+test('an echo of the lower staff is its own, the verses stay everyone\'s, and the line about the authors is not sung', { tag: '@key' }, async ({ page }) => {
+  await open(page, pdf({ echo: true, copyright: false })); await inApp(page, 'detectStaves([0])');
+  const r = await inApp(page, `piece.score.systems[0].map(sy => lyAll(sy).map(o => [o.k, secPN({ ps: lyBase(sy, o.k, o.l) }), o.l.w.length]))`), all = Array(3).fill(['', 'All', WORDS.length]);
+  expect(r).toEqual([[...all, [1, 'T+B', 4]], [...all, [1, 'T+B', 4]]]);
+  expect(await inApp(page, 'oddSystems().flatMap(o => o.why).filter(w => !/Clef/.test(w))')).toEqual([]);   // drawn without clefs
+  // Practice: tenor and bass follow their own words where they have some, else the verses; soprano and alto only the verses.
+  const lit = (part, k, x) => inApp(page, `(() => { const sy = piece.score.systems[0][${k}], b = lyricBands({ page: 0, pt: [${x}, staffLines(sy.staves[0])[0]], t: 0 }, piece.score, 0, null, { mix: false, part: '${part}' }); return b.map(b => lyAll(sy).findIndex(o => Math.abs(lyMid(o.l) - (b.top + b.bottom) / 2) < .002)); })()`);
+  for (const p of ['T', 'B']) { expect(await lit(p, 0, .2)).toEqual([0]); expect(await lit(p, 0, .65)).toEqual([3]); expect(await lit(p, 1, .2)).toEqual([3]); expect(await lit(p, 1, .7)).toEqual([0]); }
+  expect(await lit('S', 0, .65)).toEqual([0]); expect(await lit('A', 1, .2)).toEqual([0]);
 });
 for (const outlines of [false, true]) test(`the last staff holds its words, and boxes reach along the lines of held notes (${outlines ? 'from the picture' : 'from the PDF'})`, async ({ page }) => {
   await open(page, pdf({ both: true, held: true, outlines, copyright: false })); await inApp(page, 'detectStaves([0])');

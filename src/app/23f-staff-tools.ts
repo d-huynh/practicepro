@@ -91,8 +91,9 @@ function oddSystems(): OddSystem[] {
     return [sy, sy.staves.map((s, i) => {
       const p = ownP(s); if (!p) return 0;
       const mine = ls.flatMap(o => who(o).filter(x => overlaps(x.ps || full, p)).map(x => ({ o, a: x.a, b: x.b, codes: lineCodes({ ps: x.ps || full, vs: x.vs }) })));
-      const own: WordLine[] = []; for (const o of ls) if (o.k === i && o.l.ps == null && !o.l.sp && !o.l.v && !own.some(l => Math.abs(lyMid(l) - lyMid(o.l)) < l.h / 2)) own.push(o.l);
-      return Math.max(0, own.length, ...mine.map(m => new Set(mine.filter(q => q.o === m.o || (!(q.o.l.v && m.o.l.v && !q.o.l.v.some(v => m.o.l.v!.includes(v))) && q.a < m.b - 0.02 && m.a < q.b - 0.02 && q.codes.some(v => p.includes(v[0]) && m.codes.includes(v)))).map(q => q.o)).size));
+      const own: WordLine[] = [];   // an echo beside the verses for everyone is no extra line
+      for (const o of ls) if (o.k === i && o.l.ps == null && !o.l.sp && !o.l.v && !own.some(l => Math.abs(lyMid(l) - lyMid(o.l)) < l.h / 2)) own.push(o.l);
+      return Math.max(0, own.length, ...mine.map(m => new Set(mine.filter(q => q.o === m.o || ((q.o.k === '') === (m.o.k === '') && !(q.o.l.v && m.o.l.v && !q.o.l.v.some(v => m.o.l.v!.includes(v))) && q.a < m.b - 0.02 && m.a < q.b - 0.02 && q.codes.some(v => p.includes(v[0]) && m.codes.includes(v)))).map(q => q.o)).size));
     })] as [StaffSystem, number[]];
   }));
   const anyWords = [...stacks.values()].some(l => l.some(Boolean)), out: OddSystem[] = [];
