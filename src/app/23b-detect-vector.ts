@@ -272,7 +272,7 @@ function vectorLyrics(systems: any[][], words: VWord[], p: VPage, level: VLine[]
   const main = [...count].sort((a, b) => b[1] - a[1])[0]; if (!main) return;
   const size = +main[0].split('|')[1], isLy = (w: VWord) => key(w) === main[0];
   // Under verses that start together, one more row that starts much later, its syllables under none of theirs: the lower staff's own
-  // words, an echo ("and heaven and nature sing"), though the rows are equally far apart.
+  // words, an echo, though the rows are equally far apart.
   const late = (ly: VWord[][]) => {
     const own = ly.map(r => r.filter(w => letters(w.s) && isLy(w))), last = own.at(-1)!, up = own.slice(0, -1); if (up.length < 2 || last.length < 3) return false;
     const from = (r: VWord[]) => Math.min(...r.map(w => w.l)), a = up.map(from), all = up.flat(), W = Math.max(...all.map(w => w.r)) - Math.min(...a);

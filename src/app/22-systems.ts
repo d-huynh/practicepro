@@ -281,8 +281,8 @@ function splitPart(sy: StaffSystem, l: WordLine) {
 }
 // Words above their own staff's lines leave the line beside them in the gap to everyone, unless both are sung at once.
 const beside = (x: WordLine, l: WordLine) => { const a = (o: WordLine) => o.x0 ?? o.w?.[0]?.[0] ?? 0, b = (o: WordLine) => o.x1 ?? o.w?.at(-1)?.[1] ?? 1; return a(x) < b(l) && a(l) < b(x); };
-// Verses between two staves stay everyone's when the lower staff has words of its own only for a part of the way: an echo ("and heaven
-// and nature sing"), a bass that goes on alone (Dan 2026-12-28, Joy to the World). How much of line l those words (own) cover.
+// Verses between two staves stay everyone's when the lower staff has words of its own only for a part of the way: an echo, or
+// a bass that goes on alone (Dan 2026-12-28). How much of line l those words (own) cover.
 const isEcho = (own: WordLine[], l: WordLine) => {
   const s = (o: WordLine) => [o.w?.[0]?.[0] ?? o.x0 ?? 0, o.w?.at(-1)?.[1] ?? o.x1 ?? 1], [a, b] = s(l);
   return own.length > 0 && own.reduce((n, o) => { const [p, q] = s(o); return n + Math.max(0, Math.min(b, q) - Math.max(a, p)); }, 0) < (b - a) * 0.6;
