@@ -239,7 +239,7 @@ scoreEl.addEventListener('pointermove', (e: UiEvent) => {
   if (!ptDrag || e.pointerId !== ptDrag.id) return;
   if (!ptDrag.moved && Math.hypot(e.clientX - ptDrag.x, e.clientY - ptDrag.y) < 6) return;
   ptDrag.moved = true; ptDrag.el.classList.add('dragging'); e.preventDefault();
-  const pg = document.elementsFromPoint(e.clientX, e.clientY).find(x => x.classList?.contains('page') && scoreEl.contains(x)); if (!pg) return;
+  const pg = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest<HTMLElement>('.page')).find(x => x && scoreEl.contains(x)); if (!pg) return;
   const r = pg.getBoundingClientRect();
   if (ptDrag.el.parentNode !== pg) pg.append(ptDrag.el);
   ptDrag.page = +(pg as HTMLElement).dataset.p!;

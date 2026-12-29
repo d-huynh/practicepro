@@ -49,7 +49,7 @@ function setTool(b: any, label: string, icon?: string | null | undefined, name?:
   if (icon && u.getAttribute('href') !== '#i-' + icon) u.setAttribute('href', '#i-' + icon);
   if (name) b.setAttribute('aria-label', name);
 }
-const pageNums = () => [...scoreEl.querySelectorAll('.page')].map(pg => +pg.dataset.p);
+const pageNums = () => [...new Set<number>([...scoreEl.querySelectorAll('.page')].map(pg => +pg.dataset.p))];
 const narrow = matchMedia('(max-width: 420px)');
 const activeTab = () => !ctxOn() ? null : staffOn() ? staffTab : ptOn() ? 'point' : null;
 // Edit opens again with the tool used last in this song: a tab, 'crop', or none (Dan 2026-12-28). Only until the app is
@@ -105,7 +105,7 @@ function setTab(which: string | null | undefined) {
   if (which === 'point') setPtEdit(true);
   else if (which) { staffTab = which; staffEdit = true; ptEdit = false; renderStaves(); }
   else { staffEdit = false; setPtEdit(false); }
-  $('#ctxScroll').scrollLeft = 0;
+  $('#ctxScroll').scrollLeft = 0; syncLine();   // some tools need whole pages
 }
 // Where a new point goes in the numbering (Dan, Dec 22): right after the closest point to its left in the same
 // system, whatever point is selected. First in its system: after the last point of the row above, or of the page

@@ -387,7 +387,7 @@ function vectorBars(sys: any[], vs: VLine[], heads: VBox[]) {
 interface VectorFound { systems: any[][]; words: VWord[]; dashes: VBox[]; W: number; H: number; picture: boolean; pdf: boolean }
 const vecCache = new Map<string, VectorFound>();
 async function vectorOf(n: number, groups = handGroups(n)): Promise<VectorFound> {
-  const e = pdfDoc?.find((t: any) => +t.pg.dataset.p === n); if (!e) return { systems: [], words: [], dashes: [], W: 0, H: 0, picture: true, pdf: false };
+  const e = pdfPageOf(n); if (!e) return { systems: [], words: [], dashes: [], W: 0, H: 0, picture: true, pdf: false };
   const c = cropOf(piece.score, n), turn = turnOf(piece.score, n), k = [piece.id, e.key, n, c.l, c.r, turn, groups.join(';')].join(':'), old = vecCache.get(k); if (old) return old;
   let v: VectorFound = { systems: [], words: [], dashes: [], W: 0, H: 0, picture: false, pdf: true };
   // A PDF whose drawing can't be read still has its picture.

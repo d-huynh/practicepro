@@ -64,12 +64,14 @@ test('beside the text, the tool is open once the PDF is tapped', async ({ page }
   await inApp(page, `(editOtherView(), 0)`); await edit(page); await edit(page); await inApp(page, `(editOtherView(), 0)`); expect(await tab(page)).toBe('bar');
 });
 
-test('continuous view and the pages in Edit show the same system', async ({ page }) => {
+test('continuous view, in Edit too, and the pages of the Systems tab show the same system', async ({ page }) => {
   await open(page, { line: true }); await expect(page.locator('.strip')).toHaveCount(3);
   const goLine = i => inApp(page, `(l => { l.x = (lineX(l, l.strips[${i}]) + l.cw / 2 - l.px) / lineK(l); placeLine(l); return 0; })(lineIn(main))`);
   const seen = () => inApp(page, `systemInView(main, piece.score, lineIn(main)).y`);
   await goLine(1); await page.waitForTimeout(200); const x = await at(page), sy = await seen();
-  await edit(page); await expect(page.locator('.strip')).toHaveCount(0); await expect(page.locator('#score .page')).toHaveCount(1); await page.waitForTimeout(600);
+  const mid = () => inApp(page, `(l => l.strips.findIndex(s => l.x <= s.at + s.w))(lineIn(main))`);
+  await edit(page); await page.waitForTimeout(600); await expect(page.locator('.strip')).toHaveCount(3); expect(await mid()).toBe(1);
+  await inApp(page, `(setTab('systems'), 0)`); await expect(page.locator('.strip')).toHaveCount(0); await expect(page.locator('#score .page')).toHaveCount(1); await page.waitForTimeout(600);
   const top = await inApp(page, `scoreEl.querySelector('.page').getBoundingClientRect().top + ${sy} * scoreEl.querySelector('.page').offsetHeight - main.getBoundingClientRect().top`);
   expect(top).toBeGreaterThan(-2); expect(top).toBeLessThan(await inApp(page, 'main.clientHeight') * 0.8);
   // Not moved in Edit: the line is back exactly where it was.
@@ -77,5 +79,15 @@ test('continuous view and the pages in Edit show the same system', async ({ page
   // Moved in Edit: the line goes there.
   await edit(page); await expect(page.locator('.strip')).toHaveCount(0); await page.waitForTimeout(300);
   await inApp(page, `(main.scrollTop = 0, 0)`); await page.waitForTimeout(100); await edit(page); await expect(page.locator('.strip')).toHaveCount(3); await page.waitForTimeout(600);
-  expect(await inApp(page, `(l => l.strips.findIndex(s => l.x <= s.at + s.w))(lineIn(main))`)).toBe(0);
+  expect(await mid()).toBe(0);
+});
+
+test('beside the text, continuous view keeps its place when the other view is tapped', async ({ page }) => {
+  await open(page, { split: true, line: true }); await edit(page); await inApp(page, `(isPages() || editOtherView(), 0)`); await expect(page.locator('#score .strip')).toHaveCount(3);
+  await page.waitForTimeout(600);
+  const mid = (box) => inApp(page, `(l => l.strips.findIndex(s => l.x <= s.at + s.w))(lineIn(${box}))`);
+  await inApp(page, `(lastUserScroll = Infinity, (l => { main.scrollLeft = lineX(l, l.strips[1]); })(lineIn(main)), 0)`); await page.waitForTimeout(200); expect(await mid('main')).toBe(1); const z = await inApp(page, 'zoom');
+  await inApp(page, `(editOtherView(), 0)`); await expect(page.locator('#comp .strip')).toHaveCount(3); await page.waitForTimeout(500); expect(await mid('compMain')).toBe(1);
+  await inApp(page, `(editOtherView(), 0)`); await expect(page.locator('#score .strip')).toHaveCount(3); await page.waitForTimeout(500); expect(await mid('main')).toBe(1); expect(await inApp(page, 'zoom')).toBe(z);
+  await expect(page.locator('#score .stbar, #comp .pnum')).toHaveCount(0); await inApp(page, `(setTab('point'), 0)`); await expect(page.locator('#score .pnum')).toHaveCount(3);
 });

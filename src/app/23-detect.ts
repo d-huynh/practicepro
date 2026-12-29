@@ -89,7 +89,7 @@ function addStaves() {
    out each system's staves. Kinds and voices are guessed from the number of staves. */
 async function pageGray(n: number) {
   let cv;
-  const e = pdfDoc?.find((t: any) => +t.pg.dataset.p === n);
+  const e = pdfPageOf(n);
   if (e) {
     const page = await e.doc.getPage(e.n), vp1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: 1600 / vp1.width });
     cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
@@ -867,7 +867,7 @@ function renderDots() {
   if ((mode === 'points' || mode === 'sync') && pts.length) {
     const timed = new Set(piece.anchors.map(a => a.pid).filter(Boolean));
     pts.forEach((q, i) => {
-      const pg = scoreEl.querySelector(`.page[data-p="${q.page}"]`); if (!pg) return;
+      const pg = pageAt(scoreEl, q.page, q.pt); if (!pg) return;
       if (ptOn() && i === selPoint) showPtGhosts(pg, i, q.page, q.pt);
       pg.append(h('button', { class: 'pnum' + (ptOn() && i === selPoint ? ' sel' : '') + (timed.has(q.id) ? ' timed' : ''), 'data-q': i, 'aria-label': tx('Point {n}', { n: i + 1 }), style: `left:${q.pt[0] * 100}%;top:${q.pt[1] * 100}%` }, String(i + 1)));
     });

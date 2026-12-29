@@ -84,8 +84,9 @@ function goPoint(k: number) {
 }
 // follow() leaves a paused view alone while editing, so a point picked with the buttons is brought into view here.
 function bringPoint(q: Pick<Point, 'page' | 'pt'>) {
-  const pg = scoreEl.querySelector(`.page[data-p="${q.page}"]`); if (!pg || main.hidden) return;
-  const to = followSpot(main, pg, true, q.pt, restOf(main), null, null); glide(main, to.top, to.left);
+  const pg = pageAt(scoreEl, q.page, q.pt); if (!pg || main.hidden) return;
+  const to = followSpot(main, pg, true, q.pt, restOf(main), null, null), l = lineIn(main); if (l) l.on = l.strips.find(s => s.pg === pg) || null;
+  glide(main, to.top, to.left);
 }
 // Edit, outside the Point tools and while not recording: Previous / Next go through every point of the PDF, or every
 // line of the text, timed or not (Dan, Dec 23). A timed one moves the audio there. An untimed one is outlined and

@@ -25,13 +25,16 @@ function practiceDiv(part: Parts) {
   const own = (l: string[]) => l.filter(x => x[0] === part && x.length > 1), tr = own(codes), my = own(myParts());
   return (tr.length ? my.find(c => tr.includes(c)) || tr[0] : my[0] || '').slice(1);
 }
+// Of the staves for the part, the one for the singer's divisi, else one for the whole part, else the first.
+// Staves whose own voices hold the part first: one that took a voice only for its words (s.px) comes after.
+function partStaff(l: Staff[], part: Parts, div: string): Staff | undefined {
+  const o = l.filter(x => overlaps(ownP(x), part)), m = o.length ? o : l.filter(x => x.p && overlaps(x.p, part));
+  return m.find(x => div && staffCodes(x).includes(part + div)) || m.find(x => staffCodes(x).includes(part)) || m[0];
+}
 function staffBand(q: Point, part: Parts, sc = piece?.score, div = '') {
   if (!q?.pt || q.page == null || !part) return null;
   const sy = systemAt(sc, q.page, q.pt[1], q.pt[0]);
-  // Of the staves for the part, the one for the singer's divisi, else one for the whole part, else the first.
-  // Staves whose own voices hold the part first: one that took a voice only for its words (s.px) comes after.
-  const pick = (l: any) => { const o = l.filter((x: Staff) => overlaps(ownP(x), part)), m = o.length ? o : l.filter((x: any) => x.p && overlaps(x.p, part)); return m.find((x: any) => div && staffCodes(x).includes(part + div)) || m.find((x: any) => staffCodes(x).includes(part)) || m[0]; };
-  if (sy) { const s = pick(sy.staves); return s ? { page: q.page, top: r3(s.y), bottom: r3(s.y + s.h), sk: s.sk, lines: staffLines(s, q.pt[0]), lit: clearOfWords(s, sy, q.pt[0]) } : null; }
+  if (sy) { const s = partStaff(sy.staves, part, div); return s ? { page: q.page, top: r3(s.y), bottom: r3(s.y + s.h), sk: s.sk, lines: staffLines(s, q.pt[0]), lit: clearOfWords(s, sy, q.pt[0]) } : null; }
   const s = q.staves?.find(x => x.p && overlaps(x.p, part)); if (!s) return null;
   const s2 = { ...s, y: q.pt[1] + s.y };
   return { page: q.page, top: r3(s2.y), bottom: r3(s2.y + s.h), lines: staffLines(s2, q.pt[0]) };
@@ -116,7 +119,7 @@ function showPtGhosts(pg: any, i?: number, page?: number, pt?: number[]) {
   scoreEl.querySelectorAll(`.ptghost:not(.pall), .ptsys, .ptly, .ptlit, .pall[data-q="${i}"]`).forEach((g: HTMLElement) => g.remove());
   if (!pg || !pt) return;
   const sy = systemAt(piece.score, page!, pt[1], pt[0]); if (!sy) return;
-  const c = cropOf(piece.score, page!);
+  const c = shownCrop(page!, pg);
   for (const s of sy.staves) pg.append(h('div', { class: 'ptsys', 'data-q': i, 'data-p': s.p || 'acc', 'aria-hidden': 'true', style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${s.y * 100}%;height:${s.h * 100}%` + lySkew(s, pg, c.l, c.r) }));
   if (ptOn() && ptLit()) lightPtLyrics(pg, i!, page!, pt);
   if (!ls.get('ptPreview')) return;
@@ -178,7 +181,7 @@ function showAllGhosts(pts: Point[]) {
   if (!ptOn() || !ptPrevAll()) return;
   pts.forEach((q: Point, i) => {
     if (i === selPoint && ls.get('ptPreview')) return;
-    const pg = scoreEl.querySelector(`.page[data-p="${q.page}"]`); if (!pg || !q.pt) return;
+    const pg = pageAt(scoreEl, q.page, q.pt); if (!pg || !q.pt) return;
     const sy = systemAt(piece.score, q.page, q.pt[1], q.pt[0]); if (sy) ghostsFor(pg, i, q.page, q.pt, sy, ' pall');
   });
 }
@@ -426,6 +429,8 @@ const clipOf = (pg: HTMLElement) => pg.closest<HTMLElement>('.pclip') || pg;
 // The page most in view, and the spot (fraction of its height) in the middle of the view.
 function pageInView() {
   const box = main.getBoundingClientRect(), mid = (box.top + box.bottom) / 2;
+  const line = lineIn(main);   // the system in the middle
+  if (line) { const s = line.strips.find(s => line.x <= s.at + s.w + LINE_GAP / 2) || line.strips.at(-1)!; return { n: s.n, y: (s.t0 + s.b0) / 2 }; }
   let best = null, bv = -1;
   for (const pg of scoreEl.querySelectorAll('.page')) {
     const r = pg.getBoundingClientRect(), q = clipOf(pg).getBoundingClientRect(), v = sideOn() ? Math.round((Math.min(q.right, box.right) - Math.max(q.left, box.left)) / q.width * 50) : Math.min(q.bottom, box.bottom) - Math.max(q.top, box.top);   // side by side: the first one that shows whole
@@ -444,7 +449,8 @@ let pdfFull = false, fullDock = false;
 // Toggles `cls` on #pieceView, keeping the same part of the page at the pane's top left as it grows or shrinks.
 function applyFullClass(cls: string, on: boolean) {
   const pv = $('#pieceView'); if (pv.classList.contains(cls) === on) return false;
-  const at = () => { const r = main.getBoundingClientRect(); for (const pg of main.querySelectorAll('.page[data-p]') as NodeListOf<HTMLElement>) { const e = pg.getBoundingClientRect(); if (clipOf(pg).getBoundingClientRect().bottom > r.top) return { pg, r, e }; } };
+  // Continuous view keeps its own place when the pane changes (sizeLine).
+  const at = () => { if (lineIn(main)) return; const r = main.getBoundingClientRect(); for (const pg of main.querySelectorAll('.page[data-p]') as NodeListOf<HTMLElement>) { const e = pg.getBoundingClientRect(); if (clipOf(pg).getBoundingClientRect().bottom > r.top) return { pg, r, e }; } };
   const a = at(), fy = a && (a.r.top - a.e.top) / a.e.height, fx = a && (a.r.left - a.e.left) / a.e.width;
   pv.classList.toggle(cls, on);
   if (a) { const r = main.getBoundingClientRect(), e = a.pg.getBoundingClientRect(); main.scrollTop += e.top + fy! * e.height - r.top; main.scrollLeft += e.left + fx! * e.width - r.left; }
@@ -554,6 +560,7 @@ function placeLySel() {
 }
 function renderStaves() {
   if (mode === 'practice') staffEdit = ptEdit = false;
+  if (!syncStrips()) return;
   // Let go of a box with a suggestion for where its words are: use it (it redraws).
   if (lySug && (!staffOn() || stSelEl() !== lySug.l)) { const sg = lySug; lySug = null; if (applySug(sg)) return; }
   scoreEl.querySelectorAll('.staff, .sybar, .sybars, .sybaroff, .sybarpick, .barhx, .lyline, .stjoin, .stctx, .lydraft, .stlock, .syodd, .syoddlbl').forEach((e: any) => e.remove());
@@ -576,7 +583,7 @@ function renderStaves() {
   const noP = Object.entries(sc!.systems || {}).reduce((m, [key, list]) => m + list.reduce((m2, sy) => m2 + lyAll(sy).filter((o) => lySecs(sy, o.k, o.l, cropOf(sc, +key)).some(x => !x.ps)).length, 0), 0);
   if (noP && !stDraw && !barSel) $('#hint').textContent = txn('{n} lines of text have no voices yet (red ?): tap one, then its chip.', noP) + ' ' + $('#hint').textContent;
   // Each page: a lock that keeps it out of detection.
-  for (const pg of scoreEl.querySelectorAll('.page')) {
+  if (!isLine(scoreEl)) for (const pg of scoreEl.querySelectorAll('.page')) {
     const n = +pg.dataset.p, on = pageLocked(n);
     // At the top and the bottom of the page, with its number, so it is at hand wherever the view is.
     for (const at of ['', ' bot']) pg.append(h('button', { type: 'button', class: 'stlock' + at + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false',
@@ -588,10 +595,10 @@ function renderStaves() {
   // Bars are numbered across the whole piece, reading order (page, then system top to bottom).
   const nums = barNums(sc);
   for (const [key, list] of Object.entries(sc!.systems || {})) {
-    const n = +key, pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!pg) continue;
-    const c = cropOf(sc, n), mates = stSel?.n === n ? lyMatesOfSel().map(o => o.l) : [];
+    const n = +key; if (!sysPage(n)) continue;
+    const mates = stSel?.n === n ? lyMatesOfSel().map(o => o.l) : [];
     list.forEach((sy, si) => {
-      const st = sy.staves;
+      const st = sy.staves, pg = sysPage(n, sy)!, c = shownCrop(n, pg);
       st.forEach((s, k) => {
         const a = { 'data-n': n, 'data-s': si, 'data-k': k }, sel = isSelStaff(n, si, k), grips = sel || allH;
         // Handles only on the staff that is picked, so the page stays readable.
@@ -637,6 +644,7 @@ function renderStaves() {
       const A = all[i].s, B = all[i + 1].s, end = A.y + A.h;
       if (Math.abs(B.y - end) > 0.012) continue;
       if (!allH && (!stSel || stSel.j != null || stSel.n !== n || ![all[i].id, all[i + 1].id].includes(stSel.si + ':' + stSel.k))) continue;
+      const pg = sysPage(n, list[+all[i].id.split(':')[0]])!, c = shownCrop(n, pg);
       pg.append(h('button', { type: 'button', class: 'stjoin', 'data-n': n, 'data-a': all[i].id, 'data-b': all[i + 1].id, 'data-y': (end + B.y) / 2, style: `top:${((end + B.y) / 2 + lyRise(A, (c.l + c.r) / 2)) * 100}%;left:${(c.l + c.r) / 2 * 100}%`, 'aria-label': tx('Border between two staves: drag to move both edges') }));
     }
   }
@@ -684,7 +692,7 @@ function uncountedBars() {
 // Small tool bar next to the picked staff or line of text.
 function renderStCtx() {
   const el = stSelEl(); if (!el || stDraw) return;
-  const { n, si, k, j } = stSel, pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!pg) return;
+  const { n, si, k, j } = stSel, pg = sysPage(n, piece.score!.systems?.[n]?.[si]); if (!pg) return;
   // On a tilted scan: clear of the leaning box where the tool bar is (a staff: along all of it).
   const c = cropOf(piece.score, n), lean = j == null ? [c.l, c.r].map(x => lyRise(el, x)) : [lyRise(el, stSel.tx ?? c.l)];
   // The lines that change with a picked one stay in sight too.
@@ -1152,10 +1160,10 @@ scoreEl.addEventListener('click', (e: UiEvent) => {
   else if (stSel || barSel) { stSel = barSel = null; renderStaves(); }
 }, true);
 // The background beside the pages lets go as well (Dan 2026-12-28), when the press began there: not the end of a drag off the page.
-let pressBeside = false;
-main.addEventListener('pointerdown', (e: UiEvent) => { pressBeside = e.target === main; });
+let pressBeside = false; const lineGap = (el: Element) => el === scoreEl && isLine(scoreEl);   // continuous view has its background inside
+main.addEventListener('pointerdown', (e: UiEvent) => { pressBeside = e.target === main || lineGap(e.target); });
 main.addEventListener('click', (e: UiEvent) => {
-  if (!pressBeside || e.target !== main || !staffOn() || Date.now() - pinchEnd < 450) return;
+  if (!pressBeside || !(e.target === main || lineGap(e.target)) || !staffOn() || Date.now() - pinchEnd < 450) return;
   if (stSel || barSel || barPick || barless) { stSel = barSel = barPick = barless = null; renderStaves(); }
 });
 /* Draw a text box (for a line of words detection missed): armed with Lyrics › Draw, or with a mouse just drag on the page (Systems and Lyrics tabs).
@@ -1242,7 +1250,7 @@ function addDrawnLine(n: number, y: number, hh: number, xs: number[], at = (xs[0
 $('#tabRow').addEventListener('click', (e: UiEvent) => { const b = e.target.closest<HTMLElement>('.tab'); if (b) setTab((b as HTMLElement).dataset.tab === activeTab() ? null : (b as HTMLElement).dataset.tab); });
 $('#ctxLockBtn').onclick = (e: UiEvent) => {
   const v = pageInView(); if (!v) return;
-  const all = [...scoreEl.querySelectorAll('.page')].map(pg => +pg.dataset.p), last = v.n === Math.max(...all);
+  const all = pageNums(), last = v.n === Math.max(...all);
   if (all.length < 2) return toggleLock(v.n);
   const set = (on: boolean) => [
     [tx(on ? 'Lock page {n}' : 'Unlock page {n}', { n: v.n + 1 }), () => { if (pageLocked(v.n) !== on) toggleLock(v.n); }],
@@ -1305,7 +1313,8 @@ $('#stShowBtn').onclick = (e: UiEvent) => {
 };
 // Page › the list of pages with their locks; a tap jumps there.
 function jumpPage(n: number) {
-  const pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!pg) return;
+  const pg = pageAt(scoreEl, n); if (!pg) return;
+  if (lineIn(main)) { lineTo(pg); lastUserScroll = Date.now(); return updatePointCtx(); }
   lastUserScroll = Date.now(); main.scrollTop += clipOf(pg).getBoundingClientRect().top - main.getBoundingClientRect().top - 4; updatePointCtx();
 }
 $('#ctxPagesBtn').onclick = (e: UiEvent) => {

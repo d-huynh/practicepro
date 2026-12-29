@@ -245,6 +245,12 @@ button.ttl:hover { background: var(--raise); }
 :is(#scoreMain, #compMain):has(> .pages.oneline) { scrollbar-width: none; } :is(#scoreMain, #compMain):has(> .pages.oneline)::-webkit-scrollbar { display: none; }
 .strip { width: calc(var(--lw) * var(--zoom, 1) * var(--w)); height: calc(var(--lw) * var(--zoom, 1) * var(--h)); box-shadow: none; border-radius: 0; }
 .strip > .page { position: absolute; overflow: visible; background: none; }
+/* Edit: labels, handles and tool bars may stand above and below a system, but not on the ones beside it. Taps count where the
+   page shows (.hit) and on what lies on it, not on the hidden rest of the page. :where: any rule of theirs is stronger. */
+.strip > .page > .hit { position: absolute; }
+main:not(.mode-practice) .strip { overflow: visible; clip-path: inset(-90px 0); }
+main:not(.mode-practice) .strip > .page { pointer-events: none; }
+:where(main:not(.mode-practice) .strip > .page > *) { pointer-events: auto; }
 .strip > .page > canvas { position: absolute; }
 .strip > .page > img { clip-path: var(--cp); height: 100%; }
 .pclip > .lbl, .page .lbl { position: absolute; right: 6px; bottom: 4px; font-size: .75rem; color: #555; background: rgba(255,255,255,.85); padding: 0 5px; border-radius: 4px; }

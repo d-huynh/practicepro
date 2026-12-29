@@ -177,10 +177,11 @@ function renderBarTimes() {
   const r = liveBarTimes(); if (!r) return;
   const sc = piece.score!, all = sc.points || [];
   // Everything is measured first, then added at once: many bars, one layout.
-  const pages = new Map([...scoreEl.querySelectorAll('.page')].map((pg: HTMLElement): [number, { pg: HTMLElement; small: boolean; els: HTMLElement[] }] => [+pg.dataset.p!, { pg, small: pg.offsetWidth < 620, els: [] }]));
+  const pages = new Map<HTMLElement, { pg: HTMLElement; small: boolean; els: HTMLElement[] }>([...scoreEl.querySelectorAll('.page')].map((pg: HTMLElement) => [pg, { pg, small: pg.offsetWidth < 620, els: [] }]));
+  const pageOf = (n: number, sy?: StaffSystem | null, pt?: number[]) => { const pg = sy ? sysPage(n, sy) : pageAt(scoreEl, n, pt); return pg ? pages.get(pg) : undefined; };
   const chips = new Map([...scoreEl.querySelectorAll('.sybars')].map((c: HTMLElement): [string, number] => [[(c.closest('.page') as HTMLElement).dataset.p, c.dataset.s, c.dataset.b].join(':'), c.offsetWidth]));
-  const pill = (n: number, pos: string, cls: string, ts: { t: number; off?: any }[], label: string, note?: string, before = '', rec?: () => void) => {
-    const p = pages.get(n); if (!p) return;
+  const pill = (p: ReturnType<typeof pageOf>, pos: string, cls: string, ts: { t: number; off?: any }[], label: string, note?: string, before = '', rec?: () => void) => {
+    if (!p) return;
     const small = p.small, most = small ? 1 : 3;   // a page on a phone
     p.els.push(h('button', { type: 'button', class: 'btime ' + cls + (small ? ' small' : '') + (note ? ' far' : ''), 'aria-label': label + (note ? '. ' + note : ''), title: note || label,
       style: pos,
@@ -194,16 +195,16 @@ function renderBarTimes() {
     // The first bar of a system has its number too: its label when the systems are shown, else as part of this one.
     const first = b.i === barNums(sc).get(sy).findIndex((_: any, i: number) => !sy.nc?.includes(i));
     const chip = chips.get(`${b.n}:${b.si}:${b.i}`);
-    pill(b.n, `left:calc(${x * 100}% + ${chip ? chip + 3 + 'px' : first ? '0px' : '2%'});bottom:${barLblY(sy, x) * 100}%`, known ? 'known' + (ts[0].tap ? ' tap' : '') : 'est', ts, known ? tx('Bar {n}: start', { n: b.num }) : tx('Bar {n}: estimated start', { n: b.num }), far ? tx('This estimate may be wrong: the points around it don’t fit the number of bars.') : undefined,
-    first && !staffOn() && stShow('bars') && !(ts[0].tap && pages.get(b.n)?.small) ? tx('Bar {n}', { n: b.num }) + ' ' : '', () => tapRecTime(k, ts));
+    pill(pageOf(b.n, sy), `left:calc(${x * 100}% + ${chip ? chip + 3 + 'px' : first ? '0px' : '2%'});bottom:${barLblY(sy, x) * 100}%`, known ? 'known' + (ts[0].tap ? ' tap' : '') : 'est', ts, known ? tx('Bar {n}: start', { n: b.num }) : tx('Bar {n}: estimated start', { n: b.num }), far ? tx('This estimate may be wrong: the points around it don’t fit the number of bars.') : undefined,
+    first && !staffOn() && stShow('bars') && !(ts[0].tap && pageOf(b.n, sy)?.small) ? tx('Bar {n}', { n: b.num }) + ' ' : '', () => tapRecTime(k, ts));
   });
   // Points on the same spot (repeats) share one label.
   const spots: BarPoint[][] = [];
-  for (const p of r.pts) { if (p.tap || !ptsToo || (!barTimesOn() && pages.get(p.q.page)?.small)) continue;   // a small page: only their numbers, or they would cover the bars' times
+  for (const p of r.pts) { if (p.tap || !ptsToo || (!barTimesOn() && pageOf(p.q.page, null, p.q.pt)?.small)) continue;   // a small page: only their numbers, or they would cover the bars' times
     const s = spots.find(([o]) => o.q.page === p.q.page && Math.abs(o.q.pt[0] - p.q.pt[0]) < 0.01 && systemAt(sc, o.q.page, o.q.pt[1], o.q.pt[0]) === systemAt(sc, p.q.page, p.q.pt[1], p.q.pt[0]) && Math.abs(o.q.pt[1] - p.q.pt[1]) < 0.2); if (s) s.push(p); else spots.push([p]); }
   for (const s of spots) {
     const { q } = s[0], far = s.find(p => p.off), num = (p: BarPoint) => all.indexOf(p.q) + 1;
-    pill(q.page, `left:${q.pt[0] * 100}%;top:calc(${under(q.page, q.pt[1], q.pt[0]) * 100}% + 3px)`, 'set', s, s.map(p => tx('Point {n}', { n: num(p) })).join(', '), far && tx(far.off > 0 ? 'Point {n} comes {s} s (about {b} bars) later than the bars suggest. A repeat, a change of tempo or meter, or a bar that wasn’t found?' : 'Point {n} comes {s} s (about {b} bars) earlier than the bars suggest. A skipped ending, a change of tempo or meter, or a barline too many?',
+    pill(pageOf(q.page, null, q.pt), `left:${q.pt[0] * 100}%;top:calc(${under(q.page, q.pt[1], q.pt[0]) * 100}% + 3px)`, 'set', s, s.map(p => tx('Point {n}', { n: num(p) })).join(', '), far && tx(far.off > 0 ? 'Point {n} comes {s} s (about {b} bars) later than the bars suggest. A repeat, a change of tempo or meter, or a bar that wasn’t found?' : 'Point {n} comes {s} s (about {b} bars) earlier than the bars suggest. A skipped ending, a change of tempo or meter, or a barline too many?',
       { n: num(far), s: (Math.abs(far.off) / 1000).toFixed(1), b: Math.abs(far.n).toFixed(1) }), '', () => tapRecTime(-1, s, true));
   }
   for (const { pg, els } of pages.values()) pg.append(...els);
@@ -247,7 +248,7 @@ const barLenText = (m: string, len: number | undefined) => !len || len === barFu
 const barSigns = (sy: StaffSystem, i: number) => { const o = sy.mt?.find(x => x.i === i); return !o ? '' : [o.s && labelDisp(o.s), o.k && '♪' + keyShort(keyLabel(o.k)), o.m, o.len && barLenText(barLine(piece.score).find(x => x.i === i && piece.score!.systems![x.n][x.si] === sy)?.m || '', o.len), o.q && tempoText(o.q, o.u || 1)].filter(Boolean).join(' · '); };
 function renderBarCtx() {
   const x = pickedBar(); if (!x) { barPick = null; return renderBarless(); }
-  const pg = scoreEl.querySelector(`.page[data-p="${x.n}"]`), sy = pickedSys()!; if (!pg) return;
+  const sy = pickedSys()!, pg = sysPage(x.n, sy); if (!pg) return;
   const A = sy.staves[0], B = sy.staves[sy.staves.length - 1], b = sy.bars!, top = staffLines(A, b[x.i])[0], bot = staffLines(B, b[x.i])[1];
   pg.append(h('div', { class: 'sybarpick', 'aria-hidden': 'true', style: `left:${b[x.i] * 100}%;width:${(b[x.i + 1] - b[x.i]) * 100}%;top:${top * 100}%;height:${(bot - top) * 100}%` }), ...barHandles(sy, x.i, top, bot));
   const btn = (label: string, fn: () => void, more = {}) => h('button', { type: 'button', class: 'btn', ...more, onclick: (e: UiEvent) => { e.stopPropagation(); fn(); } }, label);
@@ -269,7 +270,7 @@ function renderBarCtx() {
 // A tapped system without bars: they can be set by hand.
 function renderBarless() {
   if (!barless) return;
-  const { n, si } = barless, sy = pageSystems(piece.score, n)[si], pg = scoreEl.querySelector(`.page[data-p="${n}"]`); if (!sy || !pg) { barless = null; return; }
+  const { n, si } = barless, sy = pageSystems(piece.score, n)[si], pg = sysPage(n, sy); if (!sy || !pg) { barless = null; return; }
   const c = cropOf(piece.score, n), b = (label: string, cls: string, fn: () => void, more = {}) => h('button', { type: 'button', class: 'btn' + cls, ...more, onclick: (e: UiEvent) => { e.stopPropagation(); fn(); } }, label);
   placeStCtx(h('div', { class: 'stctx barctx', role: 'toolbar', 'aria-label': tx('Bar tools') }, h('span', { class: 'small', style: 'align-self:center;padding:0 6px' }, tx('No bars found here.')),
     b(tx('Add bars by hand'), '', () => addBars(n, si)), b('✕', ' icon', () => { barless = null; renderStaves(); }, { 'aria-label': tx('Close') })), pg, n, sysTop(sy), sysBot(sy), 6, 6, (c.l + c.r) / 2);

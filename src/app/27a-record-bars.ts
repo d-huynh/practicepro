@@ -50,7 +50,7 @@ function recNow(t: number, press?: boolean) {
   return { play, next: !x ? seq[0]?.k ?? from(0) : y && near(y.t) ? y.k : from(x.k + 1) };
 }
 let recShown = '', recWas = false, nextBarEl: HTMLElement | null = null, playBarEl: HTMLElement | null = null;
-const recPage = (b?: BarSpot): HTMLElement | null => b ? scoreEl.querySelector(`.page[data-p="${b.n}"]`) : null;
+const recPage = (b?: BarSpot): HTMLElement | null => b ? sysPage(b.n, piece.score?.systems?.[b.n]?.[b.si]) : null;
 // Marks the bar playing and the one Next times, and follows the bar playing. With a target the score stays where it is; so it
 // does when someone scrolled elsewhere, until the next bar is timed.
 function recTick(t: number, force?: boolean) {

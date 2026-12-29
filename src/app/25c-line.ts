@@ -1,21 +1,25 @@
 /* ---------- Continuous view (experimental, Dan 2026-12-25) ---------- */
-// lineView: in practice, a score whose systems are known (Edit › Systems) is shown as one long line. Its systems
+// lineView: a score whose systems are known (Edit › Systems) is shown as one long line. Its systems
 // stand side by side, a little apart, and one fits the height of the view. All of them stand on one line: the bottom line of
 // the singer's staff. Singers put that line where they like it on the screen (scrolling, zooming), and following the music
 // never moves it up or down (Dan 2026-12-26). There is room all around, so a system can be moved past the edges. It follows the music by the rules of a zoomed-in page: within a
 // system the view moves sideways up to its end (scrollAlong and scrollDrift too), then it goes to the next one, in the middle
 // of the view if all of it fits, in the way of its own settings, 'line.newSystem' and 'line.fade…'.
+// Edit shows it too (Dan 2026-12-29), but for the tools that work on whole pages (wholePages). There the systems show more of what is
+// above and below them, for words that were missed.
 // Nothing about the song changes. Every system is a .pclip (the strip) with a .page of its own in it, placed so that only
 // that system shows. A .page keeps the size of the whole page, so points, highlights and taps use page fractions as always;
-// only which .page of page n is meant depends on the spot: pageAt().
+// only which .page of page n is meant depends on the spot: pageAt(), or sysPage() for a system.
 interface Strip {
   n: number; pg: HTMLElement; clip: HTMLElement; sys: StaffSystem[];
   /** What shows of the page (page fractions), the page's height / width, and its width in units (1 = the first page). */
   l: number; r: number; t: number; b: number; a: number; s: number;
+  /** Up and down as practice shows it: the size at 100% goes by that, in Edit too. */
+  t0: number; b0: number;
   /** Where it starts in the line and how wide it is, in units; whole: a page without systems. */
   at: number; w: number; whole: boolean;
   /** Its page of the PDF, still to be drawn. */
-  pdf: { doc: any; n: number } | null;
+  pdf: { doc: any; n: number; key: string } | null;
 }
 interface Line { sc: Score; box: HTMLElement; strips: Strip[]; up: number; h: number; lw: number; busy: boolean;
   /** The room around the systems, and the size of the view it was made for, in px. */
@@ -27,7 +31,9 @@ interface Line { sc: Score; box: HTMLElement; strips: Strip[]; up: number; h: nu
   /** The drawing in progress. */
   job?: { cancel(): void } | null }
 const lines = new Map<HTMLElement, Line>();   // by pane content (scoreEl, compEl)
-const lineOn = (sc: Score | null | undefined) => mode === 'practice' && ls.get('lineView') && isSheet(sc) && !videoOnly() && hasSystems(sc);
+const lineOn = (sc: Score | null | undefined) => !!ls.get('lineView') && isSheet(sc) && !videoOnly() && hasSystems(sc) && !(sc === piece?.score && wholePages());
+// Edit's tools for whole pages: the crop, the locks, the systems themselves (new ones can be anywhere on a page), and two experiments.
+const wholePages = () => mode === 'crop' || (staffOn() && /page|systems/.test(staffTab)) || (mode !== 'practice' && !!(cmpView || readView));
 const hasSystems = (sc: Score | null | undefined) => Object.values(sc?.systems || {}).some(l => l.some(sy => sy.staves?.length));
 // Whether the settings are about continuous view: it is on, and the open score (if any) can show in it.
 const lineShown = (): boolean => ls.get('lineView') && (!piece || hasSystems(isPages() ? piece.score : piece.alt?.score));
@@ -47,7 +53,36 @@ function stripAt(l: Line, n: number, pt?: number[] | null) {
   return own.find(s => sy && s.sys.includes(sy)) || own.reduce((a, b) => far(b) < far(a) ? b : a);
 }
 
+// The element of the open score's page n that shows the system sy.
+function sysPage(n: number | string, sy?: StaffSystem | null): HTMLElement | null {
+  const l = lineIn(main), s = l && sy && l.strips.find(s => s.sys.includes(sy)); return s ? s.pg : pageAt(scoreEl, n, sy ? [0.5, (sysTop(sy) + sysBot(sy)) / 2] : null);
+}
+// The part of page n that is read (cropOf), but no wider than what shows of the system in the line.
+function shownCrop(n: number, pg: HTMLElement): Crop {
+  const c = cropOf(piece.score, n), s = lineIn(main)?.strips.find(s => s.pg === pg); return s ? { ...c, l: Math.max(c.l, s.l), r: Math.min(c.r, s.r) } : c;
+}
+// Page n of the open score's PDF, for tools that read the page itself.
+const pdfPageOf = (n: number): { doc: any; n: number; key: string } | null | undefined => lineIn(main)?.strips.find(s => s.n === n)?.pdf || pdfDoc?.find((t: any) => +t.pg.dataset.p === n);
+
 /* Building it */
+type Cut = Pick<Strip, 'l' | 'r' | 't' | 'b' | 't0' | 'b0' | 'sys'>;
+// What shows of page n: a cut for each of its systems, or the page itself without any. first: no system comes before this page.
+function lineCuts(sc: Score, n: number, first: boolean): Cut[] {
+  // The left and right margins, where the song has some (Dan 2026-12-29). Else from the start of the staves to the last barline;
+  // the first system of the piece then keeps what stands before it.
+  const c = cropOf(sc, n), m = marginOf(sc, n), s = scrollOf(sc, n), ml = m.l > 0.001 ? s.l : null, mr = m.r < 0.999 ? s.r : null, list = lineSystems(sc, n);
+  if (!list.length) { const t = c.t ?? 0, b = c.b ?? 1; return [{ l: ml ?? c.l, r: mr ?? c.r, t, b, t0: t, b0: b, sys: [] }]; }
+  let end = c.t ?? 0; const more = mode !== 'practice' ? 0.045 : 0;
+  return list.map((sys, i) => {
+    const bars = sys.flatMap(sy => sy.bars?.length! > 1 ? [sy.bars!] : []), l = bars.length ? Math.min(...bars.map(b => b[0])) - 0.003 : c.l, r = bars.length ? Math.max(...bars.map(b => b.at(-1)!)) + 0.003 : c.r;
+    // Up and down as far as its own notes and words go, and a little of the room beside them (tempo marks, slurs).
+    const [top, bot] = sysReach(sys), next = list[i + 1] ? sysReach(list[i + 1])[0] : c.b ?? 1;
+    const t = (d: number) => Math.max(0, Math.min(top, Math.max(end, top - d))), b = (d: number) => Math.min(1, Math.max(bot, Math.min(next, bot + d)));
+    const cut = { l: ml ?? (first && !i ? Math.min(c.l, l) : Math.max(0, l)), r: mr ?? Math.min(1, r), t0: t(0.025), b0: b(0.012), t: t(Math.max(0.025, more)), b: b(Math.max(0.012, more)), sys }; end = bot;
+    return cut;
+  });
+}
+const pageScale = (sc: Score, n: number) => cutOf(sc, n) ? 1 / cutView(sc, n, false).w : 1;
 async function buildLine(root: HTMLElement, sc: Score, box: HTMLElement, alive: () => boolean, urls: string[]) {
   const all = h('div'), todo = await buildPages(all, sc, alive, urls, () => {}, false, null); if (!todo) return false;
   const strips: Strip[] = [];
@@ -56,28 +91,46 @@ async function buildLine(root: HTMLElement, sc: Score, box: HTMLElement, alive: 
     if (pdf) { const v = (await pdf.doc.getPage(pdf.n)).getViewport({ scale: 1 }); a = v.height / v.width; }
     else if (img) { try { await img.decode(); a = img.naturalHeight / img.naturalWidth; } catch {} }
     if (!alive()) return false;
-    const c = cropOf(sc, n), s = cutOf(sc, n) ? 1 / cutView(sc, n, false).w : 1;
-    const add = (x: Pick<Strip, 'l' | 'r' | 't' | 'b'>, sys: StaffSystem[]) => {
-      const pg = h('div', { class: 'page', 'data-p': n, ...(turnOf(sc, n) && { 'data-turn': turnOf(sc, n) }) }), clip = h('div', { class: 'pclip strip' }, pg);
+    const scale = pageScale(sc, n);
+    for (const x of lineCuts(sc, n, !strips.some(x => x.sys.length))) {
+      const pg = h('div', { class: 'page', 'data-p': n, ...(turnOf(sc, n) && { 'data-turn': turnOf(sc, n) }) }, h('i', { class: 'hit', 'aria-hidden': 'true' })), clip = h('div', { class: 'pclip strip' }, pg);
       if (img) pg.append(img.cloneNode()); else if (!pdf) pg.append(...[...src.childNodes].map(e => e.cloneNode(true)));
-      Object.assign(clip.dataset, { cl: x.l, cr: x.r, ct: x.t, cb: x.b });
-      strips.push({ n, pg, clip, sys, ...x, a, s, at: 0, w: 0, whole: !sys.length, pdf: pdf ? { doc: pdf.doc, n: pdf.n } : null });
-    };
-    const list = lineSystems(sc, n);
-    if (!list.length) add({ l: c.l, r: c.r, t: c.t ?? 0, b: c.b ?? 1 }, []);
-    let end = c.t ?? 0;
-    list.forEach((sys, i) => {
-      // From the start of the staves to the last barline. The first system of the piece keeps what stands before it.
-      const bars = sys.flatMap(sy => sy.bars?.length! > 1 ? [sy.bars!] : []), l = bars.length ? Math.min(...bars.map(b => b[0])) - 0.003 : c.l, r = bars.length ? Math.max(...bars.map(b => b.at(-1)!)) + 0.003 : c.r;
-      // Up and down as far as its own notes and words go, and a little of the room beside them (tempo marks, slurs).
-      const [top, bot] = sysReach(sys), next = list[i + 1] ? sysReach(list[i + 1])[0] : c.b ?? 1;
-      const t = Math.min(top, Math.max(end, top - 0.025)), b = Math.max(bot, Math.min(next, bot + 0.012));
-      add({ l: strips.some(x => x.sys.length) ? Math.max(0, l) : Math.min(c.l, l), r: Math.min(1, r), t: Math.max(0, t), b: Math.min(1, b) }, sys); end = bot;
-    });
+      strips.push({ n, pg, clip, ...x, a, s: scale, at: 0, w: 0, whole: !x.sys.length, pdf: pdf ? { doc: pdf.doc, n: pdf.n, key: pdf.key } : null });
+    }
   }
   const was = lines.get(root), line: Line = { sc, box, strips, up: 0, h: 0, lw: 0, busy: false, px: 0, py: 0, cw: 0, ch: 0, y: was?.sc === sc ? was.y : savedLineY(box), x: 0, on: null };
   was?.job?.cancel(); lines.set(root, line); if (was) freeLine(was);
   root.replaceChildren(...strips.map(s => s.clip)); lineLook(root); sizeLine(root); return true;
+}
+// The systems, the margins or the mode changed (Edit): the line shows it, without being built again unless systems came or went.
+// False = it is being built again.
+function syncStrips() {
+  const l = lineIn(main); if (!l || l.sc !== piece?.score || !l.strips[0]?.clip.isConnected) return true;
+  let first = true, dirty = false; const by = new Map<number, Strip[]>(); for (const s of l.strips) by.set(s.n, [...(by.get(s.n) || []), s]);
+  const next: [Strip, Cut][] = [];
+  for (const [n, own] of by) {
+    const cuts = lineCuts(l.sc, n, first); if (cuts.some(c => c.sys.length)) first = false;
+    if (cuts.length !== own.length || cuts.some((c, i) => !c.sys.length !== own[i].whole)) { places.set(l.sc, { ...places.get(l.sc), go: systemInView(main, l.sc, l) }); renderScore(); return false; }
+    cuts.forEach((c, i) => next.push([own[i], c]));
+  }
+  for (const [s, c] of next) {
+    const moved = (['l', 'r', 't', 'b'] as const).some(k => Math.abs(s[k] - c[k]) > 1e-4), cv = s.pg.querySelector('canvas');
+    if (moved && cv) cv.dataset.w = '';   // drawn again; the old picture stays until then
+    dirty ||= moved; Object.assign(s, c);
+  }
+  if (dirty) sizeLine(scoreEl);
+  return true;
+}
+// The other view comes to the front (editOtherView): its line moves along with its elements, without the main view's marks.
+function swapLines() {
+  const a = lines.get(scoreEl), b = lines.get(compEl); lines.delete(scoreEl); lines.delete(compEl);
+  if (b) lines.set(scoreEl, Object.assign(b, { box: main })); if (a) lines.set(compEl, Object.assign(a, { box: compMain }));
+}
+// After that, the line is there already: only what was drawn on it goes.
+function lineKept(root: HTMLElement, sc: Score) {
+  const l = lines.get(root); if (!l || !isLine(root) || l.sc !== sc || l.strips[0]?.clip.parentNode !== root) return false;
+  for (const s of l.strips) for (const e of [...s.pg.children]) if (!e.matches('canvas, img, .hit, .empty')) e.remove();
+  return true;
 }
 // The systems of a page from top to bottom; staves that were found as systems of their own but belong together are one.
 function lineSystems(sc: Score, n: number) {
@@ -92,26 +145,41 @@ function sysReach(sys: StaffSystem[]) {
 }
 const lineLook = (root: HTMLElement) => { root.classList.add('pages', 'oneline'); root.style.setProperty('--fit', '1'); };
 
+// The singer's staff in each system. Where their part has none (it rests, or the voices aren't set there), the staff in its place:
+// as in the nearest system that has one, so the line of staves doesn't jump. Without a voice, the top staff.
+function singerStaves(l: Line, sung: Strip[]) {
+  const part = practicePart(), div = practiceDiv(part), of = (s: Strip) => s.sys.flatMap(sy => sy.staves).sort((a, b) => a.y - b.y);
+  // Voices only: a piano staff doesn't count, unless there is nothing else.
+  const voices = (s: Strip) => { const all = of(s), v = all.filter(x => staffKind(x) !== 'pf'); return v.length ? v : all; };
+  const own = sung.map(s => part ? partStaff(of(s), part, div) : null), out = new Map<Strip, Staff>();
+  sung.forEach((s, i) => {
+    const list = voices(s); let st = own[i];
+    if (!st) {
+      const j = own.reduce((m, o, k) => o && (m < 0 || Math.abs(k - i) < Math.abs(m - i)) ? k : m, -1), there = j < 0 ? [] : voices(sung[j]), at = j < 0 ? 0 : Math.max(0, there.indexOf(own[j]!));
+      st = list[there.length === list.length ? at : there.length < 2 ? 0 : Math.round(at / (there.length - 1) * (list.length - 1))];
+    }
+    out.set(s, st!);
+  });
+  return out;
+}
 /* Its size: one system fits the height; on a narrow screen at least two fifths of its width show. */
 function sizeLine(root: HTMLElement) {
   const l = lines.get(root); if (!l || !isLine(root)) return;
-  // The bottom line of the singer's staff (else of the top one) is at the same height all along.
-  const part = practicePart(), div = practiceDiv(part), foot = (s: Strip) => {
-    const x = (s.l + s.r) / 2, st = s.sys[0].staves[0];
-    const own = s.sys.map(sy => staffBand({ id: '', page: s.n, pt: [x, (sysTop(sy) + sysBot(sy)) / 2 + lyRise(sy.staves[0], x)] }, part, l.sc, div)).find(b => b?.lines), g = own?.lines || staffLines(st, x);
-    return g[1];
-  };
-  const sung = l.strips.filter(s => !s.whole), base = new Map(sung.map(s => [s, foot(s)]));
-  l.up = Math.max(...sung.map(s => (base.get(s)! - s.t) * s.a * s.s)); l.h = l.up + Math.max(...sung.map(s => (s.b - base.get(s)!) * s.a * s.s));
+  // The bottom line of the singer's staff is at the same height all along.
+  const sung = l.strips.filter(s => !s.whole), own = singerStaves(l, sung), base = new Map(sung.map(s => [s, staffLines(own.get(s)!, (s.l + s.r) / 2)[1]]));
+  const above = (k: 't' | 't0') => Math.max(...sung.map(s => (base.get(s)! - s[k]) * s.a * s.s)), below = (k: 'b' | 'b0') => Math.max(...sung.map(s => (s[k] - base.get(s)!) * s.a * s.s));
+  l.up = above('t'); l.h = l.up + below('b'); const fit = above('t0') + below('b0');
   const H = l.h, pc = (v: number) => (v * 100).toFixed(4) + '%'; let at = 0;
   for (const s of l.strips) {
     if (s.whole) s.s = H / ((s.b - s.t) * s.a);   // a page without systems shows whole
     s.at = at; s.w = (s.r - s.l) * s.s; at += s.w + LINE_GAP;
     const top = s.whole ? -s.t * s.a * s.s : l.up - base.get(s)! * s.a * s.s;
     s.clip.style.cssText = `--w:${s.w.toFixed(5)}`;
+    Object.assign(s.clip.dataset, { cl: s.l, cr: s.r, ct: s.t, cb: s.b });
+    s.pg.querySelector<HTMLElement>('.hit')!.style.cssText = `left:${pc(s.l)};width:${pc(s.r - s.l)};top:${pc(s.t)};height:${pc(s.b - s.t)}`;
     s.pg.style.cssText = `left:${pc(-s.l / (s.r - s.l))};width:${pc(1 / (s.r - s.l))};top:${pc(top / H)};aspect-ratio:1 / ${s.a.toFixed(5)};--cp:inset(${pc(s.t)} 0 ${pc(1 - s.b)} 0)` + turnCss(turnOf(l.sc, s.n), { l: 0, r: 1, t: s.t, b: s.b }, s.a);
   }
-  const cw = l.box.clientWidth, ch = l.box.clientHeight, lw = Math.min(ch * 0.98 / H, cw * 2.5); if (!(lw > 0)) return;
+  const cw = l.box.clientWidth, ch = l.box.clientHeight, lw = Math.min(ch * 0.98 / fit, cw * 2.5); if (!(lw > 0)) return;
   const first = !l.lw; Object.assign(l, { lw, cw, ch, px: Math.round(cw * 0.9), py: Math.round(ch * 0.9) });
   for (const [k, v] of [['--lw', lw.toFixed(2) + 'px'], ['--h', H.toFixed(5)], ['--gap', String(LINE_GAP)], ['--px', l.px + 'px'], ['--py', l.py + 'px']]) root.style.setProperty(k, v);
   if (first) l.x = (lineX(l, l.strips[0]) + cw / 2 - l.px) / lineK(l);
@@ -141,6 +209,8 @@ function noteLine(box: HTMLElement) {
   const l = lineIn(box); if (!l || !l.lw || l.cw !== box.clientWidth || l.ch !== box.clientHeight || !l.strips[0].clip.isConnected) return;
   const y = lineY(l); l.x = (box.scrollLeft + l.cw / 2 - l.px) / lineK(l); l.y = Math.abs(y - lineHome(l)) * l.ch > 4 ? y : null;
 }
+// Brings the system of pg to its place.
+function lineTo(pg: HTMLElement) { const l = lineIn(main), s = l?.strips.find(s => s.pg === pg); if (l && s) { l.on = s; glide(main, main.scrollTop, lineX(l, s)); } }
 // Back to where it stands when nobody has moved it.
 function lineReset(box: HTMLElement) {
   const l = lineIn(box); if (!l) return;
@@ -186,7 +256,7 @@ for (const [box, root] of [[main, scoreEl], [compMain, compEl]] as [HTMLElement,
 }
 // Practice and Edit, or continuous view on and off, show the score in another way: built again when that changes.
 function syncLine() {
-  if (!piece || viewBusy) return;
+  if (!piece || viewBusy || ptDrag) return;
   if (isPages() && scoreEl.classList.contains('pages') && isLine(scoreEl) !== lineOn(piece.score)) { leaveView(main, piece.score!); renderScore(); return; }
   if (splitOn() && compEl.classList.contains('pages') && isLine(compEl) !== lineOn(piece.alt!.score)) { leaveView(compMain, piece.alt!.score!); renderComp(); }
 }

@@ -1,4 +1,4 @@
-// Continuous view (src/app/25c-line.ts): in practice the systems of a score stand side by side in one long line.
+// Continuous view (src/app/25c-line.ts): the systems of a score stand side by side in one long line.
 import { test, expect, start, inApp, stored, openSong, EXAMPLE } from './helpers.mjs';
 
 // The example's score with two systems of two staves and one of a single staff, a point every second, and a repeat at the end.
@@ -23,9 +23,12 @@ test('the systems stand side by side, a little apart, each once, and fit the hei
   expect(r[0][3]).toBeLessThanOrEqual(view);
   await expect(page.locator('.strip canvas[data-done]').first()).toBeVisible({ timeout: 15000 });
   expect(await inApp(page, `[...scoreEl.querySelectorAll('.dot')].map(d => d.dataset.a).sort().join()`)).toBe('0,1,2,3,4,5,6');   // each point once
-  // Editing shows the pages, practice the line again; the song itself is as it was.
-  await page.locator('#editBtn').click(); await expect(page.locator('#score > .pclip:not(.strip)')).toHaveCount(1); await expect(strips(page)).toHaveCount(0);
-  await expect(page.locator('#score .pnum')).toHaveCount(6);
+  // Edit shows the line too, whole pages only for the tools that work on them; practice the line again.
+  await page.locator('#editBtn').click(); await expect(strips(page)).toHaveCount(3);
+  for (const t of ['Systems', 'Page']) {
+    await page.locator('#ctx' + t.slice(0, t === 'Page' ? 4 : 3) + 'Btn').click(); await expect(page.locator('#score > .pclip:not(.strip)')).toHaveCount(1); await expect(strips(page)).toHaveCount(0);
+    await page.locator('#ctxPointBtn').click(); await expect(strips(page)).toHaveCount(3); await expect(page.locator('#score .pnum')).toHaveCount(6);
+  }
   await page.locator('#editBtn').click(); await expect(strips(page)).toHaveCount(3); await expect(page.locator('#score > .pclip:not(.strip)')).toHaveCount(0);
 });
 // Plays with a system twice as wide as the view; [time, where the view starts and ends in units of the view, opacity, system in front].
@@ -136,4 +139,35 @@ test('a score without known systems shows its pages, and the settings say why', 
   await page.evaluate(async id => { const p = await PP.idb.get('pieces', id); delete p.score.systems; await PP.idb.put('pieces', p); await PP.openPiece(id); }, EXAMPLE);
   await expect(page.locator('#score > .pclip')).toHaveCount(1); await expect(strips(page)).toHaveCount(0);
   await inApp(page, 'sourceSheet(true)'); await expect(page.locator('#sheetPanel .lineview')).toContainText('aren’t known yet');
+});
+// Brings system i to the middle of the view, left alone by the follow-along.
+const bring = (page, i) => inApp(page, `(lastUserScroll = Infinity, (l => { main.scrollLeft = lineX(l, l.strips[${i}]); })(lineIn(main)), 0)`);
+test('Edit in the line: points and bars are picked, moved and drawn in their own system', { tag: '@key' }, async ({ page }) => {
+  await open(page, { vstate: { 'line-land': { z: 0.4, x: 0, y: 0 }, 'line-port': { z: 0.6, x: 0, y: 0 } } }); await page.locator('#editBtn').click(); await page.locator('#ctxPointBtn').click(); await expect(strips(page)).toHaveCount(3); await bring(page, 1);
+  const num = page.locator('.strip').nth(1).locator('.pnum').first(); await expect(num).toHaveText('3'); await num.click(); await expect(page.locator('#ctxPointBtn')).toContainText('3');
+  await bring(page, 1); const b = await num.boundingBox(), w = await inApp(page, 'scoreEl.querySelector(".strip .page").offsetWidth');
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2 + w * 0.05, b.y + b.height / 2, { steps: 6 }); await page.waitForTimeout(100); await page.mouse.up();
+  await expect.poll(() => inApp(page, 'piece.score.points[2].pt[0]')).toBeCloseTo(0.17, 1); expect(await inApp(page, 'piece.score.points[2].pt[0]')).toBeGreaterThan(0.14); expect(await inApp(page, 'piece.score.points[2].page')).toBe(0);
+  // Each staff once, in the system it belongs to, no wider than what shows of it.
+  await page.locator('#ctxBarBtn').click(); await expect(strips(page)).toHaveCount(3);
+  expect(await page.evaluate(() => [...document.querySelectorAll('.strip')].map(s => s.querySelectorAll('.staff').length))).toEqual([2, 2, 1]);
+  await bring(page, 1); const s = await page.locator('.strip').nth(1).boundingBox(), at = await inApp(page, `(r => [r.left + .6 * r.width, r.top + .41 * r.height])(lineIn(main).strips[1].pg.getBoundingClientRect())`);
+  expect(at[0]).toBeGreaterThan(s.x); await page.mouse.click(...at);
+  await expect(page.locator('.strip').nth(1).locator('.stctx')).toBeVisible(); await expect(page.locator('.stctx')).toHaveCount(1); await expect(page.locator('#ctxBarBtn')).toContainText('7');
+});
+test('the systems are cut at the left and right margins', async ({ page }) => {
+  await open(page); await expect(strips(page)).toHaveCount(3);
+  const cuts = () => inApp(page, `lineIn(main).strips.map(s => [+s.l.toFixed(3), +s.r.toFixed(3)])`), free = await cuts();
+  expect(free[1]).toEqual([0.097, 0.903]); expect(free[0][0]).toBeLessThan(0.097);   // from the staves to the last bar line; the first keeps what is before it
+  await page.evaluate(async id => { const p = await PP.idb.get('pieces', id); p.score.crop = { l: 0.06, r: 0.95 }; await PP.idb.put('pieces', p); await PP.openPiece(id); }, EXAMPLE); await expect(strips(page)).toHaveCount(3);
+  await expect.poll(cuts).toEqual([[0.06, 0.95], [0.06, 0.95], [0.06, 0.95]]);
+});
+test('the singer’s staff stays on one line, also past systems where their part has none', async ({ page }) => {
+  await open(page); await page.evaluate(async id => { const p = await PP.idb.get('pieces', id), st = (c, p, y) => ({ c, ...(p && { p }), y, h: 0.05 }), bars = [0.1, 0.5, 0.9];
+    p.score.systems = { 0: [{ staves: [st('tr', 'SA', 0.15), st('ba', 'TB', 0.25)], bars }, { staves: [st('tr', 'SA', 0.45), st('ba', '', 0.5)], bars }, { staves: [st('tr', 'SA', 0.75), st('ba', 'TB', 0.87)], bars }] };
+    await PP.idb.put('pieces', p); PP.ls.set('myPart', 'T'); await PP.openPiece(id); }, EXAMPLE);
+  await expect(strips(page)).toHaveCount(3);
+  expect(await inApp(page, 'practicePart()')).toBe('T');
+  const feet = await inApp(page, `lineIn(main).strips.map(s => { const r = s.pg.getBoundingClientRect(); return r.top + staffLines(s.sys[0].staves[1], .5)[1] * r.height; })`);
+  for (const y of feet) expect(Math.abs(y - feet[0])).toBeLessThan(1);
 });

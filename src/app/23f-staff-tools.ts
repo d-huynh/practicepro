@@ -123,7 +123,8 @@ function renderOdd() {
   setTool($('#stShowBtn'), narrow.matches && odd.length ? '▾' : tx('Show ▾'), null, tx('Show'));   // phones: so that all tools fit
   if (!odd.length || !stShow('odd') || stDraw) return;
   for (const o of odd) {
-    const pg = scoreEl.querySelector(`.page[data-p="${o.n}"]`) as HTMLElement | null, sy = piece.score!.systems![o.n][o.si], c = cropOf(piece.score, o.n); if (!pg) continue;
+    const sy = piece.score!.systems![o.n][o.si], pg = sysPage(o.n, sy); if (!pg) continue;
+    const c = shownCrop(o.n, pg);
     const t = sysTop(sy), txt = o.why.join(' · ');
     pg.append(h('div', { class: 'syodd', 'aria-hidden': 'true', style: `left:${c.l * 100}%;right:${(1 - c.r) * 100}%;top:${t * 100}%;height:${(sysBot(sy) - t) * 100}%` }),
       h('button', { type: 'button', class: 'syoddlbl', 'data-n': o.n, 'data-s': o.si, style: `right:calc(${(1 - c.r) * 100}% + 4px);top:${t * 100}%`, 'aria-haspopup': 'menu', 'aria-label': tx('Unusual system: {why}', { why: txt }), onclick: (e: UiEvent) => { e.stopPropagation(); oddMenu(e.currentTarget as HTMLButtonElement, o); } }, '⚠ ' + txt));
@@ -131,7 +132,8 @@ function renderOdd() {
 }
 function goOdd(o: OddSystem) {
   stSel = null; renderStaves(); jumpPage(o.n);
-  const pg = scoreEl.querySelector(`.page[data-p="${o.n}"]`) as HTMLElement | null, sy = piece.score!.systems?.[o.n]?.[o.si]; if (!pg || !sy) return;
+  const sy = piece.score!.systems?.[o.n]?.[o.si], pg = sy && sysPage(o.n, sy); if (!pg || !sy) return;
+  if (lineIn(main)) { lineTo(pg); lastUserScroll = Date.now(); return updatePointCtx(); }
   const r = pg.getBoundingClientRect(), v = main.getBoundingClientRect(), t = r.top + sysTop(sy) * r.height, b = r.top + sysBot(sy) * r.height;
   main.scrollTop += b - t < v.height - 60 ? (t + b) / 2 - (v.top + v.bottom) / 2 : t - v.top - 40;
   lastUserScroll = Date.now(); updatePointCtx();

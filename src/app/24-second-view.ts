@@ -47,7 +47,8 @@ async function renderComp(soft?: any) {
   const tok = ++compToken;
   compURLs.forEach(u => URL.revokeObjectURL(u)); compURLs = []; compPdf = null; compModel = null; compSegEls = []; compIdx = -2; compMarker = null;
   const asc = piece?.alt?.score, aside = soft && (asc?.kind === 'pdf' || asc?.kind === 'images') && compEl.classList.contains('pages') && !line ? h('div') : null;
-  if (!aside) { compShown = null; compEl.textContent = ''; compEl.className = 'gut'; }
+  const kept = line && !!soft?.comp && !soft.keep && lineKept(compEl, asc!);
+  if (!aside && !kept) { compShown = null; compEl.textContent = ''; compEl.className = 'gut'; }
   $('#compZoomPill').hidden = true;
   $('#cpane').hidden = $('#divider').hidden = compMain.hidden = !splitOn(); applySplitDir();
   markEditPane();
@@ -92,7 +93,8 @@ async function renderComp(soft?: any) {
   if (!aside) cvars();
   updateCompZoomLbl();
   if (line) lineLook(compEl);
-  const todo = line ? await buildLine(compEl, sc!, compMain, () => tok === compToken, compURLs) && [] : await buildPages(aside || compEl, sc, () => tok === compToken, compURLs, () => compTick(nowMs(), true), false, compEl);
+  if (kept) sizeLine(compEl);
+  const todo = line ? kept ? [] : await buildLine(compEl, sc!, compMain, () => tok === compToken, compURLs) && [] : await buildPages(aside || compEl, sc, () => tok === compToken, compURLs, () => compTick(nowMs(), true), false, compEl);
   if (!todo) return;
   if (line && soft?.keep) [compMain.scrollTop, compMain.scrollLeft] = soft.keep;
   if (aside) { cvars(); compEl.replaceChildren(...aside.childNodes); if (soft.keep) [compMain.scrollTop, compMain.scrollLeft] = soft.keep; else putSpot(compMain, soft.comp); }
@@ -206,7 +208,7 @@ function swapPaneContent() {
   const sa = [A.scrollTop, A.scrollLeft], sb = [B.scrollTop, B.scrollLeft];
   a.replaceChildren(...kb); b.replaceChildren(...ka); setAttrs(a, ab); setAttrs(b, aa);
   A.scrollTop = sb[0]; A.scrollLeft = sb[1]; B.scrollTop = sa[0]; B.scrollLeft = sa[1];
-  [model, compModel] = [compModel!, model]; [segEls, compSegEls] = [compSegEls, segEls];
+  swapLines(); [model, compModel] = [compModel!, model]; [segEls, compSegEls] = [compSegEls, segEls];
 }
 // What a tap on the view you don't edit was on: a numbered point, a button beside the text (time, point, voice …) or a
 // spot in the words. The same tap that brings that view to the front also selects it (Dan 2026-12-23, TEXT-8).
@@ -249,7 +251,7 @@ function editOtherView(pick: OtherPick = null) {
   let caret: ReturnType<typeof caretSpot> = null;
   if (pick?.node) { getSelection()!.collapse(pick.node, pick.off!); caret = caretSpot(); }
   const tok = ++otherTok;
-  if (pdfZ != null) { clearTimeout(vsT); compZoom = piece.compZoom = zoom = pdfZ; updateZoomLbl(); }
+  if (pdfZ != null) { clearTimeout(vsT); compZoom = zoom = pdfZ; if (!isLine(scoreEl) && !isLine(compEl)) piece.compZoom = pdfZ; else { const v = piece.vstate ||= {}; v.compLine = { ...v.compLine, z: pdfZ }; } updateZoomLbl(); }
   setMode(mode, true); updateLoopBtn(); putCaret(caret);
   putSpot(main, spots.main); putSpot(compMain, spots.comp);   // toolbars came or went: the panes changed height, the content stays put
   softSpots = spots;

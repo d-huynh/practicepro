@@ -96,10 +96,10 @@ function highlight(force?: boolean) {
       if (!ptOn()) {
         const have = scoreEl.querySelector('.ptsys')?.dataset.q, q = pts[n];
         if (!q) { if (have != null) showPtGhosts(null); }
-        else if (have !== String(n)) showPtGhosts(scoreEl.querySelector(`.page[data-p="${q.page}"]`), n, q.page, q.pt);
+        else if (have !== String(n)) showPtGhosts(pageAt(scoreEl, q.page, q.pt), n, q.page, q.pt);
       }
       $('#nextLbl').textContent = n < pts.length ? tx('Point {n} · page {page}', { n: n + 1, page: pts[n].page + 1 }) : tx('End of points');
-      if (!cur && pts[n]) { const pgEl = scoreEl.querySelector(`.page[data-p="${pts[n].page}"]`); if (pgEl) requestAnimationFrame(() => follow(pgEl, true, pts[n].pt)); }
+      if (!cur && pts[n]) { const pgEl = pageAt(scoreEl, pts[n].page, pts[n].pt); if (pgEl) requestAnimationFrame(() => follow(pgEl, true, pts[n].pt)); }
     }
     if (!staffHlEl) staffHlEl = h('div', { class: 'staffhl' });
     if (mode === 'points') { markerEl.remove(); staffHlEl.remove(); lyHlEls.forEach((e: any) => e.remove()); return; }

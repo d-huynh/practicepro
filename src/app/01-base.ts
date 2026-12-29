@@ -32,8 +32,9 @@ let lastPick: any = null;   // { n, y (page fraction), t }: the staff or text bo
 function visibleBox(el: Element) {
   const r = el.getBoundingClientRect(), b = { left: Math.max(r.left, 0), top: Math.max(r.top, 0), right: Math.min(r.right, innerWidth), bottom: Math.min(r.bottom, innerHeight) };
   for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
-    if (getComputedStyle(e).overflowY === 'visible') continue;
-    const q = e.getBoundingClientRect(); b.left = Math.max(b.left, q.left); b.top = Math.max(b.top, q.top); b.right = Math.min(b.right, q.right); b.bottom = Math.min(b.bottom, q.bottom);
+    // In Edit a system of continuous view lets tools and labels reach out above and below it (.strip in app.css).
+    const out = e.classList.contains('strip') && mode !== 'practice' ? 90 : 0; if (!out && getComputedStyle(e).overflowY === 'visible') continue;
+    const f = e.getBoundingClientRect(), q = { left: f.left, right: f.right, top: f.top - out, bottom: f.bottom + out }; b.left = Math.max(b.left, q.left); b.top = Math.max(b.top, q.top); b.right = Math.min(b.right, q.right); b.bottom = Math.min(b.bottom, q.bottom);
   }
   return b;
 }
@@ -43,7 +44,7 @@ function toastPlace(t: any) {
   // The picked box; right after a pick closes it (stSel null) the one just let go.
   let cy = null; const sel = scoreEl.querySelector('.lyline.sel, .staff.sel');
   if (sel) { const r = sel.getBoundingClientRect(); cy = (r.top + r.bottom) / 2; }
-  else if (lastPick && Date.now() - lastPick.t < 15000) { const r = scoreEl.querySelector(`.page[data-p="${lastPick.n}"]`)?.getBoundingClientRect(); if (r) cy = r.top + lastPick.y * r.height; }
+  else if (lastPick && Date.now() - lastPick.t < 15000) { const r = pageAt(scoreEl, lastPick.n, [0.5, lastPick.y])?.getBoundingClientRect(); if (r) cy = r.top + lastPick.y * r.height; }
   if (cy == null) return;
   const pr = scoreEl.getBoundingClientRect(), { top, bottom: bot } = visibleBox(scoreEl);
   if (bot - top < 200 || cy < top || cy > bot) return;
