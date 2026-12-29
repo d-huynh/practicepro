@@ -50,7 +50,7 @@ function debugMove(box: HTMLElement, el: HTMLElement, pt: number[], v: any, to: 
   syncDebug();
   const pc = (n: number) => tx('{n}%', { n: Math.abs(n).toLocaleString(PPI.locale, { maximumFractionDigits: 1 }) }), row = (label: string, n: number, most?: number | null) => label + ' ' + pc(n) + (most != null ? ' (' + tx('limit {n}', { n: pc(most) }) + ')' : '');
   debugShow(box, [(w.fade ? tx('Faded') : tx('Scrolled')) + ': ' + debugWhy(w.why),
-    w.left >= 0 ? row(tx('Back to the left:'), w.left, w.from) : row(tx('To the right:'), w.left, lineIn(box) ? w.from : null),
+    w.left >= 0 ? row(tx('Back to the left:'), w.left, w.from) : row(lineIn(box) ? tx('Out of view on the right:') : tx('To the right:'), w.left, lineIn(box) ? w.from : null),
     ...(lineIn(box) ? [] : [row(w.down >= 0 ? tx('Down:') : tx('Up:'), w.down, w.from != null ? 100 : null)]),
     ...(lineIn(box) || w.from == null ? [] : [tx('In view:') + ' ' + tx('{n} of the page’s width', { n: pc(Math.min(100, w.seen)) })]),
     ...(w.gap != null ? [row(tx('Between the systems:'), w.gap, 150)] : []),

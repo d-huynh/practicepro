@@ -21,6 +21,7 @@ The newest changes are on top.
 
 **Fixed**
 
+- **Continuous view** with **Smart**: the next system scrolls in when it stands right beside the one that ends. It used to fade there too. Longer ways, such as back to a repeat, still fade.
 - With **Highlight the bar** or **Follow the bars** on, your words and your staff keep lighting up after the last timed point, bar by bar with the estimated times.
 - In the text, lines without a time of their own light up too, at the estimated time of their bar. That works for lines on a PDF point or with a bar number, such as **[#17]**.
 - For editors: on small phones with a wide font, the toolbars and the recording player fit the screen again.

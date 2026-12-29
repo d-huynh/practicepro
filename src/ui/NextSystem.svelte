@@ -10,7 +10,7 @@
   const items: [string, string][] = [['scroll', tx('Scroll')], ['smart', tx('Smart')], ['fade', tx('Always fade')]];
   const how = $derived(now(() => ls.get(key)));
   const from = $derived(line ? 'line.fadeFrom' : 'fadeFrom'), far = $derived(now(() => ls.get(from)));
-  const about: Record<string, string> = { scroll: tx('The score scrolls to every new system.'), smart: line ? tx('Short ways scroll, long ones fade.') : tx('Scrolls while at least half of the page’s width is in view. Closer up, short ways scroll and long ones fade.'), fade: tx('The music fades out and in again at every new system.') };
+  const about: Record<string, string> = { scroll: tx('The score scrolls to every new system.'), smart: line ? tx('Scrolls to a system right beside the one on the screen. Longer ways, such as back to a repeat, fade.') : tx('Scrolls while at least half of the page’s width is in view. Closer up, short ways scroll and long ones fade.'), fade: tx('The music fades out and in again at every new system.') };
 </script>
 <div class="field nextsys"><span class="lbl2">{title}</span>
   <Segment pics="nextSystem" label={title} {items} value={how} onpick={v => { ls.set(key, v); refresh(); }} />

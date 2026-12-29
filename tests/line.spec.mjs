@@ -76,6 +76,14 @@ for (const [name, set] of [['scrolling along', { scrollAlong: true }], ['driftin
   expect(Math.min(...seen.map(x => x.o))).toBe(1);   // no fade
   expect(Math.abs(between(seen, 2100, 2800)[0].r[1][0] - 0.05)).toBeLessThan(0.05);   // there when the system begins
 });
+test('Smart scrolls to the system right beside the one that ends, and fades back to a repeat', { tag: '@key' }, async ({ page }) => {
+  const seen = await watch(page, { 'line.newSystem': 'smart' }, 7900);
+  expect(Math.min(...between(seen, 0, 6000).map(x => x.o))).toBe(1);
+  expect(between(seen, 2100, 2900).at(-1).r[1][0]).toBeLessThan(0.1);   // it is there
+  expect(Math.min(...between(seen, 7000, 7400).map(x => x.o))).toBeLessThan(0.7);
+  // Past a system: its start is far out of view.
+  expect(await inApp(page, `(l => { main.scrollLeft = lineX(l, l.strips[0]); l.on = l.strips[0]; return [1, 2].map(i => lineFades(l, main, l.strips[i].pg, { left: main.scrollLeft + 1.2 * main.clientWidth }).fade); })(lineIn(main))`)).toEqual([true, true]);
+});
 test('it has fade settings of its own, and who had chosen it before keeps it', async ({ page }) => {
   await open(page); await inApp(page, 'settingsSheet()'); await page.locator('#sheet details.adv summary').click();
   await expect(page.locator('#sheet .nextsys [aria-checked=true]')).toHaveText('Scroll'); await page.locator('#sheet .nextsys').getByRole('radio', { name: 'Always fade' }).click();
