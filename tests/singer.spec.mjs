@@ -1096,13 +1096,15 @@ test('Show advanced UI puts the advanced settings in their sections, in Settings
   await inApp(page, '(settingsSheet(), 0)'); await box.locator('details.adv > summary').click(); await box.locator('#advUI').check();
   await expect(box.locator('details.adv')).toHaveCount(0); await expect(box.locator('#advUI')).toBeInViewport();
   for (const id of ['#pageStop', '#opt-scrollMsX', '.fadeset >> nth=0']) await expect(group('Scrolling').locator(id)).toBeVisible();
-  await expect(group('Look').locator('#opt-hlStaff')).toBeVisible(); await expect(group('Practice').locator('#expRep')).toBeVisible();
+  // The highlights: the preview shows, what can be changed is folded, and stays as it was left.
+  await expect(group('Look').locator('.hlsample')).toBeVisible(); await expect(group('Look').locator('#opt-hlStaff')).toBeHidden(); await group('Look').getByText('Adjust the highlight').click();
+  await expect(group('Look').locator('#opt-hlStaff')).toBeVisible(); await expect(group('Look').locator('.shapepick')).toBeVisible(); await expect(group('Practice').locator('#expRep')).toBeVisible();
   const twice = () => box.evaluate(b => { const ids = [...b.querySelectorAll('[id]')].map(e => e.id); return ids.filter((x, i) => ids.indexOf(x) !== i); });
   expect(await twice()).toEqual([]);
-  await inApp(page, '(sourceSheet(true), 0)'); await expect(box.locator('details.more')).toHaveCount(0);
+  await inApp(page, '(sourceSheet(true), 0)'); await expect(box.locator('details.more')).toHaveCount(1);
   for (const id of ['#pageStop', '#opt-scrollMsY', '#opt-hlStaff', '#expRep', '#nav-hold', '.fadeset >> nth=0', '.paperpick']) await expect(box.locator(id)).toBeVisible();
   expect(await twice()).toEqual([]);
   // Off again: the switch stays in sight, in the Advanced section.
-  await inApp(page, '(settingsSheet(), 0)'); await box.locator('#advUI').uncheck(); await expect(box.locator('details.adv #advUI')).toBeInViewport();
+  await inApp(page, '(settingsSheet(), 0)'); await box.locator('#advUI').uncheck(); await expect(box.locator('.shapepick')).toHaveCount(0); await expect(box.locator('details.adv #advUI')).toBeInViewport();
   await inApp(page, '(sourceSheet(true), 0)'); await expect(box.locator('details.more')).toHaveCount(2); await expect(box.locator('#opt-hlStaff')).toHaveCount(0);
 });

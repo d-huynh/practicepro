@@ -22,22 +22,22 @@ test('the first start of this version keeps what people chose', { tag: '@key' },
   await put(page, { ...PERSONAL, settingsV: null, follow: 'center', pageStop: true, 'nav.map': true, 'nav.tabs': true, staffFollow: false, lyricSize: 4, scrollSpeed: 'fast' });
   await again(page);
   const s = await kept(page);
-  expect(s).toMatchObject({ settingsV: '4', scrollMsX: '200', scrollMsY: '200', follow: '"center"', 'nav.map': 'true', staffFollow: 'false', lyricRem: '2.05' });
+  expect(s).toMatchObject({ settingsV: '5', scrollMsX: '200', scrollMsY: '200', follow: '"center"', 'nav.map': 'true', staffFollow: 'false', lyricRem: '2.05' });
   for (const k of ['pageStop', 'nav.tabs', 'lyricSize', 'scrollSpeed']) expect(s[k]).toBeUndefined();
   for (const [k, v] of Object.entries(PERSONAL)) expect(JSON.parse(s[k]), k).toEqual(v);
 });
 
 test('a later version can reset a setting for everyone, once', async ({ page }) => {
   await start(page); await put(page, { ...PERSONAL, follow: 'off', scheme: 'vespers' });
-  const steps = [{ to: 4, reset: ['scheme'] }, { to: 5, reset: ['follow', 'myPart', 'playlists'] }];   // the last two are no settings
+  const steps = [{ to: 5, reset: ['scheme'] }, { to: 6, reset: ['follow', 'myPart', 'playlists'] }];   // the last two are no settings
   await page.evaluate(st => PPS.update(st), steps);
   let s = await kept(page);
-  expect(s.follow).toBeUndefined(); expect(s).toMatchObject({ scheme: '"vespers"', settingsV: '5' });
+  expect(s.follow).toBeUndefined(); expect(s).toMatchObject({ scheme: '"vespers"', settingsV: '6' });
   for (const [k, v] of Object.entries(PERSONAL)) expect(JSON.parse(s[k]), k).toEqual(v);
   await page.evaluate(st => { PP.ls.set('follow', 'off'); PPS.update(st); }, steps);
   s = await kept(page); expect(s.follow).toBe('"off"');
   // An older app version (after going back) leaves the number alone.
-  await again(page); expect((await kept(page)).settingsV).toBe('5');
+  await again(page); expect((await kept(page)).settingsV).toBe('6');
 });
 
 test('Settings resets one group or everything, with Undo', async ({ page }) => {
@@ -130,12 +130,12 @@ test('sideways and up/down scrolling keep their own speed', async ({ page }) => 
   expect(r).toBeLessThan(200);
 });
 
-test('Advanced › Score highlights sets how strong and how soft the marks on the score are', async ({ page }) => {
+test('Look › Adjust the highlight sets how strong and how soft the marks on the score are', async ({ page }) => {
   await start(page); await openSong(page, song());
   const set = (id, v) => page.locator('#opt-' + id).evaluate((e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, v);
   const look = sel => page.locator('.hlsample ' + sel).evaluate(e => { const s = getComputedStyle(e); return { bg: s.backgroundColor, img: s.backgroundImage, line: s.borderTopColor, mask: s.maskImage }; });
   const alpha = c => { const m = c.match(/\/ ([\d.e-]+)\)/); return m ? +m[1] : /^rgba/.test(c) ? +c.split(',')[3].slice(0, -1) : 1; };
-  await inApp(page, '(settingsSheet(), 0)'); await page.locator('details.adv > summary').click();
+  await inApp(page, '(settingsSheet(), 0)'); await expect(page.locator('.hlsample')).toBeVisible(); await expect(page.locator('#opt-hlStaff')).toBeHidden(); await page.getByText('Adjust the highlight').click();
   const reset = page.getByRole('button', { name: 'Reset the highlights' });
   await expect(reset).toBeDisabled();
   const was = await look('.staffhl'), words = await look('.lyhl'), bar = await look('.barhl'); expect(alpha(was.bg)).toBeCloseTo(0.45, 2); expect(was.mask).toBe('none');
@@ -144,7 +144,7 @@ test('Advanced › Score highlights sets how strong and how soft the marks on th
   expect((await look('.lyhl')).img).not.toBe(words.img);
   expect(alpha((await look('.barhl')).line)).toBeCloseTo(alpha(bar.line) / 2, 2);
   const pos = await look('.marker'); expect([alpha(pos.bg), alpha(pos.line)]).toEqual([0, 0]);
-  await again(page); await openSong(page, song()); await inApp(page, '(settingsSheet(), 0)'); await page.locator('details.adv > summary').click();
+  await again(page); await openSong(page, song()); await inApp(page, '(settingsSheet(), 0)'); await page.getByText('Adjust the highlight').click();
   expect(alpha((await look('.staffhl')).bg)).toBeCloseTo(0.225, 2);
   await reset.click(); expect(await look('.staffhl')).toEqual(was); expect(await look('.lyhl')).toEqual(words);
   expect(await page.evaluate(() => PPS.changed())).toEqual([]);

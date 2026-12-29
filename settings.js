@@ -13,12 +13,12 @@
   var PRE = 'pp.', VERSION = 'settingsV';
   // The groups of Settings › Reset to defaults…
   var GROUPS = {
-    look: { scheme: 'rubric', themeMode: 'auto', shape: 'classic', hlStyle: 'deep', paper: 'white', lyricRem: 1.5,
+    look: { scheme: 'rubric', themeMode: 'auto', shape: 'classic', hlStyle: 'deep', paper: 'white', paperDark: 'same', lyricRem: 1.5,
       hlStaff: 100, hlWords: 100, hlBar: 100, hlPos: 100, hlStaffEdge: 0, hlWordsEdge: 24, lyrSystem: true },
     layout: { layoutDefault: '', splitDir: '', splitSwap: false, splitPos: 0.5 },
     scroll: { follow: 'needed', pageStop: true, scrollMsX: 700, scrollMsY: 700, followAgain: 700, newSystem: 'smart', fadeFrom: 20, fadeOutAt: 0, fadeInAt: 0, fadeOutMs: 200, fadeInMs: 300, fadeOutDir: 'none', fadeInDir: 'down', fadeMove: 5, fadeOutEase: 'none', fadeInEase: 'none', scrollAlong: false, scrollDrift: false, scrollDriftFrom: 30, scrollDriftPast: 40, barLit: false, barScroll: false, staffFollow: true,
-      // Continuous view, with its own way to the next system.
-      lineView: false, 'line.newSystem': 'scroll', 'line.fadeFrom': 30, 'line.fadeOutAt': 0, 'line.fadeInAt': 150, 'line.fadeOutMs': 150, 'line.fadeInMs': 250, 'line.fadeOutDir': 'left', 'line.fadeInDir': 'right', 'line.fadeMove': 15, 'line.fadeOutEase': 'in', 'line.fadeInEase': 'out' },
+      // How the pages of a score stand: 'scroll', 'page', 'pages' or 'line' (continuous view, with its own way to the next system).
+      pdfView: 'scroll', 'line.newSystem': 'scroll', 'line.fadeFrom': 30, 'line.fadeOutAt': 0, 'line.fadeInAt': 150, 'line.fadeOutMs': 150, 'line.fadeInMs': 250, 'line.fadeOutDir': 'left', 'line.fadeInDir': 'right', 'line.fadeMove': 15, 'line.fadeOutEase': 'in', 'line.fadeInEase': 'out' },
     practice: { barSkin: 'large', tapMove: false, expandRepeats: true, showNotes: true, lastSec: 5,
       'nav.tabs': true, 'nav.map': false, 'nav.marks': true, 'nav.skip': false, 'nav.hold': true, 'nav.align': true, 'nav.lines': false, learnMap: false, 'learnPos.p': null, 'learnPos.l': null },
     edit: { offset: 150, ptShift: true, ptLit: true, ptPreview: true, ptPrevAll: false, stHandles: false, barTimes: false, 'stShow.clef': true, 'stShow.lyr': true, 'stShow.bars': true, 'stShow.staff': true, 'stShow.lybox': true, 'stShow.odd': true, 'stShow.pts': true,
@@ -46,7 +46,9 @@
       if (how === 'fade') { set('fadeOutDir', 'none'); set('fadeInDir', 'none'); }
     } },
     // "Continuous horizontal scrolling" was one of the ways to the next system; now it is a view of its own.
-    { to: 4, run: function () { if (read('newSystem') === 'line') { set('lineView', true); drop('newSystem'); } } }
+    { to: 4, run: function () { if (read('newSystem') === 'line') { set('lineView', true); drop('newSystem'); } } },
+    // Continuous view became one of the choices of "PDF display".
+    { to: 5, run: function () { if (read('lineView')) set('pdfView', 'line'); drop('lineView'); } }
   ];
 
   var DEF = {};

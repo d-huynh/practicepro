@@ -433,7 +433,7 @@ function pageInView() {
   if (line) { const s = line.strips.find(s => line.x <= s.at + s.w + LINE_GAP / 2) || line.strips.at(-1)!; return { n: s.n, y: (s.t0 + s.b0) / 2 }; }
   let best = null, bv = -1;
   for (const pg of scoreEl.querySelectorAll('.page')) {
-    const r = pg.getBoundingClientRect(), q = clipOf(pg).getBoundingClientRect(), v = sideOn() ? Math.round((Math.min(q.right, box.right) - Math.max(q.left, box.left)) / q.width * 50) : Math.min(q.bottom, box.bottom) - Math.max(q.top, box.top);   // side by side: the first one that shows whole
+    const r = pg.getBoundingClientRect(), q = clipOf(pg).getBoundingClientRect(), v = sideOn() || isRow(scoreEl) ? Math.round((Math.min(q.right, box.right) - Math.max(q.left, box.left)) / q.width * 50) : Math.min(q.bottom, box.bottom) - Math.max(q.top, box.top);   // side by side: the first one that shows whole
     if (v > bv) { bv = v; best = { n: +pg.dataset.p, y: Math.min(0.9, Math.max(0.1, (mid - r.top) / r.height)) }; }
   }
   return best;
@@ -450,7 +450,7 @@ let pdfFull = false, fullDock = false;
 function applyFullClass(cls: string, on: boolean) {
   const pv = $('#pieceView'); if (pv.classList.contains(cls) === on) return false;
   // Continuous view keeps its own place when the pane changes (sizeLine).
-  const at = () => { if (lineIn(main)) return; const r = main.getBoundingClientRect(); for (const pg of main.querySelectorAll('.page[data-p]') as NodeListOf<HTMLElement>) { const e = pg.getBoundingClientRect(); if (clipOf(pg).getBoundingClientRect().bottom > r.top) return { pg, r, e }; } };
+  const at = () => { if (lineIn(main)) return; const r = main.getBoundingClientRect(); for (const pg of main.querySelectorAll('.page[data-p]') as NodeListOf<HTMLElement>) { const e = pg.getBoundingClientRect(); if (showsIn(pg, r)) return { pg, r, e }; } };
   const a = at(), fy = a && (a.r.top - a.e.top) / a.e.height, fx = a && (a.r.left - a.e.left) / a.e.width;
   pv.classList.toggle(cls, on);
   if (a) { const r = main.getBoundingClientRect(), e = a.pg.getBoundingClientRect(); main.scrollTop += e.top + fy! * e.height - r.top; main.scrollLeft += e.left + fx! * e.width - r.left; }
@@ -1315,7 +1315,7 @@ $('#stShowBtn').onclick = (e: UiEvent) => {
 function jumpPage(n: number) {
   const pg = pageAt(scoreEl, n); if (!pg) return;
   if (lineIn(main)) { lineTo(pg); lastUserScroll = Date.now(); return updatePointCtx(); }
-  lastUserScroll = Date.now(); main.scrollTop += clipOf(pg).getBoundingClientRect().top - main.getBoundingClientRect().top - 4; updatePointCtx();
+  lastUserScroll = Date.now(); if (isRow(scoreEl)) showRowPage(main, pg); else main.scrollTop += clipOf(pg).getBoundingClientRect().top - main.getBoundingClientRect().top - 4; updatePointCtx();
 }
 $('#ctxPagesBtn').onclick = (e: UiEvent) => {
   const v = pageInView(); if (!v) return;

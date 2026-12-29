@@ -216,7 +216,9 @@ function followSpot(box: HTMLElement, el: HTMLElement, horiz: boolean, pt: numbe
         if (stop) { const pTop = rest.top + cr.top - mr.top, pBot = rest.top + cr.bottom - mr.top; top = Math.max(Math.min(top, pBot - mr.height + 6), pTop - 6); }
       }
     }
-    if (box.scrollWidth > box.clientWidth + 4) {
+    const row = rowGoal(box, el, rest.left, dx);
+    if (row != null) left = row;
+    else if (box.scrollWidth > box.clientWidth + 4) {
       const x = r.left + pt[0] * r.width - mr.left;
       // Music reads left to right: keep some room ahead of the point.
       // The phrase runs from the point to endX (next point on this system, or the end of the system).
@@ -226,6 +228,7 @@ function followSpot(box: HTMLElement, el: HTMLElement, horiz: boolean, pt: numbe
         // Show the rest of the phrase when it fits, but never push the point itself out of view.
         if (ex != null) left = Math.min(Math.max(left, rest.left + ex - mr.width + pad), rest.left + x - pad);
         if (stop) { const pL = rest.left + cr.left - mr.left, pR = rest.left + cr.right - mr.left; left = Math.max(Math.min(left, pR - mr.width + 6), pL - 6); }
+        left = rowClamp(box, el, left);
       }
     }
   } else top = rest.top + (r.top - mr.top) - mr.height * 0.3;
@@ -255,9 +258,9 @@ function noteLiking(box: HTMLElement, done = false) {
   const at = (b.top + y * b.height - box.getBoundingClientRect().top) / box.clientHeight;
   if (at > 0.05 && at < 0.95) liked.set(box, { id: piece.id, at });
 }
-// From the top of the first page to the bottom of the last one, inside their margins.
+// From the top of the first page to the bottom of the last one, inside their margins. In a row: of this page.
 function wholeScore(el: HTMLElement) {
-  const pages = el.closest('.pages')?.querySelectorAll<HTMLElement>('.page'), a = pages?.[0] || el, z = pages?.[pages.length - 1] || el;
+  const pages = el.closest('.pages:not(.row)')?.querySelectorAll<HTMLElement>('.page'), a = pages?.[0] || el, z = pages?.[pages.length - 1] || el;
   return { top: pageArea(a, a.getBoundingClientRect()).top, bottom: pageArea(z, z.getBoundingClientRect()).bottom };
 }
 // The part of a page inside its margins, for a page at rectangle r.
@@ -407,7 +410,7 @@ function scrollAhead(t: number) {
 function aheadIn(box: HTMLElement, root: any, a: any, sc: Score | null | undefined, cur: number, oth: number, t: number, dt: number, along: any, drift: any) {
   const i = oth >= 0 ? oth : cur, c = a[i], v = rests.get(box);
   if (!c?.pt || box.scrollWidth <= box.clientWidth + 4) return;
-  const pg = pageAt(root, c.page, c.pt); if (!pg) return;
+  const pg = pageAt(root, c.page, c.pt); if (!pg || rowFits(box, pg)) return;
   if (!v || v.anim || v.pk !== spotKey(c.page, c.pt)) return;
   if (!ownView(box, v)) return dropView(box);   // scrolled by hand: it stays there until the next point
   const n = a[nextShown(a, cur, oth)], t1 = n ? n.t : (audio.duration || 0) * 1000, p = (t - c.t) / (t1 - c.t);
@@ -418,7 +421,7 @@ function aheadIn(box: HTMLElement, root: any, a: any, sc: Score | null | undefin
   const sysEnd = Math.min(sy?.bars?.length! > 1 ? sy!.bars!.at(-1)! : 1, (area.right - b.left) / b.width);
   const x1 = onSys ? n.pt[0] : Math.max(c.pt[0], sysEnd), x = at(musicX(sy?.bars, c.pt[0], x1, p));
   const line = lineIn(box), last = line ? at((area.right - b.left) / b.width) + lineEdge(line) - w : 0;
-  const most = box.scrollWidth - w, L = v.left, end = Math.min(most, at(x1) - w * 0.95, line ? last : Infinity);
+  const most = box.scrollWidth - w, L = v.left, end = Math.min(most, at(x1) - w * 0.95, line ? last : rowIn(box) ? at(1) - w : Infinity);
   let want = L;
   if (along && end > L + 4) {
     // Hold until the music reaches 40% of the view, then keep pace with it until its end shows.

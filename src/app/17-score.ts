@@ -25,7 +25,7 @@ async function renderScore() {
     return;
   }
   if (sc.kind === 'lyrics') { renderLyrics(); putBack(); return; }
-  const vars = () => { scoreEl.classList.add('pages'); scoreEl.style.setProperty('--zoom', zoom); scoreEl.style.setProperty('--fit', viewFit(sc).f); };
+  const vars = () => { scoreEl.classList.add('pages'); scoreEl.style.setProperty('--zoom', zoom); rowLook(scoreEl, rowKind(sc)); delete scoreEl.dataset.row; scoreEl.style.setProperty('--fit', paneFit(scoreEl, sc).f); };
   if (line) {
     vars(); lineLook(scoreEl);
     if (kept) sizeLine(scoreEl); else if (!await buildLine(scoreEl, sc, main, () => tok === renderToken, imgURLs)) return;
@@ -34,18 +34,18 @@ async function renderScore() {
   if (!aside) vars();
   const todo = await buildPages(aside || scoreEl, sc, () => tok === renderToken, imgURLs, () => highlight(true), true, scoreEl);
   if (!todo) return;
-  if (aside) { vars(); scoreEl.replaceChildren(...aside.childNodes); putBack(); }
+  if (aside) { vars(); scoreEl.replaceChildren(...aside.childNodes); sizeRow(scoreEl); putBack(); } else sizeRow(scoreEl);
   if (!scoreEl.children.length) scoreEl.append(h('div', { class: 'empty' }, tx('This score has no pages yet. Add a PDF or photos in Info.')));
   pdfDoc = todo.length ? todo : null;
   if (pdfDoc) drawPdfPages(tok);
   renderDots(); renderMargins(); highlight(true);
-  if (!main.scrollLeft && zoom === 1) alignFit(scoreEl, main, viewFit(sc).l);
+  if (!main.scrollLeft && zoom === 1 && !isRow(scoreEl)) alignFit(scoreEl, main, viewFit(sc).l);
   arriveView(main, sc);
 }
 async function drawPdfPages(tok: number) {
   if (!pdfDoc) return;
   placeLySel(); if (barTimesOn()) renderBarTimes();   // their size goes with the page's
-  await drawPages(main, pdfDoc, Math.max(300, sideOn() ? sideWidth() : scoreEl.clientWidth || main.clientWidth), () => tok === renderToken, () => highlight(true));
+  await drawPages(main, pdfDoc, Math.max(300, sideOn() ? sideWidth() : isRow(scoreEl) ? rowWidth(scoreEl) : scoreEl.clientWidth || main.clientWidth), () => tok === renderToken, () => highlight(true));
 }
 let pdfjsPromise: Promise<void> | null;
 const pdfjsUrl = (f: string) => new URL(PDFJS + f, document.baseURI).href;

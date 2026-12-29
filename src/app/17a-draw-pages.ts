@@ -49,7 +49,7 @@ function pagesSoon(box: HTMLElement) {
 // now: pages to draw before anything else; draw: all pages to draw, in this order; keep: pages that may keep their picture.
 function nearPages(box: HTMLElement, v: PageView) {
   const b = box.getBoundingClientRect(); if (!b.height || !b.width) return null;
-  const off = v.todo.map(t => { const r = clipOf(t.pg).getBoundingClientRect(); return Math.max(r.top - b.bottom, b.top - r.bottom, ...(t.pg.closest('.side') ? [r.left - b.right, b.left - r.right] : []), 0); });
+  const off = v.todo.map(t => { const r = clipOf(t.pg).getBoundingClientRect(); return Math.max(r.top - b.bottom, b.top - r.bottom, ...(t.pg.closest('.side, .row') ? [r.left - b.right, b.left - r.right] : []), 0); });
   const least = Math.min(...off), seen = v.todo.filter((_, i) => off[i] <= least), first = v.todo.indexOf(seen[0]), last = v.todo.indexOf(seen.at(-1)!);
   const aim = v.todo.findIndex(t => t.pg === v.aim), at = (i: number) => i >= 0 && v.todo[i] ? [v.todo[i]] : [], range = (from: number, to: number) => v.todo.slice(Math.max(0, from), to + 1);
   const now = [...seen, ...at(aim)], soon = pagesSoon(box).flatMap(n => v.todo.filter(t => +t.pg.dataset.p! === n));

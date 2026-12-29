@@ -4,12 +4,12 @@
   import Fade from './Fade.svelte';
   import Follow from './Follow.svelte';
   import Group from './Group.svelte';
-  import Highlights from './Highlights.svelte';
   import Icon from './Icon.svelte';
   import Look from './Look.svelte';
   import MyVoices from './MyVoices.svelte';
   import OptCheck from './OptCheck.svelte';
   import Range from './Range.svelte';
+  import PdfDisplay from './PdfDisplay.svelte';
   import PageStop from './PageStop.svelte';
   import Practicing from './Practicing.svelte';
   import SpeedSliders from './SpeedSliders.svelte';
@@ -46,6 +46,7 @@
     {/if}
   </Group>
 {/if}
+{#if now(() => !piece || isPages() || compPages())}<Group title={tx('PDF display')}><PdfDisplay bare /></Group>{/if}
 <Group title={tx('Scrolling')}>
   <Follow {all} />
 </Group>
@@ -89,7 +90,6 @@
       <SpeedSliders />
       <Fade />
     </Group>
-    {#if window.PPTheme}<Group title={tx('Score highlights')}><Highlights /></Group>{/if}
     {@render others()}
   </details>
 {/if}

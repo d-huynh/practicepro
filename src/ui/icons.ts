@@ -11,7 +11,6 @@ export const ICONS = {
   language: '<circle cx="12" cy="12" r="9"/>' + line('M3 12h18M12 3c3.2 3 3.2 15 0 18M12 3c-3.2 3-3.2 15 0 18'),
   voices: '<circle cx="9" cy="8" r="3.5"/>' + line('M2.5 20c.6-4 3-6 6.5-6s5.9 2 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5c2 .8 3.2 2.7 3.5 5.5'),
   layout: box(3, 4, 18, 16) + line('M12 4v16M6 9h3M6 12h3M15 9h3M15 12h3M15 15h3'),
-  lineView: waved(2, 20, 5, '') + line('M9 5v6M16 5v6') + line('M4 18h15M16 15l3 3-3 3'),
   myStaff: waved(6, 15, 3) + waved(6, 15, 14, '') + line('M3 12.5v9', 'stroke-width="2.6"') + dot(13, 17),
   again: line('M4 12a8 8 0 1 1 2.5 5.8M4 20v-4.5h4.5') + dot(12, 12, 2.2),
   recommended: line('M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z'),
@@ -48,13 +47,20 @@ export type IconName = keyof typeof ICONS;
 const page = (more = '') => box(8, 1.5, 20, 23, more), staves = (y: number, more = pale) => line(`M11 ${y}h14M11 ${y + 2.5}h14`, `stroke-width="1.1" ${more}`);
 const chevrons = (n: number, down: boolean) => Array.from({ length: n }, (_, i) => { const a = 18 + (i - (n - 1) / 2) * 7; return down ? line(`M12 ${a - 7.5}l6 5 6-5`) : line(`M${a - 2.5} 7l5 6-5 6`); }).join('');
 const sheet = (bg: string, ink: string) => `<rect x="7" y="1.5" width="22" height="23" rx="2" fill="${bg}" stroke-width="1.2"/><g stroke="${ink}" stroke-width="1">${line('M10 6h16M10 8.5h16M10 11h16M10 16h16M10 18.5h16M10 21h16')}<path d="M16.5 10.5V5M22.5 18V12.5"/></g><g fill="${ink}" stroke="none"><ellipse cx="15" cy="10.7" rx="2" ry="1.5"/><ellipse cx="21" cy="18.3" rx="2" ry="1.5"/></g>`;
+const small = (x: number, w: number, y: number, more = pale) => line(`M${x} ${y}h${w}M${x} ${y + 2}h${w}`, `stroke-width="1.1" ${more}`);
 const ways = (y1: number, y2: number, o1 = '', o2 = '') => waved(3, 20, y1, o1) + waved(3, 20, y2, o2);
 export const PICS: Record<string, Record<string, string>> = {
+  // How the pages stand: one with others waiting at its sides, below each other, in a row, all systems in one line.
+  pdfView: {
+    page: box(10, 1.5, 16, 23) + small(13, 10, 6, '') + small(13, 10, 12.5) + small(13, 10, 19) + line('M5.5 9.5L2 13l3.5 3.5M30.5 9.5L34 13l-3.5 3.5'),
+    scroll: line('M7 1v7.5h16V1M7 25V12h16v13') + small(10, 10, 4) + small(10, 10, 15, '') + small(10, 10, 20.5) + line('M30 5v16M26.5 17.5L30 21l3.5-3.5'),
+    pages: [1.5, 13, 24.5].map(x => box(x, 2, 10, 14, '', 1) + small(x + 2, 6, 5, x === 13 ? '' : pale) + small(x + 2, 6, 10)).join('') + line('M7 21.5h22M26 18.5l3 3-3 3'),
+    line: waved(1, 34, 5, '') + line('M12 5v6M24 5v6') + line('M7 19.5h22M26 16.5l3 3-3 3') },
   theme: {
     auto: '<circle cx="18" cy="13" r="8.5"/>' + `<path d="M18 4.5a8.5 8.5 0 0 1 0 17z" ${fill()}/>`,
     light: '<circle cx="18" cy="13" r="4.5"/>' + line('M18 2.5v3M18 20.5v3M7.5 13h3M25.5 13h3M10.6 5.6l2.1 2.1M23.3 18.3l2.1 2.1M10.6 20.4l2.1-2.1M23.3 7.7l2.1-2.1'),
     dark: line('M25.5 16.5A9 9 0 0 1 14.5 5a9 9 0 1 0 11 11.5z') },
-  paper: { white: sheet('#fff', '#222'), sepia: sheet('#f4e6c8', '#3a2f20'), dark: sheet('#1a1a1a', '#e2e2e2') },
+  paper: { same: sheet('#fff', '#222') + '<path d="M29 1.5v21a2 2 0 0 1-2 2H7z" fill="#1a1a1a" stroke-width="1.2"/>' + line('M12 11h12M12 15h12', 'stroke="#888" stroke-width="2.6"'), white: sheet('#fff', '#222'), sepia: sheet('#f4e6c8', '#3a2f20'), dark: sheet('#1a1a1a', '#e2e2e2') },
   highlight: {
     deep: box(3, 6, 30, 14, fill(.45), 1) + line('M3 9h30M3 13h30M3 17h30', 'stroke-width="1.1"') + dot(17, 15),
     tint: box(3, 6, 30, 14, fill(.13), 1) + line('M3 9h30M3 13h30M3 17h30', 'stroke-width="1.1"') + dot(17, 15) },

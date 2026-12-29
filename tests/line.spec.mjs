@@ -5,7 +5,7 @@ import { test, expect, start, inApp, stored, openSong, EXAMPLE } from './helpers
 const sys = (y, two = true) => ({ staves: [{ c: 'tr', p: 'SA', y, h: 0.05 }, ...(two ? [{ c: 'ba', p: 'TB', y: y + 0.07, h: 0.05 }] : [])], bars: [0.1, 0.3, 0.5, 0.7, 0.9] });
 const PTS = [[0, 0.12, 0.2], [1000, 0.5, 0.2], [2000, 0.12, 0.44], [3000, 0.5, 0.44], [4000, 0.12, 0.7], [5000, 0.5, 0.7]];
 async function open(page, more = {}) {
-  await start(page); await page.evaluate(s => { for (const k in s) PP.ls.set(k, s[k]); }, { lineView: true, ...more.set }); delete more.set;
+  await start(page); await page.evaluate(s => { for (const k in s) PP.ls.set(k, s[k]); }, { pdfView: 'line', ...more.set }); delete more.set;
   const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s.kind !== 'lyrics'), text = [p.score, p.alt?.score].find(s => s.kind === 'lyrics');
   Object.assign(sc, { points: PTS.map(([, x, y], i) => ({ id: 'q' + i, page: 0, pt: [x, y] })), systems: { 0: [sys(0.17), sys(0.41), sys(0.68, false)] } });
   const at = i => ({ page: 0, pt: PTS[i].slice(1), pid: 'q' + i });
@@ -81,9 +81,9 @@ test('it has fade settings of its own, and who had chosen it before keeps it', a
   await expect(page.locator('#sheet .nextsys [aria-checked=true]')).toHaveText('Scroll'); await page.locator('#sheet .nextsys').getByRole('radio', { name: 'Always fade' }).click();
   await page.locator('#opt-fadeMove').fill('40'); await inApp(page, 'sourceSheet(true)'); const box = page.locator('#sheetPanel'); await expect(box.locator('.nextsys')).toContainText('continuous view');
   expect(await page.evaluate(() => [PP.ls.get('line.fadeMove'), PP.ls.get('fadeMove')])).toEqual([40, 5]);
-  await page.locator('#opt-lineView').uncheck(); await expect(strips(page)).toHaveCount(0); await expect(box.locator('.nextsys')).not.toContainText('continuous view');
+  await box.locator('.pdfdisplay').getByRole('radio', { name: 'Vertical scrolling' }).click(); await expect(strips(page)).toHaveCount(0); await expect(box.locator('.nextsys')).not.toContainText('continuous view');
   await page.evaluate(() => { const pre = Object.keys(localStorage).find(k => /^p[pn]\./.test(k)).slice(0, 3); localStorage.setItem(pre + 'newSystem', '"line"'); localStorage.setItem(pre + 'settingsV', '3'); }); await page.reload();
-  await page.waitForFunction(() => window.PP?.ls); expect(await page.evaluate(() => ['lineView', 'newSystem', 'line.newSystem'].map(k => PP.ls.get(k)))).toEqual([true, 'smart', 'fade']);
+  await page.waitForFunction(() => window.PP?.ls); expect(await page.evaluate(() => ['pdfView', 'newSystem', 'line.newSystem'].map(k => PP.ls.get(k)))).toEqual(['line', 'smart', 'fade']);
 });
 test('a tap in the line plays from there, and the zoom of the pages stays its own', async ({ page }) => {
   await open(page); await expect(strips(page)).toHaveCount(3);
@@ -95,8 +95,8 @@ test('a tap in the line plays from there, and the zoom of the pages stays its ow
   await rests(page); const at = await spot(page, 2); expect(at).toBeGreaterThan(0); expect(at).toBeLessThan(0.75);
   const w = b.width; await inApp(page, '(setZoom(1.5), 0)'); expect((await page.locator('.strip').nth(1).boundingBox()).width / w).toBeCloseTo(1.5, 1);
   expect(await inApp(page, 'piece.zoom')).toBe(1);
-  await inApp(page, `(ls.set('lineView', false), syncLine(), 0)`); await expect(strips(page)).toHaveCount(0); expect(await inApp(page, 'zoom')).toBe(1);
-  await inApp(page, `(ls.set('lineView', true), syncLine(), 0)`); await expect(strips(page)).toHaveCount(3); expect(await inApp(page, 'zoom')).toBe(1.5);
+  await inApp(page, `(ls.set('pdfView', 'scroll'), syncLine(), 0)`); await expect(strips(page)).toHaveCount(0); expect(await inApp(page, 'zoom')).toBe(1);
+  await inApp(page, `(ls.set('pdfView', 'line'), syncLine(), 0)`); await expect(strips(page)).toHaveCount(3); expect(await inApp(page, 'zoom')).toBe(1.5);
 });
 // How a system and the bottom line of its staff stand in the view, in px.
 const stand = (page, i) => inApp(page, `(l => { const b = l.strips[${i}].clip.getBoundingClientRect(), m = main.getBoundingClientRect(); return { left: b.left - m.left, right: m.right - b.right, foot: b.top + l.up * lineK(l) - m.top, width: m.width }; })(lineIn(main))`);
@@ -138,7 +138,7 @@ test('a score without known systems shows its pages, and the settings say why', 
   await open(page); await expect(strips(page)).toHaveCount(3);
   await page.evaluate(async id => { const p = await PP.idb.get('pieces', id); delete p.score.systems; await PP.idb.put('pieces', p); await PP.openPiece(id); }, EXAMPLE);
   await expect(page.locator('#score > .pclip')).toHaveCount(1); await expect(strips(page)).toHaveCount(0);
-  await inApp(page, 'sourceSheet(true)'); await expect(page.locator('#sheetPanel .lineview')).toContainText('aren’t known yet');
+  await inApp(page, 'sourceSheet(true)'); await expect(page.locator('#sheetPanel .pdfdisplay')).toContainText('aren’t known yet');
 });
 // Brings system i to the middle of the view, left alone by the follow-along.
 const bring = (page, i) => inApp(page, `(lastUserScroll = Infinity, (l => { main.scrollLeft = lineX(l, l.strips[${i}]); })(lineIn(main)), 0)`);

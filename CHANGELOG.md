@@ -4,8 +4,18 @@ The newest changes are on top.
 
 ## December 29, 2026
 
+**Added**
+
+- **PDF display** in Settings and in a song's **Display options** sets how the pages of the score stand: one page at a time, scrolling down as before, side by side, or in continuous view. Editing shows them the same way, except in **Crop**.
+- One page at a time shows the whole page. Swipe or turn the mouse wheel for the next one; it also turns with the music.
+- The paper of the score can have its own colour in the dark theme.
+
 **Changed**
 
+- **Look** in Settings has a new order: light or dark, colours, paper, highlights. The highlights show a preview, and what you can adjust is folded below it. The button shapes only show with **Show advanced UI** on.
+- **Show** in **Display options** is now called **Score and text display**.
+- **Continuous view** also shows while you edit. The **Page** and **Systems** tabs and **Crop** still show whole pages.
+- Continuous view cuts every system at the left and right margins of the song. If your voice has no staff in a system, the staff in the same place stands on the line, so the music doesn't jump up or down.
 - For editors: on the **Bar** tab, a tap on a bar only picks it. To play from a bar, tap its time. **Estimated bar times** in the **Show** menu shows the times.
 
 **Fixed**

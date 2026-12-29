@@ -89,7 +89,7 @@ async function renderComp(soft?: any) {
     if (soft) putSpot(compMain, soft.comp);
     return compTick(nowMs(), true);
   }
-  const cvars = () => { compEl.classList.add('pages'); compZoom = (line ? piece.vstate?.compLine?.z : piece.compZoom) || 1; compEl.style.setProperty('--zoom', compZoom); compEl.style.setProperty('--fit', fitOf(sc).f); };
+  const cvars = () => { compEl.classList.add('pages'); rowLook(compEl, rowKind(sc)); delete compEl.dataset.row; compZoom = compZoomOf(sc); compEl.style.setProperty('--zoom', compZoom); compEl.style.setProperty('--fit', paneFit(compEl, sc).f); };
   if (!aside) cvars();
   updateCompZoomLbl();
   if (line) lineLook(compEl);
@@ -97,12 +97,13 @@ async function renderComp(soft?: any) {
   const todo = line ? kept ? [] : await buildLine(compEl, sc!, compMain, () => tok === compToken, compURLs) && [] : await buildPages(aside || compEl, sc, () => tok === compToken, compURLs, () => compTick(nowMs(), true), false, compEl);
   if (!todo) return;
   if (line && soft?.keep) [compMain.scrollTop, compMain.scrollLeft] = soft.keep;
-  if (aside) { cvars(); compEl.replaceChildren(...aside.childNodes); if (soft.keep) [compMain.scrollTop, compMain.scrollLeft] = soft.keep; else putSpot(compMain, soft.comp); }
+  if (aside) { cvars(); compEl.replaceChildren(...aside.childNodes); sizeRow(compEl); if (soft.keep) [compMain.scrollTop, compMain.scrollLeft] = soft.keep; else putSpot(compMain, soft.comp); }
+  if (!aside) sizeRow(compEl);
   compShown = sc;
   compPdf = todo.length ? todo : null;
   if (compPdf) drawCompPdf(tok);
   if (tok !== compToken) return;
-  if (!line && !compMain.scrollLeft && compZoom === 1) alignFit(compEl, compMain, fitOf(sc).l);
+  if (!line && !isRow(compEl) && !compMain.scrollLeft && compZoom === 1) alignFit(compEl, compMain, fitOf(sc).l);
   arriveView(compMain, sc!);
   renderCompPoints();
   (piece.alt!.anchors || []).forEach((a, i) => {
@@ -137,7 +138,7 @@ function renderCompEditor() {
 }
 async function drawCompPdf(tok: number) {
   if (!compPdf) return;
-  await drawPages(compMain, compPdf, Math.max(240, compMain.clientWidth - 32) * compZoom * (+compEl.style.getPropertyValue('--fit') || 1), () => tok === compToken && !!compPdf, () => compTick(nowMs(), true));
+  await drawPages(compMain, compPdf, isRow(compEl) ? rowWidth(compEl) : Math.max(240, compMain.clientWidth - 32) * compZoom * (+compEl.style.getPropertyValue('--fit') || 1), () => tok === compToken && !!compPdf, () => compTick(nowMs(), true));
 }
 function compAnchors() { const a = piece.alt!.anchors || []; for (let i = 1; i < a.length; i++) if (a[i].t < a[i - 1].t) { a.sort((x, y) => x.t - y.t); break; } return a; }
 function compTick(t: number, force?: boolean) {
@@ -188,7 +189,7 @@ function markEditPane() {
 function viewSpot(box: HTMLElement) {
   const r = box.getBoundingClientRect(); if (!r.height) return null;
   for (const el of box.querySelectorAll<HTMLElement>('.seg[data-i], .page[data-p]')) {
-    const e = el.getBoundingClientRect(); if (clipOf(el).getBoundingClientRect().bottom <= r.top) continue;
+    const e = el.getBoundingClientRect(); if (!showsIn(el, r)) continue;
     return { sel: el.matches('.seg') ? `.seg[data-i="${(el as HTMLElement).dataset.i}"]` : `.page[data-p="${(el as HTMLElement).dataset.p}"]`, x: e.left, y: e.top };
   }
   return null;
@@ -251,7 +252,7 @@ function editOtherView(pick: OtherPick = null) {
   let caret: ReturnType<typeof caretSpot> = null;
   if (pick?.node) { getSelection()!.collapse(pick.node, pick.off!); caret = caretSpot(); }
   const tok = ++otherTok;
-  if (pdfZ != null) { clearTimeout(vsT); compZoom = zoom = pdfZ; if (!isLine(scoreEl) && !isLine(compEl)) piece.compZoom = pdfZ; else { const v = piece.vstate ||= {}; v.compLine = { ...v.compLine, z: pdfZ }; } updateZoomLbl(); }
+  if (pdfZ != null) { clearTimeout(vsT); compZoom = zoom = pdfZ; const r = rowOf(scoreEl) || rowOf(compEl), k = isLine(scoreEl) || isLine(compEl) ? 'compLine' : r && rowZoomKey(r), v = piece.vstate ||= {}; if (k) v[k] = { ...v[k], z: pdfZ }; else piece.compZoom = pdfZ; updateZoomLbl(); }
   setMode(mode, true); updateLoopBtn(); putCaret(caret);
   putSpot(main, spots.main); putSpot(compMain, spots.comp);   // toolbars came or went: the panes changed height, the content stays put
   softSpots = spots;

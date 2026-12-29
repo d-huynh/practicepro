@@ -11,7 +11,7 @@
 // far, in percent of the view; fadeOutEase / fadeInEase.
 const FADE_KEYS = ['fadeFrom', 'fadeOutAt', 'fadeInAt', 'fadeOutMs', 'fadeInMs', 'fadeOutDir', 'fadeInDir', 'fadeMove', 'fadeOutEase', 'fadeInEase'];
 const fadeOpt = (box: HTMLElement, k: string) => ls.get((lineIn(box) ? 'line.' : '') + k);
-const fadesOn = (box: HTMLElement) => !!lineIn(box) || ['smart', 'fade'].includes(ls.get('newSystem'));
+const fadesOn = (box: HTMLElement) => !!lineIn(box) || rowIn(box) || ['smart', 'fade'].includes(ls.get('newSystem'));
 // A way of the view: whether it fades, why, and what counted, in percent of the view's size (Settings › Show debugging info,
 // 25d-debug.ts). left: how far back to the left; down; gap: between the two systems, where that counts; from: the limit; seen: how much of
 // the page's width (inside its margins) the view shows.
@@ -22,6 +22,7 @@ function wayTo(box: HTMLElement, el: HTMLElement, pt: number[], v: any, to: { to
   const area = pageArea(el, el.getBoundingClientRect()), w = box.clientWidth, H = box.clientHeight;
   const way = { left: (box.scrollLeft - to.left) / w * 100, down: (to.top - box.scrollTop) / H * 100, gap: null, from: null, seen: w / (area.right - area.left) * 100 };
   const line = lineIn(box), how = fadeOpt(box, 'newSystem'), from = how === 'smart' ? fadeOpt(box, 'fadeFrom') : null; if (line) return { ...way, from, ...lineFades(line, box, el, to) };
+  if (rowIn(box) && Math.abs(to.left - box.scrollLeft) > w * 1.5) return { ...way, from, fade: true, why: 'jump' };   // past several pages
   if (how === 'smart') {
     const gap = Math.abs(to.top - box.scrollTop) > H ? systemGap(box, el, pt, v) : null, far = Math.abs(to.top - box.scrollTop) > H && !(gap != null && gap <= 150);
     // Zoomed out, with half of the page's width or more in view, one still sees where the music goes: that way scrolls however
@@ -69,7 +70,7 @@ function fadeSpan(box: HTMLElement) {
 function turnTo(box: HTMLElement, top: number, left: number, due = performance.now()) {
   const v = restOf(box); stopView(v); v.top = top; v.left = left; rests.set(box, v);
   if (document.hidden) return putView(box, v, top, left);
-  const back = lineIn(box) ? left < box.scrollLeft : top < box.scrollTop - 4, outBy = fadeShift(box, fadeOpt(box, 'fadeOutDir'), back), inBy = fadeShift(box, fadeOpt(box, 'fadeInDir'), back);
+  const back = lineIn(box) || rowIn(box) && Math.abs(left - box.scrollLeft) > 4 ? left < box.scrollLeft : top < box.scrollTop - 4, outBy = fadeShift(box, fadeOpt(box, 'fadeOutDir'), back), inBy = fadeShift(box, fadeOpt(box, 'fadeInDir'), back);
   const outEase = fadeOpt(box, 'fadeOutEase'), inEase = fadeOpt(box, 'fadeInEase'), msOut = fadeOpt(box, 'fadeOutMs'), msIn = fadeOpt(box, 'fadeInMs');
   // Too late for the start (a jump, or two systems close together): both move, so they keep their distance.
   const at = [fadeOpt(box, 'fadeOutAt'), fadeOpt(box, 'fadeInAt')], late = Math.max(0, performance.now() - due - Math.min(...at)), out0 = due + at[0] + late, in0 = due + at[1] + late;

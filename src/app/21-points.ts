@@ -161,9 +161,11 @@ function renderMargins() {
   const sc = piece?.score; if (!isSheet(sc) || isLine(scoreEl)) return;
   scoreEl.querySelectorAll('.pclip').forEach((clip: HTMLDivElement) => { const pg = clip.querySelector<HTMLElement>('.page'); if (pg) setClip(clip, scrollOf(sc, +(pg as HTMLElement).dataset.p!)); });
   if (scoreEl.classList.contains('pages')) {
-    const comp = scoreEl === compEl, box = comp ? compMain : main, ft = viewFit(sc); let cut = false, fit = false;
-    if (!comp) syncSide();
+    const comp = scoreEl === compEl, box = comp ? compMain : main; let cut = false, fit = false;
+    if (!comp) { syncSide(); syncRow(); }
+    const ft = paneFit(scoreEl, sc);
     keepPageSpot(box, scoreEl, () => cut = applyCut(scoreEl, sc, cutMode()));
+    if (cut && isRow(scoreEl)) keepRowSpot(box, () => sizeRow(scoreEl));
     fit = applyFit(scoreEl, box, ft.f, ft.l, comp ? compZoom : zoom);
     if (cut || fit) { if (comp) { if (compPdf) drawCompPdf(++compToken); } else if (pdfDoc) drawPdfPages(++renderToken); }
   }
