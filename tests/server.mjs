@@ -1,6 +1,7 @@
-// Serves a copy of the site under the same path as on GitHub Pages, changed in two ways for the tests:
+// Serves a copy of the site under the same path as on GitHub Pages, changed in three ways for the tests:
 // - the service worker also registers on http://localhost (the app asks for https);
-// - window.__pp(code) runs code inside the app's own scope, so tests can call its inner functions.
+// - window.__pp(code) runs code inside the app's own scope, so tests can call its inner functions;
+// - on Linux the app's text is in DejaVu Sans, the font GitHub's machines have. It is wide: what fits with it fits on a phone.
 import { createServer } from 'node:http';
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -21,6 +22,7 @@ function edit(file, from, to) {
 for (const dir of [app, join(app, 'next')]) {
   edit(join(dir, 'index.html'), " && location.protocol === 'https:'", '');
   edit(join(dir, 'app.js'), '})();', 'window.__pp = code => eval(code);\n})();');
+  if (process.platform === 'linux') { const css = readFileSync(join(dir, 'app.css'), 'utf8'), wide = css.replace(/(--f-ui:[^;]*?)system-ui/, '$1"DejaVu Sans",system-ui'); if (wide === css) throw new Error('app.css: --f-ui not found, update tests/server.mjs'); writeFileSync(join(dir, 'app.css'), wide); }
   // The service worker checks every file against version.js, so the changed files need their new hashes.
   let v = readFileSync(join(dir, 'version.js'), 'utf8');
   v = v.replace(/'([^']+)': '[0-9a-f]{16}'/g, (_, f) => `'${f}': '${createHash('sha256').update(readFileSync(join(dir, f))).digest('hex').slice(0, 16)}'`);
