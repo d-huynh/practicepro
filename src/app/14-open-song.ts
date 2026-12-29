@@ -35,7 +35,8 @@ async function openPiece(id: string) {
   const p = await idb.get('pieces', id); if (!p) return toast(tx('That piece is gone.'));
   await keepOld(p);
   if (viewPos.piece !== p.id) viewPos = { piece: '', top: 0 };
-  stopAudio(); piece = p; piece.anchors = (piece.anchors || []).sort((a, b) => a.t - b.t);
+  stopAudio(); if (activeTrack === SILENT) activeTrack = null;   // the clock starts again at 0
+  piece = p; piece.anchors = (piece.anchors || []).sort((a, b) => a.t - b.t);
   if (piece.video) { piece.videos = getVideos(piece); delete piece.video; }
   if (autoTidy(() => PPF.splitVerses(piece) | (migrateSegs(piece) as any) | (migrateStaves(piece) as any) | (freeUnused(piece) as any))) idb.put('pieces', piece);
   rerec = null; editFor = recFor = ''; undoStack = []; takeActive = false; loopA = loopB = null; curIdx = -2; zoom = savedZoom(); selPoint = null; pointsUndo = []; pointsRedo = [];
@@ -50,7 +51,8 @@ async function openPiece(id: string) {
   applySegs();
   const first = initialTrack();
   manSeg = -1; manPt = -1;
-  if (first) await loadTrack(first.id); else { activeTrack = null; audio.removeAttribute('src'); audio.load(); }
+  await clockLoad;   // setMode may just have started the clock of a song without audio (see ensureClock); it stays
+  if (first) await loadTrack(first.id); else if (activeTrack !== SILENT) { activeTrack = null; audio.removeAttribute('src'); audio.load(); }
   viewBusy = false;
   autoTidy(() => deriveLinked());
   await renderScore();
