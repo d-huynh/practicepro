@@ -13,7 +13,7 @@ const FADE_KEYS = ['fadeFrom', 'fadeOutAt', 'fadeInAt', 'fadeOutMs', 'fadeInMs',
 const fadeOpt = (box: HTMLElement, k: string) => ls.get((lineIn(box) ? 'line.' : '') + k);
 const fadesOn = (box: HTMLElement) => !!lineIn(box) || rowIn(box) || ['smart', 'fade'].includes(ls.get('newSystem'));
 // A way of the view: whether it fades, why, and what counted, in percent of the view's size (Settings › Show debugging info,
-// 25d-debug.ts). left: how far back to the left; down; gap: between the two systems, where that counts; from: the limit; seen: how much of
+// 25d-debug.ts). left: how far back to the left (in continuous view, below 0: how far the next system is out of view on the right); down; gap: between the two systems, where that counts; from: the limit; seen: how much of
 // the page's width (inside its margins) the view shows.
 interface Way { fade: boolean; why: 'back' | 'wide' | 'far' | 'near' | 'short' | 'scroll' | 'fade' | 'same' | 'over' | 'jump'; left: number; down: number; gap: number | null; from: number | null; seen: number }
 const newSystem = (box: HTMLElement, el: HTMLElement, pt: number[], v: any, to: { top: number; left: number }) => wayTo(box, el, pt, v, to).fade;
