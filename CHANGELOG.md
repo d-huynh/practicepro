@@ -13,6 +13,7 @@ The newest changes are on top.
 **Changed**
 
 - **Look** in Settings has a new order: light or dark, colours, paper, highlights. The highlights show a preview, and what you can adjust is folded below it. The button shapes only show with **Show advanced UI** on.
+- **Display options** has the same sections in the same order as **Settings**: look, PDF display, scrolling. The colours and the highlights are there too now.
 - **Show** in **Display options** is now called **Score and text display**.
 - **Continuous view** also shows while you edit. The **Page** and **Systems** tabs and **Crop** still show whole pages.
 - Continuous view cuts every system at the left and right margins of the song. If your voice has no staff in a system, the staff in the same place stands on the line, so the music doesn't jump up or down.

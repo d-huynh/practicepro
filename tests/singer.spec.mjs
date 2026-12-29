@@ -1086,6 +1086,20 @@ test('Display options has the settings that matter while singing, the finer ones
   await box.locator('details.adv').evaluate(d => { d.open = true; });
   expect(await box.evaluate(b => [...b.querySelectorAll('.pics svg, svg.oi')].filter(s => !s.childElementCount).length)).toBe(0);
 });
+test('Display options has the sections of Settings, in the same order', async ({ page }) => {
+  await start(page); await openExample(page); const box = page.locator('#sheetPanel');
+  const names = () => box.evaluate(b => [...b.querySelectorAll('.set-group h3')].map(h => h.textContent.trim()));
+  const look = () => box.locator('.set-group').filter({ has: page.locator('h3', { hasText: /^Look$/ }) }).evaluate(g => [...g.querySelectorAll('.modepick, .schemes, .shapepick, .paperpick, .hlsample')].map(e => e.classList[0] === 'field' ? e.classList[1] : e.classList[0]));
+  for (const all of [false, true]) {
+    await inApp(page, `(ls.set('advancedUI', ${all}), settingsSheet(), 0)`); await expect(box.locator('#langSel')).toBeVisible();
+    const settings = await names(), order = await look();
+    await inApp(page, '(sourceSheet(true), 0)'); await expect(box.locator('#langSel')).toHaveCount(0); await expect(box.locator('.hlsample')).toBeVisible();
+    const shared = (await names()).filter(n => settings.includes(n));
+    expect(shared).toEqual(['Look', 'PDF display', 'Scrolling', ...(all ? ['Practice', 'Troubleshooting'] : [])]);
+    expect([...new Set(settings)].filter(n => shared.includes(n))).toEqual(shared);
+    expect(await look()).toEqual(order);
+  }
+});
 test('Show notes is in Display options only when the text has notes', async ({ page }) => {
   await start(page); await openSong(page, song()); await inApp(page, '(sourceSheet(true), 0)'); await expect(page.locator('#sheet .showopts, #sheet .set-group').first()).toBeVisible(); await expect(page.locator('#showNotes')).toHaveCount(0);
   await inApp(page, 'closeSheet()'); const s = song({ id: 'notes-song' }); s.score.text = s.score.text.replace('[mf] Sing', '[! Softer here] [mf] Sing'); await openSong(page, s);
@@ -1106,5 +1120,5 @@ test('Show advanced UI puts the advanced settings in their sections, in Settings
   expect(await twice()).toEqual([]);
   // Off again: the switch stays in sight, in the Advanced section.
   await inApp(page, '(settingsSheet(), 0)'); await box.locator('#advUI').uncheck(); await expect(box.locator('.shapepick')).toHaveCount(0); await expect(box.locator('details.adv #advUI')).toBeInViewport();
-  await inApp(page, '(sourceSheet(true), 0)'); await expect(box.locator('details.more')).toHaveCount(2); await expect(box.locator('#opt-hlStaff')).toHaveCount(0);
+  await inApp(page, '(sourceSheet(true), 0)'); await expect(box.locator('details.more')).toHaveCount(3); await expect(box.locator('#opt-hlStaff')).toBeVisible();
 });
