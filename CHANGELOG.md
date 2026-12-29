@@ -2,6 +2,13 @@
 
 The newest changes are on top.
 
+## December 29, 2026
+
+**Fixed**
+
+- For editors: on small phones with a wide font, the toolbars and the recording player fit the screen again.
+- Songs without audio open more reliably in Safari.
+
 ## December 28, 2026
 
 **Added**
