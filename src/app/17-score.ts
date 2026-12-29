@@ -117,7 +117,7 @@ function playLast(md: TextModel, i: number, sec: number, sp: any) {
   const isMain = md === model;
   // Go to the section first the usual way (picks the right verse and timing), then on to its end.
   if (isMain) { lastUserScroll = 0; seekToSeg(i); } else if (sp) sp.click();
-  const an = isMain ? piece.anchors : compAnchors(), idx = isMain ? curIdx : compIdx;
+  const [an, idx] = isMain ? textNow(nowMs()) : [textTimes(compAnchors(), md), compIdx];
   if (idx < 0 || !an[idx]) return;
   const nx = wordsAt(an, idx, md), end = nx < an.length ? an[nx].t : (audio.duration || 0) * 1000;
   if (!end) return;

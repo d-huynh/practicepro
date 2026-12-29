@@ -145,7 +145,7 @@ function compTick(t: number, force?: boolean) {
   if (piece && videoShown() && Math.floor(t / 1000) !== Math.floor(ytMs / 1000)) setYtLink(t, tx('Same spot as the track. Embedded playback needs the hosted app.'));
   if (!splitOn() || compMain.hidden) return;
   if (force) barTick(t, true);
-  const a = compAnchors(); let lo = 0, hi = a.length - 1, i = -1;
+  const a = compModel ? textTimes(compAnchors(), compModel) : compAnchors(); let lo = 0, hi = a.length - 1, i = -1;
   while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { i = m; lo = m + 1; } else hi = m - 1; }
   { const p = partIn(compModel!); while (i >= 0 && !forPart(a[i], p, compModel!)) i--; }
   if (introOver(a, i, t, compModel)) i = -1;

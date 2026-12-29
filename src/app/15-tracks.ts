@@ -182,8 +182,8 @@ function nowMs() { return (audio.currentTime || 0) * 1000; }
 let othIdx = -1;
 function othIdxAt(t: number) {
   if (!pracLook() || !isLyrics() || !model || !textPart()) return -1;
-  const a = piece.anchors; let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
-  return r > curIdx && !forPart(a[r], textPart(), model) ? r : -1;
+  const [a, cur] = textNow(t); let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
+  return r > cur && !forPart(a[r], textPart(), model) ? r : -1;
 }
 // Practice with a voice part, score points (Dan 2026-12-20): while other parts sing and the singer waits, the
 // score marker follows the other parts' points (a fainter marker on their staff) instead of standing still.
@@ -213,11 +213,11 @@ function markOther() {
   grpOth.forEach(k => softRow(segEls[k]));
   if (othIdx < 0) return;
   const vc = verses();
-  const cs = routeSegs(piece.anchors, model, vc && vc.v > 0 && vc.md === model ? vc.map.fwd : null)[othIdx];
+  const cs = routeSegs(textNow(nowMs())[0], model, vc && vc.v > 0 && vc.md === model ? vc.map.fwd : null)[othIdx];
   if (cs >= 0) { for (const k of [cs, ...(model.mates.get(cs) || [])]) segEls[k]?.classList.add('othcur'); if (lastCs < 0 && segEls[cs]) follow(segEls[cs]); }   // nothing of the singer's own is current: follow the other part
 }
-function findIdx(t: number) {
-  const a = piece.anchors; let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
+function findIdx(t: number, a = piece.anchors) {
+  let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { r = m; lo = m + 1; } else hi = m - 1; }
   const md = isLyrics() ? model : null, p = partIn(md!), bad = mode === 'sync' && md ? badTimes() : null;
   while (r >= 0 && (!forPart(a[r], p, md!) || bad?.has(a[r]))) r--;
   return r;

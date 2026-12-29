@@ -56,9 +56,10 @@ function highlight(force?: boolean) {
   const a = piece.anchors; let cur = curIdx >= 0 ? a[curIdx] : null;
   if (piece.score.kind === 'lyrics') {
     if (!model) return;
+    const [a, at] = textNow(nowMs()), cur = at >= 0 ? a[at] : null;
     const pl = pracLook(), vc = pl ? verses() : null;
     const route = cur ? routeSegs(a, model, vc && vc.v > 0 && vc.md === model ? vc.map.fwd : null) : null;
-    let cs = route ? route[curIdx] : -1;
+    let cs = route ? route[at] : -1;
     if (manualOn()) cs = manSeg < model.segs.length ? manSeg : -1;
     if ((mode !== 'sync' || pl) && isFin(model, cs)) cs = -1;   // after the end of the last line nothing is lit
     const rr = mode === 'sync' && rerec;
@@ -67,7 +68,7 @@ function highlight(force?: boolean) {
     if (mode === 'breaks') ns = -1;
     // Re-recording: the line to record next is the focus (marked and followed), not the line playing or the time just recorded.
     const hc = rr && !rerec.auto ? -1 : cs;
-    const also = pl && hc >= 0 && !manualOn() && mode !== 'breaks' ? litWith(a, curIdx, model, route) : [], alsoKey = also.join();
+    const also = pl && hc >= 0 && !manualOn() && mode !== 'breaks' ? litWith(a, at, model, route) : [], alsoKey = also.join();
     if (force || hc !== lastCs || ns !== lastNs || alsoKey !== lastAlso) {
       scoreEl.querySelectorAll('.seg.cur, .seg.next, .seg.rrnext').forEach((e: any) => e.classList.remove('cur', 'next', 'rrnext'));
       const lit = groupLit(model, hc >= 0 && mode !== 'breaks' ? [hc, ...also] : []); grpOth = lit.oth;

@@ -402,6 +402,39 @@ test.describe('preparing a song', () => {
     await setUp(true); await inApp(page, `ls.set('barLit', true)`);
     expect(await lit(9000)).toEqual(on(1)); expect(await lit(17000)).toEqual(on(2));
   });
+  test('text lines without a time light up at the estimated time of their bar', async ({ page }) => {
+    // Two systems of four bars of 2 s; points in bars 1, 2, 5 and 7, only the first two with a time. Lines: on points 1, 2 and 3 in
+    // order, on no point and no bar, on bar 6 by its number, and on point 4 picked by hand.
+    const sys = (y, mid = 0.5) => ({ staves: [{ c: 'tr', p: 'SATB', y, h: 0.1 }], bars: [0.1, 0.3, mid, 0.7, 0.9] });
+    const text = ['one', 'two', 'three', 'nowhere', '[#6] six', 'seven'].join('\n'), links = [{ line: 3, ch: 0, point: 0 }, { line: 4, ch: 0, point: 0 }, { line: 5, ch: 0, point: 4 }];
+    const setUp = async textFirst => {
+      await start(page); await page.evaluate(() => { PP.ls.set('myPart', 'S'); PP.ls.set('barLit', false); });
+      const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics');
+      Object.assign(sc, { points: [[0.16, 0.15], [0.32, 0.15], [0.16, 0.45], [0.57, 0.45]].map((pt, i) => ({ id: 'q' + i, page: 0, pt })), systems: { 0: [sys(0.1), sys(0.4, 0.55)] } });
+      const anchors = [0, 2000].map((t, i) => ({ t, page: 0, pt: sc.points[i].pt, pid: 'q' + i })), ly = { score: { kind: 'lyrics', text, links }, anchors: [] }, pdf = { score: sc, anchors };
+      const [a, b] = textFirst ? [ly, pdf] : [pdf, ly];
+      await openSong(page, { ...p, ...a, alt: b, split: true, linked: true, layoutChosen: true, vstate: undefined, zoom: 1, loose: [], verse: 0 });
+      await expect(page.locator('.page[data-p="0"] canvas').first()).toBeVisible();
+    };
+    const now = () => page.evaluate(() => [...document.querySelectorAll('.seg.cur')].map(e => e.textContent.trim()).join('/'));
+    const lit = async ms => { await inApp(page, `(seekTo(${ms}), 0)`); return now(); };
+    for (const textFirst of [true, false]) {
+      await setUp(textFirst);
+      expect(await lit(9000)).toBe('two');   // both settings off: only lines with a time
+      const saved = await inApp(page, 'JSON.stringify([piece.anchors, piece.alt.anchors])');
+      await inApp(page, `(ls.set('barLit', true), refollow(nowMs()))`);
+      for (const [ms, words] of [[1000, 'one'], [3000, 'two'], [7500, 'two'], [8800, 'three'], [10800, 'six'], [12900, 'seven'], [3000, 'two']]) expect(await lit(ms)).toContain(words);
+      // While it plays; nothing is stored.
+      await lit(9500); await inApp(page, '(audio.play(), 0)'); await expect.poll(now).toContain('six'); await inApp(page, 'audio.pause()');
+      expect(await inApp(page, 'JSON.stringify([piece.anchors, piece.alt.anchors])')).toBe(saved);
+      // A line that has a time of its own later on limits the ones above it.
+      const t = await inApp(page, `lineEstimates(barsPlayed(), [{ t: 0, line: 0, ch: 0 }, { t: 9000, line: 4, ch: 0 }], altModel() || model, viewsOf(piece).lv, viewsOf(piece).sv, verses()).map(a => a.line)`);
+      expect(t).toEqual([1, 2, 5]);
+    }
+    // The text alone.
+    await setUp(true); await inApp(page, `(ls.set('barLit', true), piece.split = false, renderScore(), renderComp(), 0)`);
+    await expect(page.locator('.page:visible')).toHaveCount(0); expect(await lit(10800)).toContain('six');
+  });
   test('a tap on a bar’s estimated time goes there without scrolling the score; the next point is followed again', async ({ page }) => {
     await start(page); await openExample(page);
     await page.locator('#editBtn').click();

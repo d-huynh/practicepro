@@ -439,7 +439,8 @@ function tick() {
   const t = nowMs();
   updateTimes();
   let i = findIdx(t); if (introOver(piece.anchors, i, t, isLyrics() ? model : null)) i = -1;
-  if (i !== curIdx) { curIdx = i; highlight(); }
+  const moved = i !== curIdx; curIdx = i; const li = textNow(t)[1];
+  if (moved || li !== litIdx) { litIdx = li; highlight(); }
   const o = othIdxAt(t); if (o !== othIdx) { othIdx = o; markOther(); }
   if (!isLyrics() && piece.score) { const op = othPtAt(piece.anchors, curIdx, t); if (op !== othPt) { othPt = op; highlight(); } }
   tpFollow();
@@ -462,8 +463,8 @@ function cdTick(t: number) {
       const left = (a[k].t - t) / 1000 / rate; if (!(left > 0)) return;
       const row = els[cs]?.parentNode; if (row) want.push([row, Math.ceil(left)]);
     };
-    if (model && !manualOn()) add(model, segEls, curIdx, lastCs, piece.anchors);
-    if (compModel && splitOn() && !compMain.hidden && compIdx >= 0) add(compModel, compSegEls, compIdx, compCs, compAnchors());
+    if (model && !manualOn()) { const [a, i] = textNow(t); add(model, segEls, i, lastCs, a); }
+    if (compModel && splitOn() && !compMain.hidden && compIdx >= 0) add(compModel, compSegEls, compIdx, compCs, textTimes(compAnchors(), compModel));
   }
   cdEls = cdEls.filter(el => { if (want.some(w => w[0] === el.parentNode)) return true; el.remove(); return false; });
   for (const [row, n] of want) {

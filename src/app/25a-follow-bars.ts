@@ -60,6 +60,58 @@ function barSpot(cur: Anchor | null, box: HTMLElement, t: number): { cur: Anchor
   if (cur?.pt && cur.page === b.n && barSystems(p!.sc, b).includes(systemAt(p!.sc, b.n, cur.pt[1], cur.pt[0])!)) return null;
   return { cur: p!.a[i], end: b.x1 };
 }
+// Practice: a line of the text without a time lights up at the estimated time of its bar (Dan 2026-12-29). Its bar is the one of the
+// PDF point it stands on, or the one whose number is written on it ("[#17]"); a line with neither stays dark. Bars sung more than
+// once go to their lines in the order of the text: a line comes after the lines above it that share a voice, and before the next
+// one with a time. Returns list (the times of the text) with these added, only for lighting up: never stored. list itself = none.
+let lineTimes: { key: unknown[]; l: Anchor[] } | null = null;
+function textTimes(list: Anchor[], md: TextModel | null): Anchor[] {
+  const p = md && mode === 'practice' && barsOn() ? barsPlayed() : null; if (!p?.seq.length) return list;
+  const { lv, sv } = viewsOf(piece); if (!lv || !sv) return list;
+  const vc = verses(), key = [p, md, list, list.length, list.reduce((s, a) => s + a.t, 0), lv.score, lv.score.links, piece.linked, vc?.v, vc?.vi.blockOfLine];
+  if (lineTimes && key.every((x, i) => x === lineTimes!.key[i])) return lineTimes.l;
+  const est = lineEstimates(p, list, md!, lv, sv, vc), l = est.length ? [...list, ...est].sort(byT) : list;
+  lineTimes = { key, l }; return l;
+}
+function lineEstimates(p: NonNullable<typeof barPlan>, list: Anchor[], md: TextModel, lv: View, sv: View, vc: any) {
+  const pts = sv.score.points || [], mp = isLinked(piece) ? linkMaps(sv, lv.score, md) : null, nums = lineBarNums(md), found = scoreBars(sv.score), typed = new Map(nums.map((b): [number, typeof b] => [b.seg, b]));
+  // Where a line starts: its bar (index in p.bars) and how far into it.
+  const spot = (k: number): { k: number; f: number } | null => {
+    const b = typed.get(k), q = mp ? mp.segPt[k] : -1, n = b ? detectedBar(b, nums, mp?.jumps || new Map(), found) : null;
+    if (q >= 0 && !(mp && weakSeg(md, mp, k)) && (n == null || mp!.jumps.has(k) || found.of[q] === n)) return pointSpot(p, pts[q]);
+    const i = n != null && n <= found.max ? p.bars.findIndex(x => x.num === n) : -1; return i < 0 ? null : { k: i, f: 0 };
+  };
+  const times = new Map<number, number[]>(), off = offTrackLines(md), out: Anchor[] = [];
+  for (const a of list) { const k = segOf(a, md); if (k >= 0) times.set(k, [...(times.get(k) || []), a.t]); }
+  // With a later verse picked, the times of the first one are shown on its lines already.
+  const rows = md.order.flatMap(li => off.has(li) || (vc?.v > 0 && vc.vi.blockOfLine.get(li)?.base) ? [] : md.lineSegs[li] || []).filter(sg => !sg.fin && sg.with == null && !(md === model && lateSeg(sg.index)));
+  const who = (sg: Seg) => [...(md.timeParts[sg.line] || 'SATB')], last: Record<string, number> = {}, after = (sg: Seg) => Math.max(...who(sg).map(c => last[c] ?? -1));
+  rows.forEach((sg, r) => {
+    const own = times.get(sg.index), from = after(sg); let t = own?.find(x => x > from);
+    if (!own) {
+      const s = spot(sg.index); if (!s) return;
+      t = p.seq.flatMap((x, i) => { if (x.k !== s.k) return []; const n = p.seq[i + 1], len = n?.k === x.k + 1 ? n.t - x.t : (x.end - x.t) / 1.5; return [Math.round(x.t + s.f * len)]; }).find(x => x > from);
+      const next = t == null ? null : rows.slice(r + 1).find(o => times.has(o.index) && overlaps(who(o), who(sg).join('')) && times.get(o.index)!.some(x => x > from));
+      if (t == null || (next && t >= times.get(next.index)!.find(x => x > from)!)) return;
+      out.push({ t, line: sg.line, ch: sg.ch });
+    }
+    if (t != null) for (const c of who(sg)) last[c] = t;
+  });
+  return out;
+}
+// The bar a point of the PDF stands in, as barTimes places the points that have a time.
+function pointSpot(p: NonNullable<typeof barPlan>, q: Point) {
+  const sy = systemAt(p.sc, q.page, q.pt[1], q.pt[0]), b = sy?.bars; if (!(b?.length! > 1)) return null;
+  let i = 0; while (i + 2 < b!.length && q.pt[0] >= b![i + 1] - 0.15 * (b![i + 2] - b![i + 1])) i++;
+  const si = sameSystems(p.sc, q.page)[pageSystems(p.sc, q.page).indexOf(sy!)], k = p.bars.findIndex(x => x.n === q.page && x.si === si && x.i === i); if (k < 0) return null;
+  return { k, f: Math.min(0.98, Math.max(0, (q.pt[0] - p.bars[k].x0) / (p.bars[k].x1 - p.bars[k].x0))) };
+}
+// The text in the main view: its times and which of them is current at t (curIdx, unless lines light up by their bars).
+function textNow(t: number): [Anchor[], number] {
+  const l = isLyrics() ? textTimes(piece.anchors, model) : piece.anchors; if (l === piece.anchors) return [l, curIdx];
+  const i = findIdx(t, l); return [l, introOver(l, i, t, model) ? -1 : i];
+}
+let litIdx = -2;
 let barHlEl: HTMLElement | null = null, barNow = -1;
 function barTick(t: number, force?: boolean) {
   const p = piece ? barsPlayed() : null, pane = p && barPane(), i = pane && !manPtOn() ? barAt(p!, t) : -1;
