@@ -138,14 +138,16 @@ test('while recording: a tap on a bar picks it and a second one lets it go, a ta
   await edit(page, { bars: three }); await page.locator('#recBtn').click();
   const time = n => page.locator('.btime').and(page.getByRole('button', { name: new RegExp(`^Bar ${n}: `) })), goal = () => inApp(page, 'barGoal && barGoal.k');
   // Where it starts: the first time played after the tap.
-  const from = async n => { await time(n).click(); await expect.poll(() => playing(page)).toBe(true); await inApp(page, 'audio.pause()'); await page.waitForTimeout(100); return inApp(page, 'nowMs()'); };
+  // Paused once the music really runs: Safari's engine on Linux starts again by itself when paused while it still jumps there.
+  const pause = async () => { const t = await inApp(page, 'nowMs()'); await expect.poll(() => inApp(page, 'nowMs()')).toBeGreaterThan(t + 50); await inApp(page, 'audio.pause()'); await expect.poll(() => playing(page)).toBe(false); return t; };
+  const from = async n => { await time(n).click(); await expect.poll(() => playing(page)).toBe(true); return pause(); };
   const near = (t, ms) => { expect(t).toBeGreaterThanOrEqual(ms - 10); expect(t).toBeLessThan(ms + 1500); };
   near(await from(6), 9000); expect(await goal()).toBe(null);   // estimated at 11 s
   near(await from(2), 3000); expect(await goal()).toBe(null);   // recorded
   // The target stays, and its own time has a lead-in too.
   await spot(page, 0.4, 0.15); expect(await goal()).toBe(1); near(await from(2), 1000); expect(await goal()).toBe(1); near(await from(6), 9000); expect(await goal()).toBe(1);
   // While it plays, a time jumps there and records nothing.
-  await inApp(page, 'audio.play()'); await time(3).click(); await inApp(page, 'audio.pause()'); expect((await taps(page)).length).toBe(3);
+  await inApp(page, 'audio.play()'); await time(3).click(); await pause(); expect((await taps(page)).length).toBe(3);
   await spot(page, 0.4, 0.15); expect(await goal()).toBe(null);
   // The tag and Escape let it go as well.
   await spot(page, 0.6, 0.75); await page.locator('button.barnexttag').click(); expect(await goal()).toBe(null);
