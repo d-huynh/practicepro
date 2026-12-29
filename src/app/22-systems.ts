@@ -330,7 +330,7 @@ const lyStripes = (p: Parts) => { const v = normParts(p) === 'SATB' ? ['All'] : 
 const lyPN = (p: Parts) => p === 'SATB' ? tx('All') : p ? partsLabel(p) : '?';
 // Every line of words the singer sings at the current point (Dan 2026-12-22): one per place in the system (above, between
 // or under the staves) and voices, so a line for S+A and one for S alone both light up; of several verses, the current one.
-// With the full mix, every part's lines.
+// With the full mix or All parts, every part's lines, but only their triangles in practice.
 // endX = where the next point sits on this system (1 = none, up to the system's end): boxes (or sections of a split box)
 // that start between the current point and that one light up too (Dan 2026-12-23), without the triangle.
 // Setting lyrSystem (Dan 2026-12-25, on by default): in practice, all the singer's words of the system at once instead.
@@ -397,10 +397,10 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
     const near = ahead ? null : lyricX(held, sy, l, c, x), [a, b] = lySpan(l, c), part1 = l.sp?.length || l.x0 != null || l.x1 != null;
     const pad = l.h * 0.55; return { top: l.y - pad, bottom: l.y + l.h + pad, x: near, ahead, sk: l.sk, ...(part1 && { l: Math.max(a, sec.a), r: Math.min(b, sec.b) }) };
   };
+  // Everyone's words at once (the full mix, All parts, or no voice picked): lighting them all up distracts, so only the triangles
+  // show where each line of words is (Dan 2026-12-29).
+  if (!who && (mix || !part)) return linesAt(x0, 0.02, true).map(o => ({ ...band(o, x0, false), bare: true }));
   const now = linesAt(x0), out = now.map(o => band(o, x0, false));
-  // No voice to go by (All parts, or none picked) and words that differ per voice: nothing lights up, but the triangles still show
-  // where every line of words is (Dan 2026-12-29).
-  if (!who && !mix && !part && !now.length) out.push(...linesAt(x0, 0.02, true).map(o => ({ ...band(o, x0, false), bare: true })));
   if (!who && ls.get('lyrSystem')) {
     // Where the upper voice's own words sit in the middle of the words it shares, the shared ones count by any of their words.
     const shared = (o: any) => o.l.ps == null && !o.l.sp && (o.k === '' || !!splitPart(sy, o.l)) && (o.l.w || []).some(([p, q]: number[]) => linesAt((p + q) / 2, 0).includes(o));

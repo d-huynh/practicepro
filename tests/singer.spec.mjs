@@ -574,24 +574,25 @@ test.describe('preparing a song', () => {
     const lit = async ms => { await inApp(page, `(seekTo(${ms}), highlight(true))`); return page.locator('.page .lyhl').evaluateAll(els => els.map(e => [Math.round(parseFloat(e.style.left)), e.classList.contains('tri')]).sort((a, b) => a[0] - b[0])); };
     const all = tri => [10, 22, 50, 64, 85].map(x => [x, x === tri]);
     expect(await lit(5300)).toEqual(all(10)); expect(await lit(7200)).toEqual(all()); expect(await lit(9700)).toEqual(all(64));
-    // Another voice: only its words. The full mix: everyone's.
+    // Another voice: only its words. The full mix: only the triangle.
     const track = parts => inApp(page, `(piece.tracks.find(t => t.id === activeTrack).parts = ${JSON.stringify(parts)}, 1)`);
     await track(['S']);
     expect((await lit(5300)).map(x => x[0])).toEqual([24, 36, 50]);
-    await track(['F']); expect((await lit(5300)).map(x => x[0])).toEqual([10, 22, 24, 36, 50, 64, 85]);
+    await track(['F']); expect(await lit(5300)).toEqual([[10, true]]);
     await track(['B']);
     await inApp(page, '(settingsSheet(), 0)'); const opt = page.locator('#lyrSystem'); await expect(opt).toBeChecked();
     await opt.evaluate(b => b.click()); expect(await lit(5300)).toEqual([[10, true], [22, false]]);
   });
-  test('all parts, words that differ per voice: only triangles, one on each line of words', async ({ page }) => {
+  test('all parts and the full mix: only triangles, one on each line of words', async ({ page }) => {
     await start(page); await page.evaluate(() => PP.ls.set('myPart', 'F')); await openExample(page);
     await inApp(page, `(${(() => { const w = (y, ps) => ({ y, h: 0.012, x0: 0.1, x1: 0.9, ps }); piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: 0.35, h: 0.05, ly: [w(0.4, 'SA')] }, { c: 'ba', p: 'TB', y: 0.41, h: 0.035, ly: [w(0.45, 'TB')] }] }] }; }).toString()})()`);
     const seen = parts => inApp(page, `(piece.tracks.find(t => t.id === activeTrack).parts = ${JSON.stringify(parts)}, seekTo(5300), highlight(true), [...document.querySelectorAll('.page .lyhl')].map(e => [e.classList.contains('tri'), getComputedStyle(e).backgroundImage !== 'none']))`);
     expect(await seen([])).toEqual([[true, false], [true, false]]);
-    expect(await seen(['F'])).toEqual([[true, true], [true, true]]);   // the full mix lights everyone's words
+    expect(await seen(['F'])).toEqual([[true, false], [true, false]]);   // the full mix too, also with a voice picked
+    await page.evaluate(() => PP.ls.set('myPart', 'S')); expect(await seen(['F'])).toEqual([[true, false], [true, false]]); expect((await seen([]))[0]).toEqual([true, true]);
   });
   test('the staff’s highlight stops at the words, and the words are lit in the same color in every color scheme', async ({ page }) => {
-    await start(page); await page.evaluate(() => PP.ls.set('myPart', 'S')); await openExample(page);
+    await start(page); await page.evaluate(() => PP.ls.set('myPart', 'S')); await openExample(page); await inApp(page, `(piece.tracks.find(t => t.id === activeTrack).parts = ['S'], 0)`);
     // Two verses inside the staff's box, under its lines.
     const put = ly => inApp(page, `(${(b => { piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SATB', y: 0.35, h: 0.1, l: [0.02, 0.02], ly: b }] }] }; }).toString()})(${JSON.stringify(ly)}), seekTo(5300), highlight(true)`);
     const band = () => page.locator('#score .staffhl').evaluate(e => [parseFloat(e.style.top), parseFloat(e.style.top) + parseFloat(e.style.height)].map(v => +v.toFixed(1)));
