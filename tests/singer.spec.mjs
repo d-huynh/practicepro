@@ -357,7 +357,7 @@ test.describe('preparing a song', () => {
     await openSong(page, { ...p, score: sc, alt: undefined, split: false, layoutChosen: true, vstate: undefined, zoom: 1, anchors: [0, 8000, 16000, 24000].map((t, i) => ({ t, page: 0, pt: pts[i % 2], pid: 'q' + i % 2 })) });
     await expect(page.locator('.page[data-p="0"] canvas')).toBeVisible();
     const lit = async ms => { await inApp(page, `(seekTo(${ms}), highlight(true))`); return page.locator('.barhl').evaluateAll(l => l.map(e => [Math.round(parseFloat(e.style.left)), parseFloat(e.style.top) > 50 ? 2 : 1])); };
-    expect(await lit(3000)).toEqual([]);   // off by default
+    await inApp(page, `(ls.set('barLit', false), ls.set('barScroll', false), 0)`); expect(await lit(3000)).toEqual([]);
     expect(await inApp(page, 'barLeads(main)')).toBeNull();
     await inApp(page, '(settingsSheet(), 0)'); await page.locator('#opt-barLit').evaluate(b => b.click()); await inApp(page, 'closeSheet()');
     expect(await lit(1000)).toEqual([[10, 1]]); expect(await lit(3000)).toEqual([[30, 1]]); expect(await lit(13000)).toEqual([[50, 2]]);
@@ -389,7 +389,7 @@ test.describe('preparing a song', () => {
     const tops = () => page.evaluate(() => ['.staffhl', '.lyhl', '.marker'].map(c => [...document.querySelectorAll('.page ' + c)].map(e => Math.floor(parseFloat(e.style.top) / 30))));
     const lit = async ms => { await inApp(page, `(seekTo(${ms}), highlight(true), compTick(${ms}, true))`); return tops(); };
     const on = i => [[i], [i], [i]];
-    await setUp(false);
+    await setUp(false); await inApp(page, `(ls.set('barLit', false), ls.set('barScroll', false), 0)`);
     expect(await lit(17000)).toEqual(on(1));   // the bars lead nothing while both settings are off
     for (const k of ['barLit', 'barScroll']) {
       await inApp(page, `(ls.set('barLit', false), ls.set('barScroll', false), ls.set('${k}', true))`);
@@ -408,7 +408,7 @@ test.describe('preparing a song', () => {
     const sys = (y, mid = 0.5) => ({ staves: [{ c: 'tr', p: 'SATB', y, h: 0.1 }], bars: [0.1, 0.3, mid, 0.7, 0.9] });
     const text = ['one', 'two', 'three', 'nowhere', '[#6] six', 'seven'].join('\n'), links = [{ line: 3, ch: 0, point: 0 }, { line: 4, ch: 0, point: 0 }, { line: 5, ch: 0, point: 4 }];
     const setUp = async textFirst => {
-      await start(page); await page.evaluate(() => { PP.ls.set('myPart', 'S'); PP.ls.set('barLit', false); });
+      await start(page); await page.evaluate(() => { PP.ls.set('myPart', 'S'); PP.ls.set('barLit', false); PP.ls.set('barScroll', false); });
       const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics');
       Object.assign(sc, { points: [[0.16, 0.15], [0.32, 0.15], [0.16, 0.45], [0.57, 0.45]].map((pt, i) => ({ id: 'q' + i, page: 0, pt })), systems: { 0: [sys(0.1), sys(0.4, 0.55)] } });
       const anchors = [0, 2000].map((t, i) => ({ t, page: 0, pt: sc.points[i].pt, pid: 'q' + i })), ly = { score: { kind: 'lyrics', text, links }, anchors: [] }, pdf = { score: sc, anchors };
@@ -582,6 +582,13 @@ test.describe('preparing a song', () => {
     await track(['B']);
     await inApp(page, '(settingsSheet(), 0)'); const opt = page.locator('#lyrSystem'); await expect(opt).toBeChecked();
     await opt.evaluate(b => b.click()); expect(await lit(5300)).toEqual([[10, true], [22, false]]);
+  });
+  test('all parts, words that differ per voice: only triangles, one on each line of words', async ({ page }) => {
+    await start(page); await page.evaluate(() => PP.ls.set('myPart', 'F')); await openExample(page);
+    await inApp(page, `(${(() => { const w = (y, ps) => ({ y, h: 0.012, x0: 0.1, x1: 0.9, ps }); piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: 0.35, h: 0.05, ly: [w(0.4, 'SA')] }, { c: 'ba', p: 'TB', y: 0.41, h: 0.035, ly: [w(0.45, 'TB')] }] }] }; }).toString()})()`);
+    const seen = parts => inApp(page, `(piece.tracks.find(t => t.id === activeTrack).parts = ${JSON.stringify(parts)}, seekTo(5300), highlight(true), [...document.querySelectorAll('.page .lyhl')].map(e => [e.classList.contains('tri'), getComputedStyle(e).backgroundImage !== 'none']))`);
+    expect(await seen([])).toEqual([[true, false], [true, false]]);
+    expect(await seen(['F'])).toEqual([[true, true], [true, true]]);   // the full mix lights everyone's words
   });
   test('the staff’s highlight stops at the words, and the words are lit in the same color in every color scheme', async ({ page }) => {
     await start(page); await page.evaluate(() => PP.ls.set('myPart', 'S')); await openExample(page);

@@ -202,7 +202,7 @@ function showLyHl(el: HTMLElement, pg: HTMLElement, band: any, x: number | null)
   showStaffHl(el, pg, band);
   if (band) { el.style.left = band.l != null ? band.l * 100 + '%' : ''; el.style.right = band.r != null ? (1 - band.r) * 100 + '%' : ''; }
   if (band && x != null) el.style.setProperty('--tx', (band.l != null ? (x - band.l) / Math.max(0.01, band.r - band.l) : x) * 100 + '%');
-  el.classList.toggle('tri', !!band && x != null);
+  el.classList.toggle('tri', !!band && x != null); el.classList.toggle('bare', !!band?.bare);
 }
 // One band per line of words being sung; els = the pane's band elements, reused.
 function showLyHls(els: HTMLElement[], pg: HTMLElement, bands: any[], x: number | undefined) {
@@ -355,11 +355,11 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
     return a > oa && a >= ob - 0.01 && x >= a - 0.02 && Math.abs(lyMid(o.l) + lyRise(o.l, a) - lyMid(q.l) - lyRise(q.l, a)) < Math.min(o.l.h, q.l.h) / 2;
   };
   // The lines sung at page x: those whose box reaches it (a little slack: points sit just before the note).
-  const linesAt = (x: number, slack = 0.02): any[] => {
+  const linesAt = (x: number, slack = 0.02, any = mix): any[] => {
     const here = all.filter(o => { const [a, b] = lyReach(o.l, c); return x >= a - 0.02 && x <= b + 0.01; });
     const pt = (o: any) => secAt(o, x, slack).ps, codes = (o: any) => lineCodes(secAt(o, x, slack));
     let mine: any[];
-    if (mix) mine = here;   // every part's words
+    if (any) mine = here;   // every part's words
     else if (part) {
       mine = here.filter(o => { const s = secAt(o, x, slack); return overlaps(s.ps, part) && !otherHalf(s); });
       // Words for everyone and words of the singer's own staff: its own where it has some, else everyone's.
@@ -398,6 +398,9 @@ function lyricBands(cur: Anchor, sc: Score | null | undefined, t: number, endX: 
     const pad = l.h * 0.55; return { top: l.y - pad, bottom: l.y + l.h + pad, x: near, ahead, sk: l.sk, ...(part1 && { l: Math.max(a, sec.a), r: Math.min(b, sec.b) }) };
   };
   const now = linesAt(x0), out = now.map(o => band(o, x0, false));
+  // No voice to go by (All parts, or none picked) and words that differ per voice: nothing lights up, but the triangles still show
+  // where every line of words is (Dan 2026-12-29).
+  if (!who && !mix && !part && !now.length) out.push(...linesAt(x0, 0.02, true).map(o => ({ ...band(o, x0, false), bare: true })));
   if (!who && ls.get('lyrSystem')) {
     // Where the upper voice's own words sit in the middle of the words it shares, the shared ones count by any of their words.
     const shared = (o: any) => o.l.ps == null && !o.l.sp && (o.k === '' || !!splitPart(sy, o.l)) && (o.l.w || []).some(([p, q]: number[]) => linesAt((p + q) / 2, 0).includes(o));

@@ -12,6 +12,8 @@ The newest changes are on top.
 
 **Changed**
 
+- **Highlight the bar** and **Follow the bars** are now on for everyone, so the score also follows the music where only the bars have estimated times. **Follow the bars** is now an advanced setting. A tap on such a bar plays from its start.
+- With **All parts**, where every voice has its own words, small triangles in the PDF show where the lyrics are.
 - **Look** in Settings has a new order: light or dark, colours, paper, highlights. The highlights show a preview, and what you can adjust is folded below it. The button shapes only show with **Show advanced UI** on.
 - **Display options** has the same sections in the same order as **Settings**: look, PDF display, scrolling. The colours and the highlights are there too now.
 - **Show** in **Display options** is now called **Score and text display**.

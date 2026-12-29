@@ -1,5 +1,5 @@
-/* ---------- Practice by estimated bars (experimental, Dan 2026-12-25) ---------- */
-// Two settings, both off by default (Settings › Scrolling and the playback sheet), for scores whose bars were found in Edit:
+/* ---------- Practice by estimated bars (Dan 2026-12-25) ---------- */
+// Two settings, both on by default since 2026-12-29 (Settings › Scrolling; barScroll is an advanced one), for scores whose bars were found in Edit:
 // - barLit: the bar being played lights up.
 // - barScroll: the score follows bar by bar instead of point by point, in the way "Follow the music" says.
 // With either one on, a tap on a bar in practice plays from its start. Both also count in Edit on the Bar tab (Dan 2026-12-28), except while

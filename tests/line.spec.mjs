@@ -33,7 +33,7 @@ test('the systems stand side by side, a little apart, each once, and fit the hei
 });
 // Plays with a system twice as wide as the view; [time, where the view starts and ends in units of the view, opacity, system in front].
 async function watch(page, set, until) {
-  await open(page, { set: { scrollMsX: 380, ...set } }); await expect(strips(page)).toHaveCount(3);
+  await open(page, { set: { scrollMsX: 380, barScroll: false, ...set } }); await expect(strips(page)).toHaveCount(3);
   // Every system drawn at the new size before it plays, from the middle of the line: drawing one can hold a slow machine up for seconds.
   const pics = `[...scoreEl.querySelectorAll('.strip')].map(e => (c => c?.dataset.done ? c.dataset.w : '')(e.querySelector('canvas')))`;
   const was = await inApp(page, `(() => { const w = ${pics}; setZoom(2 * main.clientWidth / scoreEl.querySelector('.strip').offsetWidth); main.scrollLeft = (main.scrollWidth - main.clientWidth) / 2; return w; })()`);

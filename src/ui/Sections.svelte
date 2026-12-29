@@ -9,6 +9,7 @@
      setting about viewing. song: this is Display options. full: false = the small sheet behind a song's title. -->
 <script lang="ts">
   import { tick as settled } from 'svelte';
+  import BarScroll from './BarScroll.svelte';
   import DebugInfo from './DebugInfo.svelte';
   import Fade from './Fade.svelte';
   import Follow from './Follow.svelte';
@@ -59,7 +60,7 @@
     { title: tx('PDF display'), items: sheet || now(() => !piece) ? [{ c: PdfDisplay, song: full }] : [] },
     { title: tx('Scrolling'), items: [
       { c: Follow, p: { compact: song, all }, song: now(() => !!piece?.score) },
-      { c: PageStop, ui: 'fold' }, { c: SpeedSliders, ui: 'fold' }, { c: Fade, ui: 'fold' }] },
+      { c: PageStop, ui: 'fold' }, { c: BarScroll, ui: 'fold' }, { c: SpeedSliders, ui: 'fold' }, { c: Fade, ui: 'fold' }] },
     { title: tx('Practice'), items: [
       { c: repeats, song: all, ui: 'adv' },
       { c: ShowNotes, song: all || (full && notes), ui: 'adv' },

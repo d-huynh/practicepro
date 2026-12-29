@@ -585,6 +585,7 @@ button.lyps { pointer-events: auto; cursor: pointer; }
    staff. The preview in Edit has a stronger tint: no staff is lit there.
    An opaque tint with darken, not multiply: where two highlights meet, the stronger one shows instead of both added up. */
 .lyhl { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; --lc: color-mix(in srgb, var(--bc) calc(var(--bm) * var(--hlWords, 1)), #fff); background: linear-gradient(to bottom, #fff 0%, var(--lc) var(--hlWordsEdge, 24%), var(--lc) calc(100% - var(--hlWordsEdge, 24%)), #fff 100%); mix-blend-mode: darken; }
+.lyhl.bare { background: none; }
 .lyhl.ptlit { --bc: var(--ph); --bm: 60%; --hlWords: 1; }
 /* A small solid triangle on the line, its tip at the start of the word at the current point (--tx, set by the app). */
 .lyhl.tri::after { content: ""; position: absolute; left: calc(var(--tx) - 10px); top: 50%; opacity: calc(2 * var(--hlWords, 1)); transform: translateY(-50%); border-left: 9px solid var(--pa); border-top: 6px solid transparent; border-bottom: 6px solid transparent; }

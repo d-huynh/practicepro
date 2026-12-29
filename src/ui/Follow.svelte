@@ -36,5 +36,5 @@
   <NextSystem {line} />
   {#if all}<Fade />{/if}
   {#if compact && !all}<BarFollow /><More k="scroll" title={tx('More scrolling options')}>{@render fine()}</More>
-  {:else}{@render fine()}<BarFollow />{/if}
+  {:else}{@render fine()}<BarFollow {all} />{/if}
 {/if}

@@ -85,13 +85,13 @@ test('the message on top of the library changes the real settings and starts fol
   await body.getByRole('radio', { name: 'Fast' }).click();
   expect(await kept(page)).toMatchObject({ newSystem: '"fade"', scrollAlong: 'true', scrollDrift: 'true', scrollDriftFrom: '50', scrollMsX: '200' });
   await expect(body).not.toContainText('Vertical');
-  await expect(page.locator('#news-barLit')).not.toBeChecked(); await page.locator('#news-barLit').check(); expect((await kept(page)).barLit).toBe('true');
+  await expect(page.locator('#news-barLit')).toBeChecked(); await page.locator('#news-barLit').uncheck(); expect((await kept(page)).barLit).toBe('false');
   // Settings shows the same values, and a change there shows in the message.
   await page.locator('#settingsBtn').click();
-  await expect(page.locator('#opt-scrollDrift')).toBeChecked(); await expect(page.locator('#opt-scrollDriftFrom')).toHaveValue('50'); await expect(page.locator('#opt-barLit')).toBeChecked();
+  await expect(page.locator('#opt-scrollDrift')).toBeChecked(); await expect(page.locator('#opt-scrollDriftFrom')).toHaveValue('50'); await expect(page.locator('#opt-barLit')).not.toBeChecked(); await expect(page.locator('#opt-barScroll')).toBeHidden();
   await expect(page.locator('#opt-followAgain')).toHaveValue('700');
   // The two speeds have sliders under Advanced (right = faster); the buttons follow the horizontal one.
-  await page.locator('#sheet details.adv summary').click(); const x = page.locator('#opt-scrollMsX');
+  await page.locator('#sheet details.adv summary').click(); await expect(page.locator('#sheet details.adv #opt-barScroll')).toBeChecked(); const x = page.locator('#opt-scrollMsX');
   // So are the settings of the fade, for the choices that use them. From where on Smart fades stands beside Smart.
   const fade = page.locator('#sheet details.adv').locator('.fadeset'), from = page.locator('#sheet .nextsys #opt-fadeFrom'), to = name => page.locator('#sheet .nextsys').getByRole('radio', { name, exact: true }).click();
   await expect(fade).toHaveCount(2); await expect(from).toHaveCount(0); await to('Smart'); await expect(fade).toHaveCount(2);
