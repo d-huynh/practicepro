@@ -125,9 +125,9 @@ async function loadTrack(id: string) {
   applySegs();
   if (posMs) try { audio.currentTime = posMs / 1000; } catch {}
   if (!view && t && isFinite(audio.fileDuration)) {
-    const d = Math.round(audio.fileDuration * 1000);
-    const ref = piece.tracks.find(x => x.id === piece.mapTrack);
-    if (ref && ref.id !== id && ownerOf(t) === null && ownerOf(ref) === null && ref.durationMs && Math.abs(ref.durationMs - d) > 1000 && piece.anchors.length) toast((d > ref.durationMs ? tx('This track is {time} longer than the one the timings were made with, so they may drift.', { time: fmt(Math.abs(ref.durationMs - d)) }) : tx('This track is {time} shorter than the one the timings were made with, so they may drift.', { time: fmt(Math.abs(ref.durationMs - d)) })), 5000);
+    const d = trackLen(t) || Math.round(audio.fileDuration * 1000);   // with its silence and repeats
+    const ref = piece.tracks.find(x => x.id === piece.mapTrack), refMs = trackLen(ref) || ref?.durationMs;
+    if (ref && ref.id !== id && ownerOf(t) === null && ownerOf(ref) === null && refMs && Math.abs(refMs - d) > 1000 && piece.anchors.length) toast((d > refMs ? tx('This track is {time} longer than the one the timings were made with, so they may drift.', { time: fmt(Math.abs(refMs - d)) }) : tx('This track is {time} shorter than the one the timings were made with, so they may drift.', { time: fmt(Math.abs(refMs - d)) })), 5000);
   }
   if (wasPlaying && !view) audio.play().catch(() => {});
   renderTracks(); updateTimes(); applyPartDim(); if (splitOn()) applyPartDim(compEl); renderDots(); lastAlso = null; curIdx = -2; compIdx = -2; tick();

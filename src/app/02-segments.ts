@@ -2,9 +2,14 @@
 // track.segments = [{ from, to }]: ranges of the track's audio file in ms (no `to` = to the end of the file),
 // played back to back as one timeline (its "repeat"). Timings live on the joined timeline. No list = the whole
 // file once. Older pieces had one list for every track in piece.segments; migrateSegs() moves it onto each track.
+// A row with file GAP is silence, `to` ms long (Dan 2026-12-29: fills a track up to the length of similar ones). It is
+// written like a row of an appended file, so everything that copies or saves a play order keeps it.
+const GAP = 'silence', MAX_GAP = 600000;
+const gapRow = (ms: number): AudioRow => ({ from: 0, to: Math.min(MAX_GAP, Math.max(1, Math.round(ms))), file: GAP });
 function cleanSegments(list: unknown): AudioRow[] | undefined {
   if (!Array.isArray(list)) return undefined;
-  const out = list.filter(s => s && typeof s === 'object').slice(0, 100).map((s: Record<string, any>) => {
+  const out = list.filter(s => s && typeof s === 'object' && (s.file !== GAP || +s.to > 0)).slice(0, 100).map((s: Record<string, any>) => {
+    if (s.file === GAP) return gapRow(+s.to);
     const from = Math.max(0, Math.round(+s.from || 0)), to = s.to == null || s.to === '' ? undefined : Math.round(+s.to);
     const o: AudioRow = to != null && isFinite(to) && to > from ? { from, to } : { from };
     if (typeof s.file === 'string' && s.file) o.file = s.file;
@@ -45,7 +50,7 @@ function trackList(t: Track | null | undefined): AudioRow[] {
   if (!t.more?.length || hasFileRows(t)) return own;
   return [...own, ...t.more.map(m => ({ from: 0, file: m.id }))];
 }
-const rowFile = (t: Track | null | undefined, s: { file?: string }) => s.file ? (t!.more || []).find(m => m.id === s.file) : t;
+const rowFile = (t: Track | null | undefined, s: { file?: string; to?: number }): Partial<FileRef> | null | undefined => s.file === GAP ? { durationMs: s.to } : s.file ? (t!.more || []).find(m => m.id === s.file) : t;
 // The track's whole length (play order and appended files); undefined while a file's length is unknown.
 function trackLen(t: Track | null | undefined) {
   const l = trackList(t);

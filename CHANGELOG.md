@@ -9,6 +9,7 @@ The newest changes are on top.
 - **PDF display** in Settings and in a song's **Display options** sets how the pages of the score stand: one page at a time, scrolling down as before, side by side, or in continuous view. Editing shows them the same way, except in **Crop**.
 - One page at a time shows the whole page. Swipe or turn the mouse wheel for the next one; it also turns with the music.
 - The paper of the score can have its own colour in the dark theme.
+- For editors: a track can have silence in it, before, between or after its audio (**Info**, the track, **+ Add silence**). Set the length by hand, or let it fill the track up to the length of another one. **Silence here** puts it in the middle of a recording.
 
 **Changed**
 

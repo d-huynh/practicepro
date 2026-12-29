@@ -12,11 +12,11 @@
   const links = $derived(now(() => getVideos(piece).filter(v => v!.track === t.id) as Video[]));
   const n = $derived(now(() => setsCount(setsOf(ownerOf(t))))), len = $derived(now(() => trackLen(t)));
   const tags = $derived(now(() => {
-    const files = 1 + (t.more || []).length, rows = trackList(t);
-    return [timingState(t, true).replace(/^./, c => c.toUpperCase()) + (n ? ` (${n})` : ''), files > 1 ? txn('{n} files', files) : '', rows.length > files ? tx('repeats') : rows.some((r: any) => r.from || r.to != null) ? tx('trimmed') : '', t.oneVerse ? tx('one verse') : '', links.length ? 'YouTube' : ''].filter(Boolean).join(' · ');
+    const files = 1 + (t.more || []).length, all = trackList(t), rows = all.filter(r => r.file !== GAP);
+    return [timingState(t, true).replace(/^./, c => c.toUpperCase()) + (n ? ` (${n})` : ''), files > 1 ? txn('{n} files', files) : '', rows.length > files ? tx('repeats') : rows.some((r: any) => r.from || r.to != null) ? tx('trimmed') : '', all.length > rows.length ? tx('with silence') : '', t.oneVerse ? tx('one verse') : '', links.length ? 'YouTube' : ''].filter(Boolean).join(' · ');
   }));
   // Its first piece of audio, to listen to.
-  const first = $derived(now(() => { const r = trackList(t)[0] || { from: 0 }; return { id: (rowFile(t, r) || t).id, from: r.from || 0, to: r.to }; }));
+  const first = $derived(now(() => { const r = trackList(t).find(x => x.file !== GAP) || { from: 0 }; return { id: rowFile(t, r)?.id || t.id, from: r.from || 0, to: r.to }; }));
   const playing = $derived(live(() => pv.id === first.id && !!pv.el && !pv.el.paused));
   async function select() { piece.userTrack = t.id; savePiece(); await loadTrack(t.id); refresh(); }
   function relabel() { savePiece(); renderTracks(); renderTrackRow(); refresh(); }

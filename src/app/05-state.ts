@@ -1,11 +1,20 @@
 /* ---------- App state ---------- */
 const audio = makeSegAudio($('#audio'));
 // What the loaded track plays: the play order of its own file, then each appended file whole.
+// Silence plays from a silent file, so that it runs like any other audio (also with the screen off). One file of whole
+// minutes serves every silence it is long enough for.
+let gapURL = '', gapMin = 0;
+function gapSrc(ms: number) {
+  const min = Math.ceil(ms / 60000);
+  if (min > gapMin) { gapMin = min; gapURL = URL.createObjectURL(silentWav(min * 60)); }   // the shorter one may still be playing
+  return gapURL;
+}
 let extraURLs = new Map<string, string>();
 function trackSegs() {
   const t = piece?.tracks.find(x => x.id === activeTrack);
   if (!t?.more?.length && !hasFileRows(t)) return t?.segments;
-  return trackList(t).filter(s => !s.file || extraURLs.has(s.file)).map(({ from, to, file }) => {
+  return trackList(t).filter(s => !s.file || s.file === GAP || extraURLs.has(s.file)).map(({ from, to, file }) => {
+    if (file === GAP) return { from, to, src: gapSrc(to!), dur: to };
     const o: PlayRow = { from, dur: rowFile(t, { file })?.durationMs }; if (to != null) o.to = to; if (file) o.src = extraURLs.get(file); return o;
   });
 }

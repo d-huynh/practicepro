@@ -909,6 +909,10 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .pv-tools .btn { min-height: 34px; padding: 0 8px; font-size: .85rem; }
 .fl-pv { padding: 0 0 6px 2px; border-bottom: 1px solid var(--line); }
 .fl-row.pv-open { border-bottom: 0; }
+.seg-gap { border-style: dashed; padding-bottom: 6px; }
+.seg-gap .fl-kind { min-width: 1.8em; }
+.seg-gap .seg-t { flex: 0 1 5.6em; }
+.seg-same { align-self: center; }
 .seg-foot { display: flex; gap: 8px; flex-wrap: wrap; }
 .opt { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
 .opt > div { flex: 1; min-width: 0; }

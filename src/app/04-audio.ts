@@ -3,7 +3,7 @@
 function makeSegAudio(el0: any) {
   const els = [el0, document.createElement('audio')], et = new EventTarget();
   els[1].preload = 'auto';
-  let cur = 0, list: any = null, segs = segLayout(null, NaN), si = 0, timer = 0, unlocked = false, want = false, main = '', loop: any = null;
+  let cur = 0, list: any = null, segs = segLayout(null, NaN), si = 0, timer = 0, unlocked = false, want = false, main = '', mainSec = NaN, loop: any = null;
   const srcOf = (s: LaidRow) => s.src || main;
   const A = () => els[cur], B = () => els[1 - cur];
   const fileMs = () => { const d = A().duration; return isFinite(d) ? d * 1000 : NaN; };
@@ -92,14 +92,15 @@ function makeSegAudio(el0: any) {
   return {
     addEventListener: (ty: string, f: EventListenerOrEventListenerObject | null, o?: boolean | AddEventListenerOptions | undefined) => et.addEventListener(ty, f, o), removeEventListener: (ty: string, f: EventListenerOrEventListenerObject | null, o?: boolean | EventListenerOptions | undefined) => et.removeEventListener(ty, f, o),
     get src() { return A().src; },
-    set src(u) { clearTimeout(timer); for (const el of els) el.pause(); B().removeAttribute('src'); B().load(); A().src = u; main = A().src; si = 0; build(); },
+    set src(u) { clearTimeout(timer); for (const el of els) el.pause(); B().removeAttribute('src'); B().load(); A().src = u; main = A().src; mainSec = NaN; si = 0; build(); },
     removeAttribute(k: string) { if (k !== 'src') return; clearTimeout(timer); for (const el of els) { el.pause(); el.removeAttribute('src'); } si = 0; },
     load() { A().load(); },
     get error() { return A().error; },
     get paused() { return A().paused; },
     get ended() { return A().ended || (si === segs.length - 1 && A().paused && A().currentTime * 1000 >= segs[si].to - 30); },
-    get duration() { const d = fileMs(); return isFinite(d) ? joinedMs(list, d)! / 1000 : A().duration; },
-    get fileDuration() { return A().duration; },
+    get duration() { if (joined() && list.every((s: PlayRow) => s.dur! > 0)) return joinedMs(list, NaN)! / 1000; const d = fileMs(); return isFinite(d) ? joinedMs(list, d)! / 1000 : A().duration; },
+    // The length of the track's own file, also while another file or silence plays.
+    get fileDuration() { const el = els.find(e => e.src === main); if (el && !isNaN(el.duration)) mainSec = el.duration; return mainSec; },
     get currentTime() { return joined() ? timeMs() / 1000 : A().currentTime; },
     set currentTime(sec) {
       if (!joined()) { A().currentTime = sec; prep(); kick(); return; }
@@ -120,10 +121,12 @@ function makeSegAudio(el0: any) {
     set preservesPitch(v: boolean) { both('preservesPitch', v); }, set webkitPreservesPitch(v: boolean) { both('webkitPreservesPitch', v); },
     // A new play order: the timeline is rebuilt and playback stays where it is in the file when it can.
     setSegments(l: PlayRow[] | null | undefined) {
-      const fpos = A().currentTime * 1000;
+      const fpos = A().currentTime * 1000, atStart = (joined() ? timeMs() : fpos) < 1;
       list = l?.length ? l : null; build();
       if (!list) { B().removeAttribute('src'); fire('durationchange'); return; }
-      let i = segs.findIndex(s => srcOf(s) === A().src && fpos >= s.from && fpos < s.to); if (i < 0) { i = 0; if (A().src) { si = 0; jumpIn(A(), segs[0]); } }
+      let i = segs.findIndex(s => srcOf(s) === A().src && fpos >= s.from && fpos < s.to);
+      if (atStart && i > 0) i = -1;   // silence or another file now comes first: stay at 0:00
+      if (i < 0) { i = 0; if (A().src) { si = 0; jumpIn(A(), segs[0]); } }
       si = i; prep(); kick(); fire('durationchange');
     },
     // Loop from a to b (timeline ms); null turns it off. Call from a tap so the second element can be unlocked.
