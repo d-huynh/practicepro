@@ -105,21 +105,28 @@ function highlight(force?: boolean) {
     if (mode === 'points') { markerEl.remove(); staffHlEl.remove(); lyHlEls.forEach((e: any) => e.remove()); return; }
     // Stepping by hand through points that have no time (no audio, or not timed yet): the marker sits on that point.
     const mp = manPtOn() ? points()[manPt] : null;
-    const oi = mode === 'practice' && !mp ? othPt : -1;
+    let oi = mode === 'practice' && !mp ? othPt : -1;
     if (oi >= 0) cur = a[oi];
     if (mp) cur = { page: mp.page, pt: mp.pt, pid: mp.id } as Anchor;
+    const at = cur, endAt = !cur ? null : mp ? ptPhraseEnd(manPt) : phraseEnd(a, oi >= 0 ? oi : curIdx, piece.score), bs = mp ? null : barSpot(cur, main, nowMs());   // at: the timed point
+    if (bs) { cur = bs.cur; oi = -1; }
     markerEl.classList.toggle('oth', oi >= 0);
     if (!cur || cur.page == null) { markerEl.remove(); staffHlEl.remove(); lyHlEls.forEach((e: any) => e.remove()); markSoon(scoreEl, a, nextFor(a, curIdx, null), piece.score); return; }
     const pg = pageAt(scoreEl, cur.page, cur.pt); if (!pg) return;
     if (markerEl.parentNode !== pg) pg.append(markerEl);
     markerEl.classList.toggle('pulse', !audio.paused);
     markSoon(scoreEl, a, mp ? -1 : nextFor(a, curIdx, null), piece.score);
-    const end = mp ? ptPhraseEnd(manPt) : phraseEnd(a, oi >= 0 ? oi : curIdx, piece.score), band: any = oi >= 0 ? null : curStaff(cur, piece.score);
+    const end = bs ? bs.end : endAt, band: any = oi >= 0 ? null : curStaff(cur, piece.score);
     placeMarker(markerEl, cur, piece.score, oi >= 0 ? othBand(cur, piece.score) : band);
     showStaffHl(staffHlEl, pg, band);
     showLyHls(lyHlEls, pg, lyricBands(cur, piece.score, nowMs(), end), cur.pt?.[0]);
-    requestAnimationFrame(() => follow(pg, true, cur!.pt!, main, end, band));
+    if (!bs || ls.get('barScroll')) requestAnimationFrame(() => follow(pg, true, cur!.pt!, main, end, band));
+    else followPoint(scoreEl, at, piece.score, main, endAt);
   }
+}
+// The bar lights up without the score following it: the view stays with the last timed point.
+function followPoint(root: HTMLElement, at: Anchor | null, sc: Score | null | undefined, box: HTMLElement, end: number | null) {
+  const pg = at?.pt && pageAt(root, at.page, at.pt); if (pg) requestAnimationFrame(() => follow(pg, true, at!.pt!, box, end, curStaff(at!, sc) as Band | null));
 }
 // Where the current phrase on the score ends: the next point when it is later on the same system,
 // otherwise the end of the system (the right edge of the page).

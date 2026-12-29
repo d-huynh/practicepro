@@ -50,11 +50,22 @@ function barAt(p: { seq: BarPlay[] }, t: number) {
 const barPane = (): [HTMLElement, HTMLElement] | null => isPages() ? [main, scoreEl] : splitOn() && compPages() ? [compMain, compEl] : null;
 // While a bar is known, the score follows the bars, not its points.
 const barLeads = (box: HTMLElement) => { if (!barsOn() || !ls.get('barScroll') || barPane()?.[0] !== box) return null; const p = barsPlayed(), i = p ? barAt(p, nowMs()) : -1; return i < 0 ? null : { p: p!, i }; };
+// Practice: the bars go on after the last timed point, into systems without one (Dan 2026-12-29). What lights up there (words, staff,
+// marker) then goes by the bar, as if its start were a point; end = where the bar ends. null: the point leads, as it is on the same
+// system or the later of the two. The last bar stays lit when nothing is known after it, as a point does.
+function barSpot(cur: Anchor | null, box: HTMLElement, t: number): { cur: Anchor; end: number } | null {
+  const p = mode === 'practice' && barsOn() && !manPtOn() && barPane()?.[0] === box ? barsPlayed() : null, i = p ? p.seq.findLastIndex(s => s.t <= t) : -1;
+  if (i < 0 || (cur && cur.t >= p!.seq[i].t)) return null;
+  const b = p!.bars[p!.seq[i].k];
+  if (cur?.pt && cur.page === b.n && barSystems(p!.sc, b).includes(systemAt(p!.sc, b.n, cur.pt[1], cur.pt[0])!)) return null;
+  return { cur: p!.a[i], end: b.x1 };
+}
 let barHlEl: HTMLElement | null = null, barNow = -1;
 function barTick(t: number, force?: boolean) {
   const p = piece ? barsPlayed() : null, pane = p && barPane(), i = pane && !manPtOn() ? barAt(p!, t) : -1;
   if (i < 0) { barNow = -1; barHlEl?.remove(); return; }
   if (i === barNow && !force) return;
+  const moved = i !== barNow;
   const b = p!.bars[p!.seq[i].k], pg = pageAt(pane![1], b.n, p!.a[i].pt); if (!pg) { barNow = -1; barHlEl?.remove(); return; }
   barNow = i;
   if (ls.get('barLit')) {
@@ -63,6 +74,7 @@ function barTick(t: number, force?: boolean) {
     if (barHlEl!.parentNode !== pg) pg.append(barHlEl!);
   } else barHlEl?.remove();
   if (ls.get('barScroll')) { const c = p!.a[i]; requestAnimationFrame(() => { if (barsOn() && pg.isConnected) follow(pg, true, c.pt, pane![0], b.x1, curStaff(c, p!.sc) as Band | null, true); }); }
+  if (moved && !force && mode === 'practice') { if (pane![0] === main) highlight(); else compTick(t, true); }   // words and staff (barSpot); forced: the caller draws them
 }
 // A tap on a page: plays from the start of the bar there, in the time through the song that is playing now. False = no bar
 // with a time there, so the tap goes to the nearest point as usual.

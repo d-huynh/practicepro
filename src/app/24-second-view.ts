@@ -149,9 +149,9 @@ function compTick(t: number, force?: boolean) {
   while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].t <= t) { i = m; lo = m + 1; } else hi = m - 1; }
   { const p = partIn(compModel!); while (i >= 0 && !forPart(a[i], p, compModel!)) i--; }
   if (introOver(a, i, t, compModel)) i = -1;
-  const oi = compModel ? -1 : othPtAt(a, i, t);
+  let oi = compModel ? -1 : othPtAt(a, i, t);
   if (i === compIdx && oi === compOth && !force) return;
-  compIdx = i; compOth = oi; const cur = oi >= 0 ? a[oi] : i >= 0 ? a[i] : null;
+  compIdx = i; compOth = oi; let cur: Anchor | null = oi >= 0 ? a[oi] : i >= 0 ? a[i] : null;
   if (compModel) {
     const vc = verses(), fwd = vc && vc.md === compModel && vc.v > 0 ? vc.map.fwd : null;
     const route = cur ? routeSegs(a, compModel, fwd) : null;
@@ -167,15 +167,18 @@ function compTick(t: number, force?: boolean) {
   if (!compMarker) compMarker = h('div', { class: 'marker' });
   markSoon(compEl, a, nextFor(a, i, null), piece.alt?.score);
   if (!compStaffHlEl) compStaffHlEl = h('div', { class: 'staffhl' });
+  const at = cur, endAt = cur ? phraseEnd(a, oi >= 0 ? oi : i, piece.alt?.score) : null, bs = barSpot(cur, compMain, t);
+  if (bs) { cur = bs.cur; oi = -1; }
   if (!cur || cur.page == null) { compMarker.remove(); compStaffHlEl.remove(); compLyHlEls.forEach((e: any) => e.remove()); return; }
   const pg = pageAt(compEl, cur.page, cur.pt); if (!pg) return;
   if (compMarker.parentNode !== pg) pg.append(compMarker);
   compMarker.classList.toggle('oth', oi >= 0);
-  const end = phraseEnd(a, oi >= 0 ? oi : i, piece.alt?.score), band: any = oi >= 0 ? null : curStaff(cur, piece.alt?.score);
+  const end = bs ? bs.end : endAt, band: any = oi >= 0 ? null : curStaff(cur, piece.alt?.score);
   placeMarker(compMarker, cur, piece.alt?.score, oi >= 0 ? othBand(cur, piece.alt?.score) : band);
   showStaffHl(compStaffHlEl, pg, band);
   showLyHls(compLyHlEls, pg, lyricBands(cur, piece.alt?.score, t, end), cur.pt?.[0]);
-  requestAnimationFrame(() => follow(pg, true, cur.pt!, compMain, end, band));
+  if (!bs || ls.get('barScroll')) requestAnimationFrame(() => follow(pg, true, cur!.pt!, compMain, end, band));
+  else followPoint(compEl, at, piece.alt?.score, compMain, endAt);
 }
 // Edit with two views: the view you edit is the main pane. A tap on the other view makes it the one you edit;
 // the views stay where they are on screen (the swap flag and the divider share are flipped with them).

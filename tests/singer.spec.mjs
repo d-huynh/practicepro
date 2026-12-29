@@ -375,6 +375,33 @@ test.describe('preparing a song', () => {
     await inApp(page, `(ls.set('barScroll', false), 0)`); await go(7000);
     await expect.poll(() => at(0.1)).toBeGreaterThan(-0.01);
   });
+  test('after the last timed point, the words, the staff and the marker go on with the estimated bars', async ({ page }) => {
+    // Three systems of four bars; only the first two have a timed point, 8 s apart. Verse words under every system.
+    const sys = (y, mid = 0.5) => ({ staves: [{ c: 'tr', p: 'SATB', y, h: 0.1 }], bars: [0.1, 0.3, mid, 0.7, 0.9], ly: [{ y: y + 0.11, h: 0.012, x0: 0.1, x1: 0.9, ps: 'SATB' }] });
+    const setUp = async (split) => {
+      await start(page); await page.evaluate(() => PP.ls.set('myPart', 'S'));
+      const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics'), text = [p.score, p.alt?.score].find(s => s?.kind === 'lyrics');
+      Object.assign(sc, { points: [0.15, 0.45].map((y, i) => ({ id: 'q' + i, page: 0, pt: [0.1, y] })), systems: { 0: [sys(0.1), sys(0.4), sys(0.7, 0.55)] } });
+      const anchors = [0, 8000].map((t, i) => ({ t, page: 0, pt: sc.points[i].pt, pid: 'q' + i }));
+      await openSong(page, { ...p, layoutChosen: true, vstate: undefined, zoom: 1, ...(split ? { score: text, anchors: [], alt: { score: sc, anchors }, split: true } : { score: sc, anchors, alt: undefined, split: false }) });
+      await expect(page.locator('.page[data-p="0"] canvas').first()).toBeVisible();
+    };
+    const tops = () => page.evaluate(() => ['.staffhl', '.lyhl', '.marker'].map(c => [...document.querySelectorAll('.page ' + c)].map(e => Math.floor(parseFloat(e.style.top) / 30))));
+    const lit = async ms => { await inApp(page, `(seekTo(${ms}), highlight(true), compTick(${ms}, true))`); return tops(); };
+    const on = i => [[i], [i], [i]];
+    await setUp(false);
+    expect(await lit(17000)).toEqual(on(1));   // the bars lead nothing while both settings are off
+    for (const k of ['barLit', 'barScroll']) {
+      await inApp(page, `(ls.set('barLit', false), ls.set('barScroll', false), ls.set('${k}', true))`);
+      expect(await lit(3000)).toEqual(on(0)); expect(await lit(9000)).toEqual(on(1)); expect(await lit(17000)).toEqual(on(2));
+      expect(await lit(3000)).toEqual(on(0));
+    }
+    // While it plays, without a jump.
+    await lit(15000); await inApp(page, '(audio.play(), 0)'); await expect.poll(tops).toEqual(on(2)); await inApp(page, 'audio.pause()');
+    // Beside the text.
+    await setUp(true); await inApp(page, `ls.set('barLit', true)`);
+    expect(await lit(9000)).toEqual(on(1)); expect(await lit(17000)).toEqual(on(2));
+  });
   test('a tap on a bar’s estimated time goes there without scrolling the score; the next point is followed again', async ({ page }) => {
     await start(page); await openExample(page);
     await page.locator('#editBtn').click();
