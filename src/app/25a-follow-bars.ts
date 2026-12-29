@@ -2,7 +2,7 @@
 // Two settings, both off by default (Settings › Scrolling and the playback sheet), for scores whose bars were found in Edit:
 // - barLit: the bar being played lights up.
 // - barScroll: the score follows bar by bar instead of point by point, in the way "Follow the music" says.
-// With either one on, a tap on a bar plays from its start. Both also count in Edit on the Bar tab (Dan 2026-12-28), except while
+// With either one on, a tap on a bar in practice plays from its start. Both also count in Edit on the Bar tab (Dan 2026-12-28), except while
 // bar times are recorded: a tap times the bar then. The times are those of barTimes: worked out, never stored.
 const barsOn = () => (mode === 'practice' || (barTab() && !recBars())) && (ls.get('barLit') || ls.get('barScroll')) && !!audio.src && !viewOn() && !videoOnly();
 // seq: the bars in the order they are played. a: the same as if each were a point, for the scrolling code.

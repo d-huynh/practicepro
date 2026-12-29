@@ -15,22 +15,22 @@ const lit = page => page.locator('.barhl').evaluateAll(l => l.map(e => Math.roun
 const paused = page => inApp(page, 'audio.paused');
 const now = page => inApp(page, 'nowMs()');
 
-test('Bar tab: the bar being played lights up and a tap plays from it, as set for practice', async ({ page }) => {
+test('Bar tab: the bar being played lights up; a tap on a bar only picks it, a tap on its time plays', async ({ page }) => {
   await barTab(page);
   // Both settings off: a tap only picks the bar.
   await tap(page, 0.6, 0.15); await expect(page.locator('.sybarpick')).toHaveCount(1); expect(await paused(page)).toBe(true); expect(await now(page)).toBeLessThan(100);
   await tap(page, 0.6, 0.15); await expect(page.locator('.sybarpick')).toHaveCount(0);
   await inApp(page, `(ls.set('barLit', true), seekTo(3000), highlight(true))`); expect(await lit(page)).toEqual([30]);
-  // Tap moves only: there, without playing.
-  await inApp(page, `(ls.set('tapMove', true), 0)`); await tap(page, 0.6, 0.15);
-  expect(await paused(page)).toBe(true); expect(await now(page)).toBeCloseTo(4005, -2); expect(await lit(page)).toEqual([50]); await expect(page.locator('.sybarpick')).toHaveCount(1);
-  // Tap to play; the bar is picked for editing too, and stays so when tapped again.
-  await inApp(page, `(ls.set('tapMove', false), 0)`);
-  for (let i = 0; i < 2; i++) {
-    await tap(page, 0.4, 0.15); await expect.poll(() => paused(page)).toBe(false); await inApp(page, 'audio.pause()');
-    const t = await now(page); expect(t).toBeGreaterThanOrEqual(2000); expect(t).toBeLessThan(3900);
-    expect(await inApp(page, 'barPick.i')).toBe(1); await expect(page.locator('.barctx')).toBeVisible();
-  }
+  // With them on, too: picked, picked off again, and the player stays where it is.
+  await tap(page, 0.6, 0.15); await expect(page.locator('.sybarpick')).toHaveCount(1); await tap(page, 0.6, 0.15); await expect(page.locator('.sybarpick')).toHaveCount(0);
+  expect(await paused(page)).toBe(true); expect(await now(page)).toBeCloseTo(3000, -2);
+  // Its time plays from there, and changes nothing about the bar picked. Tap moves only: there, without playing.
+  await inApp(page, `(ls.set('barTimes', true), ls.set('tapMove', true), renderDots())`); await tap(page, 0.6, 0.15);
+  const time = page.getByRole('button', { name: /^Bar 2: / });
+  await time.click(); expect(await paused(page)).toBe(true); expect(await now(page)).toBeCloseTo(2000, -2); expect(await lit(page)).toEqual([30]);
+  await inApp(page, `(ls.set('tapMove', false), seekTo(6000))`);
+  await time.click(); await expect.poll(() => paused(page)).toBe(false); await inApp(page, 'audio.pause()');
+  const t = await now(page); expect(t).toBeGreaterThanOrEqual(1990); expect(t).toBeLessThan(3900); expect(await inApp(page, 'barPick.i')).toBe(2);
   // Only on the Bar tab, and not while bar times are recorded.
   await inApp(page, `setTab('systems')`); expect(await lit(page)).toEqual([]);
   await inApp(page, `setTab('bar')`); expect((await lit(page)).length).toBe(1);

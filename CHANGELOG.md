@@ -4,6 +4,10 @@ The newest changes are on top.
 
 ## December 29, 2026
 
+**Changed**
+
+- For editors: on the **Bar** tab, a tap on a bar only picks it. To play from a bar, tap its time. **Estimated bar times** in the **Show** menu shows the times.
+
 **Fixed**
 
 - For editors: on small phones with a wide font, the toolbars and the recording player fit the screen again.
@@ -40,7 +44,7 @@ The newest changes are on top.
 - For editors: while you record the times of bars, the second toolbar has the tools for it. Move the last recorded time by a tenth of a second or clear it, turn **Follow** off to keep the score where it is, or go to the bar being played.
 - For editors: while you record the times of bars, playback starts two seconds earlier after a stop.
 - For editors: points that have a time now show on the **Bar** tab and while you record the times of bars. **Points with times** in the **Show** menu hides them. **Previous** and **Next** in the player stop at them only while they are shown.
-- For editors: on the **Bar** tab, playback now follows your practice settings. With **Highlight the bar** on, the bar being played lights up. With it or **Follow the bars** on, a tap on a bar plays from there, or only goes there if you chose **Tap moves only**. The tap still picks the bar for editing.
+- For editors: on the **Bar** tab, playback now follows your practice settings. With **Highlight the bar** on, the bar being played lights up.
 - For editors: on the **Bar** tab, **Previous** and **Next** go only to points and bars that have a recorded time.
 - For editors: when you pick a key, the flats stand right under the sharps. In the **Show** menu the choices about lyrics stand together.
 - For editors: **Detect** understands hymns with an echo better. Verses stay for everyone when tenor and bass have words of their own only for a few bars, and those words go to tenor and bass. In practice they light up there, and the verses everywhere else. The line about the authors under the last system is no longer read as lyrics.
