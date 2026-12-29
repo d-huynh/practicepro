@@ -6,6 +6,8 @@ function makeSegAudio(el0: any) {
   let cur = 0, list: any = null, segs = segLayout(null, NaN), si = 0, timer = 0, unlocked = false, want = false, main = '', loop: any = null;
   const srcOf = (s: LaidRow) => s.src || main;
   const A = () => els[cur], B = () => els[1 - cur];
+  // load() drops the old file. On a player that never had one it does nothing, but Safari's engine on Linux (the tests) can lock up in it.
+  const unload = (el: HTMLAudioElement) => { if (el.hasAttribute('src') || el.networkState) el.load(); };
   const fileMs = () => { const d = A().duration; return isFinite(d) ? d * 1000 : NaN; };
   const joined = () => !!list && list.length > 0;
   // Jumps are handled here (not by the page's animation loop) so they also happen while the page is in the background.
@@ -92,9 +94,9 @@ function makeSegAudio(el0: any) {
   return {
     addEventListener: (ty: string, f: EventListenerOrEventListenerObject | null, o?: boolean | AddEventListenerOptions | undefined) => et.addEventListener(ty, f, o), removeEventListener: (ty: string, f: EventListenerOrEventListenerObject | null, o?: boolean | EventListenerOptions | undefined) => et.removeEventListener(ty, f, o),
     get src() { return A().src; },
-    set src(u) { clearTimeout(timer); for (const el of els) el.pause(); B().removeAttribute('src'); B().load(); A().src = u; main = A().src; si = 0; build(); },
+    set src(u) { clearTimeout(timer); for (const el of els) el.pause(); B().removeAttribute('src'); unload(B()); A().src = u; main = A().src; si = 0; build(); },
     removeAttribute(k: string) { if (k !== 'src') return; clearTimeout(timer); for (const el of els) { el.pause(); el.removeAttribute('src'); } si = 0; },
-    load() { A().load(); },
+    load() { unload(A()); },
     get error() { return A().error; },
     get paused() { return A().paused; },
     get ended() { return A().ended || (si === segs.length - 1 && A().paused && A().currentTime * 1000 >= segs[si].to - 30); },

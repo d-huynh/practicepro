@@ -78,7 +78,7 @@ test('a crop can be changed by hand, taken back and removed', async ({ page }) =
   await page.locator('[data-scope="one"]').click();
   // One page cropped further: its notes and those of the others keep their size.
   const drag = async (side, dx) => {
-    const g = page.locator(`.page[data-p="0"] [data-side="${side}"]`), r = await g.boundingBox(), pg = await page.locator('.page[data-p="0"]').boundingBox(), y = side[0] === 's' ? pg.y + pg.height * 0.2 + 16 : Math.max(pg.y, 0) + 330, x = side === 'l' ? r.x + 4 : r.x;
+    const g = page.locator(`.page[data-p="0"] [data-side="${side}"]`), r = await g.boundingBox(), pg = await page.locator('.page[data-p="0"]').boundingBox(), m = await page.locator('#scoreMain').boundingBox(), y = side[0] === 's' ? pg.y + pg.height * 0.2 + 16 : Math.max(m.y + 60, Math.min(r.y + r.height / 2, m.y + m.height - 60)), x = side === 'l' ? r.x + 4 : r.x;
     await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y, { steps: 4 }); await page.mouse.up();
   };
   await drag('l', 12); await expect.poll(async () => (await cut(page))[0].l).toBeGreaterThan(was[0].l + 0.005);
@@ -117,7 +117,8 @@ test('cropping by hand counts for all pages, from this page on, or only this pag
   const one = await l(); expect([one[0], one[2], one[3]]).toEqual([from[0], from[2], from[3]]);
   // The buttons name the page: the one last changed, then the one in view.
   await expect(page.locator('#crScope .btn')).toHaveText(['All pages', 'From page 2 on', 'Only page 2']);
-  await page.locator('#scoreMain').hover(); await page.mouse.wheel(0, 9000); await expect(page.locator('[data-scope="one"]')).toHaveText('Only page 4'); await expect(page.locator('#crPageBtn')).toContainText('4');
+  await page.locator('#scoreMain').evaluate(m => { m.dispatchEvent(new WheelEvent('wheel')); m.scrollTop = m.scrollHeight; });   // phones have no mouse wheel
+  await expect(page.locator('[data-scope="one"]')).toHaveText('Only page 4'); await expect(page.locator('#crPageBtn')).toContainText('4');
   // On aligned pages the same strip beside the staves shows everywhere, wherever they are on the page.
   await align(page); await page.locator('[data-scope="all"]').click(); await drag(0, 'l', 25);
   const beside = c => (c.s[0] - c.l) / (c.s[1] - c.s[0]);
@@ -237,7 +238,7 @@ test('margins are a second frame in Crop: set by Auto crop, measured from the st
   // In practice the part inside the margins fills the width.
   await page.locator('#crDoneBtn').click(); await page.locator('#editBtn').click();
   const at = async n => (await places(page))[n], box = await page.locator('#scoreMain').boundingBox(), a = await at(0);
-  expect(a.from - box.x).toBeGreaterThanOrEqual(0); expect(a.from - box.x).toBeLessThan(box.width * 0.04); expect(box.x + box.width - a.to).toBeLessThan(box.width * 0.06);
+  expect(a.from - box.x).toBeGreaterThanOrEqual(0); expect(a.from - box.x).toBeLessThan(box.width * 0.04); expect(box.x + box.width - a.to).toBeLessThan(box.width * 0.02 + 32);   // the space beside the pages is 32 px on every screen
 });
 test('margins and crops saved before keep their place', async ({ page }) => {
   await open(page); await page.locator('#crDoneBtn').click();
