@@ -9,7 +9,7 @@
   import Practicing from './Practicing.svelte';
   import SectionNav from './SectionNav.svelte';
   import ShowNotes from './ShowNotes.svelte';
-  import LineView from './LineView.svelte';
+  import PdfDisplay from './PdfDisplay.svelte';
   import Show from './Show.svelte';
   import Skin from './Skin.svelte';
   import Tap from './Tap.svelte';
@@ -30,7 +30,7 @@
      the rest is in Settings, and finer ones are folded (More). With "Show advanced UI" on: every setting about viewing. -->
 {#if vn > 1}<Group><Verses {vn} label={tx('Verses')} mine /></Group>{/if}
 {#if full}
-  <Group title={tx('View')}><Show /><LineView />{#if all}<Practicing />{:else}{#if window.PPTheme}{#if sheet}<Paper compact />{/if}<ThemeMode compact />{/if}{#if notes}<ShowNotes />{/if}{/if}</Group>
+  <Group title={tx('View')}><Show /><PdfDisplay />{#if all}<Practicing />{:else}{#if window.PPTheme}<ThemeMode compact />{#if sheet}<Paper compact />{/if}{/if}{#if notes}<ShowNotes />{/if}{/if}</Group>
   {#if all && window.PPTheme}<Group title={tx('Look')}><Look all /></Group>{/if}
 {/if}
 {#if now(() => piece.score)}<Group title={tx('Scrolling')}><Follow compact {all} />{#if all}<DebugInfo />{/if}</Group>{/if}

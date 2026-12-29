@@ -81,14 +81,14 @@ async function applyLayout(k: string) {
 function layoutSheet() { showSheet(tx('How do you want to see it?'), UI.Layout); }
 // Zoom and scroll position of the score, remembered per song, separately for portrait and landscape.
 const orient = () => innerWidth > innerHeight ? 'land' : 'port';
-// A score shown as one long line (25c) has a zoom and a place of its own.
-const vsKey = () => (lineOn(piece?.score) ? 'line-' : '') + orient();
-const savedZoom = (): number => piece.vstate?.[vsKey()]?.z || (!lineOn(piece.score) && piece.zoom) || 1;
+// A score shown as one long line (25c) or in a row (25e) has a zoom and a place of its own.
+const vsKey = () => (lineOn(piece?.score) ? 'line-' : rowKey(rowKind(piece?.score))) + orient();
+const savedZoom = (): number => piece.vstate?.[vsKey()]?.z || (!lineOn(piece.score) && !rowKind(piece.score) && piece.zoom) || 1;
 let vsT: number | undefined, vsOrient: any = null, vsRestoring = false;
 function saveVState() {
   if (!piece || !isPages() || vsRestoring || main.hidden) return;
   const key = vsKey(); clearTimeout(vsT); vsT = setTimeout(() => {
-    if (!piece || !isPages() || vsRestoring || vsKey() !== key) return;
+    if (!piece || !isPages() || vsRestoring || vsKey() !== key || rowKind(piece.score) !== rowOf(scoreEl)) return;
     const sw = main.scrollWidth, sh = main.scrollHeight;
     piece.vstate = piece.vstate || {};
     piece.vstate[key] = { z: zoom, x: sw ? main.scrollLeft / sw : 0, y: sh ? main.scrollTop / sh : 0, ...(lineIn(main) ? { at: lineIn(main)!.y } : {}) };
@@ -474,7 +474,7 @@ function clearSys() { sysAt = null; sysBar?.remove(); viewScrolled = 0; }
 function viewSystem(dir: number) {
   const P = sysPane();
   const rows = P ? sysRows(P) : [];
-  if (!rows.length) { const box = P?.box || main; if (box === main) lastUserScroll = Date.now(); glide(box, box.scrollTop + dir * box.clientHeight * 0.8, box.scrollLeft); return; }
+  if (!rows.length) { const box = P?.box || main; if (rowIn(box)) { flipPage(box, dir); return; } if (box === main) lastUserScroll = Date.now(); glide(box, box.scrollTop + dir * box.clientHeight * 0.8, box.scrollLeft); return; }
   const br = P!.box.getBoundingClientRect(), yOf = (r: any) => { const q = r.pg.getBoundingClientRect(); return q.top + r.top * q.height - br.top; };
   // Where we are: the system reached last, else the one with the marker, else (after scrolling by hand) the one at the top.
   let k = -1;
@@ -483,8 +483,8 @@ function viewSystem(dir: number) {
     const c = k < 0 ? P!.cur() : null;
     if (c?.pt) { const on = rows.map((r, i) => ({ i, d: r.n !== c.page ? 9 : Math.max(r.top - c.pt![1], c.pt![1] - r.bot, 0) })).sort((a, b) => a.d - b.d)[0]; if (on.d < 9) k = on.i; }
   }
-  const line = lineIn(P!.box), xOf = (r: any) => { const q = r.pg.getBoundingClientRect(); return q.left + r.l * q.width - br.left; };
-  if (k < 0) rows.forEach((r, i) => { if (line ? xOf(r) <= br.width * 0.5 : yOf(r) <= br.height * 0.12) k = i; });
+  const row = rowIn(P!.box) ? rowSpot(P!.box)?.pg : null, line = lineIn(P!.box), xOf = (r: any) => { const q = r.pg.getBoundingClientRect(); return q.left + r.l * q.width - br.left; };
+  if (k < 0) rows.forEach((r, i) => { if (line ? xOf(r) <= br.width * 0.5 : row ? r.n < +row.dataset.p! || (r.pg === row && yOf(r) <= br.height * 0.12) : yOf(r) <= br.height * 0.12) k = i; });
   k += dir;
   if (k < 0) return toast(tx('This is the first system.'));
   if (k >= rows.length) return toast(tx('That was the last system.'));
@@ -501,6 +501,7 @@ function viewSystem(dir: number) {
   Object.assign(sysBar.style, { left: r.l * 100 + '%', top: r.top * 100 + '%', height: (r.bot - r.top) * 100 + '%' }); r.pg.append(sysBar);
   const q = r.pg.getBoundingClientRect();
   if (line) { line.on = line.strips.find(s => s.pg === r.pg) || null; glide(P!.box, P!.box.scrollTop, lineX(line, line.on!)); }
+  else if (row) { const to = followSpot(P!.box, r.pg, true, [r.l + 0.02, (r.top + r.bot) / 2], restOf(P!.box), null, null); aimAt(P!.box, r.pg); glide(P!.box, to.top, to.left); }
   else glide(P!.box, P!.box.scrollTop + yOf(r) - Math.min(40, br.height * 0.08), P!.box.scrollWidth > P!.box.clientWidth + 4 ? Math.max(0, P!.box.scrollLeft + q.left + r.l * q.width - br.left - 6) : 0);
   sysAt = { pg: r.pg, top: r.top, key: posKey() }; viewScrolled = 0;
 }

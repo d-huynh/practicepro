@@ -1,0 +1,179 @@
+/* ---------- PDF display: pages in a row (Dan 2026-12-29) ---------- */
+// pdfView says how the pages of a score stand, in practice and in Edit (Crop has a view of its own):
+// - 'scroll' (default): below each other.
+// - 'page': one page at a time. The pages stand in a row, each with a place as wide as the view, so only one shows. The view
+//   always comes to rest on a page: a swipe turns to the next one, and a page zoomed wider than the view moves within its edges.
+// - 'pages': side by side with a little space between them, moved freely.
+// - 'line': continuous view (25c-line.ts).
+// In a row, 100% is the whole page in the view. The pages are the same elements as below each other; only the classes 'row' and
+// 'one' of their root and the size of a page there (--sw) differ. Zoom and place are saved apart from those of the other views.
+type RowKind = '' | 'page' | 'pages';
+const ROW_GAP = 10;   // px between two pages
+const rowKind = (sc: Score | null | undefined): RowKind => { const v = ls.get('pdfView'); return (v === 'page' || v === 'pages') && isSheet(sc) && mode !== 'crop' && !videoOnly() ? v : ''; };
+const isRow = (root: HTMLElement) => root.classList.contains('row');
+const rowOf = (root: HTMLElement): RowKind => !isRow(root) ? '' : root.classList.contains('one') ? 'page' : 'pages';
+const rootOf = (box: HTMLElement) => (box === main ? scoreEl : compEl) as HTMLElement;
+const rowIn = (box: HTMLElement) => isRow(rootOf(box));
+const rowKey = (k: RowKind) => k === 'page' ? 'page-' : k === 'pages' ? 'row-' : '';
+const rowZoomKey = (k: RowKind) => k === 'page' ? 'compPage' : 'compRow';   // the second pane's zoom, in piece.vstate
+const compZoomOf = (sc: Score | null | undefined): number => { const k = rowKind(sc); return (lineOn(sc) ? piece.vstate?.compLine?.z : k ? piece.vstate?.[rowZoomKey(k)]?.z : piece.compZoom) || 1; };
+const rowWidth = (root: HTMLElement) => (parseFloat(root.style.getPropertyValue('--sw')) || 300) * (root === scoreEl ? zoom : compZoom);
+function rowLook(root: HTMLElement, k: RowKind) { root.classList.toggle('row', !!k); root.classList.toggle('one', k === 'page'); }
+
+// Whether a finger turns the pages (below): one at a time, and the page fits the width.
+function flipLook(box: HTMLElement) { const r = rootOf(box); box.classList.toggle('flip', r.classList.contains('one') && rowWidth(r) <= box.clientWidth + 1); }
+
+/* Size: the tallest page fits the height of the view, and no page is wider than the view. */
+function sizeRow(root: HTMLElement) {
+  const box = root === scoreEl ? main : compMain, w = box.clientWidth, H = box.clientHeight; if (!isRow(root) || !w || !H) return false;
+  if (!root.style.getPropertyValue('--sw')) root.style.setProperty('--sw', '300px');
+  let most = 0; for (const c of root.querySelectorAll('.pclip')) { const r = c.getBoundingClientRect(); if (r.width && r.height > 40) most = Math.max(most, r.height / r.width); }
+  const sw = Math.max(80, Math.min(w * (root.classList.contains('one') ? 1 : 0.94), (H - 12) / (most || 1.414)));
+  flipLook(box);
+  const was = root.dataset.row, now = [sw.toFixed(1), w, H].join(); if (was === now) return false;
+  root.dataset.row = now; root.style.setProperty('--sw', sw.toFixed(1) + 'px'); root.style.setProperty('--vw', w + 'px'); root.style.setProperty('--vh', H + 'px'); flipLook(box);
+  return true;
+}
+// The page most in view, and the spot of it that is at (x, y) on the screen (default: a third down the middle).
+function rowSpot(box: HTMLElement, x?: number, y?: number) {
+  const m = box.getBoundingClientRect(); x ??= m.left + box.clientWidth / 2; y ??= m.top + box.clientHeight * 0.3; let best: HTMLElement | null = null, seen = -1;
+  for (const pg of rootOf(box).querySelectorAll<HTMLElement>('.page[data-p]')) {
+    const r = clipOf(pg).getBoundingClientRect(), v = Math.max(0, Math.min(r.right, m.right) - Math.max(r.left, m.left)) * Math.max(0, Math.min(r.bottom, m.bottom) - Math.max(r.top, m.top));
+    if (v > seen + 1) { seen = v; best = pg; }
+  }
+  if (!best) return null;
+  const r = best.getBoundingClientRect(); return { pg: best, fx: (x - r.left) / (r.width || 1), fy: (y - r.top) / (r.height || 1), x: x - m.left, y: y - m.top };
+}
+type RowSpot = NonNullable<ReturnType<typeof rowSpot>>;
+function putRowSpot(box: HTMLElement, s: RowSpot | null) {
+  if (!s?.pg.isConnected) return;
+  const m = box.getBoundingClientRect(), r = s.pg.getBoundingClientRect();
+  box.scrollTop += r.top + s.fy * r.height - m.top - s.y; box.scrollLeft = rowLeft(box, box.scrollLeft + r.left + s.fx * r.width - m.left - s.x);
+}
+// Runs fn, which changes the size of the pages; the spot at (x, y) stays where it is.
+function keepRowSpot(box: HTMLElement, fn: () => void, x?: number, y?: number) { const s = rowSpot(box, x, y); fn(); putRowSpot(box, s); }
+
+/* Where the view may rest */
+// One page at a time: the place nearest to `left` where only one page shows. Else `left` itself.
+function rowLeft(box: HTMLElement, left: number, pg?: HTMLElement | null) {
+  const root = rootOf(box); if (!pg && !root.classList.contains('one')) return left;
+  const w = box.clientWidth, m = box.getBoundingClientRect().left, off = box.scrollLeft - m; let best = left, d = Infinity;
+  for (const c of pg ? [clipOf(pg)] : root.querySelectorAll<HTMLElement>('.pclip')) {
+    const r = c.getBoundingClientRect(), a = r.left + off, b = r.right + off, fits = r.width <= w + 1;
+    const at = fits ? (root.classList.contains('one') ? (a + b - w) / 2 : a - ROW_GAP / 2) : Math.min(Math.max(left, a), b - w);
+    if (Math.abs(at - left) < d) { d = Math.abs(at - left); best = at; }
+  }
+  return Math.max(0, Math.min(best, box.scrollWidth - w));
+}
+// Brings page pg into view, without a scroll on the way. y: a spot on it (fraction of its height) for the top of the view.
+function showRowPage(box: HTMLElement, pg: HTMLElement, y = 0) {
+  const r = pg.getBoundingClientRect(), left = box.scrollLeft + clipOf(pg).getBoundingClientRect().left - box.getBoundingClientRect().left;
+  box.scrollTop += r.top + y * r.height - box.getBoundingClientRect().top - 6; box.scrollLeft = rowLeft(box, left, pg);
+}
+// dir pages on from the one in view; it opens at its top, going back at its bottom.
+function flipPage(box: HTMLElement, dir: number) {
+  const at = rowSpot(box)?.pg, all = [...rootOf(box).querySelectorAll<HTMLElement>('.page[data-p]')], to = all[at ? all.indexOf(at) + dir : 0]; if (!to) return false;
+  if (box === main) lastUserScroll = Date.now(); else compUserScroll = Date.now(); regrip.add(box);
+  const left = box.scrollLeft + clipOf(to).getBoundingClientRect().left - box.getBoundingClientRect().left; aimAt(box, to);
+  glide(box, dir > 0 ? 0 : box.scrollHeight, rowLeft(box, left, to)); return true;
+}
+
+/* Following (25-follow.ts): where the view goes sideways for page el. null = as on a page below the others. */
+function rowGoal(box: HTMLElement, el: HTMLElement, left: number, dx: number) {
+  const root = rootOf(box); if (!isRow(root)) return null;
+  const r = clipOf(el).getBoundingClientRect(), m = box.getBoundingClientRect().left, w = box.clientWidth; if (r.width > w + 1) return null;
+  const a = r.left + dx - m, fm = ls.get('follow');
+  if (root.classList.contains('one') || fm === 'center') return left + a + (r.width - w) / 2;
+  return a >= -2 && a + r.width <= w + 2 ? left : left + a - ROW_GAP / 2;
+}
+const rowFits = (box: HTMLElement, el: HTMLElement) => rowIn(box) && clipOf(el).getBoundingClientRect().width <= box.clientWidth + 1;
+// Page el is wider than the view: the view stays within its edges.
+function rowClamp(box: HTMLElement, el: HTMLElement, left: number) {
+  if (!rowIn(box)) return left;
+  const r = clipOf(el).getBoundingClientRect(), a = r.left + box.scrollLeft - box.getBoundingClientRect().left; return Math.max(a, Math.min(left, a + r.width - box.clientWidth));
+}
+
+/* Turning on and off */
+function syncRow() {
+  if (!piece || viewBusy) return;
+  for (const [box, root, sc] of [[main, scoreEl, piece.score], [compMain, compEl, splitOn() ? piece.alt?.score : null]] as [HTMLElement, HTMLElement, Score | null][]) {
+    flipLook(box);   // setMode takes the classes of the pane off
+    if (!isSheet(sc) || !root.classList.contains('pages') || isLine(root) || lineOn(sc)) continue;
+    const k = rowKind(sc); if (k === rowOf(root)) continue;
+    const top = box.getBoundingClientRect().top, s = isRow(root) ? rowSpot(box, undefined, top + 8) : null, was = s ? null : firstInView(box), pg = s?.pg || was, y = pg ? Math.max(0, (top - pg.getBoundingClientRect().top) / (pg.getBoundingClientRect().height || 1)) : 0;
+    dropView(box); delete root.dataset.row; rowLook(root, k);
+    const z = root === scoreEl ? savedZoom() : compZoomOf(sc); if (root === scoreEl) { zoom = z; updateZoomLbl(); } else { compZoom = z; updateCompZoomLbl(); }
+    const f = paneFit(root, sc); root.style.setProperty('--zoom', String(z)); root.style.setProperty('--fit', String(f.f));
+    if (!k) for (const v of ['--sw', '--vw', '--vh']) root.style.removeProperty(v);
+    sizeRow(root); flipLook(box);
+    if (pg) { if (k) showRowPage(box, pg, y); else { alignFit(root, box, f.l); const r = pg.getBoundingClientRect(); box.scrollTop += r.top + y * r.height - top; } }
+    if (root === scoreEl) { if (pdfDoc) drawPdfPages(++renderToken); } else if (compPdf) drawCompPdf(++compToken);
+    if (box === main) lastUserScroll = 0; else compUserScroll = 0;
+  }
+}
+// The first page that shows in a view, from the top, or from the left in a row.
+function firstInView(box: HTMLElement) {
+  const m = box.getBoundingClientRect(); return [...rootOf(box).querySelectorAll<HTMLElement>('.page[data-p]')].find(p => showsIn(p, m)) || null;
+}
+const showsIn = (pg: HTMLElement, m: DOMRect) => { const r = clipOf(pg).getBoundingClientRect(); return r.bottom > m.top && (!pg.closest('.row') || r.right > m.left + 1); };
+const paneFit = (root: HTMLElement, sc: Score | null | undefined) => isRow(root) ? { f: 1, l: 0 } : root === scoreEl ? viewFit(sc) : fitOf(sc);
+const setPdfView = (v: string) => { ls.set('pdfView', v); syncLine(); syncRow(); };
+
+/* The view changes its size, or the pictures of a photo score arrive */
+let rowT: number | undefined;
+const rowSeen = new ResizeObserver(() => { clearTimeout(rowT); rowT = window.setTimeout(() => {
+  for (const box of [main, compMain] as HTMLElement[]) {
+    const root = rootOf(box); if (!isRow(root) || box.hidden) continue;
+    let changed = false; keepRowSpot(box, () => { changed = sizeRow(root); });
+    if (changed) { dropView(box); if (root === scoreEl) { if (pdfDoc) drawPdfPages(++renderToken); } else if (compPdf) drawCompPdf(++compToken); }
+  }
+}, 30); });
+for (const el of [main, compMain, scoreEl, compEl] as HTMLElement[]) rowSeen.observe(el);
+
+/* By hand */
+for (const box of [main, compMain] as HTMLElement[]) {
+  // A finger on a page that fits the width turns it: the page goes with the finger, then a short pull or a flick is enough. The
+  // browser only scrolls such a page up and down (class 'flip'); wider ones it scrolls itself, and the view then comes to rest below.
+  let sw: { x: number; y: number; left: number; t: number; on: boolean } | null = null;
+  box.addEventListener('touchstart', e => {
+    const own = ptDrag || lxDrag || mgDrag || stDrag || stJoin || lyHx || lyDraw || !!scoreEl.closest('.stdraw');
+    if (sw?.on && e.touches.length > 1) glide(box, box.scrollTop, rowLeft(box, box.scrollLeft), 0.6);
+    sw = e.touches.length === 1 && !own && box.classList.contains('flip') ? { x: e.touches[0].clientX, y: e.touches[0].clientY, left: rowLeft(box, box.scrollLeft), t: e.timeStamp, on: false } : null;
+  }, { passive: true });
+  box.addEventListener('touchmove', e => {
+    if (!sw || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - sw.x, dy = e.touches[0].clientY - sw.y;
+    if (ptDrag || lxDrag || mgDrag || stDrag || stJoin || lyHx || lyDraw || (!sw.on && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx))) { sw = null; return; }
+    if (!sw.on && Math.abs(dx) < 8) return;
+    sw.on = true; box.scrollLeft = sw.left - dx;
+  }, { passive: true });
+  for (const ev of ['touchend', 'touchcancel'] as const) box.addEventListener(ev, e => {
+    const s = sw; sw = null; if (!s?.on) return;
+    const dx = e.changedTouches[0].clientX - s.x, w = box.clientWidth, far = Math.abs(dx) > w * 0.2 || (Math.abs(dx) > 24 && Math.abs(dx) / (e.timeStamp - s.t || 1) > 0.3);
+    glide(box, box.scrollTop, rowLeft(box, s.left - (far && ev === 'touchend' ? Math.sign(dx) * w : 0)), 0.6);
+  });
+  // The mouse, the scroll bar, a zoom: once it is still, the nearest page. A short pull is enough to turn.
+  let t = 0, from = 0;
+  box.addEventListener('scroll', () => {
+    if (!rootOf(box).classList.contains('one')) return;
+    clearTimeout(t); t = window.setTimeout(function rest() {
+      if (!rootOf(box).classList.contains('one')) return;
+      if (fingers || pan?.on || rests.get(box)?.anim || rests.get(box)?.out) { t = window.setTimeout(rest, 120); return; }
+      let to = rowLeft(box, box.scrollLeft); const by = box.scrollLeft - to, w = box.clientWidth;
+      if (Math.abs(by) < 2) { from = to; return; }
+      if (Math.abs(to - from) < 2 && Math.abs(by) > w * 0.12) to = rowLeft(box, to + Math.sign(by) * w);
+      from = to; glide(box, box.scrollTop, to, 0.6);
+    }, 90);
+  }, { passive: true });
+  // A mouse wheel only turns up and down. Side by side it moves the row while the pages fit the height; one at a time it turns
+  // the page once the end of this one is reached.
+  let turned = 0;
+  box.addEventListener('wheel', e => {
+    const k = rowOf(rootOf(box)); if (!k || e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    const most = box.scrollHeight - box.clientHeight, px = e.deltaY * (e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? box.clientHeight : 1);
+    if (k === 'pages') { if (most <= 2) { e.preventDefault(); box.scrollLeft += px; } return; }
+    if (px > 0 ? box.scrollTop < most - 2 : box.scrollTop > 2) { turned = Math.max(turned, Date.now() - 150); return; }
+    e.preventDefault(); if (Math.abs(px) < 4 || Date.now() - turned < 450) return;
+    turned = Date.now(); flipPage(box, Math.sign(px));
+  }, { passive: false });
+}

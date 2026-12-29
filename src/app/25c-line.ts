@@ -1,5 +1,5 @@
 /* ---------- Continuous view (experimental, Dan 2026-12-25) ---------- */
-// lineView: in practice, a score whose systems are known (Edit › Systems) is shown as one long line. Its systems
+// pdfView 'line': in practice, a score whose systems are known (Edit › Systems) is shown as one long line. Its systems
 // stand side by side, a little apart, and one fits the height of the view. All of them stand on one line: the bottom line of
 // the singer's staff. Singers put that line where they like it on the screen (scrolling, zooming), and following the music
 // never moves it up or down (Dan 2026-12-26). There is room all around, so a system can be moved past the edges. It follows the music by the rules of a zoomed-in page: within a
@@ -27,10 +27,10 @@ interface Line { sc: Score; box: HTMLElement; strips: Strip[]; up: number; h: nu
   /** The drawing in progress. */
   job?: { cancel(): void } | null }
 const lines = new Map<HTMLElement, Line>();   // by pane content (scoreEl, compEl)
-const lineOn = (sc: Score | null | undefined) => mode === 'practice' && ls.get('lineView') && isSheet(sc) && !videoOnly() && hasSystems(sc);
+const lineOn = (sc: Score | null | undefined) => mode === 'practice' && ls.get('pdfView') === 'line' && isSheet(sc) && !videoOnly() && hasSystems(sc);
 const hasSystems = (sc: Score | null | undefined) => Object.values(sc?.systems || {}).some(l => l.some(sy => sy.staves?.length));
 // Whether the settings are about continuous view: it is on, and the open score (if any) can show in it.
-const lineShown = (): boolean => ls.get('lineView') && (!piece || hasSystems(isPages() ? piece.score : piece.alt?.score));
+const lineShown = (): boolean => ls.get('pdfView') === 'line' && (!piece || hasSystems(isPages() ? piece.score : piece.alt?.score));
 const lineIn = (box: HTMLElement) => { const l = lines.get(box === main ? scoreEl : compEl); return l && (box === main ? scoreEl : compEl).classList.contains('oneline') ? l : null; };
 const isLine = (root: HTMLElement) => root.classList.contains('oneline');
 const LINE_GAP = 0.035;   // between two systems, in units
@@ -204,7 +204,7 @@ function systemInView(box: HTMLElement, sc: Score, l: Line | null) {
   if (l) { const s = l.strips.find(s => l.x <= s.at + s.w + LINE_GAP / 2) || l.strips.at(-1)!; return { n: s.n, y: s.t, first: s === l.strips[0] }; }
   const top = box.getBoundingClientRect().top; let seen: { n: number; y: number; first: boolean } | undefined;
   for (const pg of box.querySelectorAll<HTMLElement>('.page[data-p]')) {
-    const c = clipOf(pg).getBoundingClientRect(), e = pg.getBoundingClientRect(), n = +pg.dataset.p!; if (c.bottom <= top) continue;
+    const c = clipOf(pg).getBoundingClientRect(), e = pg.getBoundingClientRect(), n = +pg.dataset.p!; if (c.bottom <= top || (isRow(rootOf(box)) && pg !== rowSpot(box)?.pg)) continue;
     seen ||= { n, y: 0.5, first: false };
     for (const sys of lineSystems(sc, n)) { const [a, b] = sysReach(sys), y = (a + b) / 2; if (e.top + y * e.height > top) return { n, y, first: false }; }
   }
@@ -220,8 +220,9 @@ function arriveView(box: HTMLElement, sc: Score) {
     if (!(l.lw > 0)) return;
     placeLine(l); drawLineSoon(l.box === main ? scoreEl : compEl);
   } else if ('n' in go) {
-    const e = box.querySelector(`.page[data-p="${go.n}"]`)?.getBoundingClientRect();
-    if (e) box.scrollTop = go.first ? 0 : box.scrollTop + e.top + go.y * e.height - box.getBoundingClientRect().top - 8;
+    const pg = box.querySelector<HTMLElement>(`.page[data-p="${go.n}"]`), e = pg?.getBoundingClientRect();
+    if (pg && rowIn(box)) showRowPage(box, pg, go.first ? 0 : go.y);
+    else if (e) box.scrollTop = go.first ? 0 : box.scrollTop + e.top + go.y * e.height - box.getBoundingClientRect().top - 8;
   } else { box.scrollTop = go.a * box.scrollHeight; box.scrollLeft = go.b! * box.scrollWidth; }
   r.came = placeOf(box);
 }

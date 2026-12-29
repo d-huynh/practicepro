@@ -104,6 +104,7 @@ button.ttl:hover { background: var(--raise); }
 .segctl.wrap { flex-wrap: wrap; }
 /* Choices with a drawing above the name (src/ui/icons.ts), all equally wide. */
 .segctl.pics { display: flex; max-width: 460px; }
+.pdfdisplay .segctl.pics button { font-size: .76rem; padding-inline: 2px; }
 .news-body .segctl.pics { align-self: stretch; }
 .segctl.pics button { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px 6px; font-size: .84rem; line-height: 1.2; overflow-wrap: anywhere; hyphens: auto; }
 .pics svg, .oi { flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -238,6 +239,13 @@ button.ttl:hover { background: var(--raise); }
 /* Crop › Side by side: the pages in a row. --sw: width of a page at 100%, --drop: how far it is moved down, in widths. */
 .pages.side { flex-direction: row; align-items: flex-start; width: max-content; margin: 0; gap: 6px; padding: 8px; }
 .pages.side > .pclip { width: calc(var(--sw) * var(--zoom, 1)); margin-top: calc(var(--sw) * var(--zoom, 1) * var(--drop, 0)); }
+/* Settings > PDF display, the pages in a row (25e-page-view.ts). --sw: width of a page at 100%, --vw / --vh: size of the view. One at a
+   time: every page has a place of its own, at least as wide as the view. */
+.pages.row, #compMain .pages.row { flex-direction: row; align-items: center; width: max-content; min-width: 100%; min-height: var(--vh); margin: 0; gap: 10px; padding: 6px 5px; }
+.pages.row > .pclip { width: calc(var(--sw) * var(--zoom, 1)); }
+.pages.row.one, #compMain .pages.row.one { padding-inline: 0; }
+.pages.row.one > .pclip { margin-inline: max(0px, calc((var(--vw) - var(--sw) * var(--zoom, 1)) / 2)); }
+:is(#scoreMain, #compMain).flip { touch-action: pan-y; }
 .calign { position: absolute; left: -100%; right: -100%; border-top: 1.5px solid var(--align-c); margin-top: -1px; opacity: .8; pointer-events: none; z-index: 2; }
 /* One long line (25c-line.ts): the systems side by side. --lw: width of the first page at 100%, --h: height of the line and
    --w: width of a system, both in widths of that page. */

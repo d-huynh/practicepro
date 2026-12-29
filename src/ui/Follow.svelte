@@ -8,7 +8,6 @@
   import More from './More.svelte';
   import Speed from './Speed.svelte';
   import FollowAgain from './FollowAgain.svelte';
-  import LineView from './LineView.svelte';
   import NextSystem from './NextSystem.svelte';
   import Recommended from './Recommended.svelte';
   import Sideways from './Sideways.svelte';
@@ -34,7 +33,6 @@
 {#if now(() => !piece || isPages() || compPages())}
   {#if compact}<StaffFollow compact />{#if all}<PageStop />{/if}{/if}
   {#if !compact || all}<Recommended />{/if}
-  {#if !compact}<LineView />{/if}
   <NextSystem {line} />
   {#if all}<Fade />{/if}
   {#if compact && !all}<BarFollow /><More k="scroll" title={tx('More scrolling options')}>{@render fine()}</More>

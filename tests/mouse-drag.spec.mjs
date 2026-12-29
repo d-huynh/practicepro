@@ -4,7 +4,7 @@ import { test, expect, start, inApp, stored, openSong, EXAMPLE } from './helpers
 const PTS = [[0, 0.3, 0.2], [2000, 0.5, 0.25], [4000, 0.5, 0.3]];
 const sys = { staves: [{ c: 'tr', p: 'SA', y: 0.17, h: 0.05 }, { c: 'ba', p: 'TB', y: 0.24, h: 0.05 }], bars: [0.1, 0.5, 0.9] };
 async function open(page, more = {}) {
-  await start(page); if (more.line) await page.evaluate(() => PP.ls.set('lineView', true));
+  await start(page); if (more.line) await page.evaluate(() => PP.ls.set('pdfView', 'line'));
   const p = await stored(page, EXAMPLE), sc = [p.score, p.alt?.score].find(s => s.kind !== 'lyrics'), text = [p.score, p.alt?.score].find(s => s.kind === 'lyrics');
   Object.assign(sc, { points: PTS.map(([, x, y], i) => ({ id: 'q' + i, page: 0, pt: [x, y] })), systems: { 0: [sys, { ...sys, bars: [0.1, 0.4, 0.9], staves: sys.staves.map(s => ({ ...s, y: s.y + 0.24 })) }] } });
   const anchors = PTS.map(([t, x, y], i) => ({ t, page: 0, pt: [x, y], pid: 'q' + i }));
