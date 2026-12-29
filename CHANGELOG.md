@@ -9,6 +9,7 @@ The newest changes are on top.
 - **PDF display** in Settings and in a song's **Display options** sets how the pages of the score stand: one page at a time, scrolling down as before, side by side, or in continuous view. Editing shows them the same way, except in **Crop**.
 - One page at a time shows the whole page. Swipe or turn the mouse wheel for the next one; it also turns with the music.
 - The paper of the score can have its own colour in the dark theme.
+- When you play a track that has no timings, a short message says that the score and the lyrics don't follow along.
 
 **Changed**
 

@@ -635,6 +635,7 @@ export const S = {
   'Show {view}': { de: '{view} einblenden', uk: 'Показати: {view}' },
   'Same spot as the track. Embedded playback needs the hosted app.': { de: 'Gleiche Stelle wie die Spur. Eingebettete Wiedergabe braucht die gehostete App.', uk: 'Те саме місце, що й у доріжці. Вбудоване відтворення потребує розміщеного застосунку.' },
   'Tap to edit: {view}': { de: 'Tippen zum Bearbeiten: {view}', uk: 'Торкніться, щоб редагувати: {view}' },
+  'This track has no timings, so the score and the lyrics don’t follow along.': { de: 'Diese Spur hat keine Zeiten, deshalb laufen Noten und Text nicht mit.', uk: 'Ця доріжка не має міток, тому ноти й текст не рухаються разом із музикою.' },
   'This line has no timing yet.': { de: 'Diese Zeile hat noch keine Zeit.', uk: 'Цей рядок ще не має мітки.' },
   'These lyrics have no timings yet. Add them in Edit with Times.': { de: 'Dieser Text hat noch keine Zeiten. Füge sie unter Bearbeiten mit Zeiten hinzu.', uk: 'Цей текст ще не має міток. Додайте їх у режимі редагування через «Мітки».' },
   'Re-record: {text}': { de: 'Neu aufnehmen: {text}', uk: 'Перезапис: {text}' },

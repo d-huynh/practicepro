@@ -402,6 +402,14 @@ test.describe('preparing a song', () => {
     await setUp(true); await inApp(page, `ls.set('barLit', true)`);
     expect(await lit(9000)).toEqual(on(1)); expect(await lit(17000)).toEqual(on(2));
   });
+  test('a track without timings says so when it starts to play, once', async ({ page }) => {
+    await start(page); await openExample(page);
+    const toast = page.locator('#toast'), said = /This track has no timings/, play = async () => { await inApp(page, `($('#toast').textContent = '', audio.play(), 0)`); await expect.poll(() => inApp(page, 'audio.paused')).toBe(false); await page.waitForTimeout(150); await inApp(page, '(audio.pause(), 0)'); };
+    await play(); await expect(toast).not.toHaveText(said);   // the example has timings
+    // The same track with a timing of its own that is empty, but for the automatic start of the first line.
+    await inApp(page, `(() => { const t = piece.tracks.find(t => t.id === activeTrack); t.times = { lyrics: [{ t: 0, line: 0, ch: 0, auto: true }], sheet: [] }; useTiming(t.id); tick(); })()`);
+    await play(); await expect(toast).toHaveText(said); await play(); await expect(toast).not.toHaveText(said);
+  });
   test('text lines without a time light up at the estimated time of their bar', async ({ page }) => {
     // Two systems of four bars of 2 s; points in bars 1, 2, 5 and 7, only the first two with a time. Lines: on points 1, 2 and 3 in
     // order, on no point and no bar, on bar 6 by its number, and on point 4 picked by hand.

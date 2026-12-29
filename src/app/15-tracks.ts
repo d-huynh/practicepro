@@ -157,6 +157,17 @@ function resumeFollow() {
   const t = nowMs(); highlight(true); compTick(t, true);
 }
 audio.addEventListener('play', () => { recRewind(); if (pv.el && !pv.el.paused) pv.el.pause(); if (manSeg >= 0) manSeg = -1; manPt = -1; resumeFollow(); setPlayIcons(); loopTick(); try { navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {}); } catch {} });
+// A track without any timing plays, but nothing follows it: say so when it starts (Dan 2026-12-29), once per track until the song is
+// opened again. The automatic 0:00 of the first line doesn't count.
+let saidFor: { p: Piece; ids: Set<string | null> } | null = null;
+function sayUntimed() {
+  if (!piece?.score || mode !== 'practice' || noAudio() || viewOn() || videoOnly()) return;
+  if (piece.bars?.length || [...piece.anchors, ...(piece.alt?.anchors || [])].some(a => !a.auto && !a.via)) return;
+  if (saidFor?.p !== piece) saidFor = { p: piece, ids: new Set() };
+  if (saidFor.ids.has(activeTrack)) return;
+  saidFor.ids.add(activeTrack); toast(tx('This track has no timings, so the score and the lyrics don’t follow along.'), 5000);
+}
+audio.addEventListener('play', sayUntimed);
 audio.addEventListener('pause', () => { setPlayIcons(); takeActive = false; cancelAnimationFrame(raf); recStop = recBars() ? nowMs() : null; tick(); try { wakeLock?.release(); } catch {} wakeLock = null; });
 audio.addEventListener('ended', () => {
   setPlayIcons();
