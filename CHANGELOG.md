@@ -18,6 +18,10 @@ The newest changes are on top.
 - For editors: a point in the middle of a bar no longer shifts the estimated times of the bars around it, unless you set its beat.
 - Cropped pages need less memory: only the part that shows is drawn.
 
+**Fixed**
+
+- With **One page at a time**, a page you turn right after opening Edit, or with a quick pull of the mouse, no longer jumps back.
+
 ## December 29, 2026
 
 **Added**
