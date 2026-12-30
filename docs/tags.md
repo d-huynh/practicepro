@@ -27,6 +27,12 @@ What you type stays as you typed it. Names are read in English, German and Ukrai
 
 Put the cursor in a tag and a small bar says what the tag does and how to write it.
 
+## Lines with a bar number
+
+A line with `[#17]` follows bar 17 of the PDF: without a time of its own it lights up and plays from the time of that bar, which the editor shows with a `~`. When the time of the bar changes, the line goes along.
+
+The magic wand button in the text editor (**Fill from PDF**) writes these numbers for you. An empty text gets the sections, the words and the voices of the score as well. A text you already have keeps its words: each line is looked up in the score. Scans hold no words to look up.
+
 ## Picking a key
 
 After `[Key:` type one `#` for every sharp or one `b` for every flat, and tap the major or minor key: `##` offers D major and B minor, `bb` offers B♭ major and G minor. A letter such as `D` offers the keys on that note. Enter takes the first of the two.

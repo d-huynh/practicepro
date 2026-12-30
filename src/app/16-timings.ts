@@ -138,7 +138,7 @@ function refreshGutter() {
   // raw text view: timings set with Next, Undo or the panel show up in it while it holds no typed changes
   if (rawTa?.isConnected) { if (rawTa.value.replace(/\s+$/, '') === rawBase) { const st = rawTa.selectionStart; rawBase = rawTextNow(); if (rawTa.value !== rawBase) { rawTa.value = rawBase; rawTa.setSelectionRange(st, st); } } return; }
   if (!lyricEditable() || !model) return;
-  const bad = badTimes(), lim = onePassEnd();
+  const bad = badTimes(), lim = onePassEnd(), byBar = editBarTimes();
   scoreEl.querySelectorAll('.gtimes').forEach((box: HTMLElement) => {
     const seg = +box.dataset.seg!, hd = model.segs[seg]?.with;
     if (hd != null) {   // "[+]": the time of the line it goes with; a tap opens that one's menu
@@ -154,7 +154,13 @@ function refreshGutter() {
       b.onclick = (e: Event) => { e.preventDefault(); e.stopPropagation(); toast(tx('This section keeps the times of “{name}” ([=] on its label). Set its first line, or remove [=] to time each line.', { name: cs.name }), 4200); };
       box.append(h('span', { class: 'grow' }, a ? playBtn(a.t) : h('span', { class: 'gplay none', 'aria-hidden': 'true' }), b)); return;
     }
-    const all = lineTimings(seg), au = all.length ? null : autoTiming(seg);
+    const all = lineTimings(seg), bt = all.length ? undefined : byBar.get(seg);
+    if (bt != null) {   // the estimated time of the bar whose number the line has; a time of its own can be set as usual
+      const b = h('button', { type: 'button', class: 'gtime auto est', 'data-seg': seg, title: tx('Estimated time of its bar'), 'aria-label': tx('Estimated {time}, from its bar. Options', { time: fmt(bt) }) }, '~' + fmt(bt));
+      b.onclick = (e: Event) => { e.preventDefault(); e.stopPropagation(); commitLyricEdits(); timePop(seg, null); };
+      box.textContent = ''; box.append(h('span', { class: 'grow' }, playBtn(bt), b)); return;
+    }
+    const au = all.length ? null : autoTiming(seg);
     const multi = all.length > 1 && all.some(x => x.parts);
     const list = multi ? [...all].sort((x, y) => x.t - y.t) : [lineTiming(seg)].filter(Boolean);
     box.textContent = ''; box.classList.toggle('multi', multi);

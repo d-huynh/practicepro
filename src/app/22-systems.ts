@@ -1340,6 +1340,7 @@ $('#ptMoreBtn').onclick = (e: UiEvent) => {
     const cnt = sel.staves.length, others = Object.values(piece.score!.systems!).flat().filter(sy => sy.staves.length === cnt).length - 1;
     if (others > 0) { const { n, si } = stSel; items.push([txn('Same voices on {n} other systems like this one', others), () => copyVoices(n, si)]); }
   }
+  items.push([tx('Fill the text from the PDF…'), fillSheet]);
   items.push([tx('Compare detection (experimental)'), openCompare]);
   items.push([tx('Read lyrics (experimental)'), openRead]);
   toolMenu(e.currentTarget as HTMLButtonElement, items);

@@ -409,8 +409,9 @@ function detectedBar(b: any, nums: any[], jumps: Map<number, number>, bars: any)
   return b.n + off;
 }
 // Lines whose bar is known but has no point in the PDF: seg → bar number (marked in the points column).
+// Once the bars have estimated times, such a line follows its bar and needs no point.
 function barsWithoutPoint(sc: Score | null | undefined, md: TextModel, mp: LinkMaps) {
-  const out = new Map(), nums = lineBarNums(md); if (!nums.length) return out;
+  const out = new Map(), nums = lineBarNums(md); if (!nums.length || (md === model && editBarTimes().size)) return out;
   const bars = scoreBars(sc);
   for (const b of nums) { const n = detectedBar(b, nums, mp.jumps, bars); if (n <= bars.max && mp.jumps.get(b.seg) == null && !bars.of.includes(n)) out.set(b.seg, b.n); }
   return out;

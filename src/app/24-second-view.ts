@@ -283,7 +283,9 @@ compEl.addEventListener('click', (e: UiEvent) => {
   const d = e.target.closest<HTMLElement>('.dot') || (mode === 'practice' && cpg && isSheet(piece.alt!.score) ? nearDot(cpg, e, piece.alt!.score) : null);
   if (d) { const x = a[+(d as HTMLElement).dataset.a!]; if (x) { lastUserScroll = 0; compUserScroll = 0; seekPlay(x.t + 5); } return; }
   const sg = e.target.closest<HTMLElement>('.seg'); if (!sg || !compModel) return;
-  let i = timeSeg(compModel, +(sg as HTMLElement).dataset.i!); const vc = verses();
+  let i = timeSeg(compModel, +(sg as HTMLElement).dataset.i!);
+  const bt = lineBarTime(i, a, compModel); if (bt != null) { lastUserScroll = 0; compUserScroll = 0; seekPlay(bt + 5); return; }
+  const vc = verses();
   if (vc && vc.md === compModel && vc.vi.count > 1) {
     const b = vc.vi.blockOfLine.get(compModel.segs[i]?.line), want = b?.base ? b.verse : b?.timed ? 0 : (piece.verse || 0);
     if (want !== (piece.verse || 0)) setVerse(want);

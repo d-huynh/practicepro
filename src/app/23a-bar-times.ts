@@ -24,9 +24,11 @@ function sameSystems(sc: Score, n: number) {
   for (const q of sc.points || []) if (q.page === n) ys[list.indexOf(systemAt(sc, n, q.pt[1], q.pt[0])!)]?.push(q.pt[1]);
   // The left edge doesn't count: an indent or a brace moves it.
   const same = (a: number[] = [], b: number[] = []) => a.length > 2 && a.length === b.length && a.every((x, i) => !i || Math.abs(x - b[i]) < 0.009);
+  // Two with the same clefs, treble to bass, are two systems, even if their barlines happen to stand alike.
+  const clefs = (sy: StaffSystem) => sy.staves.map(staffKind).join(), twice = (x: StaffSystem, y: StaffSystem) => x.staves.length > 1 && clefs(x) === clefs(y) && staffKind(x.staves[0]) !== staffKind(x.staves.at(-1)!);
   for (let a = 0, b; a < list.length; a = b) {
     let row = ys[a]; b = a + 1;
-    while (b < list.length && same(list[b - 1].bars, list[b].bars)) { const r = [...row, ...ys[b]]; if (row.length && ys[b].length && Math.max(...r) - Math.min(...r) > 0.04) break; row = r; b++; }
+    while (b < list.length && !twice(list[b - 1], list[b]) && same(list[b - 1].bars, list[b].bars)) { const r = [...row, ...ys[b]]; if (row.length && ys[b].length && Math.max(...r) - Math.min(...r) > 0.04) break; row = r; b++; }
     const at = ys.findIndex((y, i) => i >= a && i < b && y.length); if (at >= 0) for (let i = a; i < b; i++) out[i] = at;
   }
   return out;

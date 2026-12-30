@@ -386,9 +386,10 @@ function vectorBars(sys: any[], vs: VLine[], heads: VBox[]) {
 // What a page's own data gives, inside its margins; picture = the page is (mostly) a scan or photo.
 interface VectorFound { systems: any[][]; words: VWord[]; dashes: VBox[]; W: number; H: number; picture: boolean; pdf: boolean }
 const vecCache = new Map<string, VectorFound>();
-async function vectorOf(n: number, groups = handGroups(n)): Promise<VectorFound> {
-  const e = pdfPageOf(n); if (!e) return { systems: [], words: [], dashes: [], W: 0, H: 0, picture: true, pdf: false };
-  const c = cropOf(piece.score, n), turn = turnOf(piece.score, n), k = [piece.id, e.key, n, c.l, c.r, turn, groups.join(';')].join(':'), old = vecCache.get(k); if (old) return old;
+// sc, e: the score and its page, when the PDF isn't the main view (23l-fill-text).
+async function vectorOf(n: number, groups = handGroups(n), sc = piece.score, e: { doc: any; n: number; key: string } | null | undefined = pdfPageOf(n)): Promise<VectorFound> {
+  if (!e) return { systems: [], words: [], dashes: [], W: 0, H: 0, picture: true, pdf: false };
+  const c = cropOf(sc, n), turn = turnOf(sc, n), k = [piece.id, e.key, n, c.l, c.r, turn, groups.join(';')].join(':'), old = vecCache.get(k); if (old) return old;
   let v: VectorFound = { systems: [], words: [], dashes: [], W: 0, H: 0, picture: false, pdf: true };
   // A PDF whose drawing can't be read still has its picture.
   try { const page = await e.doc.getPage(e.n); holdPage(page); const p = await readVectors(page, turn); v = { ...vectorSystems(p, c.l * p.W, c.r * p.W, groups), W: p.W, H: p.H, picture: p.picture > 0.5, pdf: true }; } catch (err) { console.warn('vector detection', err); }

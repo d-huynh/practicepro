@@ -42,7 +42,7 @@ function undo() {
   if (rerec) { if (undoStack.length < rerec.depth) rerec = null; else if (rerec.hist.length > undoStack.length - rerec.depth) { const p = rerec.hist.pop(); rerec.seg = p.seg; rerec.last = p.last; } updateRerecUi(); }
   // Paused, the views stay where they are (Dan, to-do 76): undo doesn't scroll to the current line or point.
   if (audio.paused) lastUserScroll = compUserScroll = Date.now();
-  if (back) { deriveLinked(); savePiece(); renderLyrics(); renderComp(); curIdx = -2; tick(); return; }
+  if (back) { if (u.sets) storedSets().forEach((st, i) => { if (u.sets[i]) st.lyrics = u.sets[i]; else delete st.lyrics; }); deriveLinked(); savePiece(); renderLyrics(); renderComp(); curIdx = -2; tick(); return; }
   deriveLinked(); savePiece(); curIdx = -2; renderDots(); tick(); highlight(true); refreshGutter();
 }
 // The first lyric line (not a [Verse 1] label or a [T+B] label line), or an empty first section like [Intro], starts
@@ -51,6 +51,7 @@ function undo() {
 // textEdit: after a text change, an [Intro] typed above a line that starts at 0:00 takes that 0:00 over.
 // A line with a bar number ("[m.1]") is a line like any other here; other lines of marks only ("[mf]") are skipped.
 // That automatic 0:00 carries auto: 1 and is left out of the raw text view; a time set by hand (typed, Now, Next) has no flag.
+const barTimed = (k: number) => editBarTimes().has(k);
 const isRowSeg = (sg: Seg, md: TextModel = model) => !sg.mark || (!!md.marks[sg.line] && [...md.lines[sg.line].matchAll(MARK_RE)].some(x => markOf(x[1])?.k === 'bar'));
 const firstSeg = () => model?.segs.find(x => isRowSeg(x));
 const firstKey = () => { const sg = firstSeg(); return sg ? (sg.empty ? '[' : '') + sg.text : ''; };
@@ -59,6 +60,7 @@ function autoFirstTime(textEdit?: boolean) {
   if (!isLyrics() || !sg || (typeof piece.noAutoStart === 'string' && piece.noAutoStart === firstKey())) return false;
   const i0 = sg.index, i1 = model.segs.find(x => x.index > i0 && isRowSeg(x))?.index;
   if (piece.anchors.some(a => a.line != null && segOf(a) === i0)) return false;
+  if (barTimed(i0)) return false;   // it has a bar number, and the bar's time is known
   if (piece.anchors.some(a => a.line != null && a.line !== END_LINE && segOf(a) >= 0 && segOf(a) < i0)) return false;   // a timed bar line above it starts the piece
   const z = sg.empty && i1 != null ? piece.anchors.find(a => a.line != null && a.t === 0 && !a.parts && segOf(a) === i1) : null;
   // Pieces timed before empty sections could be timed: an untimed [Intro] above a 0:00 line stays as it is when opened.
@@ -193,7 +195,10 @@ function toggleBreak(line: number, ch: number) {
   savePiece(); renderLyrics(); curIdx = -2; tick();
 }
 function seekToSeg(i: number) {
-  i = timeSeg(model, i); const vc = verses(); let vChanged = false;
+  i = timeSeg(model, i);
+  // A line without a time of its own plays from the estimated time of its bar, as it lights up.
+  const bt = lineBarTime(i, piece.anchors, model); if (bt != null) { lastUserScroll = 0; compUserScroll = 0; seekPlay(bt + 5); return; }
+  const vc = verses(); let vChanged = false;
   if (vc && vc.vi.count > 1) {
     const b = vc.vi.blockOfLine.get(model.segs[i]?.line);
     const want = b?.base ? b.verse : b?.timed ? 0 : (piece.verse || 0);

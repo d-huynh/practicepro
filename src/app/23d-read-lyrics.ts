@@ -3,8 +3,8 @@
    text is: it is shown as read, and nothing of the song changes. No text recognition: a scan has no words to read. */
 interface ReadToken { s: string; l: number; r: number; dash: boolean }   // dash: a hyphen follows
 interface ReadRow { parts: Parts; verse: number; lead: boolean; toks: ReadToken[]; box: VBox }
-/** left: words beside the lyrics that were not taken as lyrics. */
-interface ReadSystem { rows: ReadRow[]; left: string[]; box: VBox }
+/** left: words beside the lyrics that were not taken as lyrics. sy: the system as it is on the page. */
+interface ReadSystem { rows: ReadRow[]; left: string[]; box: VBox; sy: StaffSystem }
 interface ReadPage { W: number; H: number; systems: ReadSystem[]; words: number; picture: boolean }
 const LIGATURES: Record<string, string> = { 'ﬀ': 'ff', 'ﬁ': 'fi', 'ﬂ': 'fl', 'ﬃ': 'ffi', 'ﬄ': 'ffl', 'ﬅ': 'st', 'ﬆ': 'st' };
 const HYPHEN = /^[-‐‑–\u00ad]+$/, wordy = (s: string) => /[\p{L}\p{N}]/u.test(s);
@@ -30,9 +30,9 @@ function readText(toks: ReadToken[]) { return toks.map((t, i) => t.s + (t.dash ?
 
 /* The lines of a page: its lyrics boxes as they are on the page now (with the voices set there), else as Detect would
    find them, filled with the PDF's words that lie in them. */
-async function readLyrics(n: number): Promise<ReadPage> {
-  const V = await vectorOf(n), { W, H } = V, c = cropOf(piece.score, n);
-  const list = pageSystems(piece.score, n).length ? pageSystems(piece.score, n) : V.systems.map(s => systemLayout(s, H, W) as StaffSystem);
+async function readLyrics(n: number, sc = piece.score, src?: Parameters<typeof vectorOf>[3]): Promise<ReadPage> {
+  const V = src ? await vectorOf(n, [], sc, src) : await vectorOf(n), { W, H } = V, c = cropOf(sc, n);
+  const list = pageSystems(sc, n).length ? pageSystems(sc, n) : V.systems.map(s => systemLayout(s, H, W) as StaffSystem);
   const free = new Set(V.words), read: VWord[] = [], out: VWord[] = [], face = (w: VWord) => w.font + '|' + Math.round(w.size), letters = (s: string) => /\p{L}/u.test(s);
   const systems: ReadSystem[] = V.words.length ? list.map(sy => {
     const rows: (ReadRow & { gap: number; y: number; size: number })[] = [];
@@ -52,7 +52,7 @@ async function readLyrics(n: number): Promise<ReadPage> {
     const near = (a: typeof rows[0], b: typeof rows[0]) => a !== b && a.parts === b.parts && a.gap === b.gap && Math.abs(a.y - b.y) < a.size * 1.7 && Math.min(a.box.r, b.box.r) > Math.max(a.box.l, b.box.l);
     let no = 0;
     rows.forEach((r, i) => { no = i && near(rows[i - 1], r) ? no + 1 : 1; if (!r.verse && rows.some(q => near(q, r))) r.verse = no; });
-    return { rows, left: [], box: { l: Math.min(...(sy.bars || [c.l])) * W, r: Math.max(...(sy.bars || [c.r])) * W, t: sysTop(sy) * H, b: sysBot(sy) * H } };
+    return { rows, left: [], sy, box: { l: Math.min(...(sy.bars || [c.l])) * W, r: Math.max(...(sy.bars || [c.r])) * W, t: sysTop(sy) * H, b: sysBot(sy) * H } };
   }) : [];
   // Words lettered like the lyrics that no box holds (most likely lyrics the detection missed), and those taken out above.
   const like = new Set(read.map(face)), rest = [...out, ...[...free].filter(w => letters(w.s) && !/^x$/i.test(w.s) && like.has(face(w)))];

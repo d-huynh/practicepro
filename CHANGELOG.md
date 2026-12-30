@@ -4,6 +4,12 @@ The newest changes are on top.
 
 ## December 30, 2026
 
+**Added**
+
+- For editors: **Fill from PDF** in the text editor (the magic wand) fills an empty text with the sections, lyrics and voices found in the score. Each line gets the number of the bar it starts in. A preview shows the result before anything changes, and **Undo** takes it back.
+- For editors: if you already have the lyrics, **Fill from PDF** keeps your words and only adds the bar numbers and missing section names. Lines it isn't sure about are marked, so you can type the bar yourself. Scans hold no words to read, so there only the sections can be filled in.
+- Tapping a line that has only a bar number, such as **[#17]**, now plays from that bar. The text editor shows the estimated time of these lines.
+
 **Changed**
 
 - For editors: the names offered for a new section continue the ones you used. After **Verse I** comes **Verse II**, after **Chorus 1** comes **Chorus 2**, and after **Verse 1A** you can pick **Verse 1B** or **Verse 2A**. This also works for names of your own, such as **Solo 1**.

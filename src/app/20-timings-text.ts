@@ -197,6 +197,7 @@ function setTextLook(raw: boolean, prev: boolean) {
 function syncTextBtns() {
   const on = textEdit(), pv = prevText();
   for (const [id, down] of [['#rawBtn', rawOn && !pv], ['#txPrevBtn', pv]] as [string, boolean][]) { $(id).hidden = !on; $(id).setAttribute('aria-pressed', on && down ? 'true' : 'false'); }
+  const fb = $('#txFillBtn'); fb.hidden = !on || pv || !fillable(); fb.classList.toggle('named', !hasWords(model)); fb.setAttribute('aria-label', tx('Fill from PDF'));
   if (!on) return;
   main.className = pv ? 'mode-practice' : 'mode-sync';
   $('#hint').textContent = pv ? tx('Preview: this is how the text looks in practice. Tap the eye again to go on editing.') : textHint();

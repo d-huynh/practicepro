@@ -8,8 +8,9 @@ const barsOn = () => (mode === 'practice' || (barTab() && !recBars())) && (ls.ge
 // seq: the bars in the order they are played. a: the same as if each were a point, for the scrolling code.
 interface BarPlay { t: number; end: number; k: number; pass: number }
 let barPlan: { key: unknown[]; sc: Score; bars: BarSpot[]; seq: BarPlay[]; a: Anchor[] } | null = null;
-function barsPlayed() {
-  const sv = barsOn() ? viewsOf(piece).sv : null; if (!sv) return barPlan = null;
+// any: also where the bars don't light up (the times shown in the text editor).
+function barsPlayed(any = false) {
+  const sv = any || barsOn() ? viewsOf(piece).sv : null; if (!sv) return barPlan = null;
   const an = viewAnchors(piece, sv), len = trackLen(piece.tracks.find(t => t.id === activeTrack)) || Infinity;
   const key = [piece, sv.score, sv.score.systems, an, an.length, piece.bars, activeTrack, len, practicePart(), ls.get('staffFollow'), an.reduce((s, a) => s + a.t, 0)];
   if (barPlan && key.every((x, i) => x === barPlan!.key[i])) return barPlan;
@@ -75,9 +76,11 @@ function textTimes(list: Anchor[], md: TextModel | null): Anchor[] {
 }
 function lineEstimates(p: NonNullable<typeof barPlan>, list: Anchor[], md: TextModel, lv: View, sv: View, vc: any) {
   const pts = sv.score.points || [], mp = isLinked(piece) ? linkMaps(sv, lv.score, md) : null, nums = lineBarNums(md), found = scoreBars(sv.score), typed = new Map(nums.map((b): [number, typeof b] => [b.seg, b]));
+  // A line of a repeated section stands in the bar of the line it copies.
+  const copied = (k: number) => { const sg = md.segs[k], r = md.repOf.get(sg.line); return r && typed.get(md.lineSegs[r.src]?.[md.lineSegs[sg.line].indexOf(sg)]?.index ?? -1); };
   // Where a line starts: its bar (index in p.bars) and how far into it.
   const spot = (k: number): { k: number; f: number } | null => {
-    const b = typed.get(k), q = mp ? mp.segPt[k] : -1, n = b ? detectedBar(b, nums, mp?.jumps || new Map(), found) : null;
+    const b = typed.get(k) || copied(k), q = mp ? mp.segPt[k] : -1, n = b ? detectedBar(b, nums, mp?.jumps || new Map(), found) : null;
     if (q >= 0 && !(mp && weakSeg(md, mp, k)) && (n == null || mp!.jumps.has(k) || found.of[q] === n)) return pointSpot(p, pts[q]);
     const i = n != null && n <= found.max ? p.bars.findIndex(x => x.num === n) : -1; return i < 0 ? null : { k: i, f: 0 };
   };
@@ -98,6 +101,19 @@ function lineEstimates(p: NonNullable<typeof barPlan>, list: Anchor[], md: TextM
     if (t != null) for (const c of who(sg)) last[c] = t;
   });
   return out;
+}
+// Text editor: the estimated times of the lines that have a bar number and no time, by seg (23l-fill-text).
+function editBarTimes(): Map<number, number> {
+  const { lv, sv } = viewsOf(piece), out = new Map<number, number>(); if (!lv?.active || !sv || !model) return out;
+  const p = lineBarNums(model).length ? barsPlayed(true) : null; if (!p?.seq.length) return out;
+  const nums = new Set(lineBarNums(model).map(b => b.seg)), own = new Set(piece.anchors.map(a => segOf(a)));
+  for (const a of lineEstimates(p, piece.anchors, model, lv, sv, null)) { const k = segOf(a), r = model.repOf.get(a.line!); if (!own.has(k) && (nums.has(k) || r)) out.set(k, a.t); }
+  return out;
+}
+// Practice: the estimated time of a line that has none of its own; null = not known.
+function lineBarTime(k: number, list: Anchor[], md: TextModel): number | null {
+  if (list.some(a => segOf(a, md) === k)) return null;
+  const l = textTimes(list, md); return l === list ? null : l.find(a => segOf(a, md) === k)?.t ?? null;
 }
 // The bar a point of the PDF stands in, as barTimes places the points that have a time.
 function pointSpot(p: NonNullable<typeof barPlan>, q: Point) {
