@@ -155,3 +155,39 @@ test('Section on the Bar tab: the point in the tapped bar, else the bar itself',
   await expect(page.locator('#toast')).toContainText('Outro starts at bar 2'); expect(await text(page)).toBe(was);
   expect(await inApp(page, `piece.score.systems[${spot}][0].mt`)).toEqual([{ i: 1, s: 'Outro' }]);
 });
+
+test.describe('the next section names of a series', () => {
+  test('numbers, roman numbers, letters and names of one’s own go on', { tag: '@key' }, async ({ page }) => {
+    await start(page);
+    const next = (above, below = []) => inApp(page, `seriesNames(${JSON.stringify(above)}, ${JSON.stringify(below)})`), plain = { intro: 'Intro', pre: 'Pre-chorus', chorus: 'Chorus', bridge: 'Bridge', outro: 'Outro' };
+    const names = (verse, over = {}, more = []) => { const o = { ...plain, ...over }; return [o.intro, ...verse, o.pre, o.chorus, o.bridge, o.outro, ...more].flat(); };
+    expect(await next([])).toEqual(names(['Verse 1']));
+    expect(await next(['Verse 1', 'Chorus'])).toEqual(names(['Verse 2']));
+    expect(await next(['Verse', 'Verse'])).toEqual(names(['Verse 3']));
+    expect(await next(['Intro', 'Verse I', 'Chorus I'])).toEqual(names(['Verse II'], { chorus: 'Chorus II' }));
+    expect(await next(['Verse III', 'Verse VIII', null])).toEqual(names(['Verse IX']));
+    expect(await next(['Verse 1', 'Chorus 1', 'Interlude I', '#A', 'Solo 1', 'Pitch: D', 'Verse 2 = V2'])).toEqual(names(['Verse 3'], { chorus: 'Chorus 2' }, ['Interlude II', 'Solo 2']));
+    expect(await next(['Verse 1A'])).toEqual(names(['Verse 1B', 'Verse 2A']));
+    expect(await next(['Verse 1A', 'Verse 1B', 'Verse 2A'])).toEqual(names(['Verse 2B', 'Verse 3A']));
+    expect(await next(['Verse 1A', 'Verse 1B', 'Verse 2A', 'Verse 2B'])).toEqual(names(['Verse 3A', 'Verse 2C']));
+    expect(await next(['Verse Ia'])).toEqual(names(['Verse Ib', 'Verse IIa']));
+    expect(await next(['Verse A'])).toEqual(names(['Verse B']));
+    expect(await next(['Verse 1'], ['Verse 2', 'Chorus 1'])).toEqual(names(['Verse 3'], { chorus: 'Chorus 2' }));
+    expect(await next([], ['Verse II'])).toEqual(names(['Verse I']));
+  });
+  test('they are offered in the text editor, for a point and on a bar', async ({ page }) => {
+    await open(page, { alt: { score: { kind: 'lyrics', text: '[Verse I]\none two\n\n[Chorus 1]\nthree\n\n', breaks: [] }, anchors: [] } });
+    await inApp(page, `(setPtEdit(true), selPoint = 5, renderDots(), updatePointsHint())`); await page.locator('#ctxBarBtn').click(); await page.locator('#ptSecBtn').click();
+    for (const name of ['Verse II', 'Chorus 2']) await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
+    await page.keyboard.press('Escape'); await inApp(page, 'closeToolMenu()');
+    await inApp(page, `(piece.score.systems = { 0: [{ staves: [{ y: .2, h: .1, p: 'SATB' }], bars: [.1, .3, .5, .7], mt: [{ i: 0, s: 'Verse 1A' }] }] }, setTab('bar'), pickBar(0, 0, 1))`);
+    await page.locator('.barctx').getByRole('button', { name: 'Section' }).click();
+    for (const name of ['Verse 1B', 'Verse 2A']) await expect(page.locator('#sheetPanel').getByRole('radio', { name, exact: true })).toBeVisible();
+    await inApp(page, 'closeSheet()');
+    await switchBy(page, () => page.locator('#comp .line', { hasText: 'three' }).click());
+    await page.keyboard.press('End'); await page.keyboard.press('Enter'); await page.keyboard.type('[');
+    const sug = name => page.locator('.bpop').getByRole('option', { name, exact: true });
+    await expect(sug('Verse II')).toBeVisible(); await expect(sug('Chorus 2')).toBeVisible();
+    await page.keyboard.type('Ver'); await sug('Verse II').click(); expect(await text(page)).toContain('[Verse II]');
+  });
+});

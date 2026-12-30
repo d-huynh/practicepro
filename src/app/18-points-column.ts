@@ -249,13 +249,45 @@ function sectionPlace(k: number, md: TextModel, mp: LinkMaps) {
   let at = sg.line; if (sg === md.lineSegs[at][0]) while (at - 1 > L && md.lines[at - 1].trim() && !md.lineSegs[at - 1]?.length && !md.ebarOf.has(at - 1)) at--;
   return { seg: sg, at, inside: true };
 }
-// The names offered, in the reader's language as in the text editor's "[" list; verses get the next free number.
-function sectionNames(md: TextModel | null, at: number) {
-  const nm = (id: string) => { const x = PPI.sections.find((y: any) => y.id === id); return x ? x[PPI.lang] || x.en : id; };
-  const verses = (md?.labels || []).map((l, li) => l && secInfo(l).id === 'verse' ? { li, n: +(secInfo(l).disp.match(/\d+/)?.[0] || 1) } : null).filter(Boolean) as { li: number; n: number }[];
-  let n = 1 + verses.filter(v => v.li < at).length; while (verses.some(v => v.n === n)) n++;
-  return [nm('intro'), nm('verse') + ' ' + n, nm('prechorus'), nm('chorus'), nm('bridge'), nm('outro')];
+/* The next names of a series (Dan 2026-12-30): after "Verse I" comes "Verse II", after "Chorus 1" "Chorus 2", after "Verse 1A"
+   "Verse 1B" or "Verse 2A". Numbers that are taken already are skipped. */
+interface SeriesName { key: string; base: string; n: number; roman: boolean; letter: string }
+const ROMAN = /^(?=[IVX])X{0,3}(?:IX|IV|V?I{0,3})$/;
+const romanNo = (s: string) => [...s].reduce((sum, c, i) => { const v: Record<string, number> = { I: 1, V: 5, X: 10 }; return sum + (v[c] < (v[s[i + 1]] || 0) ? -v[c] : v[c]); }, 0);
+const toRoman = (n: number) => 'X'.repeat(Math.floor(n / 10)) + ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'][n % 10];
+// A name taken apart, in the reader's language: "Verse 1A" = Verse, 1, A. n 0 = no number. null = not part of a series.
+function seriesName(label: string): SeriesName | null {
+  const { id, disp } = secInfo(label); if (!disp || id === 'rehearsal' || id === 'pitch' || id === 'pitches') return null;
+  const key = (base: string) => id || base.toLowerCase(), plain = { key: key(disp), base: disp, n: 0, roman: false, letter: '' };
+  const m = /^(.*[^\s\d.:#-])(?:[\s.:#-]*(\d{1,3})([A-Ha-h])?|[\s.:#-]+([IVX]+)([A-Ha-h])?|\s+([A-H]))$/.exec(disp); if (!m || (m[4] && !ROMAN.test(m[4]))) return plain;
+  return { key: key(m[1]), base: m[1], n: m[2] ? +m[2] : m[4] ? romanNo(m[4]) : 0, roman: !!m[4], letter: m[3] || m[5] || m[6] || '' };
 }
+const seriesText = (x: SeriesName) => x.base + ' ' + (x.n ? x.roman ? toRoman(x.n) : x.n : '') + x.letter;
+// before, after: the series' names above and below the new section.
+function nextInSeries(before: SeriesName[], after: SeriesName[]): string[] {
+  const like = before.at(-1) || after[0], taken = new Set([...before, ...after].map(x => (x.n || (x.letter ? 0 : 1)) + x.letter.toUpperCase()));
+  const num = (n: number, letter: string) => { while (taken.has(n + letter.toUpperCase())) n++; return seriesText({ ...like, n, letter }); };
+  // Without numbers so far, the names before count: after "Verse" comes "Verse 2".
+  const n = like.n || before.length; if (!like.letter) return [num(before.length ? n + 1 : 1, '')];
+  const up = like.letter === like.letter.toUpperCase(), next = (l: string) => String.fromCharCode(l.charCodeAt(0) + 1);
+  let l = before.length ? next(like.letter) : up ? 'A' : 'a'; while (taken.has(like.n + l.toUpperCase())) l = next(l);
+  const out = l.toUpperCase() <= 'H' ? [seriesText({ ...like, letter: l })] : [];
+  if (!like.n) return out;
+  // "1A 1B 2A 2B": where an earlier number ended with this letter, the next number comes first.
+  const ends = before.some(x => x.n && x.n !== like.n && x.letter.toUpperCase() === like.letter.toUpperCase() && !taken.has(x.n + next(x.letter.toUpperCase())));
+  const other = num(before.length ? like.n + 1 : 1, up ? 'A' : 'a'); return ends ? [other, ...out] : [...out, other];
+}
+// The names offered for a new section between those above and below it, in the reader's language. Verses always have a number,
+// other sections once one of them has.
+function seriesNames(above: (string | null | undefined)[], below: (string | null | undefined)[]) {
+  const parts = (l: (string | null | undefined)[]) => l.map(x => x ? seriesName(x) : null).filter(x => !!x), up = parts(above), down = parts(below), all = [...up, ...down];
+  const nm = (id: string) => { const x = PPI.sections.find((y: any) => y.id === id); return x ? x[PPI.lang] || x.en : id; };
+  const numbered = new Set(all.filter(x => x.n || x.letter).map(x => x.key)), kinds = ['intro', 'verse', 'prechorus', 'chorus', 'bridge', 'outro'];
+  const of = (key: string) => { const is = (x: SeriesName) => x.key === key && (key === 'verse' || !!(x.n || x.letter)); return nextInSeries(up.filter(is), down.filter(is)); };
+  return [...kinds.flatMap(id => numbered.has(id) || (id === 'verse' && all.some(x => x.key === id)) ? of(id) : [nm(id) + (id === 'verse' ? ' 1' : '')]),
+    ...[...numbered].filter(k => !kinds.includes(k)).flatMap(of)];
+}
+const sectionNames = (md: TextModel | null, at: number) => { const l = (md?.labels || []).slice(0, md?.realCount); return seriesNames(l.slice(0, at), l.slice(at)); };
 // What Undo in the score toolbar needs to take a text change back. now: the text this state is restored from.
 const textSnap = (now: string | null) => ({ score: viewsOf(piece).lv?.score || null, split: !!piece.split, sets: storedSets().map(s => s.lyrics || null), now });
 function sectionFromPoint(k: number, name: string) {

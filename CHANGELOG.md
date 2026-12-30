@@ -2,6 +2,12 @@
 
 The newest changes are on top.
 
+## December 30, 2026
+
+**Changed**
+
+- For editors: the names offered for a new section continue the ones you used. After **Verse I** comes **Verse II**, after **Chorus 1** comes **Chorus 2**, and after **Verse 1A** you can pick **Verse 1B** or **Verse 2A**. This also works for names of your own, such as **Solo 1**.
+
 ## December 29, 2026
 
 **Added**

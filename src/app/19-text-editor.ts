@@ -13,12 +13,11 @@ function caretLine() {
   return { el, node, off, before: before.replace(/ /g, ' '), after: after.replace(/ /g, ' ') };
 }
 // Every tag is listed, with its short form. Rows of {label, write, hint}: write ends in "]" = done, else the value is typed next.
-function bracketSugs(q: string, lineHasText: boolean, before: string) {
-  const nVerse = 1 + (model?.labels || []).filter(l => l && secInfo(l).id === 'verse').length;
-  // In the reader's language: "[Strophe 2]" means the same as "[Verse 2]" and shows in each singer's language.
-  const nm = (id: string) => { const x = (PPI.sections || []).find((y: any) => y.id === id); return x ? x[PPI.lang] || x.en : id; };
+function bracketSugs(q: string, lineHasText: boolean, before: string, el: Element) {
+  // The sections above and below as typed so far. In the reader's language: "[Strophe 2]" means the same as "[Verse 2]".
+  const ls = edLines(), at = ls.indexOf(el), labels = (l: Element[]) => l.map(x => { const k = lineKind(edText(x as HTMLElement)); return k?.type === 'label' ? k.name : null; });
   const prev = [...before.matchAll(MARK_RE)].map(m => m[1].trim()), named = lineKind(before)?.type === 'label', voiced = prev.some(voiceOf);
-  const sect = lineHasText || named || voiced ? [] : [`${nm('verse')} ${nVerse}`, nm('chorus'), nm('prechorus'), nm('bridge'), nm('intro'), nm('outro')];
+  const sect = lineHasText || named || voiced ? [] : seriesNames(labels(ls.slice(0, at)), labels(ls.slice(at + 1)));
   const parts = voiced ? [] : ['All', 'S+A', 'T+B', 'S', 'A', 'T', 'B'];
   const low = q.toLowerCase(), sym = /^[#!~=+]$/.test(q);
   const val = (id: string, w?: string) => ({ id, label: dirWord(id), write: w ?? dirWord(id) + ': ', hint: w ? '[' + w.trim() + ' …]' : '' });
@@ -42,7 +41,7 @@ function bracketCheck(e: UiEvent) {
 }
 function showBracketPop(c: any, q: string, before: string) {
   const hasText = /\S/.test(c.after);
-  const sg = bracketSugs(q.trim(), hasText, before);
+  const sg = bracketSugs(q.trim(), hasText, before, c.el);
   if (!sg.sect.length && !sg.parts.length && !sg.tags.length && !sg.dyn.length) return closeBracketPop();
   let pop = document.querySelector<HTMLElement>('.bpop');
   if (!pop) { pop = h('div', { class: 'bpop', role: 'listbox', 'aria-label': tx('Tag suggestions') }); pop.addEventListener('pointerdown', e => e.preventDefault()); document.body.append(pop); }

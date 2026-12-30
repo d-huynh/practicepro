@@ -342,7 +342,7 @@ function barSectionTimes(sv: View, part: Parts) {
 function barSectionNames(x: { n: number; home: number; i: number }) {
   const all = barSections(piece.score).filter(o => !(o.n === x.n && o.si === x.home && o.i === x.i)), at = all.filter(o => o.n < x.n || (o.n === x.n && (o.si < x.home || (o.si === x.home && o.i < x.i)))).length;
   const letter = (l: BarSection[]) => l.map(o => /^#([A-Y])$/.exec(o.s)?.[1]).filter(Boolean).at(-1), was = letter(all.slice(0, at)), next = was ? String.fromCharCode(was.charCodeAt(0) + 1) : 'A';
-  return ['#' + next, ...sectionNames({ labels: all.map(o => o.s) } as TextModel, at)];
+  return ['#' + next, ...seriesNames(all.slice(0, at).map(o => o.s), all.slice(at).map(o => o.s))];
 }
 // A typed name: brackets aren't needed, and letters alone ("B", "AA") are a rehearsal letter.
 const barSectionName = (v: string) => { const s = v.replace(/[\[\]]/g, '').trim(); return /^[A-Z]{1,2}\d{0,2}$/.test(s) ? '#' + s : s; };
