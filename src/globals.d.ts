@@ -44,7 +44,7 @@ interface Track {
   /** Its own timing, or the id of the track whose timing it uses. Neither = the shared one. */
   times?: TimingSets; timingOf?: string;
 }
-interface Point { id: string; page: number; pt: number[]; seg?: number[]; /** Lyrics positions set by hand: [middle of the line of words, x], see lxOf. */ lx?: number[][]; /** Older songs: staves per point. */ staves?: Staff[] }
+interface Point { id: string; page: number; pt: number[]; seg?: number[]; /** Lyrics positions set by hand: [middle of the line of words, x], see lxOf. */ lx?: number[][]; /** The beat it stands on, set by hand (23m-point-beat): quarter notes after beat 1 of its bar; absent = Auto. */ beat?: number; /** Older songs: staves per point. */ staves?: Staff[] }
 
 /* Staves, systems and lines of words found on a page. All places are fractions of the page's width or height. */
 /** A slant: [x where the stored place is true, how far it drops per page width]. */
@@ -102,7 +102,7 @@ interface BarSpot { n: number; si: number; i: number; num: number; off: boolean;
 interface BarSection { n: number; si: number; i: number; s: string }
 /** tap: the time was tapped for this bar; pt: that, or a point's own time. */
 interface BarEst { t: number; mq: number; pt?: boolean; tap?: boolean; off?: boolean }
-interface BarPoint { q: Point; t: number; k: number; f: number; w: number; off: number; n: number; tap?: boolean }
+interface BarPoint { q: Point; t: number; k: number; f: number; w: number; off: number; n: number; tap?: boolean; /** Its place in the bar is only a guess. */ auto?: boolean; /** Such a guess, left out of the estimates. */ soft?: boolean }
 interface BarGap { a: BarPoint; b: BarPoint; dt: number; q: number; w: number; known: boolean; s: number }
 /** Systems per page number. */
 type Systems = Record<number, StaffSystem[]>;

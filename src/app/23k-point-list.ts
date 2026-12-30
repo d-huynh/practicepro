@@ -15,7 +15,7 @@ function walkSet(): { set: PointSet; list: number[] } {
 function syncPointList(q: Point | null | undefined) {
   const b = $('#ptListBtn'), m = points().length, n = m ? hasTime().size : 0, ts = q ? ptTimes(q) : [];
   b.disabled = !m;
-  const time = ts.length ? fmt(ts[0].t, true) + (ts.length > 1 ? ' +' + (ts.length - 1) : '') : '', count = txn('{n} of {m} points have a time', n, { m });
+  const est = q && !ts.length ? pointEst(q) : null, time = est != null ? '~' + fmt(est, true) : ts.length ? fmt(ts[0].t, true) + (ts.length > 1 ? ' +' + (ts.length - 1) : '') : '', count = txn('{n} of {m} points have a time', n, { m });
   setTool(b, [q ? time || (narrow.matches ? '–' : tx('No time')) : '', narrow.matches ? n + '/' + m : tx('{n} of {m} timed', { n, m })].filter(Boolean).join(narrow.matches ? '\n' : ' · ') + ' ▾', null,   // phones: the count under the time
     [q ? tx('Point {n}', { n: selPoint! + 1 }) + ': ' + (time || tx('No time')) : '', count].filter(Boolean).join('. '));
 }
@@ -24,7 +24,7 @@ function pointListMenu(btn: HTMLButtonElement) {
   const pick = (s: PointSet, label: string, c: number) => [`${label} (${c})`, () => { if (!c) return toast(s === 'timed' ? tx('No point has a time yet.') : tx('Every point has a time.')); ptWalk = { id: piece.id, set: s }; pointListMenu(btn); }, set === s];
   const row = (i: number) => {
     const q = pts[i], ts = ptTimes(q);
-    return h('span', { class: 'pgrow' + (i === selPoint ? ' cur' : '') }, tx('Point {n}', { n: i + 1 }) + (many ? ' · ' + tx('Page {page}', { page: q.page + 1 }) : ''), h('small', {}, ts.length ? ts.map(a => fmt(a.t, true)).join(' · ') : '–'));
+    return h('span', { class: 'pgrow' + (i === selPoint ? ' cur' : '') }, tx('Point {n}', { n: i + 1 }) + (many ? ' · ' + tx('Page {page}', { page: q.page + 1 }) : ''), h('small', {}, ts.length ? ts.map(a => fmt(a.t, true)).join(' · ') : (e => e == null ? '–' : '~' + fmt(e, true))(pointEst(q))));
   };
   toolMenu(btn, [pick('all', tx('All points'), pts.length), pick('timed', tx('With a time'), n), pick('untimed', tx('Without a time'), pts.length - n), null, ...list.map(i => [row(i), () => goPoint(i)])],
     tx('Choose which points to list. Previous and Next in the player go through the same ones. Tap a point to go to it.'));

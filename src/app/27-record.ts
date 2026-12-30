@@ -243,6 +243,7 @@ scoreEl.addEventListener('pointerdown', (e: UiEvent) => {
 scoreEl.addEventListener('pointermove', (e: UiEvent) => {
   if (!ptDrag || e.pointerId !== ptDrag.id) return;
   if (!ptDrag.moved && Math.hypot(e.clientX - ptDrag.x, e.clientY - ptDrag.y) < 6) return;
+  if (!ptDrag.moved) scoreEl.querySelector('.ptctx')?.remove();   // back when it is let go
   ptDrag.moved = true; ptDrag.el.classList.add('dragging'); e.preventDefault();
   const pg = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest<HTMLElement>('.page')).find(x => x && scoreEl.contains(x)); if (!pg) return;
   const r = pg.getBoundingClientRect();
@@ -259,7 +260,7 @@ const ptDrop = (e: UiEvent) => {
   ptDragEnd = Date.now();
   if (!d.pt) { renderDots(); return; }
   const q = points()[d.i]; if (!q) return;
-  editPoints((list: Point[]) => { if (list[d.i].lx && !lxHolds(list[d.i], d.page, d.pt)) delete list[d.i].lx; list[d.i].page = d.page; list[d.i].pt = d.pt; selPoint = d.i; });
+  editPoints((list: Point[]) => { if (list[d.i].lx && !lxHolds(list[d.i], d.page, d.pt)) delete list[d.i].lx; if (list[d.i].beat != null && !keepsBeat(list[d.i], d.page, d.pt)) delete list[d.i].beat; list[d.i].page = d.page; list[d.i].pt = d.pt; selPoint = d.i; });
   let n = 0; for (const a of piece.anchors) if (a.pid === q.id) { a.page = d.page; a.pt = d.pt.slice(); n++; }
   const alt = piece.alt?.anchors; if (alt) for (const a of alt) if (a.pid === q.id) { a.page = d.page; a.pt = d.pt.slice(); }
   if (n) savePiece();
@@ -304,7 +305,7 @@ const lxDrop = (e: UiEvent) => {
 scoreEl.addEventListener('pointerup', lxDrop); scoreEl.addEventListener('pointercancel', lxDrop);
 scoreEl.addEventListener('pointerup', ptDrop); scoreEl.addEventListener('pointercancel', ptDrop);
 scoreEl.addEventListener('click', (e: UiEvent) => {
-  if (Date.now() - pinchEnd < 450 || Date.now() - ptDragEnd < 400) return;
+  if (Date.now() - pinchEnd < 450 || Date.now() - ptDragEnd < 400 || ptHeld) return;
   if (!piece?.score) return;
   if (piece.score.kind === 'lyrics') {
     const w = e.target.closest<HTMLElement>('.w'), sg = e.target.closest<HTMLElement>('.seg');
@@ -317,8 +318,9 @@ scoreEl.addEventListener('click', (e: UiEvent) => {
   if (recBars()) return pg ? tapRecBar(pg, e) : undefined;
   const pn = e.target.closest<HTMLElement>('.pnum');
   if (ptOn()) {
-    if (pn) { const i = +(pn as HTMLElement).dataset.q!; selPoint = selPoint === i ? points().length - 1 : i; renderDots(); updatePointsHint(); return; }
-    if (!pg) return;
+    if (pn) { const i = +(pn as HTMLElement).dataset.q!; if (selPoint === i && ptMenu) closePtMenu(); else openPtMenu(i); return; }
+    if (!pg || e.target.closest<HTMLElement>('.stctx')) return;
+    if (!ptAdd && ptMenu) return closePtMenu();
     if (!ptAdd) { toast(tx('To add points, tap Add.')); return; }
     const r = pg.getBoundingClientRect();
     const pt = [Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 1000) / 1000, Math.round(Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) * 1000) / 1000];

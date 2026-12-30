@@ -371,12 +371,13 @@ main:not(.mode-practice) .strip > .page { pointer-events: none; }
 .segctl.keys { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); width: 100%; max-width: 420px; }
 .segctl.keys button { padding: 6px 0; min-height: 40px; } .segctl.keys button:first-child { grid-row: 1 / 3; font-size: 1.15rem; }
 .segctl.notes { align-self: flex-start; } .segctl.notes button { min-width: 48px; font-size: 1.05rem; }
-.barctx { align-items: center; } .barctx .barnum { padding: 0 6px; font-size: .85rem; white-space: nowrap; }
+:is(.barctx, .ptctx) { align-items: center; } :is(.barctx, .ptctx) .barnum { padding: 0 6px; font-size: .85rem; white-space: nowrap; }
 /* Times in Edit: above each system when its bars start (estimated = dashed), under it the points' own times (dark). */
 .btime { position: absolute; z-index: 2; padding: 0 4px; border: 1px dashed #6b6b6b; border-radius: 4px; background: rgba(255,255,255,.92); color: #444; font: 500 .66rem/15px var(--f-ui); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
 .btime.small { padding: 0 2px; font-size: .56rem; line-height: 11px; }
 .btime:is(.est, .known) { margin-bottom: 3px; } .btime.known { border-style: solid; }
 .btime.set { z-index: 3; border: 1px solid #222; background: #222; color: #fff; font-weight: 700; }
+.btime.set.calc { border-style: dashed; background: rgba(255,255,255,.92); color: #222; }
 .btime.known.tap { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 700; }
 /* Recording bars (27a): filled = the bar playing, outline with a tag = the one Next times; a tap anywhere on the page is a tap on its bar. */
 .barplay { position: absolute; z-index: 1; pointer-events: none; border-radius: 5px; background: color-mix(in srgb, var(--hl) 75%, transparent); mix-blend-mode: multiply; }
@@ -513,6 +514,8 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .stctx.lybar { flex-direction: column; flex-wrap: nowrap; }
 .lyrow { display: flex; flex-wrap: wrap; gap: 4px; }
 .stctx .btn.tog { min-width: 34px; padding: 4px 8px; }
+.beats { display: flex; flex-wrap: wrap; gap: 4px; } .beats.fine { display: grid; grid-template-columns: repeat(6, 1fr); flex: 1 0 100%; order: -1; }
+.stctx .btn.guess { border-style: dashed; border-color: var(--accent); border-width: 2px; } .stctx .btn.meter { border-color: transparent; background: none; color: var(--muted); padding: 4px 6px; }
 .stctx .btn.tog[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .lydraft { position: absolute; z-index: 4; pointer-events: none; box-sizing: border-box; border: 2px dashed var(--accent); border-radius: 3px; background: color-mix(in srgb, var(--accent) 14%, transparent); }
 /* The handles the box will have. */

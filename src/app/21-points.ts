@@ -63,6 +63,7 @@ function openTool(tool: string | null | undefined) {
 }
 function updatePointCtx() {
   const on = ctxOn(), tab = activeTab();
+  if (ptMenu && !ptOn()) closePtMenu();
   if (on || mode === 'crop') lastTool.set(piece.id, on ? tab : 'crop');
   $('#tabRow').hidden = !on; const tools = recTools() ? 'rec' : tab; $('#ptCtxRow').hidden = !tools;
   if (!on) return;

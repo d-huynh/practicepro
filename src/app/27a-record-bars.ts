@@ -25,7 +25,7 @@ const barHint = () => recOn ? tx('Press play, then Next as each bar starts. Or p
 // Where the bars start by what is known now, in the order they are played; len = how long the bar lasts.
 let recPlan: { key: unknown[]; bars: BarSpot[]; est: BarEst[][]; seq: { t: number; k: number; len: number }[]; taps: number[] } | null = null;
 function recBarPlan() {
-  const an = piece.anchors, key = [piece, piece.score, piece.score!.systems, piece.bars, an, an.length, activeTrack, an.reduce((s, a) => s + a.t, 0)];
+  const an = piece.anchors, key = [piece, piece.score, piece.score!.systems, piece.bars, an, an.length, activeTrack, an.reduce((s, a) => s + a.t, 0), placeKey(piece.score)];
   if (recPlan && key.every((x, i) => x === recPlan!.key[i])) return recPlan;
   const { bars, est } = liveBarTimes()!;
   return recPlan = { key, bars, est, taps: tapBars(piece.score!, bars, piece.bars || []), seq: est.flatMap((l, k) => bars[k].off ? [] : l.map(e => ({ t: e.t, k, len: e.mq * bars[k].len }))).sort(byT) };

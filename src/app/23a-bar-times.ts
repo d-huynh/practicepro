@@ -83,27 +83,25 @@ const median = (l: number[][]) => {   // [value, weight]
 // at the nearest tempo. A point further back on the page than the one before it starts another time through.
 // again: also the later times of a point used more than once (verse 2 under the same notes); else only its first one.
 // taps: the bars' own tapped times. A point that disagrees with a tap right beside it is left out.
+// Where in its bar a point stands: on the beat set for it, or at the start. Elsewhere in the bar it is only a guess (Dan 2026-12-30):
+// such a point keeps its own time but doesn't bend the bars around it, unless there is nothing better to go by (dropGuesses).
 function barTimes(sc: Score, anchors: Anchor[], durMs = Infinity, again = false, taps = piece?.bars || []) {
   const bars = barLine(sc), est: BarEst[][] = bars.map(() => []), of = new Map(bars.map((x, k): [string, number] => [`${x.n}:${x.si}:${x.i}`, k]));
   const byId = new Map((sc.points || []).map((q): [string, Point] => [q.id, q])), when = new Map<string, Anchor>(), more: [string, Anchor][] = [];
   for (const a of anchors) { if (!a.pid || !byId.has(a.pid)) continue; const o = when.get(a.pid); if (!o || (o.parts && !a.parts) || (!o.parts === !a.parts && a.t < o.t)) when.set(a.pid, a); }
   if (again) for (const a of [...anchors].sort((x, y) => x.t - y.t)) if (a.pid && when.has(a.pid) && [when.get(a.pid)!, ...more.filter(m => m[0] === a.pid).map(m => m[1])].every(o => Math.abs(o.t - a.t) > 2000)) more.push([a.pid, a]);   // closer: another voice's time
+  const same = new Map<number, number[]>();
   const pts: BarPoint[] = [...when, ...more].map(([id, a]) => {
-    const q = byId.get(id)!, si = pageSystems(sc, q.page).indexOf(systemAt(sc, q.page, q.pt[1], q.pt[0])!), b = pageSystems(sc, q.page)[si]?.bars;
-    const p: BarPoint = { q, t: a.t, k: -1, f: 0, w: 0, off: 0, n: 0 };
-    if (b?.length! > 1) {
-      let i = 0; while (i + 2 < b!.length && q.pt[0] >= b![i + 1] - 0.15 * (b![i + 2] - b![i + 1])) i++;   // as barAtPoint
-      p.k = of.get(`${q.page}:${sameSystems(sc, q.page)[si]}:${i}`)!;
-      const x = bars[p.k]; p.f = Math.min(0.98, Math.max(0, (q.pt[0] - x.x0) / (x.x1 - x.x0)));
-    }
-    return p;
+    const q = byId.get(id)!, at = pointPlace(sc, bars, q, of, same);
+    return { q, t: a.t, k: at?.k ?? -1, f: at?.f ?? 0, w: 0, off: 0, n: 0, ...(at?.auto && { auto: true }) };
   });
   const pos = (p: BarPoint) => bars[p.k].at + p.f * bars[p.k].len, tapped = tapBars(sc, bars, taps).flatMap((k, i): BarPoint[] => k < 0 ? [] : [{ q: { id: '', page: taps[i].page, pt: taps[i].pt }, t: taps[i].t, k, f: 0, w: 0, off: 0, n: 0, tap: true }]);
   if (tapped.length) for (const p of pts) if (p.k >= 0 && tapped.some(x => { const d = pos(p) - pos(x); return Math.abs(p.t - x.t) < 4000 && Math.abs(d) <= 1.5 * bars[x.k].len && d * (p.t - x.t) <= 0; })) p.k = -1;
   pts.push(...tapped); pts.sort((a, b) => a.t - b.t);
+  dropGuesses(pts, bars, pos);
   const runs: BarPoint[][] = [];
   for (const p of pts) {
-    if (p.k < 0) continue;
+    if (p.k < 0 || p.soft) continue;
     const run = runs.at(-1), l = run?.at(-1);
     if (l && bars[l.k].blk === bars[p.k].blk) {
       const d = (pos(p) - pos(l)) / bars[p.k].len;
@@ -151,6 +149,17 @@ function barTimes(sc: Score, anchors: Anchor[], durMs = Infinity, again = false,
   });
   for (const l of est) l.sort((a, b) => a.t - b.t);
   return { bars, est, pts };
+}
+
+// Marks the guessed points (auto) the estimates do without: those between two firm ones, and those within 8 bars of one, unless the music jumps back between them. Further
+// out a guess is better than nothing. All stay in when there would be no tempo at all without them.
+function dropGuesses(pts: BarPoint[], bars: BarSpot[], pos: (p: BarPoint) => number) {
+  const on = pts.filter(p => p.k >= 0), firm = on.filter(p => !p.auto); if (firm.length === on.length) return;
+  if (!bars.some(x => x.mq) && !firm.some((p, i) => i && bars[p.k].blk === bars[firm[i - 1].k].blk && pos(p) > pos(firm[i - 1]))) return;
+  for (const p of on) if (p.auto) {
+    const mine = firm.filter(o => bars[o.k].blk === bars[p.k].blk), a = mine.findLast(o => o.t <= p.t), b = mine.find(o => o.t > p.t);
+    p.soft = [a, b].some(o => o && Math.abs(o.k - p.k) <= 8 && (o === a ? o.k - p.k : p.k - o.k) <= 1) || !!(a && b && pos(a) < pos(p) && pos(p) < pos(b));
+  }
 }
 
 // The bar (index in bars) each tapped time stands on; -1 = no bar found there any more.
@@ -208,6 +217,11 @@ function renderBarTimes() {
     const { q } = s[0], far = s.find(p => p.off), num = (p: BarPoint) => all.indexOf(p.q) + 1;
     pill(pageOf(q.page, null, q.pt), `left:${q.pt[0] * 100}%;top:calc(${under(q.page, q.pt[1], q.pt[0]) * 100}% + 3px)`, 'set', s, s.map(p => tx('Point {n}', { n: num(p) })).join(', '), far && tx(far.off > 0 ? 'Point {n} comes {s} s (about {b} bars) later than the bars suggest. A repeat, a change of tempo or meter, or a bar that wasn’t found?' : 'Point {n} comes {s} s (about {b} bars) earlier than the bars suggest. A skipped ending, a change of tempo or meter, or a barline too many?',
       { n: num(far), s: (Math.abs(far.off) / 1000).toFixed(1), b: Math.abs(far.n).toFixed(1) }), '', () => tapRecTime(-1, s, true));
+  }
+  // Points without a time of their own, on a beat set by hand: worked out from the bars.
+  if (ptsToo && barTimesOn()) for (const [i, q] of all.entries()) {
+    const t = q.beat != null && !ptTimes(q).length ? pointEst(q) : null; if (t == null) continue;
+    pill(pageOf(q.page, null, q.pt), `left:${q.pt[0] * 100}%;top:calc(${under(q.page, q.pt[1], q.pt[0]) * 100}% + 3px)`, 'set calc', [{ t }], tx('Point {n}: worked out from its beat', { n: i + 1 }), undefined, '~');
   }
   for (const { pg, els } of pages.values()) pg.append(...els);
   // On a small page the bars can be narrower than their times: a time that would cover the one before it is left out

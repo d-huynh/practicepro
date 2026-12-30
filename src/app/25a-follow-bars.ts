@@ -12,12 +12,12 @@ let barPlan: { key: unknown[]; sc: Score; bars: BarSpot[]; seq: BarPlay[]; a: An
 function barsPlayed(any = false) {
   const sv = any || barsOn() ? viewsOf(piece).sv : null; if (!sv) return barPlan = null;
   const an = viewAnchors(piece, sv), len = trackLen(piece.tracks.find(t => t.id === activeTrack)) || Infinity;
-  const key = [piece, sv.score, sv.score.systems, an, an.length, piece.bars, activeTrack, len, practicePart(), ls.get('staffFollow'), an.reduce((s, a) => s + a.t, 0)];
+  const key = [piece, sv.score, sv.score.systems, an, an.length, piece.bars, activeTrack, len, practicePart(), ls.get('staffFollow'), an.reduce((s, a) => s + a.t, 0), placeKey(sv.score)];
   if (barPlan && key.every((x, i) => x === barPlan!.key[i])) return barPlan;
   const { bars, est, pts } = barTimes(sv.score, an, len, true), all: { t: number; k: number; mq: number }[] = [];
   est.forEach((l, k) => l.forEach(e => all.push({ t: e.t, k, mq: e.mq })));
   // A timed point is in its bar for sure, also where a repeat starts in the middle of one (no estimate for that bar).
-  for (const p of pts) if (p.k >= 0) all.push({ t: p.t, k: p.k, mq: est[p.k][0]?.mq ?? est[p.k + 1]?.[0]?.mq ?? 600 });
+  for (const p of pts) if (p.k >= 0 && !(p.soft && est[p.k].some(e => Math.abs(p.t - e.t) < 2 * e.mq * bars[p.k].len))) all.push({ t: p.t, k: p.k, mq: est[p.k][0]?.mq ?? est[p.k + 1]?.[0]?.mq ?? 600 });
   all.sort((a, b) => a.t - b.t || a.k - b.k);
   const seq: BarPlay[] = []; let pass = 0;
   for (const x of all) {
@@ -93,7 +93,7 @@ function lineEstimates(p: NonNullable<typeof barPlan>, list: Anchor[], md: TextM
     const own = times.get(sg.index), from = after(sg); let t = own?.find(x => x > from);
     if (!own) {
       const s = spot(sg.index); if (!s) return;
-      t = p.seq.flatMap((x, i) => { if (x.k !== s.k) return []; const n = p.seq[i + 1], len = n?.k === x.k + 1 ? n.t - x.t : (x.end - x.t) / 1.5; return [Math.round(x.t + s.f * len)]; }).find(x => x > from);
+      t = spotTimes(p, s).find(x => x > from);
       const next = t == null ? null : rows.slice(r + 1).find(o => times.has(o.index) && overlaps(who(o), who(sg).join('')) && times.get(o.index)!.some(x => x > from));
       if (t == null || (next && t >= times.get(next.index)!.find(x => x > from)!)) return;
       out.push({ t, line: sg.line, ch: sg.ch });
@@ -117,10 +117,7 @@ function lineBarTime(k: number, list: Anchor[], md: TextModel): number | null {
 }
 // The bar a point of the PDF stands in, as barTimes places the points that have a time.
 function pointSpot(p: NonNullable<typeof barPlan>, q: Point) {
-  const sy = systemAt(p.sc, q.page, q.pt[1], q.pt[0]), b = sy?.bars; if (!(b?.length! > 1)) return null;
-  let i = 0; while (i + 2 < b!.length && q.pt[0] >= b![i + 1] - 0.15 * (b![i + 2] - b![i + 1])) i++;
-  const si = sameSystems(p.sc, q.page)[pageSystems(p.sc, q.page).indexOf(sy!)], k = p.bars.findIndex(x => x.n === q.page && x.si === si && x.i === i); if (k < 0) return null;
-  return { k, f: Math.min(0.98, Math.max(0, (q.pt[0] - p.bars[k].x0) / (p.bars[k].x1 - p.bars[k].x0))) };
+  return pointPlace(p.sc, p.bars, q);
 }
 // The text in the main view: its times and which of them is current at t (curIdx, unless lines light up by their bars).
 function textNow(t: number): [Anchor[], number] {

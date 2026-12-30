@@ -861,7 +861,7 @@ function nextPoint() {
 }
 function renderDots() {
   if (!piece.score || piece.score.kind === 'lyrics') return;
-  scoreEl.querySelectorAll('.dot, .pnum, .ptghost, .ptsys, .ptly, .ptlit').forEach((d: any) => d.remove());
+  scoreEl.querySelectorAll('.dot, .pnum, .ptctx, .ptghost, .ptsys, .ptly, .ptlit').forEach((d: any) => d.remove());
   renderStaves();
   const pts = points();
   if ((mode === 'points' || mode === 'sync') && pts.length) {
@@ -871,7 +871,7 @@ function renderDots() {
       if (ptOn() && i === selPoint) showPtGhosts(pg, i, q.page, q.pt);
       pg.append(h('button', { class: 'pnum' + (ptOn() && i === selPoint ? ' sel' : '') + (timed.has(q.id) ? ' timed' : ''), 'data-q': i, 'aria-label': tx('Point {n}', { n: i + 1 }), style: `left:${q.pt[0] * 100}%;top:${q.pt[1] * 100}%` }, String(i + 1)));
     });
-    showAllGhosts(pts);
+    showAllGhosts(pts); renderPtMenu();
     if (mode === 'points') return;
   }
   piece.anchors.forEach((a, i) => {

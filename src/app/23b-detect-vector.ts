@@ -384,7 +384,8 @@ function vectorBars(sys: any[], vs: VLine[], heads: VBox[]) {
   return barEdges(bars.map(g => g.x), mid(sys.map(A => A.lx)), mid(sys.map(A => A.rx)), sp, Math.min(...sys.map(A => A.cx)));
 }
 // What a page's own data gives, inside its margins; picture = the page is (mostly) a scan or photo.
-interface VectorFound { systems: any[][]; words: VWord[]; dashes: VBox[]; W: number; H: number; picture: boolean; pdf: boolean }
+/** heads: what can be a note or a rest, for the beat of a point (23m-point-beat). */
+interface VectorFound { systems: any[][]; words: VWord[]; dashes: VBox[]; heads?: NoteInk[]; W: number; H: number; picture: boolean; pdf: boolean }
 const vecCache = new Map<string, VectorFound>();
 // sc, e: the score and its page, when the PDF isn't the main view (23l-fill-text).
 async function vectorOf(n: number, groups = handGroups(n), sc = piece.score, e: { doc: any; n: number; key: string } | null | undefined = pdfPageOf(n)): Promise<VectorFound> {
@@ -392,7 +393,7 @@ async function vectorOf(n: number, groups = handGroups(n), sc = piece.score, e: 
   const c = cropOf(sc, n), turn = turnOf(sc, n), k = [piece.id, e.key, n, c.l, c.r, turn, groups.join(';')].join(':'), old = vecCache.get(k); if (old) return old;
   let v: VectorFound = { systems: [], words: [], dashes: [], W: 0, H: 0, picture: false, pdf: true };
   // A PDF whose drawing can't be read still has its picture.
-  try { const page = await e.doc.getPage(e.n); holdPage(page); const p = await readVectors(page, turn); v = { ...vectorSystems(p, c.l * p.W, c.r * p.W, groups), W: p.W, H: p.H, picture: p.picture > 0.5, pdf: true }; } catch (err) { console.warn('vector detection', err); }
+  try { const page = await e.doc.getPage(e.n); holdPage(page); const p = await readVectors(page, turn); v = { ...vectorSystems(p, c.l * p.W, c.r * p.W, groups), W: p.W, H: p.H, picture: p.picture > 0.5, pdf: true, heads: noteInk(p) }; } catch (err) { console.warn('vector detection', err); }
   vecCache.set(k, v); return v;
 }
 /* One result out of both: the PDF's own data first, the picture for what it lacks (Dan 2026-12-24). Per system:

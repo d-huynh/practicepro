@@ -566,7 +566,7 @@ function renderStaves() {
   if (!syncStrips()) return;
   // Let go of a box with a suggestion for where its words are: use it (it redraws).
   if (lySug && (!staffOn() || stSelEl() !== lySug.l)) { const sg = lySug; lySug = null; if (applySug(sg)) return; }
-  scoreEl.querySelectorAll('.staff, .sybar, .sybars, .sybaroff, .sybarpick, .barhx, .lyline, .stjoin, .stctx, .lydraft, .stlock, .syodd, .syoddlbl').forEach((e: any) => e.remove());
+  scoreEl.querySelectorAll('.staff, .sybar, .sybars, .sybaroff, .sybarpick, .barhx, .lyline, .stjoin, .stctx:not(.ptctx), .lydraft, .stlock, .syodd, .syoddlbl').forEach((e: any) => e.remove());
   if (!staffOn()) { stSel = null; stDraw = false; }
   if (stSel && (!stSelEl() || (lyricsTab() && stSel.j == null))) stSel = null;
   if (!staffOn() || stSel || stDraw || !(piece.score!.systems?.[barSel?.n]?.[barSel?.si]?.bars?.length! > 1)) barSel = null;

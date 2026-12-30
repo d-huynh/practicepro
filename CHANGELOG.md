@@ -8,12 +8,14 @@ The newest changes are on top.
 
 - For editors: **Fill from PDF** in the text editor (the magic wand) fills an empty text with the sections, lyrics and voices found in the score. Each line gets the number of the bar it starts in. A preview shows the result before anything changes, and **Undo** takes it back.
 - For editors: if you already have the lyrics, **Fill from PDF** keeps your words and only adds the bar numbers and missing section names. Lines it isn't sure about are marked, so you can type the bar yourself. Scans hold no words to read, so there only the sections can be filled in.
+- For editors: tap the number of a point to open its menu. **Beat** sets the beat the point stands on, down to quarters and thirds of a beat. The app marks its best guess, so often one tap confirms it. If the bars have times, a point with a beat gets its time from them, shown with **~**, so you don't have to record it.
 - Tapping a line that has only a bar number, such as **[#17]**, now plays from that bar. The text editor shows the estimated time of these lines.
 
 **Changed**
 
 - **Pages side by side**, zoomed in: your staff stays at the same height on the screen from system to system, as in **Continuous view**. Drag the music or zoom with two fingers to put your staff where you like it; the song remembers it. Tap the percentage to go back.
 - For editors: the names offered for a new section continue the ones you used. After **Verse I** comes **Verse II**, after **Chorus 1** comes **Chorus 2**, and after **Verse 1A** you can pick **Verse 1B** or **Verse 2A**. This also works for names of your own, such as **Solo 1**.
+- For editors: a point in the middle of a bar no longer shifts the estimated times of the bars around it, unless you set its beat.
 - Cropped pages need less memory: only the part that shows is drawn.
 
 ## December 29, 2026

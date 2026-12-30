@@ -78,8 +78,10 @@ function stepSel(dir: number) {
 // Selects a point in the Point tools: a timed one also moves the audio.
 function goPoint(k: number) {
   const q = points()[k], x = noAudio() ? null : ptTiming(q);
-  selPoint = k; renderDots(); updatePointsHint();
-  if (x) { lastUserScroll = 0; compUserScroll = 0; seekTo(x.t + 5); }
+  selPoint = k; if (ptMenu) ptMenu = { id: q.id, beats: ptMenu.beats };   // an open menu goes along, so beats can be set point after point
+  renderDots(); updatePointsHint();
+  const t = x ? x.t : noAudio() ? null : pointEst(q);
+  if (t != null) { lastUserScroll = 0; compUserScroll = 0; seekTo(t + 5); }
   bringPoint(q);
 }
 // follow() leaves a paused view alone while editing, so a point picked with the buttons is brought into view here.
@@ -312,7 +314,7 @@ function setZoom(z: number, fx?: number | null | undefined, fy?: number | null |
   else { size(); main.scrollLeft = cx * r - mx + px; main.scrollTop = cy * r - my + py; noteLine(main); }
   lastUserScroll = Date.now(); dropView(main); regrip.add(main); zoomedByHand(main); updateZoomLbl(); wakeZoom();
   if (piece) { if (!isLine(scoreEl) && !isRow(scoreEl)) piece.zoom = zoom; else { const v = piece.vstate ||= {}, k = isRow(scoreEl) ? rowKey(rowOf(scoreEl)) + orient() : vsKey(); v[k] = { x: 0, y: 0, ...v[k], z: zoom }; } saveVState(); }
-  clearTimeout(zoomT); zoomT = setTimeout(() => { if (isLine(scoreEl)) drawLineSoon(scoreEl); else if (pdfDoc) drawPdfPages(++renderToken); }, 350);
+  clearTimeout(zoomT); zoomT = setTimeout(() => { if (ptMenu) renderPtMenu(); if (isLine(scoreEl)) drawLineSoon(scoreEl); else if (pdfDoc) drawPdfPages(++renderToken); }, 350);
 }
 function updateZoomLbl() {
   const pill = $('#zoomPill'); pill.hidden = !piece?.score;
