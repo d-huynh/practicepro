@@ -140,4 +140,6 @@ test('a number stands where its bar begins: after a pickup, inside a word, in a 
 test('in practice the margin shows the bars of a line, and the words stay whole', async ({ page }) => {
   await open(page, { text: '[#1] Morning bre[#2]aks above [#3] us\n[#5] and [#7] on' }); await page.locator('#editBtn').click();
   await expect(page.locator('#score .barm')).toHaveText(['1–3', '5 7']); await expect(page.locator('#score .seg').first()).toHaveText('Morning breaks above us');
+  await page.setViewportSize({ width: 390, height: 800 }); await inApp(page, `(piece.score.text = piece.score.text.replace("[#5] and [#7]", "[#107] and [#108]"), model = lyricModel(piece.score), renderLyrics(), 0)`);
+  await expect(page.locator("#score .barm").nth(1)).toHaveText("107–108"); expect(await page.locator("#score .barm").evaluateAll(l => Math.min(...l.map(x => x.getBoundingClientRect().left)))).toBeGreaterThanOrEqual(0);
 });
