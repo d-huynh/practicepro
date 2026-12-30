@@ -1,6 +1,6 @@
 // Settings and their defaults (settings.js): only changes are stored, and they can be reset.
 import { readFileSync, readdirSync } from 'node:fs';
-import { test, expect, start, inApp, openSong, song } from './helpers.mjs';
+import { test, expect, start, inApp, openSong, openExample, song } from './helpers.mjs';
 
 // What is stored, by name without the prefix (the preview version has one of its own).
 const kept = page => page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => /^p[pn]\./.test(k)).map(([k, v]) => [k.slice(3), v])));
@@ -148,4 +148,32 @@ test('Look › Adjust the highlight sets how strong and how soft the marks on th
   expect(alpha((await look('.staffhl')).bg)).toBeCloseTo(0.225, 2);
   await reset.click(); expect(await look('.staffhl')).toEqual(was); expect(await look('.lyhl')).toEqual(words);
   expect(await page.evaluate(() => PPS.changed())).toEqual([]);
+});
+test('a finger that scrolls the settings leaves the sliders alone, sideways moves them', async ({ page, browserName }, info) => {
+  test.skip(browserName !== 'chromium', 'touches come from Chrome’s own touch input');
+  await start(page); await inApp(page, '(ls.set("advancedUI", true), settingsSheet(), 0)');
+  const el = page.locator('#opt-scrollMsY'), panel = page.locator('#sheetPanel'); await el.evaluate(e => e.scrollIntoView({ block: 'center' }));
+  const cdp = await page.context().newCDPSession(page), val = () => el.inputValue(), top = () => panel.evaluate(e => e.scrollTop);
+  const swipe = async (at, dx, dy) => {
+    const b = await el.boundingBox(), x = b.x + b.width * at, y = b.y + b.height / 2, to = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    await to('touchStart', [{ x, y }]); for (let i = 1; i <= 8; i++) { await to('touchMove', [{ x: x + dx * i / 8, y: y + dy * i / 8 }]); await page.waitForTimeout(16); } await to('touchEnd', []);
+  };
+  const was = await val(), t = await top();
+  await swipe(.9, 0, 0); expect(await val()).toBe(was);
+  await swipe(.9, 4, -120); await expect.poll(top).toBeGreaterThan(t + 40); expect(await val()).toBe(was);
+  await el.evaluate(e => e.scrollIntoView({ block: 'center' })); await page.waitForTimeout(300);
+  // From anywhere on the slider: it moves on from its value, it doesn't jump to the finger.
+  await swipe(.9, -60, 3); const less = +await val(); expect(less).toBeLessThan(+was); expect(less).toBeGreaterThan(+was - 400);
+  // The mouse sets it where it clicks, and the arrow keys go on from there.
+  const b = await el.boundingBox(); await page.mouse.click(b.x + b.width * .9, b.y + b.height / 2); const more = +await val(); expect(more).toBeGreaterThan(850);
+  await page.keyboard.press('ArrowLeft'); expect(+await val()).toBe(more - 20);
+});
+test('advanced settings stand in a frame, in Settings and in Display options', async ({ page }) => {
+  await start(page); await openExample(page); await inApp(page, '(ls.set("advancedUI", true), 0)');
+  for (const [open, ids] of [['settingsSheet()', ['#pageStop', '#opt-barScroll', '#opt-scrollMsX', '.fadeset >> nth=0', '#expRep', '#offRange', '.shapepick']], ['sourceSheet(true)', ['#pageStop', '#expRep', '#debugInfo', '.shapepick']]]) {
+    await inApp(page, `(${open}, 0)`); await expect(page.locator('#pageStop')).toBeVisible();
+    for (const id of ids) await expect(page.locator('#sheet .advset').filter({ has: page.locator(id) }).first()).toBeVisible();
+    await expect(page.locator('#sheet .advset .modepick, #sheet .advset #staffFollow')).toHaveCount(0);
+  }
+  await inApp(page, '(ls.set("advancedUI", false), sourceSheet(true), 0)'); await expect(page.locator('#staffFollow')).toBeVisible(); await expect(page.locator('#sheet .advset')).toHaveCount(0);
 });
