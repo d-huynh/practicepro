@@ -51,14 +51,25 @@ function dropTag() {
   L[row] = { ...L[row], raw: raw.slice(0, i) + raw.slice(i + len), marks: L[row].marks.map((m: any) => m.pos > i ? { ...m, pos: Math.max(i, m.pos - len) } : m) };
   rewrite(L, row, g.at);
 }
-// Shows bar k in the PDF beside the text and lights it up for a moment.
-function showBar(k: number) {
-  const sc = viewsOf(piece).sv!.score, b = (barsPlay() && barsPlayed(true)?.bars || barLine(sc))[k], pt = b && barSpotPt(sc, b), pg = b && pageAt(compEl, b.n, pt); if (!pg) return;
+// Shows bar k in the PDF beside the text and lights it up for a moment. still: a bar that is in view already doesn't move.
+function showBar(k: number, still = false) {
+  const sc = viewsOf(piece).sv!.score, b = (barsPlay() && barsPlayed(true)?.bars || barLine(sc))[k], pt = b && barSpotPt(sc, b), pg = b && pageAt(compEl, b.n, pt); if (!pg?.offsetHeight) return false;
   compEl.querySelectorAll('.barflash').forEach((e: Element) => e.remove());
   const el = h('div', { class: 'barflash', 'aria-hidden': 'true', style: barBox(sc, b, pg, 0.006) }); pg.append(el); setTimeout(() => el.remove(), 1800);
   compUserScroll = Date.now(); const box = compMain.getBoundingClientRect(), r = el.getBoundingClientRect();
+  if (still && r.top >= box.top && r.bottom <= box.bottom && r.left >= box.left && r.right <= box.right) return true;
   glide(compMain, compMain.scrollTop + r.top - box.top - box.height * 0.35, compMain.scrollLeft + r.left + r.width / 2 - box.left - box.width / 2);
+  return true;
 }
+// The PDF goes to the bar as the cursor comes into its tag (Dan 2026-12-30); the button in the main toolbar turns it off.
+let tagShown = '';
+const pdfBars = () => splitOn() && compPages() && hasBars(viewsOf(piece).sv?.score);
+function followTag(at: string, k: number) {
+  if (at === tagShown) return;
+  if (at && k >= 0 && ls.get('tagScroll') && !showBar(k, true)) return;   // the page isn't there yet: when it is drawn
+  tagShown = at;
+}
+$('#txFollowBtn').onclick = () => { ls.set('tagScroll', !ls.get('tagScroll')); tagShown = ''; tagBarSoon(); };
 function timeTagBar(k: number, n: number) {
   const t = nowMs(); barRun = null; if (!recordBar(k)) return;
   refreshGutter(); renderComp(); tagBarSoon(); toast(tx('Bar {n}', { n }) + ' · ' + fmt(t, true) + '. ' + tx('Undo takes it back.'));
@@ -188,12 +199,14 @@ $('#txAddBtn').onclick = () => {
 
 /* ---------- Drawing the row ---------- */
 function syncTagRow() {
-  if (!piece || $('#txCtx').hidden) return;
+  const fb = $('#txFollowBtn'); fb.hidden = !piece || $('#txCtx').hidden || !pdfBars(); fb.setAttribute('aria-pressed', String(!!ls.get('tagScroll')));
+  if (!piece || $('#txCtx').hidden) { tagShown = ''; return; }
   const raw = !!rawTa?.isConnected, on = caretInText(), g = on ? caretTag(true) : null, id = g?.closed ? tagIdAt(g.inner, true, g.line, g.at) : null, kind = inTagRow(id, !!g?.closed) ? id! : on ? 'words' : '';
   const row = raw || !on ? -1 : caretRow(), text = row >= 0 ? edText(edLines()[row] as HTMLElement).trim() : '', words = kind === 'words' && (raw || (!!text && !lineKind(text)));
   $('#txAddBtn').disabled = !on;
   for (const s of ['#txSplitBtn', '#txJoinBtn']) { $(s).hidden = kind !== 'words'; $(s).disabled = !words; }
   const x = kind === 'bar' ? tagBarInfo(g!.inner, g!.line) : null, span = kind === 'section' && !lyrDirty ? sectSpan(row) : null, pdf = !!x && x.k >= 0 && splitOn() && compPages();
+  followTag(pdf ? [row, g!.at, x!.k].join() : '', x?.k ?? -1);
   const key = JSON.stringify([kind, x, pdf, span, kind === 'section' && text, tagHelp, barsPlay()]); if (key === tagRowKey && $('#txTag').isConnected) return; tagRowKey = key;
   const box = $('#txTag'); box.hidden = kind === 'words'; box.textContent = '';
   const ico = (n: string) => { const s = document.createElement('span'); s.style.display = 'contents'; s.innerHTML = `<svg class="ti" aria-hidden="true"><use href="#i-${n}"/></svg>`; return s; };

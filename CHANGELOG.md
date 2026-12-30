@@ -13,6 +13,7 @@ The newest changes are on top.
 - For editors: **Ctrl+Enter** (**Cmd+Enter** on a Mac) splits a line of the text in two, and the new line keeps the voice.
 - For editors: the text editor has a toolbar like the one over the PDF. The buttons that floated over the text are in it now, with **Undo** and **Redo**. The text size is under **Aa**.
 - For editors: a second row below it has the tools for the place where the cursor is. In the words: **Split** and **Join**. In a bar number such as **[#17]**: the time of that bar (**~** means estimated), its meter and tempo, one bar earlier or later, play from there, show it in the PDF, and give it the time playing now.
+- For editors: with the text and the PDF side by side, the PDF scrolls to the bar when you put the cursor in its number, such as **[#17]**. A button in the text toolbar turns this off.
 - For editors: **+** in that row adds a tag at the cursor: voice, bar, section, note, dynamic or key. **Bar** suggests the number after the last one.
 - For editors: right-click the name of a section in the text for its menu, or put the cursor on it and tap its button in the second row. Play or loop the section, change its name and short name, reuse the times of another section, limit it to some tracks, or remove it.
 - For editors: **Join** (**Ctrl+J**, **Cmd+J** on a Mac) adds the next line of the same voice to the line you are in, even when lines of other voices stand in between.

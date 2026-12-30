@@ -1771,6 +1771,8 @@ export const S = {
   'What you can do with this section': { de: 'Was du mit diesem Abschnitt tun kannst', uk: 'Що можна зробити з цим розділом' },
   'Who sings from here on?': { de: 'Wer singt ab hier?', uk: 'Хто співає звідси?' },
   '“{name}” removed.': { de: '„{name}“ entfernt.', uk: '«{name}» видалено.' },
+  'Follow the cursor in the PDF': { de: 'Dem Cursor im PDF folgen', uk: 'Стежити за курсором у PDF' },
+  'Scroll the PDF to the bar when the cursor is in a bar number': { de: 'Das PDF zum Takt scrollen, wenn der Cursor in einer Taktnummer steht', uk: 'Прокручувати PDF до такту, коли курсор стоїть у номері такту' },
   'Text tools': { de: 'Textwerkzeuge', uk: 'Інструменти тексту' },
   'Join': { de: 'Verbinden', uk: 'З’єднати' },
   'Split the line at the cursor; the new line keeps the voice (Ctrl+Enter)': { de: 'Die Zeile am Cursor teilen; die neue Zeile behält die Stimme (Strg+Enter)', uk: 'Розділити рядок біля курсора; новий рядок зберігає партію (Ctrl+Enter)' },

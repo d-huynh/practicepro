@@ -23,7 +23,7 @@
       'nav.tabs': true, 'nav.map': false, 'nav.marks': true, 'nav.skip': false, 'nav.hold': true, 'nav.align': true, 'nav.lines': false, learnMap: false, 'learnPos.p': null, 'learnPos.l': null },
     edit: { offset: 150, ptShift: true, ptLit: true, ptPreview: true, ptPrevAll: false, stHandles: false, barTimes: false, 'stShow.clef': true, 'stShow.lyr': true, 'stShow.bars': true, 'stShow.staff': true, 'stShow.lybox': true, 'stShow.odd': true, 'stShow.pts': true,
       // Recording bars: the score follows the music; ms the music starts earlier after a stop and at an estimated time (Dan 2026-12-28: no control for it yet).
-      recFollow: true, recLead: 2000, lyrFill: false, lySnap: true },
+      recFollow: true, tagScroll: true, recLead: 2000, lyrFill: false, lySnap: true },
     other: { advancedUI: false, debugInfo: false, showUpdated: false, plCheck: 'auto' }
   };
   var UPDATES = [
