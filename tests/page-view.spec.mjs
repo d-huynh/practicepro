@@ -88,7 +88,7 @@ const sung = Array.from({ length: 2 * N }, (_, i) => ({ id: 'q' + i, page: i >> 
 const withSystems = { score: { kind: 'pdf', id: 'five', type: 'application/pdf', name: 'f.pdf', points: sung, systems }, anchors: sung.map((q, i) => ({ t: i * 1000, page: q.page, pt: q.pt, pid: q.id })) };
 // Where the bottom line of the bass staff of system i is in the view, in px.
 const foot = (page, i, root = 'scoreEl', box = 'main') => inApp(page, `(r => r.top + staffLines((${root} === scoreEl ? piece.score : piece.alt.score).systems[${i >> 1}][${i % 2}].staves[1], .5)[1] * r.height - ${box}.getBoundingClientRect().top)(${root}.querySelectorAll('.page')[${i >> 1}].getBoundingClientRect())`);
-const at = async (page, i, y) => { await go(page, i); await expect.poll(async () => Math.abs(await foot(page, i) - y), { timeout: 8000 }).toBeLessThan(3); };
+const at = async (page, i, y) => { await go(page, i); await expect.poll(async () => Math.abs(await foot(page, i) - y), { timeout: 8000 }).toBeLessThan(3); await expect.poll(() => inApp(page, '!rests.get(main)?.anim')).toBe(true); expect(Math.abs(await foot(page, i) - y)).toBeLessThan(3); };   // and at rest there, sideways too
 test('side by side and zoomed in, the singer’s staff keeps the height where they put it', { tag: '@key' }, async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 800 }); await page.addInitScript(() => { try { for (const p of ['pp.', 'pn.']) localStorage.setItem(p + 'myPart', '"B"'); } catch {} });
   await open(page, 'pages', withSystems); expect(await inApp(page, 'practicePart()')).toBe('B');
@@ -102,7 +102,8 @@ test('side by side and zoomed in, the singer’s staff keeps the height where th
   await expect.poll(() => inApp(page, 'rowAnchor(main) * main.clientHeight')).toBeCloseTo(put, 0);
   for (const i of [3, 4]) await at(page, i, put);
   await inApp(page, '(setZoom(2.5), 0)'); expect(Math.abs(await foot(page, 4) - put)).toBeLessThan(3); await at(page, 5, put);
-  await page.waitForTimeout(900); await page.evaluate(() => PP.openPiece('five-song')); await expect(page.locator('#score .pclip')).toHaveCount(N); await page.waitForTimeout(700); expect(await inApp(page, 'zoom')).toBe(2.5);
+  await page.waitForTimeout(900); await page.evaluate(() => PP.openPiece('five-song')); await expect(page.locator('#score .pclip')).toHaveCount(N); await page.waitForTimeout(700);
+  await expect.poll(() => inApp(page, '!vsRestoring')).toBe(true); expect(await inApp(page, 'zoom')).toBe(2.5);   // where it was left
   for (const i of [8, 1]) await at(page, i, put);
   // Its percent button: whole pages, and no height of its own.
   await page.locator('#zoomLbl').evaluate(e => e.click()); expect(await inApp(page, `[zoom, piece.vstate[rowState(main)].at, main.scrollHeight - main.clientHeight < 3]`)).toEqual([1, null, true]);
@@ -112,7 +113,10 @@ test('side by side in the second view, the staff keeps its height there', async 
   await page.evaluate(async () => { const p = await PP.idb.get('pieces', 'five-song'); p.alt = { score: p.score, anchors: p.anchors }; p.score = { kind: 'lyrics', text: 'One\nTwo' }; p.anchors = []; p.vstate = { compRow: { z: 2 } }; await PP.idb.put('pieces', p); await PP.openPiece('five-song'); });
   await expect(page.locator('#comp .pclip')).toHaveCount(N); await page.waitForTimeout(500);
   const foot = i => inApp(page, `(r => r.top + staffLines(singerStaves([piece.alt.score.systems[${i >> 1}][${i % 2}].staves])[0], .5)[1] * r.height - compMain.getBoundingClientRect().top)(compEl.querySelectorAll('.page')[${i >> 1}].getBoundingClientRect())`);
-  const goTo = async i => { await inApp(page, `(compUserScroll = 0, seekTo(${i * 1000 + 5}), 0)`); await page.waitForTimeout(1600); };
-  await goTo(0); await expect.poll(() => inApp(page, '!rests.get(compMain)?.anim')).toBe(true); const y = await foot(0);
-  for (const i of [1, 6]) { await goTo(i); await expect.poll(async () => Math.abs(await foot(i) - y), { timeout: 8000 }).toBeLessThan(3); }
+  // One height for all of them, a part of the view's (which changes once more while the song opens).
+  const off = async i => { const y = await inApp(page, 'rowAnchor(compMain) * compMain.clientHeight'); expect(y).toBeGreaterThan(100); return Math.abs(await foot(i) - y); };
+  for (const i of [0, 1, 6]) {
+    await inApp(page, `(compUserScroll = 0, seekTo(${i * 1000 + 5}), 0)`); await expect.poll(() => off(i), { timeout: 10000 }).toBeLessThan(3);
+    await expect.poll(() => inApp(page, '!rests.get(compMain)?.anim')).toBe(true); expect(await off(i)).toBeLessThan(3);
+  }
 });

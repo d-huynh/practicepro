@@ -191,10 +191,10 @@ test.describe('at home, with the audio', () => {
     // From just before the last point of the first system on; the way the view then really went, in percent of its width.
     const go = async (zoom, word) => {
       await inApp(page, `(audio.pause(), setZoom(${zoom}), 0)`); await page.waitForTimeout(500); await drawn();
-      const t = await inApp(page, `(() => { const a = piece.anchors.filter(a => a.pt), i = a.findIndex((x, i) => i && x.pt[0] < a[i - 1].pt[0] - 0.2); lastUserScroll = 0; window.far = 0; (function f() { window.far = Math.max(window.far, main.scrollLeft); requestAnimationFrame(f); })(); seekPlay(a[i].t - 2500); return a[i].t; })()`);
+      const t = await inApp(page, `(() => { const a = piece.anchors.filter(a => a.pt), i = a.findIndex((x, i) => i && x.pt[0] < a[i - 1].pt[0] - 0.2); lastUserScroll = 0; window.far = window.near = 0; (function f() { const x = main.scrollLeft; if (x > window.far + 1) window.far = window.near = x; else window.near = Math.min(window.near, x); requestAnimationFrame(f); })(); seekPlay(a[i].t - 2500); return a[i].t; })()`);
       await expect.poll(() => now(page), { timeout: 15000 }).toBeGreaterThan(t + 900);
       await expect(box).toContainText(word); const text = await box.textContent(), [, n] = text.match(/Back to the left: ([\d.]+)%/);
-      expect(+n).toBeCloseTo(await inApp(page, `(window.far - main.scrollLeft) / main.clientWidth * 100`), -1);
+      await expect.poll(async () => Math.abs(+n - await inApp(page, `(window.far - window.near) / main.clientWidth * 100`))).toBeLessThan(5);   // near: before the view goes on along the new system
       return text;
     };
     await expect(box).toHaveCount(0);
