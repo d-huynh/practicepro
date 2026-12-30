@@ -173,8 +173,11 @@ let rowT: number | undefined;
 const rowSeen = new ResizeObserver(() => { clearTimeout(rowT); rowT = window.setTimeout(() => {
   for (const box of [main, compMain] as HTMLElement[]) {
     const root = rootOf(box); if (!isRow(root) || box.hidden) continue;
-    let changed = false; keepRowSpot(box, () => { changed = sizeRow(root); });
-    if (changed) { dropView(box); if (root === scoreEl) { if (pdfDoc) drawPdfPages(++renderToken); } else if (compPdf) drawCompPdf(++compToken); }
+    // A page on its way in (just turned, with Edit opened a moment before) still comes.
+    const v = rests.get(box), to = v?.anim && root.classList.contains('one') ? [...root.querySelectorAll<HTMLElement>('.page[data-p]')].find(p => Math.abs(rowLeft(box, v.left, p) - v.left) < 2) : null;
+    const at = rowSpot(box); if (!sizeRow(root)) continue;   // the same size as before: the view is left alone
+    dropView(box); if (to) showRowPage(box, to); else putRowSpot(box, at);
+    if (root === scoreEl) { if (pdfDoc) drawPdfPages(++renderToken); } else if (compPdf) drawCompPdf(++compToken);
   }
 }, 30); });
 for (const el of [main, compMain, scoreEl, compEl] as HTMLElement[]) rowSeen.observe(el);
@@ -203,6 +206,7 @@ for (const box of [main, compMain] as HTMLElement[]) {
   });
   // The mouse, the scroll bar, a zoom: once it is still, the nearest page. A short pull is enough to turn.
   let t = 0, from = 0;
+  box.addEventListener('pointerdown', () => { if (rootOf(box).classList.contains('one')) from = rowLeft(box, box.scrollLeft); });   // the page a pull begins on, also right after a turn
   box.addEventListener('scroll', () => {
     if (!rootOf(box).classList.contains('one')) return;
     clearTimeout(t); t = window.setTimeout(function rest() {

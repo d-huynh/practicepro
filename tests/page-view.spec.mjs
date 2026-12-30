@@ -24,7 +24,7 @@ async function open(page, view, more = {}) {
 // The pages of which something shows, and whether the first of them shows whole.
 const shows = page => inApp(page, `(m => { const l = [...scoreEl.querySelectorAll('.pclip')].map((c, i) => [i, c.getBoundingClientRect()]).filter(([, r]) => r.right > m.left + 2 && r.left < m.right - 2 && r.bottom > m.top + 2 && r.top < m.bottom - 2);
   return l.map(([i, r]) => i + (r.left >= m.left - 2 && r.right <= m.right + 2 && r.top >= m.top - 2 && r.bottom <= m.bottom + 2 ? '' : ' part')); })(main.getBoundingClientRect())`);
-const seen = async (page, want) => { await expect.poll(() => shows(page), { timeout: 10000 }).toEqual(want); await expect.poll(() => inApp(page, `rowOf(scoreEl) !== 'page' || Math.abs(rowLeft(main, main.scrollLeft) - main.scrollLeft) < 2`)).toBe(true); };   // and at rest
+const seen = async (page, want) => { await expect.poll(() => shows(page), { timeout: 10000 }).toEqual(want); await expect.poll(() => inApp(page, `rowOf(scoreEl) !== 'page' || Math.abs(rowLeft(main, main.scrollLeft) - main.scrollLeft) < 2`)).toBe(true); expect(await shows(page)).toEqual(want); };   // and at rest there
 const go = (page, i) => inApp(page, `(letFollow(), lastUserScroll = 0, seekTo(${i * 1000 + 5}), curIdx = ${i}, highlight(true), 0)`);
 
 test('one page at a time: the whole page, and the next one with the wheel, a pull and the music', { tag: '@key' }, async ({ page }) => {
@@ -34,7 +34,7 @@ test('one page at a time: the whole page, and the next one with the wheel, a pul
   await page.mouse.move(x, y); await wheel(page, 100); await seen(page, ['1']);
   await page.waitForTimeout(500); await wheel(page, -100); await seen(page, ['0']);
   await page.mouse.down(); await page.mouse.move(x - 40, y, { steps: 3 }); await page.mouse.move(x - b.width * 0.25, y, { steps: 5 }); await page.mouse.up(); await seen(page, ['1']);
-  await page.mouse.down(); await page.mouse.move(x - b.width * 0.05, y, { steps: 5 }); await page.mouse.up(); await seen(page, ['1']);   // too short: it stays
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x - b.width * 0.05, y, { steps: 5 }); await page.mouse.up(); await seen(page, ['1']);   // too short: it stays
   await go(page, 6); await seen(page, ['3']); await go(page, 7); await seen(page, ['3']); await go(page, 0); await seen(page, ['0']);
 });
 test('one page at a time, zoomed in: the view stays on the page', async ({ page }) => {
