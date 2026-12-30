@@ -165,11 +165,13 @@ function splitLine() {
   const raw = (r: Element) => ((r.querySelector(':scope > .gtag') as HTMLElement)?.dataset.prefix || '') + edText(r as HTMLElement) + (r.querySelector(':scope > .bk.jn') ? '|' : '');
   const words = el.classList.contains('line') && sp.off > 0 && !goesOn, tag = words ? voiceTagOf(rows.slice(0, at + 1).map(raw)) : '';
   document.execCommand('insertParagraph');
-  const nl = caretSpot()?.el as HTMLElement; if (!tag || !nl || nl === el || nl.parentNode !== scoreEl) return;
-  nl.querySelectorAll(':scope > .gtag').forEach(g => g.remove());
-  const v = voiceOf(tag.trim().slice(1, -1))!, ps = partsOf(tag.trim().slice(1, -1)) || '';
-  { const w = document.createTreeWalker(nl, NodeFilter.SHOW_TEXT); for (let n = w.nextNode() as Text; n; n = w.nextNode() as Text) { n.data = n.data.replace(/^[\s\u00a0]+/, ''); if (n.data) break; } }
-  nl.prepend(h('span', { class: 'gtag', contenteditable: 'false', 'data-prefix': tag }, partChip(ps, v.label || '')));
+  const nl = caretSpot()?.el as HTMLElement; if (!nl || nl === el || nl.parentNode !== scoreEl) return;
+  if (tag) {
+    nl.querySelectorAll(':scope > .gtag').forEach(g => g.remove());
+    const v = voiceOf(tag.trim().slice(1, -1))!, ps = partsOf(tag.trim().slice(1, -1)) || '';
+    { const w = document.createTreeWalker(nl, NodeFilter.SHOW_TEXT); for (let n = w.nextNode() as Text; n; n = w.nextNode() as Text) { n.data = n.data.replace(/^[\s\u00a0]+/, ''); if (n.data) break; } }
+    nl.prepend(h('span', { class: 'gtag', contenteditable: 'false', 'data-prefix': tag }, partChip(ps, v.label || '')));
+  }
   lyrDirty = true;
   if (!edText(nl).trim()) return;   // at the end of a line: read once words are typed
   const idx = edLines().indexOf(nl); if (commitLyricEdits()) { placeCaret(idx, 0); edCaretEl = caretSpot()?.el || null; }

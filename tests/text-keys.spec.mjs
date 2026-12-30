@@ -45,8 +45,11 @@ test('a song with a score keeps its points when the text is deleted', async ({ p
   await expect.poll(async () => !!(await views()).text).toBe(true); const was = await views();
   if (!await inApp(page, 'textEdit()')) await inApp(page, 'Promise.resolve(switchView()).then(() => 0)');
   await expect(page.locator('#score')).toHaveAttribute('contenteditable', 'true');
-  await page.locator('#score').focus(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.press('Delete');
-  await expect.poll(views).toEqual({ text: '', pts: was.pts });
+  // The PDF beside it still loads and may redraw the text, which takes the selection away.
+  await expect(async () => {
+    if ((await views()).text) { await page.locator('#score').focus(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.press('Delete'); }
+    expect(await views()).toEqual({ text: '', pts: was.pts });
+  }).toPass();
   await inApp(page, '(undo(), 0)'); await expect.poll(views).toEqual(was);
   expect(errors).toEqual([]);
 });
@@ -71,7 +74,7 @@ test('Ctrl+Enter in the raw text', async ({ page }) => {
 });
 
 for (const key of ['Enter', 'Shift+Enter', 'ControlOrMeta+Enter']) test(`${key} at a soft break: "|" ends the line before`, async ({ page }) => {
-  await edit(page, '[TB] One two\nlast', [[0, 9]]); await caret(page, 'One', 3); await page.keyboard.press(key);
+  await edit(page, '[TB] One two\nlast', [[0, 9]]); await caret(page, 'One', 3); await page.keyboard.press(key); await leave(page);
   await expect.poll(() => text(page)).toBe('[TB] One |\ntwo\nlast');
   const seg = page.locator('#score .line.cont .seg'); await expect(seg).toHaveText('two');
   expect(await seg.evaluate(s => getComputedStyle(s, '::before').content)).toBe('none');
