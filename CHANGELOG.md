@@ -19,6 +19,7 @@ The newest changes are on top.
 - For editors: **Join** (**Ctrl+J**, **Cmd+J** on a Mac) adds the next line of the same voice to the line you are in, even when lines of other voices stand in between.
 - For editors: **Ctrl+Z** and **Undo** now take back changes to the text too: typing word by word, new lines, splits and joins, in one order with the changes to times. **Ctrl+Y** brings them back.
 - For editors: when two voices sing the same line at the same moment, such as alto and tenor, **Merge A+T** beside it makes one line of them. **Merge all** does it for the whole song. Capitals and punctuation may differ, the bar numbers may not. If you recorded a time for each voice, both are kept. **Undo** splits the lines again.
+- **Adjust the highlight** in **Settings** and **Display options** has more for the bar being played: how thick its dashed border is, and a background, which is off (0%) until you turn it up.
 
 **Changed**
 
@@ -36,6 +37,7 @@ The newest changes are on top.
 **Fixed**
 
 - **Pages side by side**: the system being sung shows whole whenever it fits, up and down and sideways. Where you put your staff by hand is kept while the score follows the bars, and after a swipe that rolls on.
+- The preview of the highlights is no longer cut off by the title when you scroll the settings.
 - For editors: in the preview of the text editor, tapping a line that has only a bar number plays from that bar. It said that the line had no timing.
 - Scrolling the settings with a finger that lands on a slider no longer changes the slider. Move it sideways to change it.
 - With **One page at a time**, a page you turn right after opening Edit, or with a quick pull of the mouse, no longer jumps back.

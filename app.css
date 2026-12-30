@@ -583,7 +583,7 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 /* --pg-hl: each scheme's bright light-mode highlight, kept in dark mode (the darker dark-mode --hl looks muddy on white). */
 /* --bc, --bm: the band's color and how much of it, shared by the staff and the words so that both look the same (Dan 2026-12-25). */
 /* --hlStaff, --hlWords, --hlBar, --hlPos: how strong each mark is, 1 = as designed. --hlStaffEdge, --hlWordsEdge: how far its colour
-   fades out at the top and bottom. Set by theme.js from Settings > Advanced > Score highlights. */
+   fades out at the top and bottom. --hlBarLine, --hlBarFill: border and background of the bar being played (Dan 2026-12-30). Set by theme.js from Settings > Advanced > Score highlights. */
 .page, .hlsample { --pa: var(--pt-ink, var(--accent)); --ph: var(--pg-hl, var(--hl)); --bc: var(--ph); --bm: 45%; }
 :root[data-hlstyle="tint"] :is(.page, .hlsample) { --bc: var(--pa); --bm: 14%; }
 :root[data-hlstyle="tint"] .practicing .dot::after { background: var(--ph); box-shadow: 0 0 0 2px var(--pa); }
@@ -614,7 +614,7 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 /* Current position: a dashed accent ring with a pale multiplied fill (like the point preview), so the notes under it
    stay black. The next point's dot uses the accent. */
 /* The bar being played (experimental, 25a-follow-bars.ts): only a dashed border, no fill. Wide and dark enough to stand out from a system's own thin border, which it can lie on (Dan 2026-12-30). */
-.barhl { position: absolute; box-sizing: border-box; pointer-events: none; z-index: 1; border-radius: 5px; border: 3px dashed color-mix(in srgb, var(--pa) calc(85% * var(--hlBar, 1)), transparent); mix-blend-mode: multiply; }
+.barhl { position: absolute; box-sizing: border-box; pointer-events: none; z-index: 1; border-radius: 5px; border: var(--hlBarLine, 3px) dashed color-mix(in srgb, var(--pa) calc(85% * var(--hlBar, 1)), transparent); background: color-mix(in srgb, var(--pa) var(--hlBarFill, 0%), transparent); mix-blend-mode: multiply; }
 .marker { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; box-sizing: border-box; border: 2px dashed color-mix(in srgb, var(--pa) calc(100% * var(--hlPos, 1)), transparent); background: color-mix(in srgb, var(--ph) calc(55% * var(--hlPos, 1)), transparent); mix-blend-mode: multiply; pointer-events: none; z-index: 2; }
 .marker.oth { opacity: .5; border-style: dotted; }
 @media (prefers-reduced-motion: no-preference) { .marker { transition: left .25s, top .25s; } .marker.pulse { animation: pulse 1.6s ease-in-out infinite; } }
@@ -859,7 +859,8 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .set-group a.btn { color: inherit; text-decoration: none; display: inline-flex; align-items: center; }
 .set-group .sideways { gap: 14px; }
 /* Advanced > Score highlights: a staff with words, marked like the score. Stays in view while the sliders are moved. */
-.hlsample { position: sticky; top: 0; z-index: 2; height: 104px; background: #fff; color: #111; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; isolation: isolate; }
+/* It sticks right below the title row, which is sticky too (.sheet-head: 60px from the top of the sheet; this counts from inside the padding of 16px). */
+.hlsample { position: sticky; top: 44px; z-index: 2; height: 104px; background: #fff; color: #111; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; isolation: isolate; }
 .hlsample .staffhl { top: 12px; height: 52px; }
 .hlsample .lyhl { --tx: 34%; top: 68px; height: 26px; }
 .hlsample .barhl { left: 32%; width: 34%; top: 16px; height: 44px; }

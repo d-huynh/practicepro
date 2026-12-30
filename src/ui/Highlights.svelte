@@ -15,8 +15,8 @@
   const pct = (n: number) => (n / 100).toLocaleString(PPI.locale, { style: 'percent' });
   const same = $derived(now(() => KEYS.every(k => !PPS.changed().includes(k))));
 </script>
-{#snippet slide(k: string, label: string, max: number, step: number)}
-  <div><label for={'opt-' + k} class="small">{label}</label><Range id={'opt-' + k} min={0} {max} {step} value={get(k)} text={pct(get(k))} oninput={v => set(k, v)} /></div>
+{#snippet slide(k: string, label: string, max: number, step: number, text = pct(get(k)), min = 0)}
+  <div><label for={'opt-' + k} class="small">{label}</label><Range id={'opt-' + k} {min} {max} {step} value={get(k)} {text} oninput={v => set(k, v)} /></div>
 {/snippet}
 <div class="hlgroup"><span class="lbl2">{tx('Score highlight')}</span>
 <div class="hlsample" aria-hidden="true">
@@ -31,9 +31,13 @@
 <div class="field"><span class="lbl2 ic"><Icon k="opacity" />{tx('Opacity')}</span>
   {@render slide('hlStaff', tx('My staff'), 200, 5)}
   {@render slide('hlWords', tx('Words on the score'), 200, 5)}
-  {@render slide('hlBar', tx('Bar being played'), 200, 5)}
   {@render slide('hlPos', tx('Current point'), 200, 5)}
   <span class="muted small">{tx('100% is the normal look, 0% is invisible.')}</span></div>
+<div class="field"><span class="lbl2 ic"><Icon k="barLit" />{tx('Bar being played')}</span>
+  {@render slide('hlBar', tx('Border opacity'), 200, 5)}
+  {@render slide('hlBarLine', tx('Border thickness'), 8, .5, tx('{n} px', { n: get('hlBarLine').toLocaleString(PPI.locale) }), .5)}
+  {@render slide('hlBarFill', tx('Background opacity'), 60, 1)}
+  <span class="muted small">{tx('A background of 0% leaves only the border.')}</span></div>
 <div class="field"><span class="lbl2 ic"><Icon k="edges" />{tx('Soft edges')}</span>
   {@render slide('hlStaffEdge', tx('My staff'), 50, 2)}
   {@render slide('hlWordsEdge', tx('Words on the score'), 50, 2)}
