@@ -764,6 +764,7 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .fillrow { display: grid; grid-template-columns: 4.2rem 1fr; gap: 10px; align-items: center; min-height: 30px; } .fillrow:has(input) { min-height: 42px; }
 .fillrow.gap { min-height: 10px; } .fillrow.label > span { font-weight: 700; color: var(--muted); } .fillrow.label.add > span:last-child::after { content: attr(data-new); margin-left: 8px; font-size: .75rem; color: var(--accent); font-weight: 700; }
 .fillrow .num { font-variant-numeric: tabular-nums; color: var(--muted); text-align: right; font-size: .9rem; }
+.fillrow .bn { font-size: .72rem; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 .3em; margin: 0 .25em 0 0; font-variant-numeric: tabular-nums; }
 .fillrow input { width: 100%; min-height: 36px; padding: 2px 8px; text-align: right; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
 .fillrow.check input { border: 2px solid var(--accent); } .fillrow.none input { border: 2px dashed var(--accent); }
 .rawfab[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }

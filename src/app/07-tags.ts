@@ -196,10 +196,11 @@ function fillText(sp: HTMLSpanElement, body: string, ed: boolean, li: number, ch
 function marginBars(div: HTMLDivElement) {
   if (!div) return div;
   const bars = [...div.querySelectorAll<HTMLElement>('.mk-bar')]; if (!bars.length) return div;
-  const nums = bars.map(b => b.textContent);
+  const nums = bars.map(b => b.textContent!), runs: string[][] = [];
+  for (const n of nums) { const l = runs.at(-1); if (l && /^\d+$/.test(n) && +n === +l.at(-1)! + 1) l.push(n); else runs.push([n]); }   // "5 6 7" is "5–7"
   bars.forEach(b => b.remove());
   div.classList.add('hasbar');
-  div.prepend(h('span', { class: 'barm', title: nums.map(n => tx('Bar {n}', { n })).join(', ') }, nums.join(' ')));
+  div.prepend(h('span', { class: 'barm', title: nums.map(n => tx('Bar {n}', { n })).join(', ') }, runs.map(l => l.length > 1 ? l[0] + '–' + l.at(-1) : l[0]).join(' ')));
   return div;
 }
 // A line of marks only ("[m.17]", "[! Higher this time]"): one row of chips, or a note box.

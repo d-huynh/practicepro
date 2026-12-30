@@ -6,7 +6,7 @@ The newest changes are on top.
 
 **Added**
 
-- For editors: **Fill from PDF** in the text editor (the magic wand) fills an empty text with the sections, lyrics and voices found in the score. Each line gets the number of the bar it starts in. A preview shows the result before anything changes, and **Undo** takes it back.
+- For editors: **Fill from PDF** in the text editor (the magic wand) fills an empty text with the sections, lyrics and voices found in the score. Each line gets the numbers of its bars, placed where each bar begins, and starts with the first one. A preview shows the result before anything changes, and **Undo** takes it back.
 - For editors: if you already have the lyrics, **Fill from PDF** keeps your words and only adds the bar numbers and missing section names. Lines it isn't sure about are marked, so you can type the bar yourself. Scans hold no words to read, so there only the sections can be filled in.
 - For editors: tap the number of a point to open its menu. **Beat** sets the beat the point stands on, down to quarters and thirds of a beat. The app marks its best guess, so often one tap confirms it. If the bars have times, a point with a beat gets its time from them, shown with **~**, so you don't have to record it.
 - Tapping a line that has only a bar number, such as **[#17]**, now plays from that bar. The text editor shows the estimated time of these lines.
