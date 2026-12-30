@@ -11,6 +11,7 @@ The newest changes are on top.
 - For editors: tap the number of a point to open its menu. **Beat** sets the beat the point stands on, down to quarters and thirds of a beat. The app marks its best guess, so often one tap confirms it. If the bars have times, a point with a beat gets its time from them, shown with **~**, so you don't have to record it.
 - Tapping a line that has only a bar number, such as **[#17]**, now plays from that bar. The text editor shows the estimated time of these lines.
 - For editors: **Ctrl+Enter** (**Cmd+Enter** on a Mac) splits a line of the text in two, and the new line keeps the voice.
+- For editors: when two voices sing the same line at the same moment, such as alto and tenor, **Merge A+T** beside it makes one line of them. **Merge all** does it for the whole song. Capitals and punctuation may differ, the bar numbers may not. If you recorded a time for each voice, both are kept. **Undo** splits the lines again.
 
 **Changed**
 

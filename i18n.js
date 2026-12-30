@@ -2241,6 +2241,13 @@ export const S = {
   'No staves found here. Adjust this system by hand.': { de: 'Hier keine Notenzeilen gefunden. Passe dieses System von Hand an.', uk: 'Тут нотоносців не знайдено. Налаштуйте цю систему вручну.' },
   'System detected again. Undo puts the old one back.': { de: 'System neu erkannt. Rückgängig stellt das alte wieder her.', uk: 'Систему розпізнано заново. «Скасувати» поверне стару.' },
   'Found {n} systems here. Undo puts the old one back.': { en: { one: 'Found 1 system here. Undo puts the old one back.', other: 'Found {n} systems here. Undo puts the old one back.' }, de: { one: 'Hier 1 System gefunden. Rückgängig stellt das alte wieder her.', other: 'Hier {n} Systeme gefunden. Rückgängig stellt das alte wieder her.' }, uk: { one: 'Тут знайдено {n} систему. «Скасувати» поверне стару.', few: 'Тут знайдено {n} системи. «Скасувати» поверне стару.', many: 'Тут знайдено {n} систем. «Скасувати» поверне стару.', other: 'Тут знайдено {n} системи. «Скасувати» поверне стару.' } },
+  // Identical lines of several voices made into one (19b-merge-lines)
+  'Merge {parts}': { de: '{parts} zusammenfassen', uk: 'Об’єднати {parts}' },
+  'Merge all {n}': { de: 'Alle {n} zusammenfassen', uk: 'Об’єднати всі {n}' },
+  'Make one line for {parts} of the identical lines': { de: 'Aus den gleichen Zeilen eine für {parts} machen', uk: 'Зробити з однакових рядків один для {parts}' },
+  'Merge the identical lines in the whole song': { de: 'Gleiche Zeilen im ganzen Lied zusammenfassen', uk: 'Об’єднати однакові рядки в усій пісні' },
+  'One line for {parts} now.': { de: 'Jetzt eine Zeile für {parts}.', uk: 'Тепер один рядок для {parts}.' },
+  'Identical lines merged in {n} places.': { de: 'Gleiche Zeilen an {n} Stellen zusammengefasst.', uk: 'Однакові рядки об’єднано в {n} місцях.' },
 };
 
 // Section names in the text. "[Verse 2]", "[Strophe 2]" and "[Куплет 2]" are the same section and show in the
