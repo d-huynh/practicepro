@@ -87,7 +87,7 @@ const tagBarSoon = () => { if (!tagSoon) tagSoon = requestAnimationFrame(() => {
 function showTagBar() {
   // While the "[" suggestions are open they say what there is to pick.
   const g = document.querySelector('.bpop') || edComposing ? null : caretTag(), id = g ? tagIdAt(g.inner, g.closed, g.line, g.at) : null;
-  syncTagRow();
+  syncTagRow(); syncTagLook();
   if (!g || id == null || (!tagHelp && inTagRow(id, g.closed))) return closeTagBar();
   if (!tagBar) { tagBar = h('div', { class: 'tagbar', role: 'group', 'aria-label': tx('About this tag') }); tagBar!.addEventListener('pointerdown', e => e.preventDefault()); document.body.append(tagBar!); }
   const bar = tagBar!, help = TAG_HELP[id];

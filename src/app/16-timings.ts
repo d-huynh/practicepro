@@ -136,7 +136,7 @@ function playBtn(t: number) {
 }
 function refreshGutter() {
   // raw text view: timings set with Next, Undo or the panel show up in it while it holds no typed changes
-  if (rawTa?.isConnected) { if (rawTa.value.replace(/\s+$/, '') === rawBase) { const st = rawTa.selectionStart; rawBase = rawTextNow(); if (rawTa.value !== rawBase) { rawTa.value = rawBase; rawTa.setSelectionRange(st, st); } } return; }
+  if (rawTa?.isConnected) { if (rawTa.value.replace(/\s+$/, '') === rawBase) { const st = rawTa.selectionStart; rawBase = rawTextNow(); if (rawTa.value !== rawBase) { rawTa.value = rawBase; rawTa.setSelectionRange(st, st); paintRaw(); } } return; }
   if (!lyricEditable() || !model) return;
   const bad = badTimes(), lim = onePassEnd(), byBar = editBarTimes();
   scoreEl.querySelectorAll('.gtimes').forEach((box: HTMLElement) => {

@@ -540,12 +540,12 @@ function renderLyrics() {
       prevLp = model.secVoice[li] != null ? model.secVoice[li] + model.voiceLbl[li] : null;
       if (!ed) { scoreEl.append(...sectRows(model, li, segEls, piece.anchors)); return; }
       const own = model.lineSegs[li]?.[0]?.mark ? model.lineSegs[li][0] : null;   // "[Pitch: D]" above words: a time of its own
-      const d = own ? markRow(line, true, vl, own, segEls)! : h('div', { class: 'sect' + (vl ? ' virt' : '') }); if (!own) fillText(d, line.trim(), true, li, 0, false);
+      const d = own ? markRow(line, true, vl, own, segEls)! : h('div', { class: 'sect' + (vl ? ' virt' : '') }); if (!own) fillText(d, line.trim(), true, li, 0, false, voiceTagIn(line.trim(), 1));
       if (!vl && (many || model.secTracks[li])) d.append(h('span', { class: 'stk', contenteditable: 'false', role: 'button', tabindex: '0', title: tx('Which tracks have this section'), 'data-li': li, 'data-raw': line.trim() }, model.secTracks[li] ? '♪ ' + model.secTracks[li].join(', ') : tx('♪ All tracks')));
       scoreEl.append(d); const er = own || model.ebar.has(li) ? null : emptyRow(model, li, true, segEls); if (er) scoreEl.append(er); return;
     }
     if (model.marks[li]) { const r = ed ? (model.ebarOf.has(li) ? ebarRow(model, li, segEls) : markRow(line, ed, vl, model.lineSegs[li]?.[0], segEls)) : practiceMarkLine(model, li, oi, segEls, piece.anchors); if (r) scoreEl.append(r); return; }
-    if (model.partLbl[li] != null) { const pl = model.partLbl[li]; prevLp = pl + (model.voiceLbl[li] || ''); const d = h('div', { class: 'sect plabel' + (vl ? ' virt' : ''), 'data-p': pl || 'all' }); if (!ed) { scoreEl.append(partHead(model, li)); return; } d.textContent = line.trim(); if (vl) d.contentEditable = 'false'; scoreEl.append(d); return; }
+    if (model.partLbl[li] != null) { const pl = model.partLbl[li]; prevLp = pl + (model.voiceLbl[li] || ''); const d = h('div', { class: 'sect plabel' + (vl ? ' virt' : ''), 'data-p': pl || 'all' }); if (!ed) { scoreEl.append(partHead(model, li)); return; } fillText(d, line.trim(), true, li, 0, false, voiceTagIn(line.trim())); if (vl) d.contentEditable = 'false'; scoreEl.append(d); return; }
     const segs = model.lineSegs[li];
     if (!segs.length) { prevLp = null; const g = h('div', { class: 'gap' + (vl ? ' virt' : '') }); if (ed && !vl) g.append(h('br')); if (vl) g.contentEditable = 'false'; scoreEl.append(g); return; }
     const lp = model.lineParts[li] || '';

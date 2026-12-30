@@ -212,6 +212,7 @@ function renderRaw() {
   // Grow with the text. Collapsing to measure would shrink the page and pull the scroll position up, so put it back.
   const fit = () => {
     if (!rawTa) return;   // the look was switched before the next frame
+    paintRaw();
     const sc = [main, document.scrollingElement].map(el => [el, el.scrollTop]);
     rawTa.style.height = 'auto'; rawTa.style.height = rawTa.scrollHeight + 4 + 'px';
     for (const [el, y] of sc) if (el.scrollTop !== y) el.scrollTop = y;
@@ -236,7 +237,8 @@ function renderRaw() {
   rawTa.addEventListener('beforeinput', (e: UiEvent) => { if (e.inputType !== 'insertText' || e.data !== '|' || rawTa.selectionStart !== rawTa.selectionEnd) return;
     const v = rawTa.value, i = rawTa.selectionStart, le = v.indexOf('\n', i); if (/\S/.test(v.slice(i, le < 0 ? v.length : le))) return;
     if (rawBreak()) e.preventDefault(); });
-  scoreEl.append(h('p', { class: 'muted small rawhint' }, tx('Times in front of a line are its timings. “T+B=0:12” is a time for some parts only, “@3” links the line to point 3, “|” splits a line. A “=” row under a repeated section is one of its copied lines. The time before “(end)” on the last row is when the last words end.') + ' ' + (T_HEAD_USED() ? tx('“## Timings” lists every time of the song with its point and line. Change, add or remove rows there.') : '')), rawTa);
+  scoreEl.append(h('p', { class: 'muted small rawhint' }, tx('Times in front of a line are its timings. “T+B=0:12” is a time for some parts only, “@3” links the line to point 3, “|” splits a line. A “=” row under a repeated section is one of its copied lines. The time before “(end)” on the last row is when the last words end.') + ' ' + (T_HEAD_USED() ? tx('“## Timings” lists every time of the song with its point and line. Change, add or remove rows there.') : '')), h('div', { class: 'rawbox' }, h('div', { class: 'rawpaint', 'aria-hidden': 'true' }), rawTa));
+  paintRaw();
   requestAnimationFrame(fit);
 }
 function splitRaw() {

@@ -21,6 +21,7 @@ The newest changes are on top.
 
 **Changed**
 
+- For editors: tags in the text, such as **[#17]**, **[mf]** or **[! note]**, now look like small labels, so they stand out from the words. Bar numbers are the quietest, voices have their colors and notes are tinted. The brackets are faded until the cursor is in the tag. The view with all timing codes colors the tags too.
 - When a new version is ready right after you open the app, a short message says so before the list of songs is drawn again. If you tap something first, the new version waits until the next time.
 - For editors: **Clear** on the **Point** tab now follows the list of points. Choose **Without a time** there, and **Clear** takes away only the points without a time. The others stay.
 - **Pages side by side**, zoomed in: your staff stays at the same height on the screen from system to system, as in **Continuous view**. Drag the music or zoom with two fingers to put your staff where you like it; the song remembers it. Tap the percentage to go back.

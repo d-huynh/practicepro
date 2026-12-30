@@ -1246,11 +1246,33 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 .mk-notebox { display: block; font-family: var(--f-ui); font-size: .72em; line-height: 1.35; color: var(--ink); background: color-mix(in srgb, var(--hl) 18%, var(--surface)); border-left: 3px solid var(--hl); border-radius: 4px; padding: .35em .6em; }
 .mk-notebox::before { content: 'ⓘ '; opacity: .6; }
 .pw-lines .mline { margin: 2px 0; }
-/* Edit: marks stay as typed text, tinted so they stand out from the words */
-.mk-e { color: var(--muted); font-style: italic; }
-.mk-e-bar { font-style: normal; font-weight: 600; }
-.mk-e-key, .mk-e-voice, .mk-e-with { font-style: normal; font-weight: 600; }
-.mk-e-note { color: var(--ink); background: color-mix(in srgb, var(--hl) 22%, transparent); border-radius: 3px; font-style: normal; }
+/* Edit: tags stay as typed text and look like small labels, so they stand out from the words (Dan 2026-12-30). Bar numbers
+   are the quietest (slate, like those on the PDF), voices have their colours, notes stay yellow, the rest is neutral.
+   Mixed with --ink, so one rule fits the light and the dark schemes. No bold or size changes in the </> view: it has to wrap
+   like the textarea over it. */
+:root { --tg-bar: color-mix(in srgb, #5f7694 60%, var(--ink)); --tg-note: color-mix(in srgb, #a87400 65%, var(--ink)); }
+.mk-e { font-family: var(--f-ui); font-size: .72em; font-style: normal; font-weight: 600; letter-spacing: 0; text-transform: none; color: color-mix(in srgb, var(--ink) 80%, transparent); background: color-mix(in srgb, var(--ink) 9%, transparent); border-radius: 5px; padding: .16em .4em; vertical-align: .08em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.mk-e-bar { color: var(--tg-bar); background: color-mix(in srgb, #5f7694 15%, transparent); font-variant-numeric: tabular-nums; }
+.mk-e-note { color: var(--ink); background: color-mix(in srgb, var(--hl) 30%, transparent); font-weight: 400; }
+.mk-e-voice:is([data-v="TB"], [data-v="T"], [data-v="B"]) { background: var(--men-bg, #dbe8ff); color: var(--men-ink, #1d4aa8); }
+.mk-e-voice:is([data-v="SA"], [data-v="S"], [data-v="A"]) { background: var(--women-bg, #ffe1ec); color: var(--women-ink, #a3285a); }
+.mk-e.open { font: inherit; letter-spacing: inherit; color: inherit; background: none; padding: 0; vertical-align: baseline; }   /* its bracket was deleted */
+.lyrics.editing .sect .mk-e { font-size: 1.05em; }
+.lyrics.editing .mline .mk-e { font-size: .84em; }
+/* On the bright background of the current line, also in the dark schemes. */
+.lyrics.editing .cur .mk-e:not(.mk-e-voice, .open) { color: var(--hl-ink); background: color-mix(in srgb, var(--hl-ink) 13%, transparent); }
+::highlight(tagbr) { color: rgb(128 128 128 / .85); }   /* the brackets, see 19e-tag-look.ts */
+.rawbox { position: relative; }
+.rawpaint { position: absolute; inset: 0; box-sizing: border-box; padding: 10px 12px; border: 1px solid transparent; border-radius: 8px; background: var(--surface); color: var(--ink); font: 15px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; overflow: hidden; pointer-events: none; }
+@supports (-webkit-touch-callout: none) { .rawpaint { padding-inline: 15px; } }   /* iPhones add 3px inside a textarea */
+.rawbox.painted .rawta { position: relative; background: transparent; color: transparent; caret-color: var(--ink); }
+.rawbox.painted .rawta::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); color: transparent; }
+.rawbox:not(.painted) .rawpaint { visibility: hidden; }
+.rt { color: var(--muted); }
+.rt-bar { color: var(--tg-bar); }
+.rt-note { color: var(--tg-note); }
+.rt-voice:is([data-v="TB"], [data-v="T"], [data-v="B"]) { color: var(--men-ink, #1d4aa8); }
+.rt-voice:is([data-v="SA"], [data-v="S"], [data-v="A"]) { color: var(--women-ink, #a3285a); }
 .lyrics.editing .mline { font-size: .85em; padding-left: 7.6rem; }
 @media (max-width: 420px) { .lyrics.editing .mline { padding-left: 7.4rem; } }
 .lyrics.editing:not(.hasparts) .mline { padding-left: 5.3rem; }

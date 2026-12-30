@@ -184,7 +184,7 @@ function fillText(sp: HTMLSpanElement, body: string, ed: boolean, li: number, ch
   while ((m = MARK_RE.exec(body))) {
     const isTag = tag && ch0 + m.index === tag.i, d = isTag ? { k: 'voice' } : markOf(m[1]); if (!d) continue;
     if (m.index > last) put(body.slice(last, m.index), ch0 + last);
-    if (ed) sp.append(h('span', { class: 'mk-e mk-e-' + d.k }, m[0]));
+    if (ed) sp.append(h('span', { class: 'mk-e mk-e-' + d.k, 'data-v': isTag ? voiceOf(m[1])?.p : null }, m[0]));
     else if (!isTag && (d.k !== 'note' || (showNotes() && !skip?.has(m[0])))) sp.append(markChip(d, m[0]));
     last = m.index + m[0].length;
     // A bar number goes to the left margin (marginBars): drop the space it leaves, so the words keep their place.
@@ -192,6 +192,8 @@ function fillText(sp: HTMLSpanElement, body: string, ed: boolean, li: number, ch
   }
   if (last < body.length) put(body.slice(last), ch0 + last);
 }
+// Edit: the voice tag of a line that is only labels ("[TB]", "[Chorus] [TB]"), for fillText; from: where to look.
+const voiceTagIn = (line: string, from = 0) => { for (const m of line.matchAll(MARK_RE)) if (m.index >= from && !markOf(m[1]) && voiceOf(m[1])) return { i: m.index }; return null; };
 // Practice: bar numbers of a line sit in the left margin, outside the text, so lines stay aligned.
 function marginBars(div: HTMLDivElement) {
   if (!div) return div;

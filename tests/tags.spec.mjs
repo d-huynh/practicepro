@@ -124,3 +124,39 @@ test('a second pitch does not repeat the words under the first', async ({ page }
   await expect(page.locator('#score')).toHaveText(/Note below(?!.*Note below)/s);
   await expect.poll(() => tabs(page)).toEqual(['Pitch: D', 'Pitch: E', 'Verse 1']);
 });
+
+test('tags look like labels; letters typed beside one are words', { tag: '@key' }, async ({ page }) => {
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  await edit(page, '[Verse 1]\n[#17] [TB] Gloria [mf] in excelsis\n[SA]\nEt in terra');
+  const tags = page.locator('#score .mk-e'), all = () => tags.evaluateAll(l => l.filter(x => !x.classList.contains('open')).map(x => x.textContent));
+  expect(await all()).toEqual(['[#17]', '[TB]', '[mf]', '[SA]']);
+  expect(await tags.evaluateAll(l => l.map(x => x.dataset.v || ''))).toEqual(['', 'TB', '', 'SA']);
+  // The brackets are faded, but not those of the tag the caret is in.
+  const faded = () => page.evaluate(() => [...CSS.highlights.get('tagbr')].map(r => r.startContainer.data).filter((x, i, a) => a.indexOf(x) === i));
+  await caret(page, 'Et in'); await expect.poll(faded).toEqual(['[#17]', '[TB]', '[mf]', '[SA]']);
+  await caret(page, '[m'); await expect.poll(faded).toEqual(['[#17]', '[TB]', '[SA]']);
+  await caret(page, '[mf]'); await type(page, 'xy z'); expect(await all()).toEqual(['[#17]', '[TB]', '[mf]', '[SA]']);
+  await caret(page, '[mf]', 0); await type(page, 'ab'); expect(await all()).toEqual(['[#17]', '[TB]', '[mf]', '[SA]']);
+  await expect(page.locator('#score .line').first()).toContainText('Gloria ab[mf]xy z in excelsis');
+  // Without its bracket it is no tag; with the bracket back it is one again.
+  await caret(page, '[mf]'); await page.keyboard.press('Backspace'); expect(await all()).toEqual(['[#17]', '[TB]', '[SA]']);
+  await type(page, ']'); await expect.poll(all).toEqual(['[#17]', '[TB]', '[mf]', '[SA]']);
+  await caret(page, 'Et in');
+  await expect.poll(async () => (await stored(page, 'test-song')).score.text).toBe('[Verse 1]\n[#17] [TB] Gloria ab[mf]xy z in excelsis\n[SA]\nEt in terra');
+  // Words typed where a tag was deleted don't keep its look.
+  await caret(page, '[mf]'); for (let i = 0; i < 4; i++) await page.keyboard.press('Backspace'); await type(page, 'new');
+  await expect(page.locator('#score .line').first()).toContainText('Gloria abnewxy z in excelsis'); await expect(page.locator('#score').locator('font, b, span[style]:not([class])')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('tags are coloured in the text with timings, over the same letters', async ({ page }) => {
+  await edit(page, '[Verse 1]\n[#17] [TB] Gloria [mf] in excelsis ' + 'and so on '.repeat(40) + '\nEt [oops] terra');
+  await page.locator('#rawBtn').click(); const ta = page.locator('.rawta'), back = page.locator('.rawpaint');
+  await expect(page.locator('.rawbox')).toHaveClass(/painted/);
+  expect(await back.locator('span').allTextContents()).toEqual(['[#17]', '[TB]', '[mf]']);
+  await ta.evaluate(t => { t.focus(); t.setSelectionRange(t.value.length, t.value.length); }); await type(page, ' [! Softer]'); await page.keyboard.press('Enter');
+  await expect(back.locator('.rt-note')).toHaveText('[! Softer]');
+  expect((await back.textContent()).replace('\u200b', '')).toBe(await ta.inputValue());
+  await expect(page.locator('.rawbox')).toHaveClass(/painted/);
+  await expect.poll(() => page.evaluate(() => { const a = document.querySelector('.rawta'), b = document.querySelector('.rawpaint'); return Math.abs(a.scrollHeight - b.scrollHeight); })).toBeLessThan(3);
+});
