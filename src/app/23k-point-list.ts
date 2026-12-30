@@ -32,16 +32,21 @@ function pointListMenu(btn: HTMLButtonElement) {
 $('#ptListBtn').onclick = (e: UiEvent) => pointListMenu(e.currentTarget as HTMLButtonElement);
 
 /* Clear on the Point tab: only the times, or the points themselves, for this page, from this page on or all pages. A locked page
-   counts too: the lock is about Detect. A line of text on a point shares its time, so that goes as well. One Undo step. */
+   counts too: the lock is about Detect. With only the timed or the untimed points chosen in the list (walkSet), only those are
+   cleared (Dan 2026-12-30). A line of text on a point shares its time, so that goes as well. One Undo step. */
 const clearsTime = (a: Anchor) => !!a.pid && (!editFor || editsTiming(a));   // All is being edited: also the times of single parts
 function pointClearMenu(btn: HTMLButtonElement, n: number) {
-  const pts = points(), many = pageNums().length > 1, timed = new Set(piece.anchors.filter(clearsTime).map(a => a.pid));
-  const on: [(p: number) => boolean, string, string][] = [...(many ? [[p => p === n, 'Times on this page ({n})', 'Points on this page ({n})'], [p => p >= n, 'Times from this page on ({n})', 'Points from this page on ({n})']] as [(p: number) => boolean, string, string][] : []), [() => true, 'All times ({n})', 'All points ({n})']];
+  const pts = points(), many = pageNums().length > 1, timed = new Set(piece.anchors.filter(clearsTime).map(a => a.pid)), { set, list } = walkSet();
+  // Without a time: not for another voice or in another track's own timing either, so no recorded time is lost.
+  const any = new Set([...piece.anchors, ...storedSets().flatMap(s => s.sheet || [])].map(a => a.pid)), chosen = set === 'all' ? pts : list.map(i => pts[i]).filter(q => set === 'timed' || !any.has(q.id));
+  const names = { all: ['Points on this page ({n})', 'Points from this page on ({n})', 'All points ({n})'], timed: ['Points with a time on this page ({n})', 'Points with a time from this page on ({n})', 'All points with a time ({n})'],
+    untimed: ['Points without a time on this page ({n})', 'Points without a time from this page on ({n})', 'All points without a time ({n})'] }[set];
+  const on: [(p: number) => boolean, string, string][] = [...(many ? [[p => p === n, 'Times on this page ({n})', names[0]], [p => p >= n, 'Times from this page on ({n})', names[1]]] as [(p: number) => boolean, string, string][] : []), [() => true, 'All times ({n})', names[2]]];
   const items = (times: boolean) => on.map(([ok, t, p]) => {
-    const l = pts.filter(q => ok(q.page) && (!times || timed.has(q.id)));
+    const l = (times ? pts : chosen).filter(q => ok(q.page) && (!times || timed.has(q.id)));
     return [tx(times ? t : p, { n: l.length }), () => l.length ? times ? clearPointTimes(l) : clearPoints(l) : toast(tx('Nothing to clear there.'))];
   });
-  toolMenu(btn, [...items(true), null, ...items(false)], tx('Clear only the times, or take the points away. Clearing times also clears them on the lines of text linked to the points.'));
+  toolMenu(btn, set === 'untimed' ? items(false) : [...items(true), null, ...items(false)], set === 'untimed' ? tx('Take away the points without a time, as chosen in the list of points. Points with a time stay.') : tx('Clear only the times, or take the points away. Clearing times also clears them on the lines of text linked to the points.'));
 }
 function clearPointTimes(l: Point[]) {
   const ids = new Set(l.map(q => q.id)), out = new Set(piece.anchors.filter(a => clearsTime(a) && ids.has(a.pid!)));

@@ -49,6 +49,18 @@ test('Clear: the times or the points, on this page, from it on or everywhere; Un
   await page.locator('#ptRedoBtn').click(); expect(await state(page)).toBe('/');
 });
 
+test('Clear takes only the points chosen in the list: those without a time, or those with one', { tag: '@key' }, async ({ page }) => {
+  await open(page); const c = page.locator('#ctxClearBtn'), list = page.locator('#ptListBtn');
+  await list.click(); await pick(page, 'Without a time'); await inApp(page, '(closeToolMenu(), jumpPage(1))'); await expect.poll(() => inApp(page, 'pageInView().n')).toBe(1);
+  await c.click(); expect(await menu(page)).toEqual(['Points without a time on this page (1)', 'Points without a time from this page on (3)', 'All points without a time (5)']);
+  await pick(page, 'All points without'); expect(await state(page)).toBe('02468/02468');
+  await page.locator('#ptUndoBtn').click(); expect(await state(page)).toBe('0123456789/02468');
+  // A point another track has a time for stays.
+  await inApp(page, `(piece.tracks.push({ id: 'x', name: 'x', times: { sheet: [{ t: 1, pid: 'q1' }] } }), 0)`); await c.click(); await expect(page.locator('#toolMenu')).toContainText('All points without a time (4)'); await inApp(page, '(piece.tracks.pop(), closeToolMenu())');
+  await list.click(); await pick(page, 'With a time'); await inApp(page, 'closeToolMenu()'); await c.click(); expect((await menu(page)).length).toBe(6);
+  await pick(page, 'All points with a time (5)'); expect((await state(page)).split('/')[0]).toBe('13579');
+});
+
 test('clearing the times of points linked to lines of text clears those lines too, also after opening the song again', async ({ page }) => {
   await start(page); await openExample(page); await page.locator('#editBtn').click();
   await inApp(page, `(async () => { if (!isPages()) await switchViews?.(); })()`).catch(() => {});
