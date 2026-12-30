@@ -1,6 +1,7 @@
 <!-- Slow / Normal / Fast for one direction: scrollMsX (sideways) or scrollMsY (up and down).
      slider: with the exact speed below, for "Show advanced UI"; else Settings › Advanced has the sliders. -->
 <script lang="ts">
+  import Adv from './Adv.svelte';
   import Segment from './Segment.svelte';
   import SpeedSlider from './SpeedSlider.svelte';
   import { PICS } from './icons';
@@ -12,4 +13,4 @@
 </script>
 <div class="field">{#if slider}<label class="lbl2" for={'opt-' + k}>{label}</label>{:else}<span class="lbl2">{label}</span>{/if}
   <Segment {pics} class={k === 'scrollMsX' ? 'speedx' : 'speedy'} {label} {items} value={now(() => ls.get(k))} onpick={ms => { ls.set(k, ms); refresh(); }} />
-  {#if slider}<SpeedSlider {k} />{/if}</div>
+  {#if slider}<Adv><SpeedSlider {k} /></Adv>{/if}</div>

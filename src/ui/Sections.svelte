@@ -5,10 +5,12 @@
        ui     where it stands in Settings: nothing = in its section. 'adv' = in the folded Advanced part, and with "Show
               advanced UI" on in its section (Dan 2026-12-26). 'all' = only with that on. 'fold' = only in the folded part,
               because another setting of the section shows it when that is on.
+     A setting with ui is an advanced one and stands in a frame (Adv.svelte).
      In Display options stands what matters while singing, the finer ones folded (More); with "Show advanced UI" on every
      setting about viewing. song: this is Display options. full: false = the small sheet behind a song's title. -->
 <script lang="ts">
   import { tick as settled } from 'svelte';
+  import Adv from './Adv.svelte';
   import BarScroll from './BarScroll.svelte';
   import DebugInfo from './DebugInfo.svelte';
   import Fade from './Fade.svelte';
@@ -74,6 +76,12 @@
   const only = (ok: (i: Item) => boolean | undefined) => sections.map(s => ({ ...s, items: s.items.filter(ok) })).filter(s => s.items.length);
   const main = $derived(only(i => song ? i.song : !i.own && (!i.ui || (all && i.ui !== 'fold'))));
   const folded = $derived(song || all ? [] : only(i => i.ui === 'adv' || i.ui === 'fold'));
+  // Advanced settings next to each other share one frame; in the folded part the part itself is the frame.
+  const runs = (items: Item[]) => items.reduce<{ adv: boolean; items: Item[] }[]>((out, i) => {
+    const adv = all && !!i.ui, last = out.at(-1);
+    if (last?.adv === adv) last.items.push(i); else out.push({ adv, items: [i] });
+    return out;
+  }, []);
   let open = $state(false);
   // The switch moves with its section: stay with it.
   async function setAll(on: boolean) {
@@ -147,6 +155,7 @@
   {/each}
 {/snippet}
 <!-- An item is a component, or one of the snippets above. -->
-{#snippet rows(items: Item[])}{#each items as i (i.c)}<i.c {...i.p} />{/each}{/snippet}
+{#snippet each(items: Item[])}{#each items as i (i.c)}<i.c {...i.p} />{/each}{/snippet}
+{#snippet rows(items: Item[])}{#each runs(items) as r}{#if r.adv}<Adv>{@render each(r.items)}</Adv>{:else}{@render each(r.items)}{/if}{/each}{/snippet}
 {@render draw(main)}
 {#if folded.length}<details class="adv" bind:open><summary>{tx('Advanced')}</summary>{@render draw(folded)}</details>{/if}

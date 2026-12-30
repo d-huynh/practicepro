@@ -1,6 +1,7 @@
 <!-- How the score follows the music. compact: in a song (Display options, Info), where the finer settings are folded.
      all: with the advanced settings, nothing folded ("Show advanced UI"). -->
 <script lang="ts">
+  import Adv from './Adv.svelte';
   import BarFollow from './BarFollow.svelte';
   import Fade from './Fade.svelte';
   import PageStop from './PageStop.svelte';
@@ -20,7 +21,7 @@
 <div class="field"><span class="lbl2">{compact ? tx('Follow the music') : tx('Score scrolling')}</span>
   <Segment pics="follow" label={tx('Score scrolling')} {items} value={now(() => ls.get('follow'))} onpick={v => { ls.set('follow', v); refresh(); }} />
   {#if !compact}<span class="muted small">{tx('Off: the page stays where you put it. Only when needed: the page moves when the current point is about to leave the screen. Center each point: every point is brought to the middle.')}</span>{/if}</div>
-{#if !compact}<StaffFollow />{#if all}<PageStop />{/if}{/if}
+{#if !compact}<StaffFollow />{#if all}<Adv><PageStop /></Adv>{/if}{/if}
 {#snippet fine()}
   <!-- Up and down, then sideways, next to each other (Dan 2026-12-24). -->
   <Speed k="scrollMsY" slider={all} />
@@ -31,10 +32,10 @@
 {/snippet}
 <!-- For scores: with one open, and in Settings. -->
 {#if now(() => !piece || isPages() || compPages())}
-  {#if compact}<StaffFollow compact />{#if all}<PageStop />{/if}{/if}
+  {#if compact}<StaffFollow compact />{#if all}<Adv><PageStop /></Adv>{/if}{/if}
   {#if !compact || all}<Recommended />{/if}
   <NextSystem {line} />
-  {#if all}<Fade />{/if}
+  {#if all}<Adv><Fade /></Adv>{/if}
   {#if compact && !all}<BarFollow /><More k="scroll" title={tx('More scrolling options')}>{@render fine()}</More>
   {:else}{@render fine()}<BarFollow {all} />{/if}
 {/if}
