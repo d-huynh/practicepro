@@ -180,6 +180,7 @@ function follow(el: HTMLElement, horiz?: boolean, pt?: number[] | null, box = ma
   // Editing the page itself (Staves, Crop, Edit points): while paused the view stays where the editor put it
   // (a redraw on resize or focus change used to scroll it back to the current point, often the top of page 1).
   if (box === main && audio.paused && (staffOn() || mode === 'crop' || ptOn())) return;
+  if (pt) followedAt.set(box, { el, pt });
   if (byHand(box) || !el.isConnected || box.hidden) return;
   const v = restOf(box), to = followSpot(box, el, horiz!, pt!, v, endX, band), pk = pt ? spotKey(el.dataset.p, pt) : null;
   const line = pk ? lineIn(box) : null, onto = () => { if (line) line.on = line.strips.find(s => s.pg === el) || null; };
@@ -208,9 +209,9 @@ function followSpot(box: HTMLElement, el: HTMLElement, horiz: boolean, pt: numbe
     const y = r.top + pt[1] * r.height - mr.top;
     // Experiment: with the singer's staff known, keep that band in view instead of the point.
     const lean = band ? lyRise(band, pt[0]) : 0, yT = band ? r.top + (band.top + lean) * r.height - mr.top : y, yB = band ? r.top + (band.bottom + lean) * r.height - mr.top : y;
-    const yM = (yT + yB) / 2, foot = rowFoot(box, el, pt);
+    const yM = (yT + yB) / 2, sys = rowSys(box, el, pt);
     const all = wholeScore(el), aT = all.top + dy - mr.top, aB = all.bottom + dy - mr.top;
-    if (foot != null) top = rest.top + r.top + foot * r.height - mr.top - rowAnchor(box) * box.clientHeight;   // pages side by side: the singer's staff at its height
+    if (sys && rowTall(box)) top = rest.top + r.top + sys.foot * r.height - mr.top - rowGoalY(box, el, sys);   // pages side by side: the singer's staff at its height
     else if (aB - aT <= box.clientHeight) {   // all of the score fits: nothing to scroll up or down for (Dan 2026-12-24)
       if (aT < -1 || aB > box.clientHeight + 1) top = rest.top + aT - Math.min(6, (box.clientHeight - aB + aT) / 2);
     } else {
@@ -225,7 +226,7 @@ function followSpot(box: HTMLElement, el: HTMLElement, horiz: boolean, pt: numbe
         if (stop || rowTall(box)) { const pTop = rest.top + cr.top - mr.top, pBot = rest.top + cr.bottom - mr.top; top = Math.max(Math.min(top, pBot - mr.height + 6), pTop - 6); }
       }
     }
-    const row = rowGoal(box, el, rest.left, dx);
+    const by = sys ? rowGoalX(box, sys, r.left - mr.left, r.width, { left: cr.left - mr.left, right: cr.right - mr.left }) : null, row = by != null ? rest.left + by : rowGoal(box, el, rest.left, dx);
     if (row != null) left = row;
     else if (box.scrollWidth > box.clientWidth + 4) {
       const x = r.left + pt[0] * r.width - mr.left;
@@ -256,15 +257,18 @@ function systemSpan(box: HTMLElement, el: HTMLElement, pt: number[]) {
 // is kept for the next systems, as far as the system allows (Dan 2026-12-24). Per view, until another song opens.
 const liked = new Map<HTMLElement, { id: string; at: number }>(), likeT = new Map<HTMLElement, number>();
 const liking = (box: HTMLElement) => { const l = liked.get(box); return l && l.id === piece?.id ? l.at : 0.3; };
-function zoomedByHand(box: HTMLElement) { clearTimeout(likeT.get(box)); likeT.set(box, window.setTimeout(() => noteLiking(box), 700)); }
+function zoomedByHand(box: HTMLElement) {
+  const y = box.scrollTop, x = box.scrollLeft; clearTimeout(likeT.get(box));
+  likeT.set(box, window.setTimeout(() => box.scrollTop === y && box.scrollLeft === x || rests.has(box) ? noteLiking(box) : zoomedByHand(box), 700));   // still rolling after a swipe: once it stops
+}
 function noteLiking(box: HTMLElement, done = false) {
   clearTimeout(likeT.get(box)); likeT.delete(box);
   if (!piece || mode !== 'practice') return;
   const inMain = box === main; if (!done && Date.now() - (inMain ? lastUserScroll : compUserScroll) < 600) return zoomedByHand(box);   // still moving
-  if (rowTall(box)) return noteRow(box);
-  const a = inMain ? piece.anchors : compAnchors(), c = a[inMain ? curIdx : compIdx], sc = inMain ? piece.score : piece.alt?.score;
+  if (rowOf(rootOf(box)) === 'pages') return noteRow(box);
+  const c = spotNow(box), sc = inMain ? piece.score : piece.alt?.score;
   const pg = c?.pt && isSheet(sc) && pageAt(inMain ? scoreEl : compEl, c.page, c.pt); if (!pg) return;
-  const band = curStaff(c, sc), lean = band ? lyRise(band as any, c.pt![0]) : 0, b = pg.getBoundingClientRect(), y = band ? (band.top + band.bottom) / 2 + lean : c.pt![1];
+  const band = curStaff({ t: 0, ...c! }, sc), lean = band ? lyRise(band as any, c.pt![0]) : 0, b = pg.getBoundingClientRect(), y = band ? (band.top + band.bottom) / 2 + lean : c.pt![1];
   const at = (b.top + y * b.height - box.getBoundingClientRect().top) / box.clientHeight;
   if (at > 0.05 && at < 0.95) liked.set(box, { id: piece.id, at });
 }
@@ -359,7 +363,7 @@ let aheadAt = 0;
 const holdMs = () => mode === 'practice' && !audio.paused ? ls.get('followAgain') : 2500;
 let fingers = 0;   // on the screen; 1 while the mouse drags the score (25d-mouse-drag.ts)
 for (const ev of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(ev, e => { fingers = (e as TouchEvent).touches?.length || 0; }, { passive: true, capture: true });
-const byHand = (box: HTMLElement) => (fingers > 0 && regrip.has(box)) || Date.now() - (box === main ? lastUserScroll : compUserScroll) < holdMs();
+const byHand = (box: HTMLElement) => { const t = box === main ? lastUserScroll : compUserScroll; return (fingers > 0 && regrip.has(box)) || Date.now() - t < holdMs() || (t > 0 && regrip.has(box) && Date.now() - (movedAt.get(box)?.t || 0) < holdMs()); };   // the last: still rolling after a swipe
 const movedAt = new Map<HTMLElement, { t: number; y: number; x: number }>();   // while in regrip: when it last moved
 function takeOver(t: number) {
   let due = false;
@@ -401,7 +405,7 @@ function earlyIn(box: HTMLElement, root: HTMLElement, a: Anchor[], sc: Score | n
   const turn = fadesOn(box) && newSystem(box, pg, n.pt!, v, to), k = v.ahead ? 0.6 : 1;
   if (v.show && !turn) return;   // a fade is on its way: it ends first, then the scroll is quicker
   if (wait > (turn ? lead : stillMotion() ? 0 : glideMs(box, to.top - box.scrollTop, to.left - box.scrollLeft, k).all + EARLY)) return;
-  debugMove(box, pg, n.pt!, v, to); aimAt(box, pg);
+  debugMove(box, pg, n.pt!, v, to); aimAt(box, pg); followedAt.set(box, { el: pg, pt: n.pt! });
   const l = lineIn(box); if (l) l.on = l.strips.find(s => s.pg === pg) || null;
   v.early = { from: here, t: n.t, at: t }; v.pk = spotKey(String(n.page), n.pt!); v.ahead = false;
   if (turn) turnTo(box, to.top, to.left, performance.now() + wait); else glide(box, to.top, to.left, k, wait - EARLY / 2);
@@ -453,5 +457,5 @@ function aheadIn(box: HTMLElement, root: any, a: any, sc: Score | null | undefin
   v.ahead = true;
   putView(box, v, v.y, v.x + (want - v.x) * (1 - Math.exp(-dt / 120)));   // smooths a jump in time (a loop, a seek)
 }
-['touchmove', 'wheel', 'handmove'].forEach(ev => main.addEventListener(ev, () => { lastUserScroll = Date.now(); dropView(main); regrip.add(main); if (rowTall(main)) zoomedByHand(main); }, { passive: true }));
+['touchmove', 'wheel', 'handmove'].forEach(ev => main.addEventListener(ev, () => { lastUserScroll = Date.now(); dropView(main); regrip.add(main); if (rowOf(scoreEl) === 'pages') zoomedByHand(main); }, { passive: true }));
 

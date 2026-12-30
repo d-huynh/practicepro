@@ -95,11 +95,11 @@ test('side by side and zoomed in, the singer’s staff keeps the height where th
   // Whole pages fit: nothing moves up or down.
   await go(page, 1); await page.waitForTimeout(500); expect(await inApp(page, 'main.scrollHeight - main.clientHeight')).toBeLessThan(3);
   // Zoomed in with the button: one height for every system, on every page, also the first and the last one of a page.
-  await go(page, 0); await inApp(page, '(setZoom(2), 0)'); const h = await inApp(page, 'main.clientHeight'), home = await foot(page, 0); expect(home).toBeGreaterThan(h * 0.3); expect(home).toBeLessThan(h * 0.8);
+  await go(page, 0); await page.waitForTimeout(700); await inApp(page, '(setZoom(2), 0)'); const h = await inApp(page, 'main.clientHeight'), home = await foot(page, 0); expect(home).toBeGreaterThan(h * 0.3); expect(home).toBeLessThan(h * 0.8);
   for (const i of [1, 2, 9, 0]) await at(page, i, home);
   // Moved by hand: from now on there, also past the edge of the page, after zooming, and when the song is opened again.
-  await page.waitForTimeout(300); await inApp(page, `(main.dispatchEvent(new Event('handmove')), main.scrollTop += ${Math.round(home - h * 0.2)}, 0)`); const put = await foot(page, 0); expect(put).toBeCloseTo(h * 0.2, -1);
-  await expect.poll(() => inApp(page, 'rowAnchor(main) * main.clientHeight')).toBeCloseTo(put, 0);
+  await page.waitForTimeout(300); await inApp(page, `(main.dispatchEvent(new Event('handmove')), main.scrollTop += ${Math.round(home - h * 0.42)}, 0)`); const put = await foot(page, 0); expect(Math.abs(put - h * 0.42)).toBeLessThan(6);
+  await expect.poll(() => inApp(page, '(rowChosen(main) || 0) * main.clientHeight')).toBeCloseTo(put, 0);
   for (const i of [3, 4]) await at(page, i, put);
   await inApp(page, '(setZoom(2.5), 0)'); expect(Math.abs(await foot(page, 4) - put)).toBeLessThan(3); await at(page, 5, put);
   await page.waitForTimeout(900); await page.evaluate(() => PP.openPiece('five-song')); await expect(page.locator('#score .pclip')).toHaveCount(N); await page.waitForTimeout(700);
@@ -114,9 +114,33 @@ test('side by side in the second view, the staff keeps its height there', async 
   await expect(page.locator('#comp .pclip')).toHaveCount(N); await page.waitForTimeout(500);
   const foot = i => inApp(page, `(r => r.top + staffLines(singerStaves([piece.alt.score.systems[${i >> 1}][${i % 2}].staves])[0], .5)[1] * r.height - compMain.getBoundingClientRect().top)(compEl.querySelectorAll('.page')[${i >> 1}].getBoundingClientRect())`);
   // One height for all of them, a part of the view's (which changes once more while the song opens).
-  const off = async i => { const y = await inApp(page, 'rowAnchor(compMain) * compMain.clientHeight'); expect(y).toBeGreaterThan(100); return Math.abs(await foot(i) - y); };
+  const off = async i => { const y = await inApp(page, `rowGoalY(compMain, compEl.querySelectorAll('.page')[${i >> 1}], rowSystems(piece.alt.score)[${i}])`); expect(y).toBeGreaterThan(100); return Math.abs(await foot(i) - y); };
   for (const i of [0, 1, 6]) {
     await inApp(page, `(compUserScroll = 0, seekTo(${i * 1000 + 5}), 0)`); await expect.poll(() => off(i), { timeout: 10000 }).toBeLessThan(3);
     await expect.poll(() => inApp(page, '!rests.get(compMain)?.anim')).toBe(true); expect(await off(i)).toBeLessThan(3);
   }
+});
+// How system i shows: its top, bottom, left and right in the view, in px.
+const box4 = (page, i) => inApp(page, `((r, m, x) => [r.top + x.top * r.height - m.top, r.top + x.bot * r.height - m.top, r.left + x.l * r.width - m.left, r.left + x.r * r.width - m.left])(scoreEl.querySelectorAll('.page')[${i >> 1}].getBoundingClientRect(), main.getBoundingClientRect(), rowSystems(piece.score)[${i}])`);
+const drag = (page, dy, dx = 0) => inApp(page, `(main.dispatchEvent(new Event('handmove')), main.scrollTop += ${dy}, main.scrollLeft += ${dx}, 0)`);
+test('side by side, a system that fits always shows whole, up and down and sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 700 }); await open(page, 'pages', withSystems);
+  await go(page, 0); await page.waitForTimeout(700); await inApp(page, '(setZoom(2.2), 0)'); const [w, h] = await inApp(page, '[main.clientWidth, main.clientHeight]');
+  // The staff put near the top edge: the systems still come with their top.
+  await page.waitForTimeout(300); await drag(page, Math.round(await foot(page, 0) - h * 0.1)); await expect.poll(() => inApp(page, 'rowChosen(main)')).toBeLessThan(0.15);
+  for (const i of [1, 2, 7, 8]) { await go(page, i); await page.waitForTimeout(1300); const [t, b, l, r] = await box4(page, i); expect(t).toBeGreaterThan(-1); expect(b).toBeLessThan(h + 1); if (r - l < w) { expect(l).toBeGreaterThan(-2); expect(r).toBeLessThan(w + 2); } }
+});
+test('side by side, the place set by hand is kept while the bars lead, also after a swipe that rolls on', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 700 }); await open(page, 'pages', withSystems);
+  await go(page, 0); await inApp(page, '(setZoom(1.5), 0)'); await go(page, 0); await page.waitForTimeout(1200);
+  // The bar being played is on a later page than the last timed point (points only at the start, as with estimated bar times).
+  await inApp(page, `(lastUserScroll = 0, follow(scoreEl.querySelectorAll('.page')[2], true, [0.1, 0.12], main, 0.5, null, true), curIdx = 0, 0)`); await page.waitForTimeout(1200);
+  const was = await box4(page, 4), x0 = was[2];
+  await drag(page, 60, -40); for (let i = 0; i < 5; i++) { await page.waitForTimeout(250); await inApp(page, '(main.scrollTop += 12, 0)'); }   // rolling, without a finger
+  const now = await box4(page, 4); expect(was[0] - now[0]).toBeGreaterThan(100); expect(now[2] - x0).toBeGreaterThan(30);
+  await expect.poll(() => inApp(page, `(s => s && Math.abs(rowGoalY(main, s.pg, s.x) - s.y) < 2)(rowStaff(main))`), { timeout: 5000 }).toBe(true);
+  // The next page comes to the same place, sideways too.
+  await inApp(page, `(lastUserScroll = 0, follow(scoreEl.querySelectorAll('.page')[3], true, [0.1, 0.12], main, 0.5, null, true), 0)`); await page.waitForTimeout(1200);
+  const next = await box4(page, 6), feet = await inApp(page, `[2, 3].map(n => rowSystems(piece.score)[2 * n].foot)`); expect(Math.abs(next[2] - now[2])).toBeLessThan(4);
+  const ph = await inApp(page, `scoreEl.querySelector('.page').offsetHeight`), y = (b, k) => b[0] + (feet[k] - 0.08) * ph; expect(Math.abs(y(next, 1) - y(now, 0))).toBeLessThan(25);
 });

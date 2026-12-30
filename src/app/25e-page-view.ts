@@ -82,50 +82,89 @@ function flipPage(box: HTMLElement, dir: number) {
   glide(box, rowTall(box) ? box.scrollTop + (dir > 0 ? r.top - m - 6 : r.bottom - m - box.clientHeight + 6) : dir > 0 ? 0 : box.scrollHeight, rowLeft(box, left, to)); return true;
 }
 
-/* Side by side, zoomed in until a page is higher than the view: every system comes with the bottom line of the singer's staff to
-   the same height in the view, wherever it is on its page. That height is where the singer moved it by hand; until then the
-   system stands in the middle. Kept per song with the zoom of this view (vstate[…].at, a fraction of the view's height). There is
-   room above and below the pages for that (app.css). While whole pages fit, nothing moves up or down. */
-const rowTall = (box: HTMLElement) => { const r = rootOf(box); return rowOf(r) === 'pages' && rowWidth(r) * (+r.style.getPropertyValue('--ar') || 1.414) + 9 > box.clientHeight; };
+/* Side by side, zoomed in until a page is higher or wider than the view: the view goes by systems (Dan 2026-12-30), not by pages.
+   - Up and down: every system comes with the bottom line of the singer's staff to the same height in the view, wherever it is on
+     its page, but a system that fits always shows whole. That height is where the singer moved it by hand. Until then the system
+     stands in the middle, or the page, when all of its height shows.
+   - Sideways: a system that shows whole stays; else it comes to where the singer left the last one, or to the middle.
+   Both are kept per song with the zoom of this view (vstate[…].at and .ax, fractions of the view's height and width). There is
+   room above and below the pages for that (app.css). While a whole page fits, only the sideways part counts. */
+const rowHigh = (box: HTMLElement) => rowWidth(rootOf(box)) * (+rootOf(box).style.getPropertyValue('--ar') || 1.414) + 9 > box.clientHeight;
+const rowTall = (box: HTMLElement) => rowOf(rootOf(box)) === 'pages' && (rowHigh(box) || rowWidth(rootOf(box)) - 1 > box.clientWidth);
 const rowScore = (box: HTMLElement) => box === main ? piece?.score : piece?.alt?.score;
 const rowState = (box: HTMLElement) => box === main ? 'row-' + orient() : 'compRow';
-// Every system with the bottom line of the singer's staff (in its middle, so a leaning one doesn't move the view), its top and its bottom.
-function rowSystems(sc: Score | null | undefined) {
-  const all = Object.entries(sc?.systems || {}).flatMap(([n, l]) => l.filter(sy => sy.staves?.length).map(sy => ({ n: +n, sy }))), own = singerStaves(all.map(x => x.sy.staves));
-  return all.map((x, i) => ({ ...x, foot: staffLines(own[i], 0.5)[1], top: sysTop(x.sy), bot: Math.max(sysBot(x.sy), ...(x.sy.ly || []).map((l: any) => l.y + l.h)) }));
+// Every system (staves that were found one by one count as one, as in continuous view) with the bottom line of the singer's staff
+// (in its middle, so a leaning one doesn't move the view), its top and bottom, words included, and its left and right, if known.
+interface RowSys { n: number; sys: StaffSystem[]; foot: number; top: number; bot: number; l: number | null; r: number | null }
+function rowSystems(sc: Score | null | undefined): RowSys[] {
+  if (!sc) return [];
+  const all = Object.keys(sc.systems || {}).flatMap(n => lineSystems(sc, +n).map(sys => ({ n: +n, sys }))), own = singerStaves(all.map(x => x.sys.flatMap(sy => sy.staves)));
+  return all.map((x, i) => { const [top, bot] = sysReach(x.sys), bars = x.sys.flatMap(sy => sy.bars?.length! > 1 ? [sy.bars!] : []);
+    return { ...x, foot: staffLines(own[i], 0.5)[1], top, bot, l: bars.length ? Math.min(...bars.map(b => b[0])) : null, r: bars.length ? Math.max(...bars.map(b => b.at(-1)!)) : null }; });
 }
-function rowFoot(box: HTMLElement, el: HTMLElement, pt: number[] | null | undefined) {
-  const sc = rowScore(box); if (!pt || !rowTall(box) || !isSheet(sc) || !systemSpan(box, el, pt)) return null;
-  const sy = systemAt(sc, +el.dataset.p!, pt[1], pt[0]); return rowSystems(sc).find(x => x.sy === sy)?.foot ?? null;
+// The system of the point pt on page el; null = not known, or another way of showing the pages.
+function rowSys(box: HTMLElement, el: HTMLElement, pt: number[] | null | undefined): RowSys | null {
+  const sc = rowScore(box); if (!pt || rowOf(rootOf(box)) !== 'pages' || !isSheet(sc)) return null;
+  const sy = systemAt(sc, +el.dataset.p!, pt[1], pt[0]), x = sy && rowSystems(sc).find(x => x.sys.includes(sy));
+  return x && pt[1] > x.top - 0.04 && pt[1] < x.bot + 0.04 ? x : null;
 }
-function rowAnchor(box: HTMLElement) {
-  const at = piece?.vstate?.[rowState(box)]?.at; if (typeof at === 'number' && at > 0.05 && at < 0.95) return at;
-  let up = 0, down = 0; const H = box.clientHeight || 1, high = new Map<number, number>();
-  for (const x of rowSystems(rowScore(box))) {
-    if (!high.has(x.n)) high.set(x.n, rootOf(box).querySelector<HTMLElement>(`.page[data-p="${x.n}"]`)?.offsetHeight || 0);
-    up = Math.max(up, (x.foot - x.top) * high.get(x.n)!); down = Math.max(down, (x.bot - x.foot) * high.get(x.n)!);
+// The height the singer chose; null = none.
+function rowChosen(box: HTMLElement): number | null { const at = piece?.vstate?.[rowState(box)]?.at; return typeof at === 'number' && at > 0.05 && at < 0.95 ? at : null; }
+// Where the staff of system x of page el comes to stand in the view, in px from its top.
+function rowGoalY(box: HTMLElement, el: HTMLElement, x: RowSys) {
+  const H = box.clientHeight, h = el.offsetHeight, chosen = rowChosen(box); let at: number;
+  if (chosen != null) at = chosen * H;
+  else if (!rowHigh(box)) { const c = clipOf(el), r = c.getBoundingClientRect(); return H / 2 + el.getBoundingClientRect().top + x.foot * h - (r.top + r.bottom) / 2; }
+  else {
+    // The middle, for the highest system of the song: the staff is at one height for all of them.
+    let up = 0, down = 0; for (const s of rowSystems(rowScore(box))) { up = Math.max(up, s.foot - s.top); down = Math.max(down, s.bot - s.foot); }
+    at = (up + down) * h <= H ? H / 2 + (up - down) * h / 2 : H / 2;
   }
-  return up + down <= H ? (H / 2 + (up - down) / 2) / H : 0.5;
+  const up = (x.foot - x.top) * h, down = (x.bot - x.foot) * h, pad = Math.max(0, Math.min(8, (H - up - down) / 2)), a = up + pad, b = H - down - pad;
+  return a <= b ? Math.max(a, Math.min(at, b)) : Math.max(b, Math.min(at, a));   // whole if it fits, else as much of it as can be
 }
-// Where the staff being sung is in the view (fraction of its height), when it shows (or is no more than out beyond). Before the music begins: the staff nearest to its place.
-function rowStaff(box: HTMLElement, out = 0) {
-  const inMain = box === main, c = (inMain ? piece.anchors : compAnchors())[inMain ? curIdx : compIdx], root = rootOf(box), m = box.getBoundingClientRect(), H = box.clientHeight || 1;
-  const y = (pg: HTMLElement, foot: number) => { const r = pg.getBoundingClientRect(), at = (r.top + foot * r.height - m.top) / H; return r.right > m.left && r.left < m.right && at > 0.05 - out && at < 0.95 + out ? at : null; };
-  if (c?.pt) { const pg = pageAt(root, c.page, c.pt), foot = pg && rowFoot(box, pg, c.pt); return pg && foot != null ? y(pg, foot) : null; }
-  const pg = rowSpot(box)?.pg, to = rowAnchor(box); if (!pg || !rowTall(box)) return null;
-  return rowSystems(rowScore(box)).filter(x => x.n === +pg.dataset.p!).map(x => y(pg, x.foot)).filter(a => a != null).sort((a, b) => Math.abs(a! - to) - Math.abs(b! - to))[0] ?? null;
+// How far the view goes sideways for system x, whose page has its left edge at `left` in the view and is w0 wide (px); null = the
+// system is wider than the view: the rules for points. area: left and right of what is read of the page, in the view.
+function rowGoalX(box: HTMLElement, x: RowSys, left: number, w0: number, area: { left: number; right: number }) {
+  const w = box.clientWidth, a = x.l == null ? area.left : left + x.l * w0, b = x.r == null ? area.right : left + x.r * w0, pad = Math.min(w * 0.02, (w - b + a) / 2);
+  if (b - a > w) return null;
+  if (a >= -1 && b <= w + 1 && ls.get('follow') !== 'center') return 0;
+  const ax = piece?.vstate?.[rowState(box)]?.ax, fits = w0 <= w + 1;
+  const to = ls.get('follow') === 'center' || typeof ax !== 'number' ? (fits && ls.get('follow') !== 'center' ? a - left + ROW_GAP / 2 : (w - b + a) / 2) : ax * w;
+  return a - Math.max(pad, Math.min(to, w - (b - a) - pad));
 }
-// Moved by hand: that height counts from now on.
+// What the view last went to, or would have gone to (the bar being played, else the point): a hand that moves it moves that.
+const followedAt = new Map<HTMLElement, { el: HTMLElement; pt: number[] }>();
+function spotNow(box: HTMLElement): { page: number; pt: number[] } | null {
+  const f = followedAt.get(box); if (f?.el.isConnected && rootOf(box).contains(f.el)) return { page: +f.el.dataset.p!, pt: f.pt };
+  const c = (box === main ? piece.anchors : compAnchors())[box === main ? curIdx : compIdx]; return c?.pt ? { page: c.page!, pt: c.pt } : null;
+}
+// The system being sung and where its staff is in the view (px), when it shows (or is no more than out views beyond). Before the
+// music begins: the one nearest to its place.
+function rowStaff(box: HTMLElement, out = 0): { pg: HTMLElement; x: RowSys; y: number } | null {
+  const c = spotNow(box), root = rootOf(box), m = box.getBoundingClientRect(), H = box.clientHeight || 1; if (rowOf(root) !== 'pages') return null;
+  const at = (pg: HTMLElement, x: RowSys) => { const r = pg.getBoundingClientRect(), y = r.top + x.foot * r.height - m.top; return r.right > m.left && r.left < m.right && y > H * (0.05 - out) && y < H * (0.95 + out) ? { pg, x, y } : null; };
+  if (c) { const pg = pageAt(root, c.page, c.pt) as HTMLElement | null, x = pg && rowSys(box, pg, c.pt); return pg && x ? at(pg, x) : null; }
+  const pg = rowSpot(box)?.pg; if (!pg) return null;
+  const off = (s: { pg: HTMLElement; x: RowSys; y: number }) => Math.abs(s.y - rowGoalY(box, s.pg, s.x));
+  return rowSystems(rowScore(box)).filter(x => x.n === +pg.dataset.p!).map(x => at(pg, x)).filter(a => a != null).sort((a, b) => off(a) - off(b))[0] ?? null;
+}
+// Moved by hand: that place counts from now on.
 function noteRow(box: HTMLElement) {
   if (rests.has(box)) return;   // the music has moved it since
-  const at = rowStaff(box); if (at == null || Math.abs(at - rowAnchor(box)) * box.clientHeight < 4) return;
-  setRowAnchor(box, at);
+  const s = rowStaff(box, 0.2); if (!s) return;   // a little past the edge counts as at the edge
+  const by = Math.abs(s.y - rowGoalY(box, s.pg, s.x)), m = box.getBoundingClientRect(), r = s.pg.getBoundingClientRect(), w = box.clientWidth, k = rowState(box), was = piece.vstate?.[k] || {};
+  // All of the page's height shows and the staff has no height of its own yet: a finger that only meant to go sideways doesn't give it one.
+  const at = rowTall(box) && by >= (rowChosen(box) == null && !rowHigh(box) ? 16 : 4) ? Math.max(0.06, Math.min(0.94, s.y / box.clientHeight)) : was.at ?? null;
+  const area = pageArea(s.pg, r), a = (s.x.l == null ? area.left : r.left + s.x.l * r.width) - m.left, b = (s.x.r == null ? area.right : r.left + s.x.r * r.width) - m.left;
+  const ax = b - a <= w && a >= -1 && b <= w + 1 ? a / w : was.ax ?? null;
+  if (at !== (was.at ?? null) || ax !== (was.ax ?? null)) setRowAnchor(box, at, ax);
 }
-function setRowAnchor(box: HTMLElement, at: number | null) {
-  const v = piece.vstate ||= {}, k = rowState(box); v[k] = { x: 0, y: 0, z: box === main ? zoom : compZoom, ...v[k], at }; savePiece();
+function setRowAnchor(box: HTMLElement, at: number | null, ax: number | null = null) {
+  const v = piece.vstate ||= {}, k = rowState(box); v[k] = { x: 0, y: 0, z: box === main ? zoom : compZoom, ...v[k], at, ax }; savePiece();
 }
 // Zoomed with the buttons: the staff keeps its height, and comes to it when the pages only now are higher than the view.
-function rowZoomed(box: HTMLElement, shown: boolean) { const at = shown && rowTall(box) ? rowStaff(box, 4) : null; if (at != null) box.scrollTop += (at - rowAnchor(box)) * box.clientHeight; }
+function rowZoomed(box: HTMLElement, shown: boolean) { const s = shown && rowTall(box) ? rowStaff(box, 4) : null; if (s) box.scrollTop += s.y - rowGoalY(box, s.pg, s.x); }
 
 /* Following (25-follow.ts): where the view goes sideways for page el. null = as on a page below the others. */
 function rowGoal(box: HTMLElement, el: HTMLElement, left: number, dx: number) {

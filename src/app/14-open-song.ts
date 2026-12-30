@@ -91,7 +91,7 @@ function saveVState() {
     if (!piece || !isPages() || vsRestoring || vsKey() !== key || rowKind(piece.score) !== rowOf(scoreEl)) return;
     const sw = main.scrollWidth, sh = main.scrollHeight;
     piece.vstate = piece.vstate || {};
-    piece.vstate[key] = { z: zoom, x: sw ? main.scrollLeft / sw : 0, y: sh ? main.scrollTop / sh : 0, ...(lineIn(main) ? { at: lineIn(main)!.y } : rowOf(scoreEl) === 'pages' ? { at: piece.vstate[key]?.at ?? null } : {}) };
+    piece.vstate[key] = { z: zoom, x: sw ? main.scrollLeft / sw : 0, y: sh ? main.scrollTop / sh : 0, ...(lineIn(main) ? { at: lineIn(main)!.y } : rowOf(scoreEl) === 'pages' ? { at: piece.vstate[key]?.at ?? null, ax: piece.vstate[key]?.ax ?? null } : {}) };
     savePiece();
   }, 500);
 }

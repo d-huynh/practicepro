@@ -35,6 +35,7 @@ The newest changes are on top.
 
 **Fixed**
 
+- **Pages side by side**: the system being sung shows whole whenever it fits, up and down and sideways. Where you put your staff by hand is kept while the score follows the bars, and after a swipe that rolls on.
 - For editors: in the preview of the text editor, tapping a line that has only a bar number plays from that bar. It said that the line had no timing.
 - Scrolling the settings with a finger that lands on a slider no longer changes the slider. Move it sideways to change it.
 - With **One page at a time**, a page you turn right after opening Edit, or with a quick pull of the mouse, no longer jumps back.
