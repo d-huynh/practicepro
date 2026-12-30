@@ -11,6 +11,9 @@ The newest changes are on top.
 - For editors: tap the number of a point to open its menu. **Beat** sets the beat the point stands on, down to quarters and thirds of a beat. The app marks its best guess, so often one tap confirms it. If the bars have times, a point with a beat gets its time from them, shown with **~**, so you don't have to record it.
 - Tapping a line that has only a bar number, such as **[#17]**, now plays from that bar. The text editor shows the estimated time of these lines.
 - For editors: **Ctrl+Enter** (**Cmd+Enter** on a Mac) splits a line of the text in two, and the new line keeps the voice.
+- For editors: the text editor has a toolbar like the one over the PDF. The buttons that floated over the text are in it now, with **Split**, **Undo** and **Redo**. The text size is under **Aa**.
+- For editors: **Join** (**Ctrl+J**, **Cmd+J** on a Mac) adds the next line of the same voice to the line you are in, even when lines of other voices stand in between.
+- For editors: **Ctrl+Z** and **Undo** now take back changes to the text too: typing word by word, new lines, splits and joins, in one order with the changes to times. **Ctrl+Y** brings them back.
 
 **Changed**
 

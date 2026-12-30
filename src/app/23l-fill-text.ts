@@ -416,7 +416,7 @@ async function applyFill(plan: FillPlan) {
   const links = sv ? fillLinks(sv, md, new Set(an.filter(a => a.line !== END_LINE).map(a => segOf(a, md))), was, picked) : null;
   const score: any = { ...(lv?.score || { kind: 'lyrics' }), text, breaks }; if (links) score.links = links;
   // Undo: over the text its own, over the PDF the one of the score tools.
-  if (lv?.active) { undoStack.push(timesSnap({ s: { text: lv.score.text, breaks: lv.score.breaks || [], links: lv.score.links || null }, sets: storedSets().map(s => s.lyrics || null), now: text })); takeActive = false; syncUndoIco(); }
+  if (lv?.active) { pushUndo(); takeActive = false; }
   else { pointsRedo = []; pointsUndo.push(JSON.stringify({ pts: points(), sel: selPoint, links: lv?.score.links, an: piece.anchors, aa: piece.alt?.anchors, loose: piece.loose, ly: textSnap(text) })); }
   if (!lv) clearStored('lyrics');
   else for (const st of storedSets()) if (st.lyrics) st.lyrics = moved(st.lyrics);

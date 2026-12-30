@@ -330,7 +330,7 @@ $('#zoomIn').onclick = sizeUp; $('#zoomOut').onclick = sizeDown;
 let zoomIdleT: number | undefined;
 function wakeZoom() { const z = $('#zoomPill'); z.classList.remove('idle'); clearTimeout(zoomIdleT); zoomIdleT = setTimeout(() => z.classList.add('idle'), 2500); }
 const wakeOnTouch = (fn: any) => (e: UiEvent) => { if (mode !== 'practice' && !(e.type === 'pointerdown' && e.pointerType === 'touch')) fn(); };
-['pointerdown', 'touchstart'].forEach(ev => { main.addEventListener(ev, wakeOnTouch(wakeZoom), { passive: true }); $('#zoomPill').addEventListener(ev, wakeZoom, { passive: true }); });
+['pointerdown', 'touchstart'].forEach(ev => { main.addEventListener(ev, wakeOnTouch(() => { if (!textEdit()) wakeZoom(); }), { passive: true }); $('#zoomPill').addEventListener(ev, wakeZoom, { passive: true }); });
 $('#zoomPill').addEventListener('click', wakeZoom); $('#zoomPill').classList.add('idle');
 $('#zoomLbl').onclick = () => { if (isLyrics()) return; setZoom(1); if (isLine(scoreEl)) lineReset(main); else if (rowOf(scoreEl) === 'pages') setRowAnchor(main, null); else if (isPages() && !isRow(scoreEl)) alignFit(scoreEl, main, viewFit(piece.score).l); };
 // The second pane (score beside the lyrics) zooms on its own: pinch, ctrl+wheel or its own − % + control.

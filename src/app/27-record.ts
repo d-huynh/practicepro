@@ -1,8 +1,15 @@
 /* ---------- Sync: stamping anchors ---------- */
-// Both views' timings (copy and stretch change them all).
-const timesSnap = (more?: any) => JSON.stringify({ m: piece.anchors, a: piece.alt?.anchors || [], l: piece.loose || [], b: piece.bars || [], ...more });
-function pushUndoAll() { undoStack.push(timesSnap()); }
-function pushUndo() { undoStack.push(timesSnap()); if (undoStack.length > 200) { undoStack.shift(); takeDepth = Math.max(0, takeDepth - 1); } syncUndoIco(); }
+// Everything Undo brings back: both views' timings, and the words with their breaks and links while the text is edited
+// (then also the other tracks' times, which stand on its lines).
+const timesSnap = () => { const sc = isLyrics() ? piece.score! : null; return JSON.stringify({ m: piece.anchors, a: piece.alt?.anchors || [], l: piece.loose || [], b: piece.bars || [], ...(sc && { s: { text: sc.text, breaks: sc.breaks || [], links: sc.links || null }, sets: storedSets().map(s => s.lyrics || null) }) }); };
+/* One step of Undo (undoStack) or Redo: the state to go back to. s: a snapshot. at: where the caret was. lines: the typing went
+   on from s up to these lines (readEditedLines); they are read again when the step is taken. typed: a step of typing. */
+type UndoStep = { s: string; at?: { idx: number; off: number } | null; lines?: any[] | null; typed?: boolean };
+let redoStack: UndoStep[] = [], redoOf: any = null, replaying = false;
+const canRedo = () => redoOf === undoStack && redoStack.length > 0;   // undoStack starts anew with another song, view or track
+function pushStep(u: UndoStep) { if (replaying) return; undoStack.push(u); redoStack = []; if (undoStack.length > 300) { undoStack.shift(); takeDepth = Math.max(0, takeDepth - 1); } syncUndoIco(); }
+const pushUndoAll = () => pushStep({ s: timesSnap() });
+const pushUndo = pushUndoAll;
 function stamp(make: any) {
   if (!audio.src || !activeTrack) { toast(tx('Add a practice track first.')); return; }
   const t = Math.max(0, Math.round(nowMs() - offsetMs * (speed / 100)));
@@ -31,19 +38,42 @@ function stamp(make: any) {
   savePiece(); curIdx = -2; renderDots(); tick();
   if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
 }
+const textState = () => JSON.stringify([piece.score?.text, piece.score?.breaks || [], piece.score?.links || [], ownOnly(piece.anchors).map(a => [a.t, a.line, a.ch, a.parts])]);
 function undo() {
+  if (rawStepBack(false)) return;
   commitLyricEdits();
   if (!undoStack.length) return toast(tx('Nothing to undo.'));
-  const u = JSON.parse(undoStack.pop()); syncUndoIco();
-  piece.anchors = u.m; if (piece.alt) piece.alt.anchors = u.a; if (u.l) piece.loose = u.l; if (u.b) setBarTimes(piece, u.b); barRun = null; vCache = null; compIdx = -2; forgetTimes();
-  // Filling a section with points also added lines, and picking a point changed links: they go back too, unless the text was changed since.
-  const back = u.s && isLyrics() && piece.score!.text === u.now; if (back) { piece.score = { ...piece.score, ...u.s }; if (!u.s.links) delete piece.score!.links; vCache = null; altMd = null; opCache = {}; model = lyricModel(piece.score!); }
+  if (redoOf !== undoStack) { redoStack = []; redoOf = undoStack; }
+  const was = textState(), back: UndoStep = { s: timesSnap(), at: caretPlace() };
+  // Typing that left everything as it was is no step of its own.
+  let u: UndoStep; do { u = undoStack.pop(); takeStep(u); } while (u.typed && undoStack.length && textState() === was);
+  redoStack.push(back); syncUndoIco();
+}
+function redo() {
+  if (rawStepBack(true)) return;
+  commitLyricEdits();
+  if (!canRedo()) return toast(tx('Nothing to redo.'));
+  undoStack.push({ s: timesSnap(), at: caretPlace() }); takeStep(redoStack.pop()!); syncUndoIco();
+}
+function takeStep(step: UndoStep) {
+  const u = JSON.parse(step.s), inText = document.activeElement === scoreEl || (!!rawTa && document.activeElement === rawTa), y = main.scrollTop;
+  const sc = piece.score, text = !!u.s && isLyrics() && (!!step.lines || JSON.stringify([sc!.text, sc!.breaks || [], sc!.links || null]) !== JSON.stringify([u.s.text, u.s.breaks, u.s.links]));
+  piece.anchors = u.m; if (piece.alt) piece.alt.anchors = u.a; piece.loose = u.l; setBarTimes(piece, u.b); barRun = null; vCache = null; compIdx = -2; forgetTimes();
+  if (text) {
+    piece.score = { ...sc!, ...u.s }; if (!u.s.links) delete piece.score!.links; altMd = null; opCache = {}; model = lyricModel(piece.score!);
+    const st = storedSets(); if (st.length === u.sets.length) st.forEach((x, i) => { if (u.sets[i]) x.lyrics = u.sets[i]; else delete x.lyrics; });
+  }
   if (undoStack.length <= takeDepth) takeActive = false;
   if (rerec) { if (undoStack.length < rerec.depth) rerec = null; else if (rerec.hist.length > undoStack.length - rerec.depth) { const p = rerec.hist.pop(); rerec.seg = p.seg; rerec.last = p.last; } updateRerecUi(); }
   // Paused, the views stay where they are (Dan, to-do 76): undo doesn't scroll to the current line or point.
   if (audio.paused) lastUserScroll = compUserScroll = Date.now();
-  if (back) { if (u.sets) storedSets().forEach((st, i) => { if (u.sets[i]) st.lyrics = u.sets[i]; else delete st.lyrics; }); deriveLinked(); savePiece(); renderLyrics(); renderComp(); curIdx = -2; tick(); return; }
-  deriveLinked(); savePiece(); curIdx = -2; renderDots(); tick(); highlight(true); refreshGutter();
+  deriveLinked();
+  if (!text) { savePiece(); curIdx = -2; renderDots(); tick(); highlight(true); refreshGutter(); return; }
+  rawTa = null; lyrDirty = false; typing = [];
+  if (step.lines) { replaying = true; try { commitLyricEdits(step.lines); } finally { replaying = false; } }
+  else { savePiece(); renderLyrics(); renderComp(); curIdx = -2; tick(); navSoon(); }
+  if (audio.paused) main.scrollTop = y;
+  if (inText) caretBack(step.at);
 }
 // The first lyric line (not a [Verse 1] label or a [T+B] label line), or an empty first section like [Intro], starts
 // at 0:00 when it has no time of its own. It never replaces a time on that line. Removing that 0:00 by hand keeps it

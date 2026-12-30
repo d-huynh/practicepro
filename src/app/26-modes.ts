@@ -41,7 +41,8 @@ function syncRecUi() {
   syncUndoIco();
 }
 // With the recording row hidden, Undo for time changes sits in the player bar once there is something to undo.
-function syncUndoIco() { $('#undoIco').hidden = !canRec() || recOn || !undoStack.length; }
+// Over the text it is in the toolbar.
+function syncUndoIco() { $('#undoIco').hidden = !canRec() || recOn || textEdit() || !undoStack.length; syncTextUndo(); }
 function setMode(m: string, silent?: boolean) {
   if (m === 'sync') autoTidy(renameOldPartTags);
   if (m !== 'sync') commitLyricEdits(); else if (rawTa?.isConnected) applyRaw();

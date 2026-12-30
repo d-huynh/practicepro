@@ -111,7 +111,7 @@ function applyPtLinks(changes: any, focus: number, shift?: undefined) {
       if (np < 1) links.delete(kk); else links.set(kk, { ...l, point: Math.min(np, n) });
     }
   } else pin();
-  undoStack.push(timesSnap({ s: { links: piece.score!.links || null }, now: piece.score!.text })); takeActive = false;
+  pushUndo(); takeActive = false;
   piece.score = { ...piece.score!, links: [...links.values()] };
   // Dan (2026-12-22): a line that moves to a point with another time brings its own time along, and the conflict is shown.
   const now = linkMaps(sv, piece.score!, model);
@@ -215,7 +215,7 @@ function fillToPoint(sec: any, next: any, k0: number | undefined, end: number | 
   for (const sg of target.keys()) links.delete(key(sg));
   for (const [sg, p] of target) if (linkMaps(sv, { links: [...links.values()] }, md).segPt[sg.index] !== p) links.set(key(sg), { point: p + 1, line: sg.line, ch: sg.ch });
   const text = [...lines.slice(0, at), ...rows, ...lines.slice(at)].join('\n');
-  undoStack.push(timesSnap({ s: before, now: text }));
+  pushUndo();
   const was = new Map(ownOnly(piece.anchors).map(a => [a, pts![gptMap!.segPt[segOf(a, old)]]?.id])), moved = new Map();
   takeActive = false;
   piece.anchors = ownOnly(piece.anchors).map(a => { const b = mv(a); if (b) moved.set(b, was.get(a)); return b; }).filter(Boolean);
@@ -454,14 +454,15 @@ function linkTypedBars(oldSc: Score | null | undefined, oldMd: TextModel, lm: an
     set(b.seg, p); changed = true;
   }
   if (changed) {
-    undoStack.push(timesSnap({ s: { links: piece.score!.links || null }, now: piece.score!.text })); takeActive = false;
+    pushUndo(); takeActive = false;
     piece.score = { ...piece.score!, links: [...links.values()] }; model = md;
     // As when a point is picked by hand (applyPtLinks): a line with a time of its own brings it along, and the conflict is shown.
     // A line without one just follows its new point's time; nothing is written on it.
     const now = linkMaps(sv!, piece.score!, md), own = new Set(ownOnly(viewAnchors(piece, lv!)).map(x => segOf(x, md)));
     syncTimes({ from: 'lyrics', relink: new Set([...own].filter(k => k >= 0 && now.segPt[k] !== before.segPt[k])) });
   }
-  if (done.length) { const p = done[done.length - 1][1]; requestAnimationFrame(() => setTimeout(() => showCompPoint(p), 300)); }
+  if (done.length && !replaying) { const p = done[done.length - 1][1]; requestAnimationFrame(() => setTimeout(() => showCompPoint(p), 300)); }
+  if (replaying) return;   // Undo goes through here too
   if (none.length) toast(txn('No point in the PDF for bar {list}.', none.length, { list: none.join(', ') }), 5000);
   else if (unknown) { if (barHintFor !== piece.id) { barHintFor = piece.id; toast(tx('To link bar numbers to points, first use Bar › Detect above the PDF.'), 6000); } }
   else if (kept.length) toast(tx('Bar {bar}: the line keeps point {n}, which was picked for it.', { bar: kept[0][0], n: kept[0][1] + 1 }), 4200);
@@ -506,7 +507,7 @@ function lineTagSheet(li: number, g: HTMLSpanElement, lp: Parts, own: boolean) {
   showSheet(tx('Who sings this line?'), UI.PickParts, { value: lp,
     note: tx('Pick the parts that sing this line, or All. It is saved in the text as “[TB] ” at the start of the line.'),
     done: (cur: Parts) => {
-      closeSheet(); if (own && cur === lp) return;
+      closeSheet(); if (own && cur === lp) return; typeStep('new');
       // Inside a [T+B] … block an untagged line already belongs to the block; "[All] " overrides it.
       const blk = own ? (() => { for (let k = li - 1; k >= 0; k--) { if (model.partLbl[k] != null) return model.partLbl[k]; if (model.labels[k] || !/\S/.test(model.lines[k])) return model.secVoice[k] || ''; } return ''; })() : (inh || '');
       const mid = model.tagAt[li] && g.parentNode?.querySelector<HTMLElement>('.mk-e-voice');   // "[#17] [TB] words": changed where it stands

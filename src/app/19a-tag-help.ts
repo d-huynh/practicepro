@@ -60,13 +60,13 @@ function caretTag() {
     // times and "@3" in front of the line are not part of its text
     const codes = row.match(/^(?:\s*(?:(?:[SATB+]+=)?\d+:\d\d(?:\.\d+)?|@(?:\d+|-))(?=\s))*\s*/)![0].length;
     const g = tagSpan(row, i - ls0); if (!g || g.a < codes) return null;
-    return { ...g, line: row.slice(codes), at: g.a - codes, write: (s: string) => { rawTa.setRangeText(s, ls0 + g.a, ls0 + g.b, 'end'); rawTa.dispatchEvent(new Event('input')); rawTa.focus({ preventScroll: true }); } };
+    return { ...g, line: row.slice(codes), at: g.a - codes, write: (s: string) => { rawStep('new'); rawTa.setRangeText(s, ls0 + g.a, ls0 + g.b, 'end'); rawTa.dispatchEvent(new Event('input')); rawTa.focus({ preventScroll: true }); } };
   }
   if (mode !== 'sync' || !scoreEl.isContentEditable || !scoreEl.contains(document.activeElement)) return null;
   const c = caretLine(); if (!c) return null;
   const node: any = c.node, g = tagSpan(node.data, c.off); if (!g) return null;
   return { ...g, line: (c.before + c.after).replace(/\ufeff/g, ''), at: c.before.replace(/\ufeff/g, '').length - (c.off - g.a), write: (s: string) => {
-    node.data = node.data.slice(0, g.a) + s + node.data.slice(g.b);
+    typeStep('new'); node.data = node.data.slice(0, g.a) + s + node.data.slice(g.b);
     const r = document.createRange(); r.setStart(node, g.a + s.length); caretAt(r); lyrDirty = true;
     // read at once, so the tag shows in place; the caret stays behind it
     const at = caretSpot(); commitLyricEdits();

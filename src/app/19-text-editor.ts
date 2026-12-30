@@ -64,7 +64,7 @@ function showBracketPop(c: any, q: string, before: string) {
 }
 // "[Key: ", "[#", "[! " … written, caret after it: the value and "]" are typed next (finishBracket then reads it).
 function startDirective(c: any, open: string) {
-  closeBracketPop();
+  closeBracketPop(); typeStep('new');
   const d = c.node.data, start = d.lastIndexOf('[', c.off - 1); if (start < 0) return;
   c.node.data = d.slice(0, start) + '[' + open.replace(/ $/, '\u00a0') + d.slice(c.off);
   const pos = start + open.length + 1, r = document.createRange(); r.setStart(c.node, pos); r.collapse(true);
@@ -78,6 +78,7 @@ function finishBracket(c: any, name: string, typed: boolean) {
   if (typed && !isPart && hasText) return;   // a section label needs its own line; leave the text as typed
   const d = c.node.data, start = d.lastIndexOf('[', c.off - 1);
   if (start < 0) return;
+  if (!typed) typeStep('new');
   const head = d.slice(0, start), tail = d.slice(c.off);   // the query (or the typed "]") sits between them
   // A part tag before words needs a space after "]" ("[A]men" stays free for chords).
   c.node.data = (isPart || !typed) && hasText ? head + '[' + tag + '] ' + tail.replace(/^\s+/, '') : head + '[' + tag + ']' + tail;
@@ -115,6 +116,7 @@ function softBreak() {
   const sp = caretSpot(); if (!sp || sp.off === 0 || !(sp.el as HTMLElement).classList.contains('line')) return false;
   const c = caretLine(), before = c ? c.before : ' ';
   if (c && !/\S/.test(before)) return false;
+  typeStep('new');
   if (!/\|\s*$/.test(sp.el.contains(getSelection()!.anchorNode) && (getSelection()!.anchorNode as any).parentElement?.closest('.bk') ? '|' : before)) document.execCommand('insertText', false, /\s$/.test(before) ? '|' : ' |');
   document.execCommand('insertParagraph');
   // The new line shows ↳ at once (the re-read keeps it); it starts with no tag, time or point of its own.
@@ -136,7 +138,7 @@ scoreEl.addEventListener('keydown', (e: UiEvent) => {
   if (e.key === 'Backspace' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
     const c = caretSpot(); if (!c || c.off !== 0 || !(c.el as HTMLElement).classList.contains('cont')) return;
     const prev = edLines()[c.idx - 1], jn = prev?.querySelector(':scope > .bk.jn'); if (!jn) return;
-    e.preventDefault();
+    e.preventDefault(); typeStep('new');
     const t = jn.previousSibling; jn.remove();
     if (!(t?.nodeType === 3 && /\s$/.test(t.data))) prev.append(' ');
     let off = 0; const count = (n: any) => { for (const k of n.childNodes) { if (k.nodeType === 3) off += k.data.length; else if (k.nodeType === 1 && !edSkip(k)) count(k); } };
@@ -160,7 +162,7 @@ function voiceTagOf(rows: string[]) {
 const isSplitKey = (e: UiEvent) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && !e.isComposing;
 function splitLine() {
   const goesOn = caretPastBar() || /\|\s*$/.test(caretLine()?.before || '');
-  const sp = caretSpot(); if (!sp) return;
+  const sp = caretSpot(); if (!sp) return; typeStep('new');
   const el = sp.el as HTMLElement, rows = edLines(), at = rows.indexOf(el);
   const raw = (r: Element) => ((r.querySelector(':scope > .gtag') as HTMLElement)?.dataset.prefix || '') + edText(r as HTMLElement) + (r.querySelector(':scope > .bk.jn') ? '|' : '');
   const words = el.classList.contains('line') && sp.off > 0 && !goesOn, tag = words ? voiceTagOf(rows.slice(0, at + 1).map(raw)) : '';

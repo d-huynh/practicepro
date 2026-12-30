@@ -110,12 +110,10 @@ function applyRawLyrics(val: string, base: string) {
     : ve.end ? parseLyricLines([ve.end + ' x']).anchors.map((a: Anchor) => { const o: any = { t: a.t, line: END_LINE, ch: 0 }; if (a.parts) o.parts = a.parts; return o; }) : [];
   return applyRawText(ve.text, be.text, endA);
 }
-// All of the text deleted: Undo brings the words back too, not only the times.
-const wipeSnap = () => timesSnap({ s: { text: piece.score!.text, breaks: piece.score!.breaks || [], links: piece.score!.links || null }, sets: storedSets().map(s => s.lyrics || null), now: '' });
-function pushWipe(snap: string) { undoStack.push(snap); takeActive = false; syncUndoIco(); toast(tx('Text deleted.') + ' ' + tx('Undo takes it back.'), 5000); }
+function wipedToast() { takeActive = false; toast(tx('Text deleted.') + ' ' + tx('Undo takes it back.'), 5000); }
 function applyRawText(val: string, base: string, endA: any[]) {
   const sc = piece.score, md0 = lyricModel(sc!), nw = rawSplit(foldDashes(val.split('\n'), md0)), newL = nw.text, r = parseLyricLines(newL);
-  const wiped = r.text.trim() ? null : wipeSnap(); if (wiped) endA = [];
+  const wiped = !r.text.trim(); if (wiped) endA = [];
   const oldL = rawSplit(foldDashes(base.split('\n'), md0)).text, oldT = sc!.text!.split('\n'), map = lineMap(oldL, newL), same = new Map();
   map.forEach((j, i) => { if (j >= 0 && oldL[i] === newL[j]) same.set(j, i); });
   const newT = r.text.split('\n').map((l: any, j: number) => same.has(j) ? oldT[same.get(j)] : l);
@@ -171,7 +169,7 @@ function applyRawText(val: string, base: string, endA: any[]) {
     return o ? { ...a, t: o.t, ...(o.via ? {} : { id: o.id }) } : a;
   });
   const tA = exact([...typed(r.anchors, true), ...vA]);
-  if (wiped) pushWipe(wiped); else pushUndo();
+  pushUndo(); if (wiped) wipedToast();
   piece.anchors = [...fromOld(piece.anchors), ...tA, ...endA].sort((a, b) => a.t - b.t);
   for (const st of storedSets()) if (st.lyrics) st.lyrics = st.lyrics.map(mvOther).filter(Boolean);
   piece.score = { ...sc!, text: newT.join('\n'), breaks, links: [...fromOld(sc!.links), ...typed(r.links), ...vL] };
@@ -200,7 +198,8 @@ function setTextLook(raw: boolean, prev: boolean) {
 function syncTextBtns() {
   const on = textEdit(), pv = prevText();
   for (const [id, down] of [['#rawBtn', rawOn && !pv], ['#txPrevBtn', pv]] as [string, boolean][]) { $(id).hidden = !on; $(id).setAttribute('aria-pressed', on && down ? 'true' : 'false'); }
-  const fb = $('#txFillBtn'); fb.hidden = !on || pv || !fillable(); fb.classList.toggle('named', !hasWords(model)); fb.setAttribute('aria-label', tx('Fill from PDF'));
+  $('#txBar').hidden = !on; for (const id of ['#txSplitBtn', '#txJoinBtn']) $(id).disabled = pv; syncTextUndo();
+  const fb = $('#txFillBtn'); fb.hidden = !on || !fillable(); fb.disabled = pv; fb.classList.toggle('primary', !hasWords(model)); fb.setAttribute('aria-label', tx('Fill from PDF'));
   if (!on) return;
   main.className = pv ? 'mode-practice' : 'mode-sync';
   $('#hint').textContent = pv ? tx('Preview: this is how the text looks in practice. Tap the eye again to go on editing.') : textHint();
@@ -227,13 +226,12 @@ function renderRaw() {
   const pastBar = () => { const v = rawTa.value, i = rawTa.selectionStart; if (i !== rawTa.selectionEnd) return; const m = v.slice(i).match(/^ *\| */); if (m && /\S/.test(v.slice(v.lastIndexOf('\n', i - 1) + 1, i))) rawTa.setSelectionRange(i + m[0].length, i + m[0].length); };
   rawTa.addEventListener('keydown', (e: UiEvent) => { if (e.key === 'Enter' && !e.isComposing && !e.defaultPrevented) pastBar(); });
   // Shift+Enter: soft break on two lines, as in the normal editor ("words |" then the rest on the next line).
-  const rawBreak = () => { const v = rawTa.value, i = rawTa.selectionStart, ls = v.lastIndexOf('\n', i - 1) + 1; if (!/\S/.test(v.slice(ls, i))) return false;
+  const rawBreak = () => { rawStep('new'); const v = rawTa.value, i = rawTa.selectionStart, ls = v.lastIndexOf('\n', i - 1) + 1; if (!/\S/.test(v.slice(ls, i))) return false;
     rawTa.setRangeText((/\| *$/.test(v.slice(ls, i)) ? '' : /\s$/.test(v.slice(0, i)) ? '|' : ' |') + '\n', i, rawTa.selectionEnd, 'end'); rawTa.dispatchEvent(new Event('input')); return true; };
   rawTa.addEventListener('keydown', (e: UiEvent) => { if (e.key !== 'Enter' || !e.shiftKey || e.isComposing) return; e.preventDefault(); rawBreak(); });
   // Ctrl+Enter: a new line with the voice of this one, as in the normal editor.
-  rawTa.addEventListener('keydown', (e: UiEvent) => { if (!isSplitKey(e) || e.defaultPrevented) return; e.preventDefault();
-    const v = rawTa.value, i = rawTa.selectionStart, rows = v.slice(0, i).split('\n').map((l: string) => parseLyricLines([l]).text + (/\|\s*$/.test(l) ? '|' : ''));
-    rawTa.setRangeText('\n' + (/\| *$/.test(v.slice(0, i)) ? '' : voiceTagOf(rows)), i, rawTa.selectionEnd + (v.slice(rawTa.selectionEnd).match(/^ */)[0].length), 'end'); rawTa.dispatchEvent(new Event('input')); });
+  rawTa.addEventListener('keydown', (e: UiEvent) => { if (!isSplitKey(e) || e.defaultPrevented) return; e.preventDefault(); splitRaw(); });
+  rawSteps = []; rawRedo = [];
   // "|" typed at the end of a line also starts the continuation line.
   rawTa.addEventListener('beforeinput', (e: UiEvent) => { if (e.inputType !== 'insertText' || e.data !== '|' || rawTa.selectionStart !== rawTa.selectionEnd) return;
     const v = rawTa.value, i = rawTa.selectionStart, le = v.indexOf('\n', i); if (/\S/.test(v.slice(i, le < 0 ? v.length : le))) return;
@@ -241,13 +239,23 @@ function renderRaw() {
   scoreEl.append(h('p', { class: 'muted small rawhint' }, tx('Times in front of a line are its timings. “T+B=0:12” is a time for some parts only, “@3” links the line to point 3, “|” splits a line. A “=” row under a repeated section is one of its copied lines. The time before “(end)” on the last row is when the last words end.') + ' ' + (T_HEAD_USED() ? tx('“## Timings” lists every time of the song with its point and line. Change, add or remove rows there.') : '')), rawTa);
   requestAnimationFrame(fit);
 }
-function commitLyricEdits() {
-  if (rawTa?.isConnected) return commitRaw();
-  if (!lyrDirty || !scoreEl.isContentEditable || piece?.score?.kind !== 'lyrics') return false;
-  lyrDirty = false; hashEnds();
-  const lines = readEditedLines(), r = parseLyricLines(lines.map(l => l.raw));
+function splitRaw() {
+  rawStep('new');
+  const v = rawTa.value, i = rawTa.selectionStart, rows = v.slice(0, i).split('\n').map((l: string) => parseLyricLines([l]).text + (/\|\s*$/.test(l) ? '|' : ''));
+  rawTa.setRangeText('\n' + (/\| *$/.test(v.slice(0, i)) ? '' : voiceTagOf(rows)), i, rawTa.selectionEnd + (v.slice(rawTa.selectionEnd).match(/^ */)[0].length), 'end'); rawTa.dispatchEvent(new Event('input'));
+}
+// draft: lines to take instead of what the editor shows (an earlier state of the typing for Undo, or joined lines).
+function commitLyricEdits(draft?: any[] | null) {
+  if (!draft) {
+    if (rawTa?.isConnected) return commitRaw();
+    if (!lyrDirty || !scoreEl.isContentEditable) return false;
+  }
+  if (piece?.score?.kind !== 'lyrics') return false;
+  if (!draft) hashEnds();
+  lyrDirty = false;
+  const lines = draft || readEditedLines(), r = parseLyricLines(lines.map(l => l.raw));
   const oldModel = model, oldScore = piece.score, oldToNew = new Map();
-  const wiped = !r.text.trim() && oldScore.text!.trim() ? wipeSnap() : null; if (wiped) r.text = '';
+  const wiped = !r.text.trim() && !!oldScore.text!.trim(); if (wiped) r.text = '';
   const newModel = lyricModel({ text: r.text, breaks: r.breaks });
   // r.parts are the typed lines' segments in text order: no repeated copies, no lines of sections without words.
   const typedSegs = newModel.segs.filter(x => !x.empty && x.line < newModel.realCount).sort((a, b) => a.line - b.line || a.ch - b.ch);
@@ -280,7 +288,7 @@ function commitLyricEdits() {
   const moved = mv(ownOnly(piece.anchors));
   for (const st of storedSets()) if (st.lyrics) st.lyrics = mv(st.lyrics);   // other tracks' timings follow the lines too
   const typed = new Set(r.anchors.map((a: Anchor) => a.line + ':' + a.ch));
-  if (wiped) pushWipe(wiped); else pushUndo();
+  pushTyping(); if (wiped && !replaying) wipedToast();
   const vLinks = (piece.score.links || []).filter(l => l.line >= oldModel.realCount).map((l: any) => moveVirt(l, oldModel, newModel, lm)).filter(Boolean);
   // Sections without words and lines of marks show no "@N" in the text: their score point links move with them
   // (to the first new line once words are typed into the section).
