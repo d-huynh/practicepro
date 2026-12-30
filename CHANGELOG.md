@@ -30,6 +30,7 @@ The newest changes are on top.
 
 **Fixed**
 
+- For editors: in the preview of the text editor, tapping a line that has only a bar number plays from that bar. It said that the line had no timing.
 - Scrolling the settings with a finger that lands on a slider no longer changes the slider. Move it sideways to change it.
 - With **One page at a time**, a page you turn right after opening Edit, or with a quick pull of the mouse, no longer jumps back.
 - For editors: you can now select all of the text and delete it or type over it, also in the view with all timing codes. **Undo** brings the words and their times back.

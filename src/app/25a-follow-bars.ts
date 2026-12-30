@@ -4,7 +4,9 @@
 // - barScroll: the score follows bar by bar instead of point by point, in the way "Follow the music" says.
 // With either one on, a tap on a bar in practice plays from its start. Both also count in Edit on the Bar tab (Dan 2026-12-28), except while
 // bar times are recorded: a tap times the bar then. The times are those of barTimes: worked out, never stored.
-const barsOn = () => (mode === 'practice' || (barTab() && !recBars())) && (ls.get('barLit') || ls.get('barScroll')) && !!audio.src && !viewOn() && !videoOnly();
+const barsOn = () => (mode === 'practice' || (barTab() && !recBars())) && (ls.get('barLit') || ls.get('barScroll')) && barsPlay();
+// There is music to play from a bar, whether bars light up or not.
+const barsPlay = () => !!audio.src && !viewOn() && !videoOnly();
 // seq: the bars in the order they are played. a: the same as if each were a point, for the scrolling code.
 interface BarPlay { t: number; end: number; k: number; pass: number }
 let barPlan: { key: unknown[]; sc: Score; bars: BarSpot[]; seq: BarPlay[]; a: Anchor[] } | null = null;
@@ -65,9 +67,10 @@ function barSpot(cur: Anchor | null, box: HTMLElement, t: number): { cur: Anchor
 // PDF point it stands on, or the one whose number is written on it ("[#17]"); a line with neither stays dark. Bars sung more than
 // once go to their lines in the order of the text: a line comes after the lines above it that share a voice, and before the next
 // one with a time. Returns list (the times of the text) with these added, only for lighting up: never stored. list itself = none.
+// The text editor's preview does the same (Dan 2026-12-30). any: also where the lines don't light up, for a tap on one.
 let lineTimes: { key: unknown[]; l: Anchor[] } | null = null;
-function textTimes(list: Anchor[], md: TextModel | null): Anchor[] {
-  const p = md && mode === 'practice' && barsOn() ? barsPlayed() : null; if (!p?.seq.length) return list;
+function textTimes(list: Anchor[], md: TextModel | null, any = false): Anchor[] {
+  const pv = prevText() && md === model, p = md && (mode === 'practice' ? any || barsOn() : pv) && barsPlay() ? barsPlayed(true) : null; if (!p?.seq.length) return list;
   const { lv, sv } = viewsOf(piece); if (!lv || !sv) return list;
   const vc = verses(), key = [p, md, list, list.length, list.reduce((s, a) => s + a.t, 0), lv.score, lv.score.links, piece.linked, vc?.v, vc?.vi.blockOfLine];
   if (lineTimes && key.every((x, i) => x === lineTimes!.key[i])) return lineTimes.l;
@@ -110,10 +113,10 @@ function editBarTimes(): Map<number, number> {
   for (const a of lineEstimates(p, piece.anchors, model, lv, sv, null)) { const k = segOf(a), r = model.repOf.get(a.line!); if (!own.has(k) && (nums.has(k) || r)) out.set(k, a.t); }
   return out;
 }
-// Practice: the estimated time of a line that has none of its own; null = not known.
+// Practice and the preview: the estimated time of a line that has none of its own; null = not known.
 function lineBarTime(k: number, list: Anchor[], md: TextModel): number | null {
   if (list.some(a => segOf(a, md) === k)) return null;
-  const l = textTimes(list, md); return l === list ? null : l.find(a => segOf(a, md) === k)?.t ?? null;
+  const l = textTimes(list, md, true); return l === list ? null : l.find(a => segOf(a, md) === k)?.t ?? null;
 }
 // The bar a point of the PDF stands in, as barTimes places the points that have a time.
 function pointSpot(p: NonNullable<typeof barPlan>, q: Point) {

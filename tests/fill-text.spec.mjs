@@ -143,3 +143,16 @@ test('in practice the margin shows the bars of a line, and the words stay whole'
   await page.setViewportSize({ width: 390, height: 800 }); await inApp(page, `(piece.score.text = piece.score.text.replace("[#5] and [#7]", "[#107] and [#108]"), model = lyricModel(piece.score), renderLyrics(), 0)`);
   await expect(page.locator("#score .barm").nth(1)).toHaveText("107–108"); expect(await page.locator("#score .barm").evaluateAll(l => Math.min(...l.map(x => x.getBoundingClientRect().left)))).toBeGreaterThanOrEqual(0);
 });
+test('in the preview of the text editor a line plays from its bar and lights up, as in practice', async ({ page }) => {
+  await open(page, { text: '' }); await page.locator('#txFillBtn').click(); await fill(page, 'Fill in the text');
+  await page.locator('#txPrevBtn').click(); await page.locator('#score .seg', { hasText: 'birds are singing.' }).click();
+  await expect.poll(() => inApp(page, 'nowMs()')).toBeGreaterThan(3900); expect(await inApp(page, 'nowMs()')).toBeLessThan(6000);
+  await expect(page.locator('#score .seg.cur')).toHaveText(/birds are singing./); await inApp(page, 'audio.pause()');
+  expect(await inApp(page, 'ownOnly(piece.anchors).length')).toBe(0);
+});
+test('a tap on a line plays from its bar also when bars and lines do not light up by bars', async ({ page }) => {
+  await open(page, { text: '' }); await page.locator('#txFillBtn').click(); await fill(page, 'Fill in the text');
+  await page.evaluate(() => { PP.ls.set('barLit', false); PP.ls.set('barScroll', false); }); await page.locator('#editBtn').click();
+  await page.locator('#score .seg', { hasText: 'birds are singing.' }).click();
+  await expect.poll(() => inApp(page, 'nowMs()')).toBeGreaterThan(3900); expect(await inApp(page, 'nowMs()')).toBeLessThan(6000); await inApp(page, 'audio.pause()');
+});
