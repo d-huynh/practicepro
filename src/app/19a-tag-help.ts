@@ -52,20 +52,21 @@ function keyChoices(v: string) {
   for (const k of ['name', 'en'] as const) { if (all.some(x => fold(x[k]) === q)) return []; const l = all.filter(x => fold(x[k]).startsWith(q)); if (l.length) return l.slice(0, 6); }
   return [];
 }
-// The tag the caret is in: {inner, closed, line, at} and how to write another one in its place.
-function caretTag() {
+// The tag the caret is in: {inner, closed, line, at, rest: from the caret to its end} and how to write another one in its place.
+// any: also while something else has the focus, such as a button.
+function caretTag(any = false) {
   if (rawTa?.isConnected) {
-    if (document.activeElement !== rawTa || rawTa.selectionStart !== rawTa.selectionEnd) return null;
+    if ((!any && document.activeElement !== rawTa) || rawTa.selectionStart !== rawTa.selectionEnd) return null;
     const v = rawTa.value, i = rawTa.selectionStart, ls0 = v.lastIndexOf('\n', i - 1) + 1, le = v.indexOf('\n', i), row = v.slice(ls0, le < 0 ? v.length : le);
     // times and "@3" in front of the line are not part of its text
     const codes = row.match(/^(?:\s*(?:(?:[SATB+]+=)?\d+:\d\d(?:\.\d+)?|@(?:\d+|-))(?=\s))*\s*/)![0].length;
     const g = tagSpan(row, i - ls0); if (!g || g.a < codes) return null;
-    return { ...g, line: row.slice(codes), at: g.a - codes, write: (s: string) => { rawStep('new'); rawTa.setRangeText(s, ls0 + g.a, ls0 + g.b, 'end'); rawTa.dispatchEvent(new Event('input')); rawTa.focus({ preventScroll: true }); } };
+    return { ...g, line: row.slice(codes), at: g.a - codes, rest: g.b - (i - ls0), write: (s: string) => { rawStep('new'); rawTa.setRangeText(s, ls0 + g.a, ls0 + g.b, 'end'); rawTa.dispatchEvent(new Event('input')); rawTa.focus({ preventScroll: true }); } };
   }
-  if (mode !== 'sync' || !scoreEl.isContentEditable || !scoreEl.contains(document.activeElement)) return null;
+  if (mode !== 'sync' || !scoreEl.isContentEditable || (!any && !scoreEl.contains(document.activeElement))) return null;
   const c = caretLine(); if (!c) return null;
   const node: any = c.node, g = tagSpan(node.data, c.off); if (!g) return null;
-  return { ...g, line: (c.before + c.after).replace(/\ufeff/g, ''), at: c.before.replace(/\ufeff/g, '').length - (c.off - g.a), write: (s: string) => {
+  return { ...g, line: (c.before + c.after).replace(/\ufeff/g, ''), at: c.before.replace(/\ufeff/g, '').length - (c.off - g.a), rest: g.b - c.off, write: (s: string) => {
     typeStep('new'); node.data = node.data.slice(0, g.a) + s + node.data.slice(g.b);
     const r = document.createRange(); r.setStart(node, g.a + s.length); caretAt(r); lyrDirty = true;
     // read at once, so the tag shows in place; the caret stays behind it
@@ -86,7 +87,8 @@ const tagBarSoon = () => { if (!tagSoon) tagSoon = requestAnimationFrame(() => {
 function showTagBar() {
   // While the "[" suggestions are open they say what there is to pick.
   const g = document.querySelector('.bpop') || edComposing ? null : caretTag(), id = g ? tagIdAt(g.inner, g.closed, g.line, g.at) : null;
-  if (!g || id == null) return closeTagBar();
+  syncTagRow();
+  if (!g || id == null || (!tagHelp && inTagRow(id, g.closed))) return closeTagBar();
   if (!tagBar) { tagBar = h('div', { class: 'tagbar', role: 'group', 'aria-label': tx('About this tag') }); tagBar!.addEventListener('pointerdown', e => e.preventDefault()); document.body.append(tagBar!); }
   const bar = tagBar!, help = TAG_HELP[id];
   bar.textContent = '';
@@ -94,6 +96,7 @@ function showTagBar() {
     const full = `[${dirWord(id)}: ${id === 'time' ? ({ de: 'oben', uk: 'вище' } as any)[PPI.lang] || 'above' : help[1]}]`;
     bar.append(h('p', null, h('b', null, dirWord(id)), ' ', tx(help[0]), ' ', h('span', { class: 'tagbar-x' }, help[2] ? tx('{full} or {short}', { full, short: help[2] }) : full)));
   } else bar.append(h('p', null, h('b', null, tx('Not a tag')), ' ', tx('The app doesn’t know this one, so singers see it as written.')));
+  if (id === 'bar' && g.closed) { const x = tagBarInfo(g.inner, g.line); if (x?.info) bar.append(h('p', null, x.info)); }   // on a phone the row has no room for it
   let pop = false;
   if (id === 'key' && /:/.test(g.inner)) {
     const v = g.inner.slice(g.inner.indexOf(':') + 1).trim(), signs = keySigns(v), list = keyChoices(v);

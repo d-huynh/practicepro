@@ -9,7 +9,7 @@ const barsOn = () => (mode === 'practice' || (barTab() && !recBars())) && (ls.ge
 const barsPlay = () => !!audio.src && !viewOn() && !videoOnly();
 // seq: the bars in the order they are played. a: the same as if each were a point, for the scrolling code.
 interface BarPlay { t: number; end: number; k: number; pass: number }
-let barPlan: { key: unknown[]; sc: Score; bars: BarSpot[]; seq: BarPlay[]; a: Anchor[] } | null = null;
+let barPlan: { key: unknown[]; sc: Score; bars: BarSpot[]; est: BarEst[][]; seq: BarPlay[]; a: Anchor[] } | null = null;
 // any: also where the bars don't light up (the times shown in the text editor).
 function barsPlayed(any = false) {
   const sv = any || barsOn() ? viewsOf(piece).sv : null; if (!sv) return barPlan = null;
@@ -30,7 +30,7 @@ function barsPlayed(any = false) {
   seq.forEach((x, i) => { if (seq[i + 1]) x.end = Math.min(x.end, seq[i + 1].t); });
   const spot = new Map<number, number[]>();
   const spotOf = (k: number) => { if (!spot.has(k)) spot.set(k, barSpotPt(sv.score, bars[k])); return spot.get(k)!; };
-  return barPlan = { key, sc: sv.score, bars, seq, a: seq.map(x => ({ t: x.t, page: bars[x.k].n, pt: spotOf(x.k) })) };
+  return barPlan = { key, sc: sv.score, bars, est, seq, a: seq.map(x => ({ t: x.t, page: bars[x.k].n, pt: spotOf(x.k) })) };
 }
 // The systems of a bar: more than one when the staves were taken for systems of their own (sameSystems).
 const barSystems = (sc: Score, b: BarSpot) => { const as = sameSystems(sc, b.n); return pageSystems(sc, b.n).filter((_: StaffSystem, i: number) => as[i] === b.si); };

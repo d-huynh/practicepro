@@ -198,7 +198,7 @@ function setTextLook(raw: boolean, prev: boolean) {
 function syncTextBtns() {
   const on = textEdit(), pv = prevText();
   for (const [id, down] of [['#rawBtn', rawOn && !pv], ['#txPrevBtn', pv]] as [string, boolean][]) { $(id).hidden = !on; $(id).setAttribute('aria-pressed', on && down ? 'true' : 'false'); }
-  $('#txBar').hidden = !on; for (const id of ['#txSplitBtn', '#txJoinBtn']) $(id).disabled = pv; syncTextUndo(); if (pv || rawOn) $('#txMergeBtn').hidden = true;
+  $('#txBar').hidden = !on; $('#txCtx').hidden = !on || pv; tagBarSoon(); syncTextUndo(); if (pv || rawOn) $('#txMergeBtn').hidden = true;
   const fb = $('#txFillBtn'); fb.hidden = !on || !fillable(); fb.disabled = pv; fb.classList.toggle('primary', !hasWords(model)); fb.setAttribute('aria-label', tx('Fill from PDF'));
   if (!on) return;
   main.className = pv ? 'mode-practice' : 'mode-sync';

@@ -1346,7 +1346,8 @@ $('#ptMoreBtn').onclick = (e: UiEvent) => {
   toolMenu(e.currentTarget as HTMLButtonElement, items);
 };
 // desc: one or two sentences above the choices that say what the tool does (Dan).
-function toolMenu(btn: HTMLButtonElement, items: any[], desc = '') {
+// at: opens there (a right click) instead of below the button.
+function toolMenu(btn: HTMLElement, items: any[], desc = '', at?: { x: number; y: number }) {
   if ($('#toolMenu')) return closeToolMenu();
   const m = h('div', { class: 'pl-menu', role: 'menu', id: 'toolMenu', ...(desc && { 'aria-describedby': 'toolDesc' }) },
     desc ? h('p', { class: 'pl-desc', id: 'toolDesc' }, desc) : null,
@@ -1355,7 +1356,7 @@ function toolMenu(btn: HTMLButtonElement, items: any[], desc = '') {
       onclick: (e: UiEvent) => { if (multi) { const b = e.currentTarget; (b as HTMLElement).setAttribute('aria-checked', String((b as HTMLElement).classList.toggle('on'))); } else closeToolMenu(); fn(); } }, label); }));
   if (items.length > 8) m.style.maxHeight = '60vh';
   document.body.append(m);
-  const r = btn.getBoundingClientRect(), w = m.offsetWidth, mh = m.offsetHeight;
+  const w = m.offsetWidth, r = at ? { right: at.x + w, top: at.y, bottom: at.y } : btn.getBoundingClientRect(), mh = m.offsetHeight;
   m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
   m.style.top = (r.bottom + 4 + mh > innerHeight - 8 && r.top - 4 - mh >= 8 ? r.top - 4 - mh : Math.max(8, Math.min(r.bottom + 4, innerHeight - mh - 8))) + 'px';
   btn.setAttribute('aria-expanded', 'true'); (toolMenu as any).btn = btn;

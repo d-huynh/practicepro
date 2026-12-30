@@ -19,7 +19,8 @@ const type = (page, s) => page.keyboard.type(s, { delay: 40 });
 
 test('explains the tag at the caret', async ({ page }) => {
   await edit(page);
-  for (const [tag, says] of [['[Verse', 'Section Starts a section'], ['[#1', 'Bar Bar number'], ['[m', 'Dynamic How loud'], ['[ri', 'Direction How to sing'], ['[oo', 'Not a tag'], ['[Pitch', 'Pitch Starting note']]) {
+  // A section and a bar have their tools in the second row; "?" there shows what they are (tag-row.spec.mjs).
+  for (const [tag, says] of [['[m', 'Dynamic How loud'], ['[ri', 'Direction How to sing'], ['[oo', 'Not a tag'], ['[Pitch', 'Pitch Starting note']]) {
     await caret(page, tag); await expect(bar(page)).toContainText(says);
   }
   await caret(page, 'Bonae'); await expect(bar(page)).toHaveCount(0);

@@ -761,8 +761,19 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 #txBar .btn.icon { justify-content: center; }
 #txBar .btn:disabled { opacity: .4; }
 #txSizeBtn { font-weight: 700; }
-#txBar:not([hidden]) ~ .navmap { top: 38px; }   /* the section map starts below it */
-#txBar.narrow .tl { display: none; } #txBar.narrow .btn { min-width: 32px; justify-content: center; }
+#txBar:not([hidden]) ~ .navmap { top: 38px; } #txCtx:not([hidden]) ~ .navmap { top: 76px; }   /* the section map starts below them */
+/* The row below it: the tools at the cursor. Always the same height, so the text doesn't move. */
+#txCtx { min-height: 38px; box-sizing: border-box; }
+#txCtx .btn:disabled { opacity: .4; }
+#txTag { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; } #txTag[hidden] { display: none; }
+#txTag .info { color: var(--muted); font-size: .82rem; white-space: nowrap; padding: 0 4px; font-variant-numeric: tabular-nums; }
+#txTag .barstep { display: flex; align-items: center; flex: none; border: 1px solid var(--line); border-radius: 9px; }
+#txTag .barstep .btn { border: 0; background: none; box-shadow: none; min-width: 28px; min-height: 28px; padding: 0; transform: none; } #txTag .barstep b { font-size: .82rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#txTag .tsp { flex: 1; min-width: 0; }
+#txCtx.phone #txTag { gap: 2px; } #txCtx.phone #txTag .btn { min-width: 30px; padding-inline: 6px; } #txCtx.phone #txTag .barstep .btn { min-width: 24px; padding: 0; } #txCtx.phone :is(.barinfo, .barw) { display: none; }
+.barflash { position: absolute; pointer-events: none; z-index: 2; border-radius: 5px; background: color-mix(in srgb, var(--accent) 30%, transparent); animation: barflash 1.8s ease-out forwards; }
+@keyframes barflash { 60% { opacity: 1; } to { opacity: 0; } }
+#txBar.narrow .tl, #txCtx.narrow #txTag .tl { display: none; } #txBar.narrow .btn { min-width: 32px; justify-content: center; }
 /* Fill from PDF: the preview (FillText.svelte) */
 .fillrows { max-height: 52vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
 .fillrow { display: grid; grid-template-columns: 4.2rem 1fr; gap: 10px; align-items: center; min-height: 30px; } .fillrow:has(input) { min-height: 42px; }

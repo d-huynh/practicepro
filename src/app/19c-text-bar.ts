@@ -1,4 +1,4 @@
-/* ---------- The text editor's toolbar: Split, Join, Fill from PDF, text size, preview, codes, Undo and Redo (Dan 2026-12-30) ---------- */
+/* ---------- The text editor's toolbar: Split and Join (in its second row, 19d), Fill from PDF, text size, preview, codes, Undo and Redo (Dan 2026-12-30) ---------- */
 /* Steps of typing for Undo (undo() in 27-record.ts). The text is only read into the song when the caret leaves the line, so
    until then the states in between are kept here, about one per word; then they become steps of Undo. */
 let typing: { lines: any[] | null; at: { idx: number; off: number } | null }[] = [], typKind = '', typAt = 0, typWord = false;
@@ -126,7 +126,7 @@ document.addEventListener('keydown', (e: UiEvent) => {
   e.preventDefault(); joinLine();
 });
 /* The buttons. A tap on the bar keeps the caret and the phone's keyboard. */
-for (const t of ['pointerdown', 'mousedown']) $('#txBar').addEventListener(t, (e: UiEvent) => { if (e.target.closest('button')) e.preventDefault(); });
+for (const t of ['pointerdown', 'mousedown']) for (const bar of ['#txBar', '#txCtx']) $(bar).addEventListener(t, (e: UiEvent) => { if (e.target.closest('button')) e.preventDefault(); });
 $('#txSplitBtn').onclick = () => {
   if (rawTa?.isConnected) { if (document.activeElement !== rawTa) return noCaret(); return splitRaw(); }
   if (!caretSpot()) return noCaret();
@@ -135,4 +135,4 @@ $('#txSplitBtn').onclick = () => {
 $('#txJoinBtn').onclick = joinLine;
 $('#txUndoBtn').onclick = undo; $('#txRedoBtn').onclick = redo;
 $('#txSizeBtn').onclick = () => { if ($('#zoomPill').classList.contains('idle')) wakeZoom(); else $('#zoomPill').classList.add('idle'); };
-new ResizeObserver(() => { const b = $('#txBar'); if (b.offsetWidth) b.classList.toggle('narrow', b.offsetWidth < 620); }).observe($('#txBar'));
+for (const id of ['#txBar', '#txCtx']) new ResizeObserver(() => { const b = $(id); if (b.offsetWidth) { b.classList.toggle('narrow', b.offsetWidth < (id === '#txCtx' ? 700 : 620)); b.classList.toggle('phone', b.offsetWidth < 440); } }).observe($(id));

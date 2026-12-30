@@ -189,8 +189,6 @@ window.PPBoot = (function () {
         <button class="btn icon" id="ptRedoBtn" type="button" aria-label="Redo" title="Redo" disabled>↷</button>
       </div><div class="pdfctx" id="txBar" role="toolbar" aria-label="Text tools" hidden>
         <div class="ctxscroll">
-          <button class="btn" id="txSplitBtn" type="button" aria-label="Split" title="Split the line at the cursor; the new line keeps the voice (Ctrl+Enter)"><svg class="ti" aria-hidden="true"><use href="#i-split"/></svg><span class="tl">Split</span></button>
-          <button class="btn" id="txJoinBtn" type="button" aria-label="Join" title="Add the next line of the same voice to this line (Ctrl+J)"><svg class="ti" aria-hidden="true"><use href="#i-join"/></svg><span class="tl">Join</span></button>
           <button class="btn" id="txMergeBtn" type="button" title="Merge the identical lines in the whole song" hidden><svg class="ti" aria-hidden="true"><use href="#i-merge"/></svg><span class="tl"></span></button>
           <button class="btn" id="txFillBtn" type="button" title="Fill in sections, words and bar numbers from the PDF" hidden><svg class="ti" aria-hidden="true"><use href="#i-wand"/></svg><span class="tl">Fill from PDF</span></button>
           <span class="tsp"></span>
@@ -200,6 +198,13 @@ window.PPBoot = (function () {
         </div>
         <button class="btn icon" id="txUndoBtn" type="button" aria-label="Undo" title="Undo (Ctrl+Z)">↶</button>
         <button class="btn icon" id="txRedoBtn" type="button" aria-label="Redo" title="Redo (Ctrl+Y)">↷</button>
+      </div><div class="pdfctx" id="txCtx" role="toolbar" aria-label="Tools at the cursor" hidden>
+        <button class="btn icon" id="txAddBtn" type="button" aria-label="Add a tag" title="Add a tag at the cursor: voice, bar, section, note, dynamic or key" aria-haspopup="menu" aria-expanded="false"><svg class="ti" aria-hidden="true"><use href="#i-add"/></svg></button>
+        <div class="ctxscroll">
+          <button class="btn" id="txSplitBtn" type="button" aria-label="Split" title="Split the line at the cursor; the new line keeps the voice (Ctrl+Enter)"><svg class="ti" aria-hidden="true"><use href="#i-split"/></svg><span class="tl">Split</span></button>
+          <button class="btn" id="txJoinBtn" type="button" aria-label="Join" title="Add the next line of the same voice to this line (Ctrl+J)"><svg class="ti" aria-hidden="true"><use href="#i-join"/></svg><span class="tl">Join</span></button>
+          <span id="txTag"></span>
+        </div>
       </div><main id="scoreMain" class="mode-practice"><div id="score" class="gut"></div></main>
       <div class="zoompill" id="zoomPill" hidden><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomLbl" aria-label="Fit to width">100%</button><button id="zoomIn" aria-label="Zoom in">+</button></div></div>
       <div class="divider" id="divider" hidden role="separator" aria-label="Drag to resize the views" tabindex="0"><span></span></div>

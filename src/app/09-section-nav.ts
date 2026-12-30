@@ -108,9 +108,12 @@ function navLoop(k: string | number) {
   if (x.t == null) return toast(tx('This section has no timing in what is playing now.'));
   const kin = navSecs.filter((y: any) => y.both || x.both || !y.bar === !x.bar);
   const later = kin.map((y: any) => y.t).filter((t: any) => t != null && t > x.t + 500).sort((a: any, b: any) => a - b);
-  loopA = x.t; loopB = later[0] ?? Math.round((audio.duration || 0) * 1000);
+  loopSpan(x.t, later[0] ?? Math.round((audio.duration || 0) * 1000), x.name);
+}
+function loopSpan(a: number, b: number, name: string) {
+  loopA = a; loopB = b;
   if (!loopB || loopB <= loopA!) { loopA = loopB = null; return; }
-  updateLoopBtn(); seekPlay(loopA!); toast(tx('Looping {name}. Tap the loop button to stop.', { name: x.name }), 3500);
+  updateLoopBtn(); seekPlay(loopA!); toast(tx('Looping {name}. Tap the loop button to stop.', { name }), 3500);
 }
 // Tap jumps; holding (when turned on) loops the section.
 function navBtn(k: number, cls: string, label: string) {

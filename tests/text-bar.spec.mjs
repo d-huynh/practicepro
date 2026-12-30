@@ -76,6 +76,6 @@ test('the view with the codes: Join, Split and Undo', async ({ page }) => {
 test('the toolbar shows only over the text and fits a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 }); await edit(page);
   expect(await page.locator('#txBar').evaluate(b => [b.scrollWidth <= b.clientWidth, b.firstElementChild.scrollWidth <= b.firstElementChild.clientWidth])).toEqual([true, true]);
-  await page.locator('#txPrevBtn').click(); await expect(page.locator('#txJoinBtn')).toBeDisabled(); await page.locator('#txPrevBtn').click(); await expect(page.locator('#txJoinBtn')).toBeEnabled();
+  await page.locator('#txPrevBtn').click(); await expect(page.locator('#txCtx')).toBeHidden(); await page.locator('#txPrevBtn').click(); await expect(page.locator('#txCtx')).toBeVisible();
   await page.locator('#editBtn').click(); await expect(page.locator('#txBar')).toBeHidden();
 });

@@ -25,10 +25,10 @@ const barHint = () => recOn ? tx('Press play, then Next as each bar starts. Or p
 // Where the bars start by what is known now, in the order they are played; len = how long the bar lasts.
 let recPlan: { key: unknown[]; bars: BarSpot[]; est: BarEst[][]; seq: { t: number; k: number; len: number }[]; taps: number[] } | null = null;
 function recBarPlan() {
-  const an = piece.anchors, key = [piece, piece.score, piece.score!.systems, piece.bars, an, an.length, activeTrack, an.reduce((s, a) => s + a.t, 0), placeKey(piece.score)];
+  const sv = viewsOf(piece).sv!, sc = sv.score, an = viewAnchors(piece, sv), key = [piece, sc, sc.systems, piece.bars, an, an.length, activeTrack, an.reduce((s, a) => s + a.t, 0), placeKey(sc)];
   if (recPlan && key.every((x, i) => x === recPlan!.key[i])) return recPlan;
   const { bars, est } = liveBarTimes()!;
-  return recPlan = { key, bars, est, taps: tapBars(piece.score!, bars, piece.bars || []), seq: est.flatMap((l, k) => bars[k].off ? [] : l.map(e => ({ t: e.t, k, len: e.mq * bars[k].len }))).sort(byT) };
+  return recPlan = { key, bars, est, taps: tapBars(sc, bars, piece.bars || []), seq: est.flatMap((l, k) => bars[k].off ? [] : l.map(e => ({ t: e.t, k, len: e.mq * bars[k].len }))).sort(byT) };
 }
 // The target's index in the bars as they are now; -1 = none.
 function goalBar(bars: BarSpot[]) {
@@ -101,7 +101,7 @@ function barTimeAt(sc: Score, b: BarSpot, t: number): BarTime {
 // can't be right any more: earlier bars after it or later bars before it. Other bars keep theirs.
 function recordBar(k: number) {
   if (!audio.src || !activeTrack) { toast(tx('Add a practice track first.')); return false; }
-  const sc = piece.score!, { bars, seq } = recBarPlan(), b = bars[k], old = piece.bars || [], at = new Map(tapBars(sc, bars, old).map((j, i): [BarTime, number] => [old[i], j]));
+  const sc = viewsOf(piece).sv!.score, { bars, seq } = recBarPlan(), b = bars[k], old = piece.bars || [], at = new Map(tapBars(sc, bars, old).map((j, i): [BarTime, number] => [old[i], j]));
   const t = Math.max(0, Math.round(nowMs() - (audio.paused ? 0 : offsetMs * (speed / 100))));
   // Going back after a bar timed just before is a repeat: the times of the time through before it stay.
   const last = barRun && barRun.t < t ? barRun : null, back = !!last && last.k > k;
