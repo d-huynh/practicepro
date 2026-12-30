@@ -10,6 +10,7 @@ The newest changes are on top.
 - One page at a time shows the whole page. Swipe or turn the mouse wheel for the next one; it also turns with the music.
 - The paper of the score can have its own colour in the dark theme.
 - For editors: a track can have silence in it, before, between or after its audio (**Info**, the track, **+ Add silence**). Set the length by hand, or let it fill the track up to the length of another one. **Silence here** puts it in the middle of a recording.
+- When you play a track that has no timings, a short message says that the score and the lyrics don't follow along.
 
 **Changed**
 
