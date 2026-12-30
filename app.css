@@ -73,8 +73,8 @@ button { touch-action: manipulation; cursor: pointer; }
 .news-body .opt { border: 0; border-radius: 0; padding: 5px 0; }
 .news-body .field > div:not(.segctl) { padding-inline: 0 !important; }
 .news-body .segctl { background: color-mix(in srgb, var(--ink) 9%, transparent); align-self: flex-start; }
-/* Advanced settings: a tinted frame, which reaches a little out so that what is in it lines up with the other settings */
-details.adv, .advset { margin-inline: -10px; padding: 12px 9px; border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line)); border-radius: 12px; background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+/* Advanced settings: tinted, with a line on the left (Dan 2026-12-30), and it reaches a little out so that what is in it lines up with the other settings */
+details.adv, .advset { margin-inline: -10px; padding: 12px 10px 12px 7px; border: 0; border-left: 3px solid color-mix(in srgb, var(--accent) 60%, var(--line)); border-radius: 0 12px 12px 0; background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
 .advset { display: flex; flex-direction: column; gap: 20px; }
 details.adv { padding-block: 6px; }
 details.adv[open] { padding-bottom: 14px; }
