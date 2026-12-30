@@ -524,7 +524,7 @@ function renderLyrics() {
   if (ed) scoreEl.setAttribute('aria-label', tx('Text editor')); else scoreEl.removeAttribute('aria-label');
   model = lyricModel(piece.score!);
   if (!compRender) syncTextBtns(); rawTa = null;
-  if (ed && rawOn) { renderRaw(); closeTimePop(); if (keepY != null) main.scrollTop = keepY; return; }
+  if (ed && rawOn) { if (!compRender) syncMergeBtn(mergeGroups(model)); renderRaw(); closeTimePop(); if (keepY != null) main.scrollTop = keepY; return; }
   scoreEl.classList.toggle('hasparts', model.lineParts.some(Boolean));
   let prevLp: string | null = null;   // practice view: a small part label above the first line of each run of tagged lines
   const mp = ed && isLinked(piece) ? linkMaps(viewsOf(piece).sv!, piece.score!, model) : null;
@@ -568,7 +568,7 @@ function renderLyrics() {
     div.append(gutterFor(END_LINE, [fs], '', false, true), sp); segEls[fs.index] = sp; scoreEl.append(div);
   }
   scoreEl.classList.toggle('hasbars', !ed && !!scoreEl.querySelector('.barm'));
-  applyPartDim();
+  applyPartDim(); if (ed) showMerges();
   if (compRender) { refreshGutter(); return; }
   closeTimePop(); refreshGutter();
   if (keepY != null) main.scrollTop = keepY;
@@ -606,8 +606,8 @@ function joinPiece(div: HTMLDivElement, lp: Parts, label: string) {
   div.append(sp); return sp;
 }
 // Edit: the chip on a section label picks the tracks that have this section ("[Pitches | Bass, Tenor]").
-scoreEl.addEventListener('click', (e: UiEvent) => { const c = e.target.closest<HTMLElement>('.stk'); if (c && scoreEl.contains(c)) { e.preventDefault(); e.stopPropagation(); sectionTracksSheet(+(c as HTMLElement).dataset.li!, (c as HTMLElement).dataset.raw!); } }, true);
-scoreEl.addEventListener('keydown', (e: UiEvent) => { const c = e.target.closest?.('.stk'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); sectionTracksSheet(+(c as HTMLElement).dataset.li!, (c as HTMLElement).dataset.raw!); } });
+scoreEl.addEventListener('click', (e: UiEvent) => { const c = e.target.closest<HTMLElement>('.stk[data-li]'); if (c && scoreEl.contains(c)) { e.preventDefault(); e.stopPropagation(); sectionTracksSheet(+(c as HTMLElement).dataset.li!, (c as HTMLElement).dataset.raw!); } }, true);
+scoreEl.addEventListener('keydown', (e: UiEvent) => { const c = e.target.closest?.('.stk[data-li]'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); sectionTracksSheet(+(c as HTMLElement).dataset.li!, (c as HTMLElement).dataset.raw!); } });
 function sectionTracksSheet(li: number, raw: string) {
   commitLyricEdits();
   const lines = (piece.score!.text || '').replace(/\r\n?/g, '\n').split('\n');

@@ -1215,6 +1215,11 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 #pieceView.practicing #banner:has(> .miss.notrack:only-child) { display: none; }
 /* Sections for some tracks only: the chip in Edit picks the tracks; practice shows them small beside the name. */
 .stk { display: inline-block; margin-left: 10px; padding: 1px 9px; border: 1px solid var(--line); border-radius: 999px; font-family: var(--f-ui); font-size: .72rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted); background: var(--surface); cursor: pointer; user-select: none; -webkit-user-select: none; vertical-align: middle; }
+/* Text editor: "Merge A+T" beside identical lines of several voices. */
+.stk.mrg { display: inline-flex; gap: 6px; padding: 0; border: 0; background: none; cursor: default; white-space: nowrap; }
+.mrgb { min-height: 30px; padding: 2px 11px; border: 1px solid var(--accent); border-radius: 999px; background: var(--surface); color: var(--accent); font: inherit; cursor: pointer; user-select: none; -webkit-user-select: none; }
+@media (pointer: coarse) { .mrgb { min-height: 38px; } }
+.line.mrglit { background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 6px; }
 .sectfor { margin-left: 8px; font-weight: 400; text-transform: none; letter-spacing: 0; opacity: .75; }
 .sectfor::before { content: '♪ '; }
 #langSel, .set-group select { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 8px 10px; min-height: 44px; max-width: 100%; }
