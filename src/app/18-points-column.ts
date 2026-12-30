@@ -25,7 +25,7 @@ function showCompPoint(k: number) {
   glide(compMain, compMain.scrollTop + er.top - br.top - br.height * 0.35, compMain.scrollLeft + er.left - br.left - br.width / 2);
 }
 function renderCompPoints() {
-  compEl.querySelectorAll('.pnum').forEach((d: any) => d.remove());
+  compEl.querySelectorAll('.pnum').forEach((d: any) => d.remove()); tagBarSoon();
   if (mode === 'practice' || !piece.alt?.score || !isSheet(piece.alt.score)) return;
   const pts = piece.alt.score.points || [], timed = new Set((piece.alt.anchors || []).map(a => a.pid).filter(Boolean));
   pts.forEach((q, i) => {

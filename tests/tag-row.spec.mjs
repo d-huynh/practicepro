@@ -46,6 +46,16 @@ test('a bar tag: other number, play, show, record its time, remove', async ({ pa
   await expect(btn(page, 'Split')).toBeEnabled(); await page.keyboard.press('ControlOrMeta+z'); await is(page, TEXT);
 });
 
+test('the PDF scrolls to the bar at the cursor, unless turned off', async ({ page }) => {
+  await edit(page); const top = () => inApp(page, 'compMain.scrollTop'), up = () => inApp(page, '(compMain.scrollTop = 0)'), follow = page.locator('#txFollowBtn');
+  await inApp(page, "(compMain.style.maxHeight = '260px', 0)"); await up();
+  await expect(follow).toHaveAttribute('aria-pressed', 'true'); await caret(page, '[#6]', 2); await expect.poll(top).toBeGreaterThan(100); await expect(page.locator('.barflash')).toHaveCount(1);
+  expect(await inApp(page, 'scoreEl.contains(document.activeElement)')).toBe(true); await page.keyboard.type('1'); await expect(row(page)).toContainText('Bar 16'); await page.keyboard.press('Backspace');
+  await follow.click(); await expect(follow).toHaveAttribute('aria-pressed', 'false'); await caret(page, 'hero'); await page.waitForTimeout(900); await up();
+  await caret(page, '[#6]', 2); await expect(row(page)).toContainText('Bar 6'); await page.waitForTimeout(600); expect(await top()).toBe(0);
+  await page.reload(); await page.waitForFunction(() => window.PPBoot?.started()); expect(await inApp(page, "ls.get('tagScroll')")).toBe(false);
+});
+
 test('right click on a section label: its menu', { tag: '@key' }, async ({ page }) => {
   await edit(page); const label = n => page.locator('#score .sect:not(.virt)').nth(n);
   await label(1).click({ button: 'right', position: { x: 160, y: 5 } }); await expect(page.locator('#toolMenu .pl-desc')).toContainText('Chorus · ~0:10.0');
@@ -99,6 +109,7 @@ test('"+" in the view with the codes', async ({ page }) => {
 
 test('fits a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 }); await edit(page); const fits = () => page.locator('#txCtx').evaluate(b => [b.scrollWidth <= b.clientWidth, b.querySelector('.ctxscroll').scrollWidth <= b.querySelector('.ctxscroll').clientWidth, b.offsetHeight]);
+  await expect(page.locator('#txFollowBtn')).toBeVisible(); expect(await page.locator('#txBar .ctxscroll').evaluate(b => b.scrollWidth <= b.clientWidth)).toBe(true);
   await caret(page, 'hero'); await expect(btn(page, 'Split')).toBeVisible(); expect(await fits()).toEqual([true, true, 38]);
   await caret(page, '[Chorus]', 3); await expect(page.locator('#txSectBtn')).toBeVisible(); expect(await fits()).toEqual([true, true, 38]);
   await caret(page, '[#2]', 2); await expect(row(page)).toContainText('~0:02.0'); expect(await fits()).toEqual([true, true, 38]);
