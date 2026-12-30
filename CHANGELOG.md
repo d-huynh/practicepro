@@ -10,6 +10,7 @@ The newest changes are on top.
 - For editors: if you already have the lyrics, **Fill from PDF** keeps your words and only adds the bar numbers and missing section names. Lines it isn't sure about are marked, so you can type the bar yourself. Scans hold no words to read, so there only the sections can be filled in.
 - For editors: tap the number of a point to open its menu. **Beat** sets the beat the point stands on, down to quarters and thirds of a beat. The app marks its best guess, so often one tap confirms it. If the bars have times, a point with a beat gets its time from them, shown with **~**, so you don't have to record it.
 - Tapping a line that has only a bar number, such as **[#17]**, now plays from that bar. The text editor shows the estimated time of these lines.
+- For editors: **Ctrl+Enter** (**Cmd+Enter** on a Mac) splits a line of the text in two, and the new line keeps the voice.
 
 **Changed**
 
@@ -26,6 +27,8 @@ The newest changes are on top.
 
 - Scrolling the settings with a finger that lands on a slider no longer changes the slider. Move it sideways to change it.
 - With **One page at a time**, a page you turn right after opening Edit, or with a quick pull of the mouse, no longer jumps back.
+- For editors: you can now select all of the text and delete it or type over it, also in the view with all timing codes. **Undo** brings the words and their times back.
+- For editors: when the second part of a soft break starts on a new line, the **|** stays at the end of the line before. The new line starts with the words.
 
 ## December 29, 2026
 

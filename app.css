@@ -1318,6 +1318,7 @@ input.masked { -webkit-text-security: disc; text-security: disc; }
 /* the "|" shows at the end of the line (Dan 2026-12-16); the continuation line has ↳ */
 /* The line a soft break goes on in: no indent, its words line up with the line above; ↳ hangs just left of them (Dan 2026-12-21). */
 .lyrics.editing .line.cont { position: relative; }
+.lyrics.editing .line.cont > .seg.brk:not(.seg ~ .seg)::before { content: none; }   /* no bar in front of it: the "|" ends the line before (Dan 2026-12-30) */
 .lyrics.editing .line.cont::before { content: "↳"; position: absolute; margin-left: -1.1em; color: var(--accent); opacity: .8; font-weight: 700; user-select: none; -webkit-user-select: none; pointer-events: none; }
 .lyrics .jpart.other { opacity: .38; }
 .lyrics .jpart.other:has(.seg.othcur) { opacity: .75; transition: opacity .3s; }

@@ -98,12 +98,24 @@ scoreEl.addEventListener('keydown', (e: UiEvent) => {
   if (e.key === 'Escape') { e.preventDefault(); closeBracketPop(); }
   else if (e.key === 'Tab' || e.key === 'Enter') { const b = pop.querySelector<HTMLElement>('.bpop-b'); if (b) { e.preventDefault(); e.stopPropagation(); (b as HTMLElement).click(); } }
 });
+// A new line started right before a "|": the "|" stays, as the last character of the line before (Dan 2026-12-30).
+function caretPastBar() {
+  const sel = getSelection(), sp = caretSpot(), row = sp?.el as HTMLElement; if (!sp || !sp.off || !row.classList.contains('line')) return false;
+  for (const b of row.querySelectorAll<HTMLElement>('.seg > .bk')) {
+    const r = document.createRange(); r.setStart(sel!.anchorNode!, sel!.anchorOffset); r.setEndBefore(b); if (r.collapsed && !(b.compareDocumentPosition(sel!.anchorNode!) & 2)) continue;
+    if (r.toString().replace(/\ufeff/g, '').trim()) return false;
+    const at = document.createRange(); at.selectNodeContents(b); at.collapse(false); caretAt(at); return true;
+  }
+  return false;
+}
+scoreEl.addEventListener('beforeinput', (e: UiEvent) => { if (e.inputType === 'insertParagraph' && !e.isComposing && scoreEl.isContentEditable && getSelection()!.isCollapsed) caretPastBar(); }, true);
 // Soft break on two lines: ends this line with "|", the rest goes on a new continuation line (↳, no "|" there).
 function softBreak() {
+  caretPastBar();
   const sp = caretSpot(); if (!sp || sp.off === 0 || !(sp.el as HTMLElement).classList.contains('line')) return false;
   const c = caretLine(), before = c ? c.before : ' ';
   if (c && !/\S/.test(before)) return false;
-  document.execCommand('insertText', false, /\s$/.test(before) ? '|' : ' |');
+  if (!/\|\s*$/.test(sp.el.contains(getSelection()!.anchorNode) && (getSelection()!.anchorNode as any).parentElement?.closest('.bk') ? '|' : before)) document.execCommand('insertText', false, /\s$/.test(before) ? '|' : ' |');
   document.execCommand('insertParagraph');
   // The new line shows ↳ at once (the re-read keeps it); it starts with no tag, time or point of its own.
   const nl = caretSpot()?.el; if (nl && nl !== sp.el && (nl as HTMLElement).classList.contains('line')) { (nl as HTMLElement).classList.add('cont'); (nl as HTMLElement).querySelectorAll<HTMLElement>(':scope > .gtag').forEach((g) => g.remove()); }
@@ -135,6 +147,91 @@ scoreEl.addEventListener('keydown', (e: UiEvent) => {
     lyrDirty = true; commitLyricEdits(); placeCaret(c.idx - 1, off); edCaretEl = caretSpot()?.el || null;
   }
 });
+// Ctrl+Enter (Mac: Cmd+Enter): splits the line in two and the new one keeps its voice (Dan 2026-12-30). A plain Enter starts
+// a line without a tag of its own. After a soft break the new line has the voice anyway. Lines that get their voice from a "[TB]" above need nothing: the new line gets it too.
+// The voice tag a line starts with, or the one it goes on from over soft breaks. rows: the lines up to and with this one.
+function voiceTagOf(rows: string[]) {
+  for (let i = rows.length - 1; i >= 0; i--) {
+    for (const m of (rows[i].match(/^(?:\s*\[[^\[\]]*\])+/)?.[0] || '').matchAll(/\[([^\[\]]*)\]/g)) if (voiceOf(m[1].trim())) return m[0] + ' ';
+    if (!i || !/\|\s*$/.test(rows[i - 1])) return '';
+  }
+  return '';
+}
+const isSplitKey = (e: UiEvent) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && !e.isComposing;
+function splitLine() {
+  const goesOn = caretPastBar() || /\|\s*$/.test(caretLine()?.before || '');
+  const sp = caretSpot(); if (!sp) return;
+  const el = sp.el as HTMLElement, rows = edLines(), at = rows.indexOf(el);
+  const raw = (r: Element) => ((r.querySelector(':scope > .gtag') as HTMLElement)?.dataset.prefix || '') + edText(r as HTMLElement) + (r.querySelector(':scope > .bk.jn') ? '|' : '');
+  const words = el.classList.contains('line') && sp.off > 0 && !goesOn, tag = words ? voiceTagOf(rows.slice(0, at + 1).map(raw)) : '';
+  document.execCommand('insertParagraph');
+  const nl = caretSpot()?.el as HTMLElement; if (!tag || !nl || nl === el || nl.parentNode !== scoreEl) return;
+  nl.querySelectorAll(':scope > .gtag').forEach(g => g.remove());
+  const v = voiceOf(tag.trim().slice(1, -1))!, ps = partsOf(tag.trim().slice(1, -1)) || '';
+  { const w = document.createTreeWalker(nl, NodeFilter.SHOW_TEXT); for (let n = w.nextNode() as Text; n; n = w.nextNode() as Text) { n.data = n.data.replace(/^[\s\u00a0]+/, ''); if (n.data) break; } }
+  nl.prepend(h('span', { class: 'gtag', contenteditable: 'false', 'data-prefix': tag }, partChip(ps, v.label || '')));
+  lyrDirty = true;
+  if (!edText(nl).trim()) return;   // at the end of a line: read once words are typed
+  const idx = edLines().indexOf(nl); if (commitLyricEdits()) { placeCaret(idx, 0); edCaretEl = caretSpot()?.el || null; }
+}
+scoreEl.addEventListener('keydown', (e: UiEvent) => {
+  if (!scoreEl.isContentEditable || e.defaultPrevented || !isSplitKey(e) || document.querySelector<HTMLElement>('.bpop')) return;
+  e.preventDefault(); if (getSelection()!.isCollapsed) splitLine();
+});
+// Select all: the browser's own runs past the text, since the rows around it can't be edited, and then no key does anything.
+function textRange() {
+  const rows = [...scoreEl.children].filter(x => !x.classList.contains('virt')); if (!rows.length) return null;
+  const r = document.createRange(); r.setStart(rows[0], 0); r.setEnd(rows[rows.length - 1], rows[rows.length - 1].childNodes.length); return r;
+}
+function selectRange(r: Range) { const sel = getSelection(); sel!.removeAllRanges(); sel!.addRange(r); }
+scoreEl.addEventListener('keydown', (e: UiEvent) => {
+  if (!scoreEl.isContentEditable || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'a') return;
+  const r = textRange(); if (r) { e.preventDefault(); selectRange(r); }
+});
+// "Select all" from a phone's or the mouse's menu: the event comes from the text as a whole, with no finger or button down.
+let pointerIn = false;
+document.addEventListener('pointerdown', () => { pointerIn = true; }, true);
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => { pointerIn = false; }, true);
+scoreEl.addEventListener('selectstart', (e: UiEvent) => {
+  if (e.target !== scoreEl || pointerIn || !scoreEl.isContentEditable) return;
+  const r = textRange(); if (r) { e.preventDefault(); selectRange(r); }
+});
+// Any other way that runs past the text.
+document.addEventListener('selectionchange', () => {
+  const sel = getSelection(); if (!scoreEl.isContentEditable || document.activeElement !== scoreEl || !sel!.rangeCount || sel!.isCollapsed) return;
+  const r = sel!.getRangeAt(0), a = scoreEl.contains(r.startContainer), b = scoreEl.contains(r.endContainer); if (a && b) return;
+  const all = textRange(); if (!all || !r.intersectsNode(scoreEl)) return;
+  if (a) all.setStart(r.startContainer, r.startOffset); if (b) all.setEnd(r.endContainer, r.endOffset);
+  selectRange(all);
+});
+let pasteEmpty = false;
+// The whole text is selected (more than one line of it).
+function allSelected() {
+  const sel = getSelection(), all = textRange(); if (!all || !sel!.rangeCount || sel!.isCollapsed) return false;
+  const r = sel!.getRangeAt(0); if (!scoreEl.contains(r.startContainer) || !scoreEl.contains(r.endContainer)) return false;
+  const rowOf = (n: Node | null) => { while (n && n.parentNode !== scoreEl) n = n.parentNode; return n; };
+  if (rowOf(r.startContainer) && rowOf(r.startContainer) === rowOf(r.endContainer)) return false;
+  const none = (from: [Node, number], to: [Node, number]) => { const x = document.createRange(); x.setStart(...from); x.setEnd(...to); if (x.collapsed) return true;
+    const f = x.cloneContents(); f.querySelectorAll('.gtag, .stk, .rodash, .virt').forEach(n => n.remove()); return !f.textContent!.replace(/\ufeff/g, '').trim(); };
+  return none([all.startContainer, all.startOffset], [r.startContainer, r.startOffset]) && none([r.endContainer, r.endOffset], [all.endContainer, all.endOffset]);
+}
+// Deleting or replacing all of it is done here: the browser would leave times, dashes and voices of the old lines behind.
+scoreEl.addEventListener('beforeinput', (e: UiEvent) => {
+  if (!scoreEl.isContentEditable || e.isComposing || !/^(?:delete|insert)/.test(e.inputType)) return;
+  const all = allSelected(); pasteEmpty = e.inputType === 'insertFromPaste' && (all || !piece.score!.text!.trim() && !readEditedLines().length);
+  if (!all) return;
+  const del = e.inputType.startsWith('delete');
+  scoreEl.querySelectorAll(':scope > :not(.virt)').forEach((x: Element) => x.remove());
+  const row = h('div', { class: 'line' }, h('br')), end = scoreEl.querySelector(':scope > .endrow'); scoreEl.insertBefore(row, end);
+  const r = document.createRange(); r.setStart(row, 0); caretAt(r); lyrDirty = true;
+  if (del || e.inputType === 'insertParagraph') { e.preventDefault(); e.stopImmediatePropagation(); }
+  if (commitLyricEdits()) { placeCaret(0, 0); edCaretEl = caretSpot()?.el || null; }
+}, true);
+// Lines pasted into an empty text land inside or below its empty line: that line goes.
+scoreEl.addEventListener('input', (e: UiEvent) => {
+  if (!pasteEmpty || e.inputType !== 'insertFromPaste') return; pasteEmpty = false;
+  const rows = [...scoreEl.children].filter(x => !x.classList.contains('virt')); if (rows[0]?.querySelector(':scope > div')) rows[0].replaceWith(...rows[0].childNodes); else if (rows.length > 1 && !(rows[0].textContent || '').trim()) rows[0].remove();
+}, true);
 document.addEventListener('selectionchange', () => { if (document.querySelector<HTMLElement>('.bpop') && !caretLine()?.before.match(/^(?:\s*\[[^\[\]]*\])*\s*\[[^\[\]]*$/)) closeBracketPop(); });
 scoreEl.addEventListener('focusout', () => setTimeout(() => { if (!scoreEl.contains(document.activeElement)) commitLyricEdits(); }, 0));
 /* Re-read the text as soon as the caret leaves the line that was typed on (not on every key):
@@ -192,7 +289,7 @@ function readEditedLines() {
         continue; }
       if (ch.nodeType !== 1) continue;
       if (ch.tagName === 'BR') { if (!cur) nl(); cur = null; continue; }
-      if (ch.classList.contains('gtag')) { if (!cur) nl(); cur.raw += ch.dataset.prefix || ''; continue; }
+      if (ch.classList.contains('gtag')) { if (!cur) nl(); cur.raw += ch.dataset.prefix || ''; cur.pre = cur.raw.trim(); continue; }
       if (ch.classList.contains('stk')) continue;
       if (ch.classList.contains('rodash')) { if (!cur) nl(); cur.dash = true; if (ch.parentNode.classList.contains('ebar')) cur.emark = +ch.dataset.i; continue; }
       // a section's dash row: a line of the text only once something is typed on it
@@ -204,6 +301,8 @@ function readEditedLines() {
     }
   };
   walk(scoreEl);
+  // A line whose words are gone: its voice goes too. Alone on a line, "[TB]" would set the voice of the lines below.
+  for (const L of lines) if (L.pre && L.raw.trim() === L.pre) L.raw = '';
   while (lines.length && !lines[lines.length - 1].raw.trim()) lines.pop();
   return lines;
 }
