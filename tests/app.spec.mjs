@@ -130,12 +130,26 @@ test('an update never mixes two versions and leaves the songs alone', { tag: '@k
   await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
     const el = document.querySelector('#verBusy'), l = [];
     new MutationObserver(() => { const s = el.hidden ? '' : el.title; if (s !== l.at(-1)) { l.push(s); if (!document.querySelector('meta[name=release]')) sessionStorage.setItem('ring', l.join('|')); } }).observe(el, { attributes: true });
+    const t = document.querySelector('#toast');
+    new MutationObserver(() => { if (t.classList.contains('show')) sessionStorage.setItem('said', t.textContent); }).observe(t, { attributes: true });
   }));
   await page.reload();
   await expect.poll(async () => { const v = await runs(); seen.add(v); return v; }, { intervals: [50], timeout: 20000 }).toBe('new+new');
   expect([...seen].filter(v => !['old+old', 'new+new', 'loading'].includes(v))).toEqual([]);
   expect(await page.evaluate(() => sessionStorage.getItem('ring'))).toMatch(/(^|\|)Updating…$/);   // the browser can be quicker than the look
+  expect(await page.evaluate(() => sessionStorage.getItem('said'))).toBe('New version available');
   await ready(); await expect(page.locator('#verBusy')).toBeHidden(); expect(await saved()).toEqual(was);
+  await page.close(); site.close();
+});
+
+test('a new version waits when something is tapped after its message', async ({ page, baseURL }) => {
+  const site = await ownSite(baseURL);
+  await start(page, site.url); await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload(); await page.waitForFunction(() => window.PPBoot?.started() && document.querySelector('#pieceList li'));
+  site.release('new'); await page.reload();
+  await expect(page.locator('#toast.show')).toHaveText('New version available', { timeout: 20000 });
+  await page.locator('#settingsBtn').click(); await page.waitForTimeout(2500);
+  await expect(page.locator('#sheet')).toBeVisible(); await expect(page.locator('meta[name=release]')).toHaveCount(0);
   await page.close(); site.close();
 });
 
