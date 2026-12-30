@@ -208,9 +208,10 @@ function followSpot(box: HTMLElement, el: HTMLElement, horiz: boolean, pt: numbe
     const y = r.top + pt[1] * r.height - mr.top;
     // Experiment: with the singer's staff known, keep that band in view instead of the point.
     const lean = band ? lyRise(band, pt[0]) : 0, yT = band ? r.top + (band.top + lean) * r.height - mr.top : y, yB = band ? r.top + (band.bottom + lean) * r.height - mr.top : y;
-    const yM = (yT + yB) / 2;
+    const yM = (yT + yB) / 2, foot = rowFoot(box, el, pt);
     const all = wholeScore(el), aT = all.top + dy - mr.top, aB = all.bottom + dy - mr.top;
-    if (aB - aT <= box.clientHeight) {   // all of the score fits: nothing to scroll up or down for (Dan 2026-12-24)
+    if (foot != null) top = rest.top + r.top + foot * r.height - mr.top - rowAnchor(box) * box.clientHeight;   // pages side by side: the singer's staff at its height
+    else if (aB - aT <= box.clientHeight) {   // all of the score fits: nothing to scroll up or down for (Dan 2026-12-24)
       if (aT < -1 || aB > box.clientHeight + 1) top = rest.top + aT - Math.min(6, (box.clientHeight - aB + aT) / 2);
     } else {
       // The whole system in view when it fits; otherwise the singer's part with as much of the rest as fits (Dan 2026-12-24).
@@ -221,7 +222,7 @@ function followSpot(box: HTMLElement, el: HTMLElement, horiz: boolean, pt: numbe
         let at = yM - H * (fm === 'center' ? 0.5 : liking(box));   // how far the view moves
         if (span) { const a = sT - pad, b = sB - H + pad; at = Math.max(Math.min(a, b), Math.min(at, Math.max(a, b))); }
         top = rest.top + at;
-        if (stop) { const pTop = rest.top + cr.top - mr.top, pBot = rest.top + cr.bottom - mr.top; top = Math.max(Math.min(top, pBot - mr.height + 6), pTop - 6); }
+        if (stop || rowTall(box)) { const pTop = rest.top + cr.top - mr.top, pBot = rest.top + cr.bottom - mr.top; top = Math.max(Math.min(top, pBot - mr.height + 6), pTop - 6); }
       }
     }
     const row = rowGoal(box, el, rest.left, dx);
@@ -260,6 +261,7 @@ function noteLiking(box: HTMLElement, done = false) {
   clearTimeout(likeT.get(box)); likeT.delete(box);
   if (!piece || mode !== 'practice') return;
   const inMain = box === main; if (!done && Date.now() - (inMain ? lastUserScroll : compUserScroll) < 600) return zoomedByHand(box);   // still moving
+  if (rowTall(box)) return noteRow(box);
   const a = inMain ? piece.anchors : compAnchors(), c = a[inMain ? curIdx : compIdx], sc = inMain ? piece.score : piece.alt?.score;
   const pg = c?.pt && isSheet(sc) && pageAt(inMain ? scoreEl : compEl, c.page, c.pt); if (!pg) return;
   const band = curStaff(c, sc), lean = band ? lyRise(band as any, c.pt![0]) : 0, b = pg.getBoundingClientRect(), y = band ? (band.top + band.bottom) / 2 + lean : c.pt![1];
@@ -451,5 +453,5 @@ function aheadIn(box: HTMLElement, root: any, a: any, sc: Score | null | undefin
   v.ahead = true;
   putView(box, v, v.y, v.x + (want - v.x) * (1 - Math.exp(-dt / 120)));   // smooths a jump in time (a loop, a seek)
 }
-['touchmove', 'wheel', 'handmove'].forEach(ev => main.addEventListener(ev, () => { lastUserScroll = Date.now(); dropView(main); regrip.add(main); }, { passive: true }));
+['touchmove', 'wheel', 'handmove'].forEach(ev => main.addEventListener(ev, () => { lastUserScroll = Date.now(); dropView(main); regrip.add(main); if (rowTall(main)) zoomedByHand(main); }, { passive: true }));
 

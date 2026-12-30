@@ -3,7 +3,8 @@
 // - 'scroll' (default): below each other.
 // - 'page': one page at a time. The pages stand in a row, each with a place as wide as the view, so only one shows. The view
 //   always comes to rest on a page: a swipe turns to the next one, and a page zoomed wider than the view moves within its edges.
-// - 'pages': side by side with a little space between them, moved freely.
+// - 'pages': side by side with a little space between them, moved freely. Zoomed in, the singer's staff has a height of its own
+//   there, as in continuous view (Dan 2026-12-30): rowTall and below.
 // - 'line': continuous view (25c-line.ts).
 // In a row, 100% is the whole page in the view. The pages are the same elements as below each other; only the classes 'row' and
 // 'one' of their root and the size of a page there (--sw) differ. Zoom and place are saved apart from those of the other views.
@@ -30,8 +31,10 @@ function sizeRow(root: HTMLElement) {
   let most = 0; for (const c of root.querySelectorAll('.pclip')) { const r = c.getBoundingClientRect(); if (r.width && r.height > 40) most = Math.max(most, r.height / r.width); }
   const sw = Math.max(80, Math.min(w * (root.classList.contains('one') ? 1 : 0.94), (H - 12) / (most || 1.414)));
   flipLook(box);
-  const was = root.dataset.row, now = [sw.toFixed(1), w, H].join(); if (was === now) return false;
-  root.dataset.row = now; root.style.setProperty('--sw', sw.toFixed(1) + 'px'); root.style.setProperty('--vw', w + 'px'); root.style.setProperty('--vh', H + 'px'); flipLook(box);
+  const was = root.dataset.row, now = [sw.toFixed(1), w, H, most.toFixed(3)].join(); if (was === now) return false;
+  root.dataset.row = now; root.style.setProperty('--ar', most.toFixed(4)); root.style.setProperty('--sw', sw.toFixed(1) + 'px'); root.style.setProperty('--vw', w + 'px'); root.style.setProperty('--vh', H + 'px'); flipLook(box);
+  // Just built: not in the empty room above the pages.
+  const first = root.querySelector<HTMLElement>('.page[data-p]'); if (!was && !box.scrollTop && first && rowTall(box)) showRowPage(box, first);
   return true;
 }
 // The page most in view, and the spot of it that is at (x, y) on the screen (default: a third down the middle).
@@ -75,8 +78,54 @@ function flipPage(box: HTMLElement, dir: number) {
   const at = rowSpot(box)?.pg, all = [...rootOf(box).querySelectorAll<HTMLElement>('.page[data-p]')], to = all[at ? all.indexOf(at) + dir : 0]; if (!to) return false;
   if (box === main) lastUserScroll = Date.now(); else compUserScroll = Date.now(); regrip.add(box);
   const left = box.scrollLeft + clipOf(to).getBoundingClientRect().left - box.getBoundingClientRect().left; aimAt(box, to);
-  glide(box, dir > 0 ? 0 : box.scrollHeight, rowLeft(box, left, to)); return true;
+  const r = clipOf(to).getBoundingClientRect(), m = box.getBoundingClientRect().top;
+  glide(box, rowTall(box) ? box.scrollTop + (dir > 0 ? r.top - m - 6 : r.bottom - m - box.clientHeight + 6) : dir > 0 ? 0 : box.scrollHeight, rowLeft(box, left, to)); return true;
 }
+
+/* Side by side, zoomed in until a page is higher than the view: every system comes with the bottom line of the singer's staff to
+   the same height in the view, wherever it is on its page. That height is where the singer moved it by hand; until then the
+   system stands in the middle. Kept per song with the zoom of this view (vstate[…].at, a fraction of the view's height). There is
+   room above and below the pages for that (app.css). While whole pages fit, nothing moves up or down. */
+const rowTall = (box: HTMLElement) => { const r = rootOf(box); return rowOf(r) === 'pages' && rowWidth(r) * (+r.style.getPropertyValue('--ar') || 1.414) + 9 > box.clientHeight; };
+const rowScore = (box: HTMLElement) => box === main ? piece?.score : piece?.alt?.score;
+const rowState = (box: HTMLElement) => box === main ? 'row-' + orient() : 'compRow';
+// Every system with the bottom line of the singer's staff (in its middle, so a leaning one doesn't move the view), its top and its bottom.
+function rowSystems(sc: Score | null | undefined) {
+  const all = Object.entries(sc?.systems || {}).flatMap(([n, l]) => l.filter(sy => sy.staves?.length).map(sy => ({ n: +n, sy }))), own = singerStaves(all.map(x => x.sy.staves));
+  return all.map((x, i) => ({ ...x, foot: staffLines(own[i], 0.5)[1], top: sysTop(x.sy), bot: Math.max(sysBot(x.sy), ...(x.sy.ly || []).map((l: any) => l.y + l.h)) }));
+}
+function rowFoot(box: HTMLElement, el: HTMLElement, pt: number[] | null | undefined) {
+  const sc = rowScore(box); if (!pt || !rowTall(box) || !isSheet(sc) || !systemSpan(box, el, pt)) return null;
+  const sy = systemAt(sc, +el.dataset.p!, pt[1], pt[0]); return rowSystems(sc).find(x => x.sy === sy)?.foot ?? null;
+}
+function rowAnchor(box: HTMLElement) {
+  const at = piece?.vstate?.[rowState(box)]?.at; if (typeof at === 'number' && at > 0.05 && at < 0.95) return at;
+  let up = 0, down = 0; const H = box.clientHeight || 1, high = new Map<number, number>();
+  for (const x of rowSystems(rowScore(box))) {
+    if (!high.has(x.n)) high.set(x.n, rootOf(box).querySelector<HTMLElement>(`.page[data-p="${x.n}"]`)?.offsetHeight || 0);
+    up = Math.max(up, (x.foot - x.top) * high.get(x.n)!); down = Math.max(down, (x.bot - x.foot) * high.get(x.n)!);
+  }
+  return up + down <= H ? (H / 2 + (up - down) / 2) / H : 0.5;
+}
+// Where the staff being sung is in the view (fraction of its height), when it shows (or is no more than out beyond). Before the music begins: the staff nearest to its place.
+function rowStaff(box: HTMLElement, out = 0) {
+  const inMain = box === main, c = (inMain ? piece.anchors : compAnchors())[inMain ? curIdx : compIdx], root = rootOf(box), m = box.getBoundingClientRect(), H = box.clientHeight || 1;
+  const y = (pg: HTMLElement, foot: number) => { const r = pg.getBoundingClientRect(), at = (r.top + foot * r.height - m.top) / H; return r.right > m.left && r.left < m.right && at > 0.05 - out && at < 0.95 + out ? at : null; };
+  if (c?.pt) { const pg = pageAt(root, c.page, c.pt), foot = pg && rowFoot(box, pg, c.pt); return pg && foot != null ? y(pg, foot) : null; }
+  const pg = rowSpot(box)?.pg, to = rowAnchor(box); if (!pg || !rowTall(box)) return null;
+  return rowSystems(rowScore(box)).filter(x => x.n === +pg.dataset.p!).map(x => y(pg, x.foot)).filter(a => a != null).sort((a, b) => Math.abs(a! - to) - Math.abs(b! - to))[0] ?? null;
+}
+// Moved by hand: that height counts from now on.
+function noteRow(box: HTMLElement) {
+  if (rests.has(box)) return;   // the music has moved it since
+  const at = rowStaff(box); if (at == null || Math.abs(at - rowAnchor(box)) * box.clientHeight < 4) return;
+  setRowAnchor(box, at);
+}
+function setRowAnchor(box: HTMLElement, at: number | null) {
+  const v = piece.vstate ||= {}, k = rowState(box); v[k] = { x: 0, y: 0, z: box === main ? zoom : compZoom, ...v[k], at }; savePiece();
+}
+// Zoomed with the buttons: the staff keeps its height, and comes to it when the pages only now are higher than the view.
+function rowZoomed(box: HTMLElement, shown: boolean) { const at = shown && rowTall(box) ? rowStaff(box, 4) : null; if (at != null) box.scrollTop += (at - rowAnchor(box)) * box.clientHeight; }
 
 /* Following (25-follow.ts): where the view goes sideways for page el. null = as on a page below the others. */
 function rowGoal(box: HTMLElement, el: HTMLElement, left: number, dx: number) {
@@ -104,7 +153,7 @@ function syncRow() {
     dropView(box); delete root.dataset.row; rowLook(root, k);
     const z = root === scoreEl ? savedZoom() : compZoomOf(sc); if (root === scoreEl) { zoom = z; updateZoomLbl(); } else { compZoom = z; updateCompZoomLbl(); }
     const f = paneFit(root, sc); root.style.setProperty('--zoom', String(z)); root.style.setProperty('--fit', String(f.f));
-    if (!k) for (const v of ['--sw', '--vw', '--vh']) root.style.removeProperty(v);
+    if (!k) for (const v of ['--sw', '--vw', '--vh', '--ar']) root.style.removeProperty(v);
     sizeRow(root); flipLook(box);
     if (pg) { if (k) showRowPage(box, pg, y); else { alignFit(root, box, f.l); const r = pg.getBoundingClientRect(); box.scrollTop += r.top + y * r.height - top; } }
     if (root === scoreEl) { if (pdfDoc) drawPdfPages(++renderToken); } else if (compPdf) drawCompPdf(++compToken);

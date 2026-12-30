@@ -244,6 +244,8 @@ button.ttl:hover { background: var(--raise); }
    time: every page has a place of its own, at least as wide as the view. */
 .pages.row, #compMain .pages.row { flex-direction: row; align-items: center; width: max-content; min-width: 100%; min-height: var(--vh); margin: 0; gap: 10px; padding: 6px 5px; }
 .pages.row > .pclip { width: calc(var(--sw) * var(--zoom, 1)); }
+/* Side by side and higher than the view: room above and below, so any staff can stand at the singer's height (rowTall). --ar: height of a page / its width. */
+.pages.row:not(.one), #compMain .pages.row:not(.one) { padding-block: clamp(6px, (var(--sw) * var(--zoom, 1) * var(--ar, 1.414) + 9px - var(--vh)) * 1000, var(--vh) * .9); }
 .pages.row.one, #compMain .pages.row.one { padding-inline: 0; }
 .pages.row.one > .pclip { margin-inline: max(0px, calc((var(--vw) - var(--sw) * var(--zoom, 1)) / 2)); }
 :is(#scoreMain, #compMain).flip { touch-action: pan-y; }
