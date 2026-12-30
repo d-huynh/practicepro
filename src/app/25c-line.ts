@@ -145,28 +145,27 @@ function sysReach(sys: StaffSystem[]) {
 }
 const lineLook = (root: HTMLElement) => { root.classList.add('pages', 'oneline'); root.style.setProperty('--fit', '1'); };
 
-// The singer's staff in each system. Where their part has none (it rests, or the voices aren't set there), the staff in its place:
+// The singer's staff in each system (each given as its staves). Where their part has none (it rests, or the voices aren't set there), the staff in its place:
 // as in the nearest system that has one, so the line of staves doesn't jump. Without a voice, the top staff.
-function singerStaves(l: Line, sung: Strip[]) {
-  const part = practicePart(), div = practiceDiv(part), of = (s: Strip) => s.sys.flatMap(sy => sy.staves).sort((a, b) => a.y - b.y);
+function singerStaves(sung: Staff[][]): Staff[] {
+  const part = practicePart(), div = practiceDiv(part), of = (s: Staff[]) => [...s].sort((a, b) => a.y - b.y);
   // Voices only: a piano staff doesn't count, unless there is nothing else.
-  const voices = (s: Strip) => { const all = of(s), v = all.filter(x => staffKind(x) !== 'pf'); return v.length ? v : all; };
-  const own = sung.map(s => part ? partStaff(of(s), part, div) : null), out = new Map<Strip, Staff>();
-  sung.forEach((s, i) => {
+  const voices = (s: Staff[]) => { const all = of(s), v = all.filter(x => staffKind(x) !== 'pf'); return v.length ? v : all; };
+  const own = sung.map(s => part ? partStaff(of(s), part, div) : null);
+  return sung.map((s, i) => {
     const list = voices(s); let st = own[i];
     if (!st) {
       const j = own.reduce((m, o, k) => o && (m < 0 || Math.abs(k - i) < Math.abs(m - i)) ? k : m, -1), there = j < 0 ? [] : voices(sung[j]), at = j < 0 ? 0 : Math.max(0, there.indexOf(own[j]!));
       st = list[there.length === list.length ? at : there.length < 2 ? 0 : Math.round(at / (there.length - 1) * (list.length - 1))];
     }
-    out.set(s, st!);
+    return st!;
   });
-  return out;
 }
 /* Its size: one system fits the height; on a narrow screen at least two fifths of its width show. */
 function sizeLine(root: HTMLElement) {
   const l = lines.get(root); if (!l || !isLine(root)) return;
   // The bottom line of the singer's staff is at the same height all along.
-  const sung = l.strips.filter(s => !s.whole), own = singerStaves(l, sung), base = new Map(sung.map(s => [s, staffLines(own.get(s)!, (s.l + s.r) / 2)[1]]));
+  const sung = l.strips.filter(s => !s.whole), own = singerStaves(sung.map(s => s.sys.flatMap(sy => sy.staves))), base = new Map(sung.map((s, i) => [s, staffLines(own[i], (s.l + s.r) / 2)[1]]));
   const above = (k: 't' | 't0') => Math.max(...sung.map(s => (base.get(s)! - s[k]) * s.a * s.s)), below = (k: 'b' | 'b0') => Math.max(...sung.map(s => (s[k] - base.get(s)!) * s.a * s.s));
   l.up = above('t'); l.h = l.up + below('b'); const fit = above('t0') + below('b0');
   const H = l.h, pc = (v: number) => (v * 100).toFixed(4) + '%'; let at = 0;
