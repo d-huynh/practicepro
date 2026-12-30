@@ -287,7 +287,7 @@ window.PPBoot = (function () {
 if ('serviceWorker' in navigator && location.protocol === 'https:') (() => {
   // A new version is downloaded in the background (sw.js). It is switched to by itself only while the library is showing
   // and nothing was tapped since the app was opened; otherwise it opens the next time.
-  let reg = null, touched = !!location.hash, hiddenAt = 0, switching = false, looking = false;
+  let reg = null, touched = !!location.hash, hiddenAt = 0, switching = false, looking = false, told = 0;
   for (const ev of ['pointerdown', 'keydown', 'wheel', 'drop']) addEventListener(ev, () => { touched = true; }, { capture: true, passive: true });
   addEventListener('pp-file-opened', () => { touched = true; });
   const inLibrary = () => !document.getElementById('libView').hidden && document.getElementById('sheet').hidden;
@@ -309,8 +309,13 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') (() => {
     setTimeout(go, 5000);
     w.postMessage('pp-switch');
   }
+  // A message says why the page is about to be drawn again (Dan 2026-12-30). Whoever taps something in the meantime goes on
+  // undisturbed; the new version then opens the next time.
+  const free = () => reg?.waiting && reg.active && !touched && !document.hidden && PPBoot.started() && inLibrary();
   function auto() {
-    if (reg?.waiting && reg.active && !touched && !document.hidden && PPBoot.started() && inLibrary()) apply(reg.waiting);
+    if (told || switching || !free()) return;
+    PP.toast(tx('New version available'), 6000);
+    told = setTimeout(() => { told = 0; if (free()) apply(reg.waiting); }, 1500);
   }
   window.PPUpdate = { apply, auto };
   document.addEventListener('visibilitychange', () => {
