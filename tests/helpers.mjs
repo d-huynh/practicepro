@@ -28,6 +28,9 @@ export async function start(page, url = './') {
 // Runs code inside the app's scope and returns its (JSON) value.
 export const inApp = (page, code) => page.evaluate(c => window.__pp(c), code);
 
+// The mouse wheel over the score, where the mouse is. Playwright has none in mobile Safari, so there the app gets the event.
+export const wheel = (page, dy) => base.info().project.name.startsWith('iphone') ? inApp(page, `(main.dispatchEvent(new WheelEvent('wheel', { deltaY: ${dy}, bubbles: true, cancelable: true })), 0)`) : page.mouse.wheel(0, dy);
+
 // Where something on the score is. The score is redrawn whenever a detection behind it ends, so the place is read in one go;
 // Playwright's boundingBox() finds the element first and gives null when it was replaced before it could measure.
 export async function boxOf(page, sel, nth = 0) {

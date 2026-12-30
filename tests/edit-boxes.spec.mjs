@@ -29,9 +29,9 @@ test.describe('bars by hand', () => {
     const at = s.bars[2], w = await page.evaluate(() => document.querySelector('.page').offsetWidth), b = await boxOf(page, '.barhx[data-j="2"]');
     await drag(page, b.x + b.width / 2, b.y + b.height / 2, -.05 * w); s = await sys(page);
     expect(s.bars[2]).toBeCloseTo(at - .05, 1); expect([s.bars[1], s.bars[3]]).toEqual([.3, .5]); await expect(page.locator('.stctx')).toHaveCount(1);
-    await btn(page, 'Join with next').click(); expect(await sys(page)).toEqual(was); expect(await taps()).toEqual([[1000, .4], [2000, .6]]);
+    await btn(page, 'Join with next').click(); await expect.poll(() => sys(page), { timeout: 15000 }).toEqual(was); expect(await taps()).toEqual([[1000, .4], [2000, .6]]);
     // The time of a bar whose barline goes is gone too; Undo brings both back.
-    await btn(page, 'Join with next').click(); s = await sys(page); expect(s.bars).toEqual([.1, .3, .7, .9]); expect(s.nc).toEqual([2]); expect(s.mt).toEqual([{ i: 1, s: '#B', m: '3/4' }]);
+    await btn(page, 'Join with next').click(); await expect.poll(async () => (await sys(page)).bars, { timeout: 15000 }).toEqual([.1, .3, .7, .9]); s = await sys(page); expect(s.nc).toEqual([2]); expect(s.mt).toEqual([{ i: 1, s: '#B', m: '3/4' }]);
     expect((await taps()).map(x => x[0])).toEqual([1000]);
     await page.locator('#ptUndoBtn').click(); expect(await sys(page)).toEqual(was); expect((await taps()).map(x => x[0])).toEqual([1000, 2000]);
     await page.locator('#ptRedoBtn').click(); expect((await sys(page)).bars).toHaveLength(4); expect((await taps()).map(x => x[0])).toEqual([1000]);

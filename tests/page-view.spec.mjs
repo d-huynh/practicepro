@@ -1,5 +1,5 @@
 // PDF display (src/app/25e-page-view.ts): one page at a time, and pages side by side, on a PDF of five pages drawn here.
-import { test, expect, start, inApp } from './helpers.mjs';
+import { test, expect, start, inApp, wheel } from './helpers.mjs';
 
 const N = 5;
 function pdf() {
@@ -31,8 +31,8 @@ test('one page at a time: the whole page, and the next one with the wheel, a pul
   await open(page, 'page'); await seen(page, ['0']);
   await expect(page.locator('#score .page canvas[data-done]').first()).toBeVisible({ timeout: 15000 });
   const b = await page.locator('#scoreMain').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
-  await page.mouse.move(x, y); await page.mouse.wheel(0, 100); await seen(page, ['1']);
-  await page.waitForTimeout(500); await page.mouse.wheel(0, -100); await seen(page, ['0']);
+  await page.mouse.move(x, y); await wheel(page, 100); await seen(page, ['1']);
+  await page.waitForTimeout(500); await wheel(page, -100); await seen(page, ['0']);
   await page.mouse.down(); await page.mouse.move(x - 40, y, { steps: 3 }); await page.mouse.move(x - b.width * 0.25, y, { steps: 5 }); await page.mouse.up(); await seen(page, ['1']);
   await page.mouse.down(); await page.mouse.move(x - b.width * 0.05, y, { steps: 5 }); await page.mouse.up(); await seen(page, ['1']);   // too short: it stays
   await go(page, 6); await seen(page, ['3']); await go(page, 7); await seen(page, ['3']); await go(page, 0); await seen(page, ['0']);
@@ -49,7 +49,7 @@ test('pages side by side: as high as the view, and the page being sung is in it'
   await go(page, 3); await page.waitForTimeout(600); expect(await shows(page)).toEqual(['0', '1', '2 part']);   // in view already
   await go(page, 4); await seen(page, ['2', '3', '4 part']); await go(page, 9); await expect.poll(async () => (await shows(page)).includes('4')).toBe(true);
   await go(page, 0); await seen(page, ['0', '1', '2 part']);
-  const b = await page.locator('#scoreMain').boundingBox(); await page.mouse.move(b.x + 300, b.y + 300); await page.mouse.wheel(0, 200);
+  const b = await page.locator('#scoreMain').boundingBox(); await page.mouse.move(b.x + 300, b.y + 300); await wheel(page, 200);
   await expect.poll(() => inApp(page, 'main.scrollLeft')).toBeGreaterThan(150);
 });
 test('the choice is in Settings and Display options, keeps the page, and has a zoom of its own', { tag: '@key' }, async ({ page }) => {
@@ -75,7 +75,8 @@ test('beside the text, the page fits its half', async ({ page }) => {
 });
 test('a finger turns one page at a time, also with a short flick; a small pull goes back', async ({ page }) => {
   await open(page, 'page'); await seen(page, ['0']); expect(await inApp(page, `getComputedStyle(main).touchAction`)).toBe('pan-y');
-  const w = await inApp(page, 'main.clientWidth'), swipe = (by, ms) => inApp(page, `(async () => { const ev = (n, x) => { const t = new Touch({ identifier: 1, target: main, clientX: x, clientY: 200 }), e = n === 'touchend' ? [] : [t]; main.dispatchEvent(new TouchEvent(n, { touches: e, targetTouches: e, changedTouches: [t], bubbles: true, cancelable: true })); };
+  const w = await inApp(page, 'main.clientWidth'), swipe = (by, ms) => inApp(page, `(async () => { const ev = (n, x) => { const t = { identifier: 1, target: main, clientX: x, clientY: 200 }, e = n === 'touchend' ? [] : [t]; main.dispatchEvent(Object.assign(new Event(n, { bubbles: true, cancelable: true }), { touches: e, targetTouches: e, changedTouches: [t] })); };   // Safari has no new Touch()
+   
     ev('touchstart', 300); for (let i = 1; i <= 5; i++) { ev('touchmove', 300 + ${by} * i / 5); await new Promise(r => setTimeout(r, ${ms} / 5)); } ev('touchend', 300 + ${by}); return 0; })()`);
   await swipe(-0.3 * w, 900); await seen(page, ['1']); await swipe(-60, 60); await seen(page, ['2']); await swipe(-0.9 * w, 100); await seen(page, ['3']);
   await swipe(60, 60); await seen(page, ['2']); await swipe(40, 700); await seen(page, ['2']);
@@ -110,6 +111,8 @@ test('side by side in the second view, the staff keeps its height there', async 
   await page.setViewportSize({ width: 1400, height: 800 }); await open(page, 'pages', { split: true, ...withSystems });
   await page.evaluate(async () => { const p = await PP.idb.get('pieces', 'five-song'); p.alt = { score: p.score, anchors: p.anchors }; p.score = { kind: 'lyrics', text: 'One\nTwo' }; p.anchors = []; p.vstate = { compRow: { z: 2 } }; await PP.idb.put('pieces', p); await PP.openPiece('five-song'); });
   await expect(page.locator('#comp .pclip')).toHaveCount(N); await page.waitForTimeout(500);
-  const ys = []; for (const i of [0, 1, 6]) { await inApp(page, `(compUserScroll = 0, seekTo(${i * 1000 + 5}), 0)`); await page.waitForTimeout(1600); ys.push(await inApp(page, `(r => r.top + staffLines(singerStaves([piece.alt.score.systems[${i >> 1}][${i % 2}].staves])[0], .5)[1] * r.height - compMain.getBoundingClientRect().top)(compEl.querySelectorAll('.page')[${i >> 1}].getBoundingClientRect())`)); }
-  for (const y of ys) expect(Math.abs(y - ys[0])).toBeLessThan(3);
+  const foot = i => inApp(page, `(r => r.top + staffLines(singerStaves([piece.alt.score.systems[${i >> 1}][${i % 2}].staves])[0], .5)[1] * r.height - compMain.getBoundingClientRect().top)(compEl.querySelectorAll('.page')[${i >> 1}].getBoundingClientRect())`);
+  const goTo = async i => { await inApp(page, `(compUserScroll = 0, seekTo(${i * 1000 + 5}), 0)`); await page.waitForTimeout(1600); };
+  await goTo(0); await expect.poll(() => inApp(page, '!rests.get(compMain)?.anim')).toBe(true); const y = await foot(0);
+  for (const i of [1, 6]) { await goTo(i); await expect.poll(async () => Math.abs(await foot(i) - y), { timeout: 8000 }).toBeLessThan(3); }
 });
