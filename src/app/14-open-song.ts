@@ -91,7 +91,7 @@ function saveVState() {
     if (!piece || !isPages() || vsRestoring || vsKey() !== key || rowKind(piece.score) !== rowOf(scoreEl)) return;
     const sw = main.scrollWidth, sh = main.scrollHeight;
     piece.vstate = piece.vstate || {};
-    piece.vstate[key] = { z: zoom, x: sw ? main.scrollLeft / sw : 0, y: sh ? main.scrollTop / sh : 0, ...(lineIn(main) ? { at: lineIn(main)!.y } : {}) };
+    piece.vstate[key] = { z: zoom, x: sw ? main.scrollLeft / sw : 0, y: sh ? main.scrollTop / sh : 0, ...(lineIn(main) ? { at: lineIn(main)!.y } : rowOf(scoreEl) === 'pages' ? { at: piece.vstate[key]?.at ?? null } : {}) };
     savePiece();
   }, 500);
 }
@@ -105,7 +105,10 @@ function restoreVState() {
   requestAnimationFrame(() => requestAnimationFrame(() => {
     // Continuous view follows to the system being sung; up and down it has a place of its own (sizeLine).
     if (!lineOn(piece?.score) || ls.get('follow') === 'off') main.scrollLeft = v.x * main.scrollWidth;
-    if (!lineOn(piece?.score)) { main.scrollTop = v.y * main.scrollHeight; lastUserScroll = Date.now(); }
+    if (!lineOn(piece?.score)) {
+      main.scrollTop = v.y * main.scrollHeight; lastUserScroll = Date.now();
+      const pg = !('at' in v) && rowTall(main) && rowSpot(main)?.pg; if (pg) showRowPage(main, pg);   // saved before there was room above the pages
+    }
     setTimeout(() => { vsRestoring = false; }, 300);
   }));
 }

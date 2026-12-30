@@ -81,3 +81,35 @@ test('a finger turns one page at a time, also with a short flick; a small pull g
   await swipe(60, 60); await seen(page, ['2']); await swipe(40, 700); await seen(page, ['2']);
   await page.locator('#editBtn').click(); await swipe(-60, 60); await seen(page, ['3']);   // in Edit too
 });
+// Two systems on every page, the second one lower on each further page, with the bass staff not equally far below the other one.
+const st = (c, p, y) => ({ c, p, y, h: 0.03 }), systems = Object.fromEntries(Array.from({ length: N }, (_, n) => [n, [{ staves: [st('tr', 'SA', 0.08), st('ba', 'TB', 0.14 + n * 0.01)], bars: [0.1, 0.5, 0.9] }, { staves: [st('tr', 'SA', 0.6 + n * 0.05), st('ba', 'TB', 0.68 + n * 0.05)], bars: [0.1, 0.5, 0.9] }]]));
+const sung = Array.from({ length: 2 * N }, (_, i) => ({ id: 'q' + i, page: i >> 1, pt: [0.15, i % 2 ? 0.61 + (i >> 1) * 0.05 : 0.09] }));
+const withSystems = { score: { kind: 'pdf', id: 'five', type: 'application/pdf', name: 'f.pdf', points: sung, systems }, anchors: sung.map((q, i) => ({ t: i * 1000, page: q.page, pt: q.pt, pid: q.id })) };
+// Where the bottom line of the bass staff of system i is in the view, in px.
+const foot = (page, i, root = 'scoreEl', box = 'main') => inApp(page, `(r => r.top + staffLines((${root} === scoreEl ? piece.score : piece.alt.score).systems[${i >> 1}][${i % 2}].staves[1], .5)[1] * r.height - ${box}.getBoundingClientRect().top)(${root}.querySelectorAll('.page')[${i >> 1}].getBoundingClientRect())`);
+const at = async (page, i, y) => { await go(page, i); await expect.poll(async () => Math.abs(await foot(page, i) - y), { timeout: 8000 }).toBeLessThan(3); };
+test('side by side and zoomed in, the singer’s staff keeps the height where they put it', { tag: '@key' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 }); await page.addInitScript(() => { try { for (const p of ['pp.', 'pn.']) localStorage.setItem(p + 'myPart', '"B"'); } catch {} });
+  await open(page, 'pages', withSystems); expect(await inApp(page, 'practicePart()')).toBe('B');
+  // Whole pages fit: nothing moves up or down.
+  await go(page, 1); await page.waitForTimeout(500); expect(await inApp(page, 'main.scrollHeight - main.clientHeight')).toBeLessThan(3);
+  // Zoomed in with the button: one height for every system, on every page, also the first and the last one of a page.
+  await go(page, 0); await inApp(page, '(setZoom(2), 0)'); const h = await inApp(page, 'main.clientHeight'), home = await foot(page, 0); expect(home).toBeGreaterThan(h * 0.3); expect(home).toBeLessThan(h * 0.8);
+  for (const i of [1, 2, 9, 0]) await at(page, i, home);
+  // Moved by hand: from now on there, also past the edge of the page, after zooming, and when the song is opened again.
+  await page.waitForTimeout(300); await inApp(page, `(main.dispatchEvent(new Event('handmove')), main.scrollTop += ${Math.round(home - h * 0.2)}, 0)`); const put = await foot(page, 0); expect(put).toBeCloseTo(h * 0.2, -1);
+  await expect.poll(() => inApp(page, 'rowAnchor(main) * main.clientHeight')).toBeCloseTo(put, 0);
+  for (const i of [3, 4]) await at(page, i, put);
+  await inApp(page, '(setZoom(2.5), 0)'); expect(Math.abs(await foot(page, 4) - put)).toBeLessThan(3); await at(page, 5, put);
+  await page.waitForTimeout(900); await page.evaluate(() => PP.openPiece('five-song')); await expect(page.locator('#score .pclip')).toHaveCount(N); await page.waitForTimeout(700); expect(await inApp(page, 'zoom')).toBe(2.5);
+  for (const i of [8, 1]) await at(page, i, put);
+  // Its percent button: whole pages, and no height of its own.
+  await page.locator('#zoomLbl').evaluate(e => e.click()); expect(await inApp(page, `[zoom, piece.vstate[rowState(main)].at, main.scrollHeight - main.clientHeight < 3]`)).toEqual([1, null, true]);
+});
+test('side by side in the second view, the staff keeps its height there', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 }); await open(page, 'pages', { split: true, ...withSystems });
+  await page.evaluate(async () => { const p = await PP.idb.get('pieces', 'five-song'); p.alt = { score: p.score, anchors: p.anchors }; p.score = { kind: 'lyrics', text: 'One\nTwo' }; p.anchors = []; p.vstate = { compRow: { z: 2 } }; await PP.idb.put('pieces', p); await PP.openPiece('five-song'); });
+  await expect(page.locator('#comp .pclip')).toHaveCount(N); await page.waitForTimeout(500);
+  const ys = []; for (const i of [0, 1, 6]) { await inApp(page, `(compUserScroll = 0, seekTo(${i * 1000 + 5}), 0)`); await page.waitForTimeout(1600); ys.push(await inApp(page, `(r => r.top + staffLines(singerStaves([piece.alt.score.systems[${i >> 1}][${i % 2}].staves])[0], .5)[1] * r.height - compMain.getBoundingClientRect().top)(compEl.querySelectorAll('.page')[${i >> 1}].getBoundingClientRect())`)); }
+  for (const y of ys) expect(Math.abs(y - ys[0])).toBeLessThan(3);
+});
