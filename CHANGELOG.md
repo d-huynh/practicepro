@@ -14,6 +14,7 @@ The newest changes are on top.
 
 - **Pages side by side**, zoomed in: your staff stays at the same height on the screen from system to system, as in **Continuous view**. Drag the music or zoom with two fingers to put your staff where you like it; the song remembers it. Tap the percentage to go back.
 - For editors: the names offered for a new section continue the ones you used. After **Verse I** comes **Verse II**, after **Chorus 1** comes **Chorus 2**, and after **Verse 1A** you can pick **Verse 1B** or **Verse 2A**. This also works for names of your own, such as **Solo 1**.
+- Cropped pages need less memory: only the part that shows is drawn.
 
 ## December 29, 2026
 

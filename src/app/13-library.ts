@@ -143,7 +143,7 @@ async function buildPages(root: any, sc: Score | null | undefined, alive: any, u
       for (let i = 0; i < doc.numPages; i++) {
         // A page drawn before (e.g. in the other pane) is reused, so it shows at once at its size and the view doesn't jump.
         const key = m.id + ':' + (i + 1), kept = pageCvs.get(key);
-        const pg = h('div', { class: 'page', 'data-p': p }, kept && (!kept.isConnected || reuseIn?.contains(kept)) ? kept : h('canvas', { style: `aspect-ratio:${sizes[i].join(' / ')}` }));
+        const pg = h('div', { class: 'page', 'data-p': p, 'data-ar': sizes[i].join(' / ') }, kept && (!kept.isConnected || reuseIn?.contains(kept)) ? kept : h('canvas', { style: `aspect-ratio:${sizes[i].join(' / ')}` }));
         if (labels) pg.append(h('span', { class: 'lbl' }, 'p. ' + (p + 1))); put(pg); todo.push({ pg, doc, n: i + 1, key, size: sizes[i] }); p++;
       }
     } else {

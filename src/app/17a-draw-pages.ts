@@ -10,7 +10,7 @@ const pageViews = new Map<HTMLElement, PageView>();   // by pane (main, compMain
 const pageViewOf = (box: HTMLElement) => { const v = pageViews.get(box); return v?.alive() ? v : null; };
 
 // Gives the memory of a picture back at once; browsers (Safari above all) would keep it for a while.
-function freeCanvas(cv: HTMLCanvasElement | null | undefined) { if (cv) { cv.width = cv.height = 0; delete cv.dataset.done; delete cv.dataset.paper; } }
+function freeCanvas(cv: HTMLCanvasElement | null | undefined) { if (cv) { cv.width = cv.height = 0; delete cv.dataset.done; delete cv.dataset.paper; delete cv.dataset.w; } }
 
 /* What PDF.js holds of pages it has read */
 const held = new Set<any>(); let holdT: number | undefined;   // its pages, the one used last at the end
@@ -37,7 +37,7 @@ function renderPage(page: any, cv: HTMLCanvasElement, viewport: any, cx = cv.get
 
 /* Which pages */
 const pageWidth = (t: PdfPage, width: number) => Math.min(2400, Math.round(width * Math.min(2, window.devicePixelRatio || 1) * (+(t.pg.parentNode as HTMLElement)?.style.getPropertyValue('--cs') || 1)));
-const isDrawn = (t: PdfPage, width: number) => { const cv = t.pg.querySelector('canvas'); return !!cv?.dataset.done && cv.width === pageWidth(t, width) && (cv.dataset.turn || '') === (t.pg.dataset.turn || ''); };
+const isDrawn = (t: PdfPage, width: number) => { const cv = t.pg.querySelector('canvas'); return !!cv?.dataset.done && cv.dataset.w === String(pageWidth(t, width)) && ['turn', 'part'].every(k => (cv.dataset[k] || '') === (t.pg.dataset[k] || '')); };
 // The page the music goes to after the one it is on, and the page where a loop starts again.
 function pagesSoon(box: HTMLElement) {
   if (mode !== 'practice') return [];
@@ -78,12 +78,17 @@ async function drawNear(box: HTMLElement, v: PageView, onFirst?: () => void) {
   } finally { v.busy = false; }
 }
 async function drawPage(v: PageView, t: PdfPage) {
-  const me = v.now = { t, job: null as any }, cv = h('canvas'), w = pageWidth(t, v.width), turn = t.pg.dataset.turn || '';
+  const me = v.now = { t, job: null as any }, cv = h('canvas'), w = pageWidth(t, v.width), turn = t.pg.dataset.turn || '', part = t.pg.dataset.part || '', H = Math.round(w * t.size[1] / t.size[0]);
   try {
     t.page = await t.doc.getPage(t.n); if (!v.alive()) return;
-    cv.width = w; cv.height = Math.round(w * t.size[1] / t.size[0]); cv.style.aspectRatio = t.size.join(' / ');
+    // Of a cropped page only what shows: a smaller picture, at its place on the page.
+    const [l, top, r, b] = part ? part.split(',').map(Number) : [0, 0, 1, 1], x = Math.round(l * w), y = Math.round(top * H), pc = (v: number) => (v * 100).toFixed(4) + '%';
+    cv.width = Math.max(1, Math.round(r * w) - x); cv.height = Math.max(1, Math.round(b * H) - y); cv.dataset.w = String(w);
+    if (part) { cv.dataset.part = part; cv.style.cssText = `left:${pc(x / w)};top:${pc(y / H)};width:${pc(cv.width / w)};height:${pc(cv.height / H)}`; }
+    else cv.style.aspectRatio = t.size.join(' / ');
     if (turn) cv.dataset.turn = turn;
-    me.job = renderPage(t.page, cv, t.page.getViewport({ scale: w / t.size[0] }), undefined, turnMatrix(+turn, cv.width / 2, cv.height / 2)); await me.job.promise;
+    const m = turnMatrix(+turn, w / 2, H / 2) || [1, 0, 0, 1, 0, 0]; m[4] -= x; m[5] -= y;
+    me.job = renderPage(t.page, cv, t.page.getViewport({ scale: w / t.size[0] }), undefined, turn || part ? m : null); await me.job.promise;
   } catch (e: any) {
     freeCanvas(cv); if (e?.name !== 'RenderingCancelledException' && v.alive()) { t.bad = true; console.warn('page ' + t.n, e); } return;
   } finally { v.now = null; }
@@ -91,7 +96,7 @@ async function drawPage(v: PageView, t: PdfPage) {
   const old = t.pg.querySelector('canvas'); cv.dataset.done = '1'; old?.replaceWith(cv); freeCanvas(old); pageCvs.set(t.key, cv); tintPaper(t.pg.closest<HTMLElement>('.pclip'));
 }
 function letGo(t: PdfPage) {
-  const cv = t.pg.querySelector('canvas'); if (cv?.dataset.done) { freeCanvas(cv); if (pageCvs.get(t.key) === cv) pageCvs.delete(t.key); }
+  const cv = t.pg.querySelector('canvas'); if (cv?.dataset.done) { freeCanvas(cv); delete cv.dataset.part; cv.style.cssText = 'aspect-ratio:' + t.size.join(' / '); if (pageCvs.get(t.key) === cv) pageCvs.delete(t.key); }
   if (t.page) { dropHeld(t.page); t.page = null; }
 }
 // The view moved. A page in view without its picture is drawn at once; the ones around it wait until a scroll or fade is over.
