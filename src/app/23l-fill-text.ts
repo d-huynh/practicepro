@@ -1,16 +1,21 @@
 /* ---------- Fill the text from the PDF (Dan 2026-12-30) ----------
    What is known about the score goes into the text: the sections set on its bars, the words the PDF holds in the lyrics boxes, and
-   the bar each line starts in. A line gets the bar's number ("[#17]") and never a copy of its time, so it follows the bar.
+   the bars its lines are sung in. Where a bar begins, its number stands in the line ("Hark! the [#18] herald"), also inside a word
+   ("re[#19]joice"); the first one gives the line its time (lineBarNums). Never a copy of a time, so a line follows its bars.
    - No words in the text yet: the text is written (writtenText).
    - Words from somewhere else: they stay as they are. Each line is looked up in the words of the score (matchedText) and only
-     gets its bar number; sections the text doesn't name are added.
+     gets its bar numbers; sections the text doesn't name are added.
    Both are shown first (FillText.svelte) and change nothing until then. One step of Undo. */
 /** at: the place in the whole score, system + how far across it. k: the bar (index in bars), -1 = not known. */
-interface SungWord { s: string; at: number; sys: number; k: number; dash: boolean }
+/** bars: where in the word (c: letters before it) a syllable of another bar starts; the first is the word's own. */
+interface SungWord { s: string; at: number; sys: number; k: number; dash: boolean; bars?: { c: number; k: number }[] }
 interface ScoreSection { at: number; k: number; name: string }
 interface FillSource { sc: Score; bars: BarSpot[]; max: number; systems: { voices: string[][]; rows: { codes: string[]; verse: number; words: SungWord[] }[] }[]; voices: string[]; verses: number[]; secs: ScoreSection[]; words: number; scans: number; pages: number }
-/** A line of the preview. had: it has its number already. li: its line in the text there was (none: new). */
-interface FillRow { kind: 'label' | 'line' | 'gap'; text: string; tag?: string; bar: number | null; state: '' | 'sure' | 'check' | 'none' | 'had'; li?: number; add?: boolean }
+/** A bar number to put into a line, before the character ch of its text. */
+interface FillMark { ch: number; n: number }
+/** A line of the preview. had: it has its number already (marks: the ones it lacks). li: its line in the text there was (none: new).
+    bar: the first bar in it. marks: all of them. from: where its words start. */
+interface FillRow { marks?: FillMark[]; from?: number; kind: 'label' | 'line' | 'gap'; text: string; tag?: string; bar: number | null; state: '' | 'sure' | 'check' | 'none' | 'had'; li?: number; add?: boolean }
 interface FillPlan { fresh: boolean; rows: FillRow[]; notes: string[] }
 
 const fillable = () => !!viewsOf(piece).sv;
@@ -75,7 +80,12 @@ function sungBy(src: FillSource, voice: string, verse: number): SungWord[] {
       for (const [k, rs] of now) take.set(k, rs);
     }
     const words = [...take].flatMap(([k, rs]) => rs.flatMap(r => r.words.filter(w => w.k === k))).sort((a, b) => a.at - b.at);
-    for (const w of words) { const last = out.at(-1); if (open && last && w.sys - last.sys <= 1) last.s += w.s; else out.push({ ...w }); open = w.dash; }
+    for (const w of words) {
+      const last = out.at(-1);
+      if (open && last && w.sys - last.sys <= 1) { if (w.k >= 0 && w.k !== last.bars!.at(-1)?.k) last.bars!.push({ c: last.s.length, k: w.k }); last.s += w.s; }
+      else out.push({ ...w, bars: w.k >= 0 ? [{ c: 0, k: w.k }] : [] });
+      open = w.dash;
+    }
   }
   return out;
 }
@@ -114,15 +124,22 @@ function voiceTag(codes: string[], all: string[]) {
   if (all.every(v => codes.includes(v))) return '';
   return [...'SATB'].flatMap(b => { const mine = codes.filter(c => c[0] === b), of = all.filter(c => c[0] === b); return !mine.length ? [] : mine.length === of.length ? [b] : mine; }).join('+');
 }
-interface FillLine { ws: SungWord[]; codes: string[] }
+// Where bars begin in the words a to e (not included) of what a voice sings: w = word, c = letters of it before the bar. A line that
+// starts in the bar the words before it end in gets its first number at the next bar; when no other bar begins in it, that one.
+function barStarts(ws: SungWord[], a: number, e: number) {
+  const out: { w: number; c: number; k: number }[] = []; let k = ws[a - 1]?.bars?.at(-1)?.k ?? -1;
+  for (let w = a; w < e; w++) for (const b of ws[w].bars || []) if (b.k !== k) { out.push({ w, c: b.c, k: b.k }); k = b.k; }
+  return out.length || !(ws[a].k >= 0) ? out : [{ w: a, c: 0, k: ws[a].k }];
+}
+interface FillLine { ws: SungWord[]; codes: string[]; starts: ReturnType<typeof barStarts> }
 // The lines of one section in one verse: voices with the same words in the same bar share a line.
 function sectionLines(src: FillSource, i: number, verse: number, sung: (v: string, n: number) => { ws: SungWord[]; cuts: Set<number>; from: number[] }): FillLine[] {
   const out = new Map<string, FillLine>();
   for (const v of src.voices) {
     const { ws, cuts, from } = sung(v, verse), a = i < 0 ? 0 : from[i], e = Math.min(...from.slice(i + 1), ws.length);
     for (let s = a, j = a + 1; j <= e; j++) if (j === e || cuts.has(j)) {
-      const l = ws.slice(s, j), key = plainLetters(l.map(w => w.s).join('')) + '|' + (l[0].k >= 0 ? l[0].k : l[0].sys); s = j; if (key[0] === '|') continue;
-      const o = out.get(key); if (o) o.codes.push(v); else out.set(key, { ws: l, codes: [v] });
+      const from0 = s, l = ws.slice(s, j), key = plainLetters(l.map(w => w.s).join('')) + '|' + (l[0].k >= 0 ? l[0].k : l[0].sys); s = j; if (key[0] === '|') continue;
+      const o = out.get(key); if (o) o.codes.push(v); else out.set(key, { ws: l, codes: [v], starts: barStarts(ws, from0, j).map(b => ({ ...b, w: b.w - from0 })) });
     }
   }
   return [...out.values()].sort((x, y) => (x.ws[0].k - y.ws[0].k) || (src.voices.indexOf(x.codes[0]) - src.voices.indexOf(y.codes[0])) || x.ws[0].at - y.ws[0].at);
@@ -177,7 +194,11 @@ function writtenText(src: FillSource): FillRow[] {
     if (label) rows.push({ kind: 'label', text: label, bar: null, state: '' });
     if (again) return;
     if (!lines.length) { rows.push({ kind: 'line', text: '', bar: num(secs[i].k), state: 'sure' }); return; }   // a section without words: a dash at its bar
-    for (const l of lines) rows.push({ kind: 'line', text: l.ws.map(w => w.s).join(' '), tag: voiceTag(l.codes, src.voices), bar: num(l.ws[0].k), state: num(l.ws[0].k) == null ? 'none' : 'sure' });
+    for (const l of lines) {
+      const at: number[] = []; let n = 0; for (const w of l.ws) { at.push(n); n += w.s.length + 1; }
+      const marks = l.starts.map(b => ({ ch: at[b.w] + b.c, n: src.bars[b.k].num }));
+      rows.push({ kind: 'line', text: l.ws.map(w => w.s).join(' '), tag: voiceTag(l.codes, src.voices), bar: marks[0]?.n ?? null, marks, from: 0, state: marks.length ? 'sure' : 'none' });
+    }
   };
   const isChorus = (i: number) => secInfo(secs[i].name).id === 'chorus';
   for (let i = -1; i < secs.length; i++) {
@@ -190,15 +211,15 @@ function writtenText(src: FillSource): FillRow[] {
   }
   return rows;
 }
+// The numbers a row puts into its line. A bar typed in the preview stands alone, at the start: the places found belong to another bar.
+const rowMarks = (r: FillRow): FillMark[] => r.kind !== 'line' ? [] : r.marks?.length && (r.state === 'had' || r.bar === r.marks[0].n) ? r.marks : r.bar != null && r.state !== 'had' ? [{ ch: r.from || 0, n: r.bar }] : [];
+// "[#18] " before a word, "[#18]" inside one.
+const markText = (text: string, m: FillMark) => `[#${m.n}]` + (text && (!m.ch || m.ch === text.length || /\s/.test(text[m.ch - 1])) ? ' ' : '');
+const withMarks = (r: FillRow) => { let out = '', at = 0; for (const m of rowMarks(r)) { out += r.text.slice(at, m.ch) + markText(r.text, m); at = m.ch; } return out + r.text.slice(at); };
 // The rows as the lines of a text. base: the text there was, whose lines (li) only get their numbers. Lines keep their voices: one that
 // would take over others from the lines above it, or from the verse before, gets its own tag ([All] for everyone).
 function rowLines(rows: FillRow[], base: TextModel | null) {
-  const old = (r: FillRow) => r.li != null && base && r.kind === 'line' ? base.lineSegs[r.li][0] : null, num = (r: FillRow) => r.bar != null && r.state !== 'had' ? `[#${r.bar}]` : '';
-  const line = (r: FillRow, tag = r.tag) => {
-    if (r.kind !== 'line') return r.text;
-    const at = old(r)?.ch; if (at != null) return (tag ? `[${tag}] ` : '') + r.text.slice(0, at) + (num(r) && num(r) + ' ') + r.text.slice(at);
-    return [tag ? `[${tag}]` : '', num(r), r.text].filter(Boolean).join(' ');
-  };
+  const line = (r: FillRow, tag = r.tag) => r.kind !== 'line' ? r.text : (tag ? `[${tag}] ` : '') + withMarks(r);
   const lines = rows.map(r => line(r)), got = lyricModel({ text: lines.join('\n'), breaks: [] }).lineParts, all = (p: Parts | null | undefined) => !p || p === 'SATB' ? '' : p;
   rows.forEach((r, i) => { if (r.kind !== 'line' || !r.text) return; const v = all(r.li != null ? base!.lineParts[r.li] : partsOf(r.tag || '')); if (all(got[i]) !== v) lines[i] = line(r, r.li != null && base!.voiceLbl[r.li] || partsLabel(v)); });
   return lines;
@@ -226,10 +247,32 @@ function findLine(pat: string, txt: string, wordAt: Int32Array): FillFind[] {
     let w0 = wordAt[Math.min(e.a, m - 1)]; const w1 = wordAt[e.j - 1];
     // Starting in the last letters of a word: the line begins with the next one.
     if (e.a > 0 && wordAt[e.a - 1] === w0 && w0 < w1) { let r = e.a, s = e.a; while (r < m && wordAt[r] === w0) r++; while (s > 0 && wordAt[s - 1] === w0) s--; if (r - e.a <= (r - s) / 2) w0++; }
+    // "With angelic" for "With th’angelic": the word before is the one the line begins with.
+    if (w0 > 0) { const word = (w: number) => { const i = wordAt.indexOf(w), j = wordAt.lastIndexOf(w); return i < 0 ? '' : txt.slice(i, j + 1); }, b = word(w0 - 1); if (b.length > 1 && pat.startsWith(b) && !pat.startsWith(word(w0))) w0--; }
     return { w0, w1, fit: 1 - e.d / n };
   });
 }
-interface FillPick { verse: number; codes: string[]; a: SungWord; e: SungWord; fit: number; sec: number }
+/* Where the bars that begin in a line's words (starts, in what is sung) stand in the line as it is written: its letters are laid
+   beside the sung ones, with the fewest differences. from: where the line's words start. */
+function placeMarks(raw: string, from: number, ws: SungWord[], w0: number, w1: number, starts: ReturnType<typeof barStarts>, num: (k: number) => number | null): FillMark[] {
+  const A: { x: string; ch: number }[] = [], B: { x: string; w: number; c: number }[] = [], text = raw.replace(MARK_RE, (all, inner) => markOf(inner) ? ' '.repeat(all.length) : all);
+  for (let i = from; i < text.length; i++) for (const x of plainLetters(text[i])) A.push({ x, ch: i });
+  for (let w = w0; w <= w1; w++) for (let c = 0; c < ws[w].s.length; c++) for (const x of plainLetters(ws[w].s[c])) B.push({ x, w, c });
+  const n = A.length, m = B.length, D = Array.from({ length: n + 1 }, (_, i) => { const d = new Uint16Array(m + 1); d[0] = i; if (!i) for (let j = 1; j <= m; j++) d[j] = j; return d; });
+  for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) D[i][j] = Math.min(D[i - 1][j - 1] + (A[i - 1].x === B[j - 1].x ? 0 : 1), D[i - 1][j] + 1, D[i][j - 1] + 1);
+  const at = Array<number>(m).fill(-1);   // the written letter for every sung one
+  for (let i = n, j = m; i && j;) { if (D[i][j] === D[i - 1][j - 1] + (A[i - 1].x === B[j - 1].x ? 0 : 1)) at[--j] = --i; else if (D[i][j] === D[i - 1][j] + 1) i--; else j--; }
+  const out: FillMark[] = [], wordAt = (ch: number) => { while (ch > from && !/\s/.test(text[ch - 1])) ch--; return ch; };
+  starts.forEach((b, h) => {
+    let j = B.findIndex(x => x.w > b.w || (x.w === b.w && x.c >= b.c)); while (j >= 0 && j < m && at[j] < 0) j++;
+    const nr = num(b.k); if (j < 0 || j >= m || nr == null) return;
+    const i = at[j], ch = A[i].ch, start = wordAt(ch), to = !h && b.w === w0 && !b.c ? from : !b.c || !i || A[i - 1].ch < start ? start : ch;
+    // Words the line leaves out: the bars they start would stand at one place, the last one is right.
+    if (out.length && out.at(-1)!.ch >= to) out.pop(); out.push({ ch: to, n: nr });
+  });
+  return out;
+}
+interface FillPick { ws: SungWord[]; w0: number; w1: number; verse: number; codes: string[]; a: SungWord; e: SungWord; fit: number; sec: number }
 // The row of the preview for every line of the text, and the sections it doesn't name yet.
 function matchedText(src: FillSource, md: TextModel): FillRow[] {
   const sung = sungCache(src), streams = new Map<string, { verse: number; codes: string[]; ws: SungWord[]; from: number[]; txt: string; at: Int32Array }>(), { versesIn } = fillSections(src);
@@ -250,11 +293,12 @@ function matchedText(src: FillSource, md: TextModel): FillRow[] {
     if (l.pat.length < 2) continue;
     const seen = new Map<string, FillPick>();
     for (const st of streams.values()) for (const f of findLine(l.pat, st.txt, st.at)) {
-      const p: FillPick = { verse: st.verse, codes: st.codes, a: st.ws[f.w0], e: st.ws[f.w1], fit: f.fit, sec: secOf(st, f.w0) }, key = p.a.at.toFixed(3) + '|' + (versesIn(p.sec).length > 1 ? p.verse : 0), o = seen.get(key);
+      const p: FillPick = { ws: st.ws, w0: f.w0, w1: f.w1, verse: st.verse, codes: st.codes, a: st.ws[f.w0], e: st.ws[f.w1], fit: f.fit, sec: secOf(st, f.w0) }, key = p.a.at.toFixed(3) + '|' + (versesIn(p.sec).length > 1 ? p.verse : 0), o = seen.get(key);
       if (!o || o.fit < p.fit) seen.set(key, { ...p, codes: [...new Set([...p.codes, ...(o?.codes || [])])] }); else o.codes = [...new Set([...o.codes, ...p.codes])];
     }
     l.picks.push(...[...seen.values()].sort((a, b) => b.fit - a.fit).slice(0, 12));
   }
+  const startsOf = (p: FillPick) => barStarts(p.ws, p.w0, p.w1 + 1), isHad = (l: typeof L[0], p: FillPick) => l.had != null && [p.a.k, startsOf(p)[0]?.k].some(k => k >= 0 && src.bars[k].num === l.had);
   // The best way through all lines: how well each fits, and that the song goes on from one line to the next.
   const next = (p: FillPick, q: FillPick) => q.a.at >= p.a.at - 0.02 && (q.a.k >= 0 && p.e.k >= 0 ? q.a.k - p.e.k <= 3 : q.a.sys - p.e.sys <= 1);
   const disp = (s: string) => secInfo(s).disp.toLowerCase(), own = (l: typeof L[0], p: FillPick) => {
@@ -262,13 +306,13 @@ function matchedText(src: FillSource, md: TextModel): FillRow[] {
     if (parts && src.voices[0]) v += p.codes.some(c => parts.includes(c[0])) ? 0.15 : -0.5;
     if (l.name && p.sec >= 0 && disp(src.secs[p.sec].name) === disp(l.name)) v += 0.4;
     if (num?.n && secInfo(l.name).id === 'verse' && versesIn(p.sec).length > 1) v += num.n === p.verse ? 0.4 : -0.2;
-    if (l.had != null && p.a.k >= 0 && src.bars[p.a.k].num === l.had) v += 1;
+    if (isHad(l, p)) v += 1;
     return v;
   };
   const score: number[][] = [], back: number[][] = [];
   L.forEach((l, i) => { score[i] = []; back[i] = []; l.picks.forEach((q, j) => {
     let best = 0, from = -1;
-    if (i) { best = -Infinity; L[i - 1].picks.forEach((p, h) => { const step = !p || !q ? 0 : next(p, q) ? 0.6 + (p.verse === q.verse ? 0.05 : 0) : q.a.at >= p.a.at ? 0 : -0.15, v = score[i - 1][h] + step; if (v > best) { best = v; from = h; } }); }
+    if (i) { best = -Infinity; L[i - 1].picks.forEach((p, h) => { const step = !p || !q ? 0 : next(p, q) ? 0.6 + (p.verse === q.verse ? 0.05 : 0) : q.a.at >= p.a.at ? (p.verse === q.verse ? 0.05 : 0) : -0.15, v = score[i - 1][h] + step; if (v > best) { best = v; from = h; } }); }
     score[i][j] = best + (q ? own(l, q) : 0); back[i][j] = from;
   }); });
   const got: (FillPick | null)[] = []; for (let i = L.length - 1, j = L.length ? score[i].indexOf(Math.max(...score[i])) : 0; i >= 0; j = back[i][j], i--) got[i] = L[i].picks[j];
@@ -298,8 +342,11 @@ function matchedText(src: FillSource, md: TextModel): FillRow[] {
     }
     if (here) last = here;
     const nm = first && !p ? named.get(label) : null; first = fresh = false;
-    const bar = l.had ?? (p ? num(p.a.k) : nm ? num(nm.k) : null);
-    rows.push({ kind: 'line', text: raw, bar, state: l.had != null ? 'had' : bar == null ? 'none' : ok || nm ? 'sure' : 'check', li });
+    const from = l.sg.ch, marks = p && (l.had == null || (ok && isHad(l, p))) ? placeMarks(raw, from, p.ws, p.w0, p.w1, startsOf(p), num) : [];
+    // A line that has a number gets the ones it lacks.
+    const there = new Set([...raw.matchAll(MARK_RE)].map(x => markOf(x[1])).filter(d => d?.k === 'bar').map(d => parseInt(d!.text, 10))), more = l.had == null ? marks : marks.filter(x => !there.has(x.n));
+    const bar = l.had ?? marks[0]?.n ?? (p ? num(p.a.k) : nm ? num(nm.k) : null);
+    rows.push({ kind: 'line', text: raw, bar, marks: more, from, state: l.had != null ? 'had' : bar == null ? 'none' : ok || nm ? 'sure' : 'check', li });
   });
   return rows;
 }
@@ -344,12 +391,16 @@ function fillLinks(sv: View, md: TextModel, timed: Set<number>, was: Map<number,
 }
 async function applyFill(plan: FillPlan) {
   if (rawTa?.isConnected || lyrDirty) commitLyricEdits();
-  const { lv, sv } = viewsOf(piece), old = lv ? lyricModel(lv.score) : null, lines = rowLines(plan.rows, old), text = lines.join('\n'), n = plan.rows.filter(r => r.kind === 'line' && r.bar != null && r.state !== 'had').length;
+  const { lv, sv } = viewsOf(piece), old = lv ? lyricModel(lv.score) : null, lines = rowLines(plan.rows, old), text = lines.join('\n'), n = plan.rows.filter(r => rowMarks(r).length).length;
   const map: number[] = old ? old.lines.slice(0, old.realCount).map(() => -1) : [];
   plan.rows.forEach((r, i) => { if (r.li != null) map[r.li] = i; });
   // Section names that were there without words: their time goes to where that section starts now.
   if (old && plan.fresh) { const at = new Set<number>(); old.labels.forEach((s, li) => { if (!s || li >= old.realCount) return; const i = plan.rows.findIndex((r, j) => r.kind === 'label' && !at.has(j) && secInfo(lineKind(r.text)?.name || '').disp === secInfo(s).disp); if (i >= 0) { at.add(i); map[li] = i; } }); }
-  const breaks = (lv?.score.breaks || []).filter(([l]) => map[l] >= 0).map(([l, c]) => [map[l], c + lines[map[l]].length - old!.lines[l].length]);
+  const breaks = (lv?.score.breaks || []).filter(([l]) => map[l] >= 0).map(([l, c]) => {
+    // What was put in before the break; a number right at it goes with the words after it.
+    const r = plan.rows[map[l]], put = rowMarks(r).map(m => ({ ch: m.ch, len: markText(r.text, m).length })), all = put.reduce((s, m) => s + m.len, 0);
+    return [map[l], c + lines[map[l]].length - r.text.length - all + put.filter(m => m.ch < c).reduce((s, m) => s + m.len, 0)];
+  });
   const md = lyricModel({ text, breaks }), segTo = (line: number, ch: number): Seg | undefined => {
     const to = map[line]; if (!(to >= 0)) return; const l = md.lineSegs[to] || [], j = Math.max(0, (old!.lineSegs[line] || []).findIndex(x => x.ch === ch));
     return l[Math.min(j, l.length - 1)] || (md.labels[to] ? md.segs.find(x => x.line > to && !md.labels.slice(to + 1, x.line + 1).some(Boolean)) : undefined);

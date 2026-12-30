@@ -1925,7 +1925,7 @@ export const S = {
   'Fill the text from the PDF…': { de: 'Text aus dem PDF füllen…', uk: 'Заповнити текст із PDF…' },
   'Your words stay as they are. {a} of {b} lines have their bar.': { de: 'Deine Wörter bleiben, wie sie sind. {a} von {b} Zeilen haben ihren Takt.', uk: 'Ваші слова не зміняться. Такт знайдено для {a} з {b} рядків.' },
   'Check the framed numbers, or leave them empty.': { de: 'Prüfe die umrahmten Nummern oder lass sie leer.', uk: 'Перевірте номери в рамках або залиште їх порожніми.' },
-  'The number in front is the bar where a line starts. You can change everything in the text afterwards.': { de: 'Die Nummer davor ist der Takt, in dem eine Zeile beginnt. Du kannst danach alles im Text ändern.', uk: 'Номер попереду — це такт, з якого починається рядок. Потім у тексті можна змінити все.' },
+  'The number in front is the first bar of a line. The others stand where their bar begins. You can change everything in the text afterwards.': { de: 'Die Nummer davor ist der erste Takt einer Zeile. Die anderen stehen dort, wo ihr Takt beginnt. Du kannst danach alles im Text ändern.', uk: 'Номер попереду — це перший такт рядка. Інші стоять там, де починається їхній такт. Потім у тексті можна змінити все.' },
   'Bar of “{line}”': { de: 'Takt von „{line}“', uk: 'Такт рядка «{line}»' },
   'The bar where this line starts': { de: 'Der Takt, in dem diese Zeile beginnt', uk: 'Такт, з якого починається цей рядок' },
   'Fill in the text': { de: 'Text einfüllen', uk: 'Заповнити текст' },

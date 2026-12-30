@@ -389,15 +389,17 @@ function scoreBars(sc: Score | null | undefined) {
   return { of: pts.map((q: Point) => good.has(systemAt(sc, q.page, q.pt[1], q.pt[0])) ? barAtPoint(sc, q) : null), max, all };
 }
 // The bar numbers that name where a line starts: {n, li: the line the number is written on, seg}. "[#17] words", "[#17]" on
-// its own line, or on a section's label ("[Verse 1] [#17]": its first line). Numbers after the first words don't count.
+// its own line, or on a section's label ("[Verse 1] [#17]": its first line). Without one of these, the first number inside the
+// line counts: "The [#18] first Noel" starts just before bar 18 (Dan 2026-12-30).
 function lineBarNums(md: TextModel) {
   const out = []; let lab: any = null;
   const lead = (s: string) => { for (const x of s.matchAll(MARK_RE)) { if (s.slice(0, x.index).replace(MARK_RE, '').trim()) return null; const d = markOf(x[1]); if (d?.k === 'bar') return parseInt(d.text, 10); } return null; };
+  const inside = (s: string) => { for (const x of s.matchAll(MARK_RE)) { const d = markOf(x[1]); if (d?.k === 'bar') return parseInt(d.text, 10); } return null; };
   for (let li = 0; li < md.realCount; li++) {
     const line = md.lines[li];
     if (md.labels[li]) { const n = lead(md.lblMarks[li] || ''); lab = n == null ? null : { n, li }; if (lab && md.lineSegs[li]?.[0] && !md.lineSegs[li][0].mark) { out.push({ ...lab, seg: md.lineSegs[li][0].index }); lab = null; } continue; }
     if (md.marks[li]) { const n = lead(line), k = md.byKey.get(li + ':0'); if (n != null && k != null) { out.push({ n, li, seg: k }); lab = null; } continue; }
-    (md.lineSegs[li] || []).forEach((sg: Seg, i) => { if (sg.with != null) return; const n = lead(line.slice(sg.ch, sg.end)); if (n != null) out.push({ n, li, seg: sg.index }); else if (i === 0 && lab) out.push({ ...lab, seg: sg.index }); lab = null; });
+    (md.lineSegs[li] || []).forEach((sg: Seg, i) => { if (sg.with != null) return; const s = line.slice(sg.ch, sg.end), n = lead(s) ?? (i === 0 && lab ? null : inside(s)); if (n != null) out.push({ n, li, seg: sg.index }); else if (i === 0 && lab) out.push({ ...lab, seg: sg.index }); lab = null; });
   }
   return out;
 }

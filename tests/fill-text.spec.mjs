@@ -37,17 +37,17 @@ async function open(page, { text = null, words = true, sections = true, more = {
 const fill = async (page, name) => { await expect(page.locator('.fillrows')).toBeVisible(); await page.locator('#sheet').getByRole('button', { name }).click(); await expect(page.locator('#sheet')).toBeHidden(); };
 const textOf = page => inApp(page, 'viewsOf(piece).lv?.score.text ?? null');
 const WHOLE = `[Verse 1]
-[#1] Morning breaks above us,
+[#1] Morning breaks [#2] above us,
 [#3] birds are singing.
 
 [Chorus]
-[#4] Sing out you people!
+[#4] Sing out [#5] you people!
 [#6] Sing to me.
-[S+A] [#7] Ring bells of gladness.
+[S+A] [#7] Ring bells [#8] of gladness.
 [T+B] [#8] Gloria forever!
 
 [Verse 2]
-[#1] Evening falls around us,
+[#1] Evening falls [#2] around us,
 [#3] stars are shining.
 
 [Chorus]`;
@@ -65,7 +65,7 @@ test('an empty text is filled with sections, words and bar numbers, and Undo emp
 });
 test('without a text, the menu over the PDF makes one; its Undo takes it away', async ({ page }) => {
   await open(page); await page.locator('#ptMoreBtn').click(); await page.getByText('Fill the text from the PDF…').click();
-  await fill(page, 'Fill in the text'); expect(await textOf(page)).toBe(WHOLE); await expect(page.locator('#comp')).toContainText('Evening falls around us,');
+  await fill(page, 'Fill in the text'); expect(await textOf(page)).toBe(WHOLE); await expect(page.locator('#comp')).toContainText('around us,');
   await page.locator('#ptUndoBtn').click(); await expect.poll(() => textOf(page)).toBe(null);
 });
 test('in practice a filled line lights up and plays from its bar', async ({ page }) => {
@@ -90,17 +90,17 @@ test('words from somewhere else stay, and get bar numbers and missing sections',
   await expect(page.locator('.fillrow.none')).toHaveCount(1); await expect(page.locator('.fillrow.none')).toContainText('Something else entirely');
   await page.locator('.fillrow.none input').fill('9'); await fill(page, 'Add bar numbers');
   expect(await textOf(page)).toBe(`[Verse 1]
-[#1] Morning breaks above us
+[#1] Morning breaks [#2] above us
 [#3] birds are singin'
 
 [Chorus]
-[#4] Sing out, you people
+[#4] Sing out, [#5] you people
 [#6] sing to me
 [TB] [#8] Gloria for ever
 [#9] Something else entirely
 
 [Verse 2]
-[#1] Evening falls around us, stars are shining`);
+[#1] Evening falls [#2] around us, [#3] stars are shining`);
   expect(await inApp(page, `model.lineSegs[1].map(s => s.text)`)).toEqual(['Morning breaks', 'above us']);
   expect(await inApp(page, `ownOnly(piece.anchors).filter(a => !a.auto).map(a => [a.t, a.line])`)).toEqual([[9000, 5]]);
   expect(await inApp(page, `linkMaps(viewsOf(piece).sv, piece.score, model).segPt[model.lineSegs[6][0].index]`)).toBe(1);
@@ -117,4 +117,29 @@ test('a PDF without words gives the sections, and matches those of a text by nam
   await fill(page, 'Fill in the text'); expect(await textOf(page)).toBe('[Verse]\n[#1]\n\n[Chorus]\n[#4]');
   await open(page, { text: '[Verse]\none\ntwo\n\n[Chorus]\nthree', words: false }); await page.locator('#txFillBtn').click();
   await fill(page, 'Add bar numbers'); expect(await textOf(page)).toBe('[Verse]\n[#1] one\ntwo\n\n[Chorus]\n[#4] three');
+});
+test('a text with only the first numbers gets the ones inside its lines', async ({ page }) => {
+  const first = WHOLE.replace(/(\S) \[#\d+\](?= [a-z])/g, '$1'); expect(first).toContain('[#1] Morning breaks above us,');
+  await open(page, { text: first }); await page.locator('#txFillBtn').click(); await expect(page.locator('.fillrow .bn')).toHaveCount(4);
+  await fill(page, 'Add bar numbers'); expect(await textOf(page)).toBe(WHOLE);
+});
+test('a number stands where its bar begins: after a pickup, inside a word, in a text written differently', async ({ page }) => {
+  await open(page, { text: '' });
+  const got = await inApp(page, `(() => {
+    const w = (s, ...b) => ({ s, at: 0, sys: 0, k: b[0][1], dash: false, bars: b.map(([c, k]) => ({ c, k })) }), num = k => k;
+    // "low." ends in the bar that "O" and "re" are sung in, too.
+    const ws = [w('low.', [0, 4]), w('O', [0, 4]), w('rejoice,', [0, 4], [2, 5]), w('Alleluia', [0, 6], [2, 7], [4, 8]), w('men.', [0, 8])];
+    const put = (text, a, e) => withMarks({ kind: 'line', text, state: 'sure', from: 0, ...(m => ({ marks: m, bar: m[0].n }))(placeMarks(text, 0, ws, a, e - 1, barStarts(ws, a, e), num)) });
+    return [put('O rejoice, Alleluia men.', 1, 5), put('oh, Rejoyce! “Aleluia” men', 1, 5), put('men', 4, 5), put('Alleluia', 3, 4)];
+  })()`);
+  expect(got).toEqual(['O re[#5]joice, [#6] Al[#7]le[#8]luia men.', 'oh, Re[#5]joyce! [#6] “A[#7]le[#8]luia” men', '[#8] men', '[#6] Al[#7]le[#8]luia']);
+  expect(await inApp(page, `(() => { const ws = ['proclaim', 'with', 'thangelic', 'host'], at = Int32Array.from(ws.flatMap((w, i) => Array(w.length).fill(i))), f = findLine('withangelichost', ws.join(''), at)[0]; return [f.w0, f.w1]; })()`)).toEqual([1, 3]);
+  // The first number in the line gives it its time; a number in front of the words comes first.
+  expect(await inApp(page, `lineBarNums(lyricModel({ text: 'The [#5] first No[#6]el\\n[#7] the [#8] angels', breaks: [] })).map(b => b.n)`)).toEqual([5, 7]);
+});
+test('in practice the margin shows the bars of a line, and the words stay whole', async ({ page }) => {
+  await open(page, { text: '[#1] Morning bre[#2]aks above [#3] us\n[#5] and [#7] on' }); await page.locator('#editBtn').click();
+  await expect(page.locator('#score .barm')).toHaveText(['1–3', '5 7']); await expect(page.locator('#score .seg').first()).toHaveText('Morning breaks above us');
+  await page.setViewportSize({ width: 390, height: 800 }); await inApp(page, `(piece.score.text = piece.score.text.replace("[#5] and [#7]", "[#107] and [#108]"), model = lyricModel(piece.score), renderLyrics(), 0)`);
+  await expect(page.locator("#score .barm").nth(1)).toHaveText("107–108"); expect(await page.locator("#score .barm").evaluateAll(l => Math.min(...l.map(x => x.getBoundingClientRect().left)))).toBeGreaterThanOrEqual(0);
 });

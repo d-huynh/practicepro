@@ -31,7 +31,9 @@ Put the cursor in a tag and a small bar says what the tag does and how to write 
 
 A line with `[#17]` follows bar 17 of the PDF: without a time of its own it lights up and plays from the time of that bar, which the editor shows with a `~`. When the time of the bar changes, the line goes along.
 
-The magic wand button in the text editor (**Fill from PDF**) writes these numbers for you. An empty text gets the sections, the words and the voices of the score as well. A text you already have keeps its words: each line is looked up in the score. Scans hold no words to look up.
+A line can hold more than one number, each where its bar begins, also inside a word: `The [#18] first No[#19]el`. The first number in the line gives the line its time. In practice the words stay whole and the margin shows `18–19`.
+
+The magic wand button in the text editor (**Fill from PDF**) writes these numbers for you, one for every bar that begins in a line. An empty text gets the sections, the words and the voices of the score as well. A text you already have keeps its words: each line is looked up in the score. Scans hold no words to look up.
 
 ## Picking a key
 
