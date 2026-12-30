@@ -14,6 +14,7 @@ The newest changes are on top.
 - For editors: the text editor has a toolbar like the one over the PDF. The buttons that floated over the text are in it now, with **Split**, **Undo** and **Redo**. The text size is under **Aa**.
 - For editors: **Join** (**Ctrl+J**, **Cmd+J** on a Mac) adds the next line of the same voice to the line you are in, even when lines of other voices stand in between.
 - For editors: **Ctrl+Z** and **Undo** now take back changes to the text too: typing word by word, new lines, splits and joins, in one order with the changes to times. **Ctrl+Y** brings them back.
+- For editors: when two voices sing the same line at the same moment, such as alto and tenor, **Merge A+T** beside it makes one line of them. **Merge all** does it for the whole song. Capitals and punctuation may differ, the bar numbers may not. If you recorded a time for each voice, both are kept. **Undo** splits the lines again.
 
 **Changed**
 
