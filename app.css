@@ -353,15 +353,15 @@ main:not(.mode-practice) .strip > .page { pointer-events: none; }
 .staff:is([data-p="S"], [data-p="A"], [data-p="SA"])::before { border-color: var(--women, #e57aa3); background: rgba(229,122,163,.16); }
 .staff[data-p="SATB"]::before { border-color: var(--accent); background: rgba(120,120,120,.12); }
 .staff[data-p="acc"]::before { border-style: dashed; border-color: #8a8a8a; background: rgba(140,140,140,.1); }
-/* Barlines Detect found, and the number of bars of each system. */
+/* Barlines Detect found, and the number of the first bar of each system: slate, unlike the paper and the times beside it (Dan 2026-12-30). */
 .sybar { position: absolute; z-index: 1; width: 3px; margin-left: -1.5px; pointer-events: none; background: color-mix(in srgb, var(--accent) 38%, transparent); mix-blend-mode: multiply; }
-.sybars { position: absolute; z-index: 1; border: 0; font-family: inherit; cursor: pointer; padding: 1px 6px; margin-bottom: 3px; border-radius: 4px; background: rgba(255,255,255,.9); color: #333; font-size: .7rem; line-height: 1.3; white-space: nowrap; }
+.sybars { position: absolute; z-index: 4; border: 0; font-family: inherit; cursor: pointer; padding: 1px 6px; margin-bottom: 3px; border-radius: 4px; background: #44546a; color: #fff; font-size: .7rem; font-weight: 600; line-height: 1.3; white-space: nowrap; }
 .sybars::before { content: ''; position: absolute; inset: -8px -4px; }
-.sybars.off { color: #777; }
+.sybars.off { background: #dfe3e8; color: #555; }
 /* A tapped system: every bar's number, to pick the bars that don't count (a pickup). */
 .sybars.open { z-index: 5; min-width: 26px; min-height: 26px; font-size: .8rem; font-weight: 700; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
 .sybars.open::before { inset: -6px 0; }
-.sybars.open.off { background: #555; color: #fff; }
+.sybars.open.off { background: #dfe3e8; color: #555; }
 /* The picked bar's two barlines: drag to move them. */
 .barhx { position: absolute; z-index: 5; width: 28px; margin-left: -14px; padding: 0; border: 0; background: transparent; cursor: ew-resize; touch-action: none; }
 .barhx::before { content: ''; position: absolute; left: 12.5px; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: var(--accent); }
@@ -372,10 +372,10 @@ main:not(.mode-practice) .strip > .page { pointer-events: none; }
 .segctl.keys button { padding: 6px 0; min-height: 40px; } .segctl.keys button:first-child { grid-row: 1 / 3; font-size: 1.15rem; }
 .segctl.notes { align-self: flex-start; } .segctl.notes button { min-width: 48px; font-size: 1.05rem; }
 :is(.barctx, .ptctx) { align-items: center; } :is(.barctx, .ptctx) .barnum { padding: 0 6px; font-size: .85rem; white-space: nowrap; }
-/* Times in Edit: above each system when its bars start (estimated = dashed), under it the points' own times (dark). */
+/* Times in Edit: above each system when its bars start (in the highlight colour; estimated = paler and dashed), under it the points' own times (dark). */
 .btime { position: absolute; z-index: 2; padding: 0 4px; border: 1px dashed #6b6b6b; border-radius: 4px; background: rgba(255,255,255,.92); color: #444; font: 500 .66rem/15px var(--f-ui); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
 .btime.small { padding: 0 2px; font-size: .56rem; line-height: 11px; }
-.btime:is(.est, .known) { margin-bottom: 3px; } .btime.known { border-style: solid; }
+.btime:is(.est, .known) { margin-bottom: 3px; border-color: #7a5a2a; background: color-mix(in srgb, var(--ph) 45%, #fff); color: #222; } .btime.known { border-style: solid; background: var(--ph); }
 .btime.set { z-index: 3; border: 1px solid #222; background: #222; color: #fff; font-weight: 700; }
 .btime.set.calc { border-style: dashed; background: rgba(255,255,255,.92); color: #222; }
 .btime.known.tap { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 700; }
@@ -394,7 +394,7 @@ button.barnexttag::after { content: ''; position: absolute; inset: -4px -10px -1
 .recsel { flex: none; padding: 0 6px; font-size: .85rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; } .recsel[hidden] { display: none; }
 #ptListBtn { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .recbars .page { cursor: pointer; }
-.btime.far { border-color: #b3261e; color: #b3261e; } .btime.set.far { background: #b3261e; color: #fff; }
+.btime.far, .btime.est.far { border-color: #b3261e; background: #fde4e1; color: #a01f18; } .btime.set.far { background: #b3261e; color: #fff; }
 .sybaroff { position: absolute; z-index: 1; pointer-events: none; background: repeating-linear-gradient(135deg, rgba(90,90,90,.34) 0 3px, transparent 3px 8px); }
 .stfaint .staff:not(.sel)::before { border-width: 1px; opacity: .42; }
 .stfaint .staff:not(.sel) .stlbl { opacity: .6; }
@@ -609,8 +609,8 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .staffhl::before { content: ""; position: absolute; left: 0; top: 4%; bottom: 4%; width: 5px; border-radius: 0 3px 3px 0; background: var(--pa); opacity: calc(2 * var(--hlStaff, 1)); }
 /* Current position: a dashed accent ring with a pale multiplied fill (like the point preview), so the notes under it
    stay black. The next point's dot uses the accent. */
-/* The bar being played (experimental, 25a-follow-bars.ts): only a dashed border, no fill, to stay subtle. */
-.barhl { position: absolute; box-sizing: border-box; pointer-events: none; z-index: 1; border-radius: 5px; border: 1.5px dashed color-mix(in srgb, var(--pa) calc(60% * var(--hlBar, 1)), transparent); mix-blend-mode: multiply; }
+/* The bar being played (experimental, 25a-follow-bars.ts): only a dashed border, no fill. Wide and dark enough to stand out from a system's own thin border, which it can lie on (Dan 2026-12-30). */
+.barhl { position: absolute; box-sizing: border-box; pointer-events: none; z-index: 1; border-radius: 5px; border: 3px dashed color-mix(in srgb, var(--pa) calc(85% * var(--hlBar, 1)), transparent); mix-blend-mode: multiply; }
 .marker { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; box-sizing: border-box; border: 2px dashed color-mix(in srgb, var(--pa) calc(100% * var(--hlPos, 1)), transparent); background: color-mix(in srgb, var(--ph) calc(55% * var(--hlPos, 1)), transparent); mix-blend-mode: multiply; pointer-events: none; z-index: 2; }
 .marker.oth { opacity: .5; border-style: dotted; }
 @media (prefers-reduced-motion: no-preference) { .marker { transition: left .25s, top .25s; } .marker.pulse { animation: pulse 1.6s ease-in-out infinite; } }

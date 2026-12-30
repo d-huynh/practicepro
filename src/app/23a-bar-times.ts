@@ -174,12 +174,34 @@ function barKeyAt(sc: Score, n: number, x: number, y: number, as = sameSystems(s
   return i < 0 ? null : `${n}:${as[pageSystems(sc, n).indexOf(sy!)]}:${i}`;
 }
 
-/* Shown on the pages in Edit (Dan 2026-12-23): above each system the time every bar starts at, a little to the right of its
-   barline, where scores print bar numbers ("~", dashed = estimated; solid = a point stands there), and under the system
+/* Shown on the pages in Edit (Dan 2026-12-23): above each system the time every bar starts at, ending just
+   left of its barline to keep clear of the number scores print there (Dan 2026-12-30) ("~", dashed = estimated; solid = a point stands there), and under the system
    the times of its points (dark). Red = far off. +1 = one more time through. A tap plays from there. */
 const barTimesOn = () => !!ls.get('barTimes');
 const liveBarTimes = () => { const sv = viewsOf(piece).sv; return sv ? barTimes(sv.score, viewAnchors(piece, sv), trackLen(piece.tracks.find(t => t.id === activeTrack)) || Infinity) : null; };
+// How far left a page's labels may go: its margin or crop, or where a strip of Continuous view begins (page fraction).
+function lblLeft(pg: HTMLElement) {
+  const clip = pg.closest('.pclip'), r = pg.getBoundingClientRect();
+  return Math.max(0, cropOf(piece.score, +pg.dataset.p!).l, clip && r.width ? (clip.getBoundingClientRect().left - r.left) / r.width : 0);
+}
+// The style that puts a label w px left of a barline (x), but not past the edge (l); more = px further right.
+const LBL_GAP = 6, lblAt = (x: number, l: number, w: number, more = 0) => `calc(max(${l * 100}% + 2px, ${x * 100}% - ${w}px) + ${more}px)`;
+// The bar numbers, left of their barlines. first = the first of its system, with the margin to itself. The labels inside a
+// system can be long (section, key…): they move no further than the printed number is wide, or they would cover the bar before.
+type BarChip = { el: HTMLElement; w: number; x: number; l: number; first: boolean };
+function placeBarChips() {
+  const out = new Map<string, BarChip>(), left = new Map<HTMLElement, number>();
+  for (const el of [...scoreEl.querySelectorAll('.sybars:not(.open)')] as HTMLElement[]) {
+    const w = el.offsetWidth, pg = el.closest('.page') as HTMLElement, { s, b } = el.dataset, x = piece.score!.systems?.[+pg.dataset.p!]?.[+s!]?.bars?.[+b!]; if (!w || x == null) continue;
+    if (!left.has(pg)) left.set(pg, lblLeft(pg));
+    out.set([pg.dataset.p, s, b].join(':'), { el, w, x, l: left.get(pg)!, first: b === '0' });
+  }
+  for (const c of out.values()) c.el.style.left = lblAt(c.x, c.l, chipShift(c));
+  return out;
+}
+const chipShift = (c: BarChip, time = 0) => c.first ? c.w + time + LBL_GAP : Math.min(c.w + LBL_GAP, 48);
 function renderBarTimes() {
+  const chips = placeBarChips();
   recTick(nowMs(), true);   // the page was drawn again, or other tools opened
   if (mode !== 'practice') barTick(nowMs(), true);
   scoreEl.querySelectorAll('.btime').forEach((e: any) => e.remove());
@@ -190,14 +212,15 @@ function renderBarTimes() {
   // Everything is measured first, then added at once: many bars, one layout.
   const pages = new Map<HTMLElement, { pg: HTMLElement; small: boolean; els: HTMLElement[] }>([...scoreEl.querySelectorAll('.page')].map((pg: HTMLElement) => [pg, { pg, small: pg.offsetWidth < 620, els: [] }]));
   const pageOf = (n: number, sy?: StaffSystem | null, pt?: number[]) => { const pg = sy ? sysPage(n, sy) : pageAt(scoreEl, n, pt); return pg ? pages.get(pg) : undefined; };
-  const chips = new Map([...scoreEl.querySelectorAll('.sybars')].map((c: HTMLElement): [string, number] => [[(c.closest('.page') as HTMLElement).dataset.p, c.dataset.s, c.dataset.b].join(':'), c.offsetWidth]));
+  const beside: { el: HTMLElement; pg: HTMLElement; x: number; chip?: BarChip }[] = [];
   const pill = (p: ReturnType<typeof pageOf>, pos: string, cls: string, ts: { t: number; off?: any }[], label: string, note?: string, before = '', rec?: () => void) => {
     if (!p) return;
     const small = p.small, most = small ? 1 : 3;   // a page on a phone
-    p.els.push(h('button', { type: 'button', class: 'btime ' + cls + (small ? ' small' : '') + (note ? ' far' : ''), 'aria-label': label + (note ? '. ' + note : ''), title: note || label,
+    const el = h('button', { type: 'button', class: 'btime ' + cls + (small ? ' small' : '') + (note ? ' far' : ''), 'aria-label': label + (note ? '. ' + note : ''), title: note || label,
       style: pos,
       onclick: (e: UiEvent) => { e.stopPropagation(); if (rec && recBars()) return rec(); lastUserScroll = 0; (barTab() ? seekPlay : seekTo)(ts[0].t); holdView(); highlight(true); if (note) toast(note, 5000); } },
-      before + (cls === 'est' ? '~' : '') + ts.slice(0, most).map(o => fmt(o.t, true)).join(' · ') + (ts.length > most ? ' +' + (ts.length - most) : '')));
+      before + (cls === 'est' ? '~' : '') + ts.slice(0, most).map(o => fmt(o.t, true)).join(' · ') + (ts.length > most ? ' +' + (ts.length - most) : ''));
+    p.els.push(el); return el;
   };
   const under = (n: number, y: number, x: number) => { const st = systemAt(sc, n, y, x)?.staves; return st?.length ? staffLines(st[st.length - 1], x)[1] : y + 0.012; };
   if (barsToo) r.bars.forEach((b, k) => {
@@ -206,8 +229,9 @@ function renderBarTimes() {
     // The first bar of a system has its number too: its label when the systems are shown, else as part of this one.
     const first = b.i === barNums(sc).get(sy).findIndex((_: any, i: number) => !sy.nc?.includes(i));
     const chip = chips.get(`${b.n}:${b.si}:${b.i}`);
-    pill(pageOf(b.n, sy), `left:calc(${x * 100}% + ${chip ? chip + 3 + 'px' : first ? '0px' : '2%'});bottom:${barLblY(sy, x) * 100}%`, known ? 'known' + (ts[0].tap ? ' tap' : '') : 'est', ts, known ? tx('Bar {n}: start', { n: b.num }) : tx('Bar {n}: estimated start', { n: b.num }), far ? tx('This estimate may be wrong: the points around it don’t fit the number of bars.') : undefined,
+    const on = pageOf(b.n, sy), el = pill(on, `left:${x * 100}%;bottom:${barLblY(sy, x) * 100}%`, known ? 'known' + (ts[0].tap ? ' tap' : '') : 'est', ts, known ? tx('Bar {n}: start', { n: b.num }) : tx('Bar {n}: estimated start', { n: b.num }), far ? tx('This estimate may be wrong: the points around it don’t fit the number of bars.') : undefined,
     first && !staffOn() && stShow('bars') && !(ts[0].tap && pageOf(b.n, sy)?.small) ? tx('Bar {n}', { n: b.num }) + ' ' : '', () => tapRecTime(k, ts));
+    if (el) beside.push({ el, pg: on!.pg, x, chip });
   });
   // Points on the same spot (repeats) share one label.
   const spots: BarPoint[][] = [];
@@ -224,12 +248,21 @@ function renderBarTimes() {
     pill(pageOf(q.page, null, q.pt), `left:${q.pt[0] * 100}%;top:calc(${under(q.page, q.pt[1], q.pt[0]) * 100}% + 3px)`, 'set calc', [{ t }], tx('Point {n}: worked out from its beat', { n: i + 1 }), undefined, '~');
   }
   for (const { pg, els } of pages.values()) pg.append(...els);
+  const edge = new Map<HTMLElement, number>(), at = beside.map(o => { if (!edge.has(o.pg)) edge.set(o.pg, lblLeft(o.pg)); return { ...o, w: o.el.offsetWidth, l: edge.get(o.pg)! }; });
+  for (const { el, x, chip: c, w, l } of at) {
+    if (!c) { el.style.left = lblAt(x, l, w + LBL_GAP); continue; }
+    const by = chipShift(c, w + 3); c.el.style.left = lblAt(x, l, by); el.style.left = lblAt(x, l, by, c.w + 3);
+  }
   // On a small page the bars can be narrower than their times: a time that would cover the one before it is left out
   // (zoomed in, they are all there), unless it is a tapped one and that isn't. A point's time gives way to those of the system below it.
+  const far = new Map(at.filter(o => !o.chip).map((o): [HTMLElement, number] => [o.el, (o.x + 0.02) * o.pg.offsetWidth]));
   const drop: HTMLElement[] = [], move: [HTMLElement, number][] = [];
   for (const { els } of pages.values()) {
     const box = els.map(el => ({ el, l: el.offsetLeft, t: el.offsetTop, r: el.offsetLeft + el.offsetWidth, b: el.offsetTop + el.offsetHeight })), top: typeof box = [];
-    for (const o of box) if (!o.el.classList.contains('set')) { const p = top.at(-1); if (p && o.l < p.r && o.r > p.l && o.t < p.b && o.b > p.t) { const tap = (x: typeof o) => x.el.classList.contains('tap'); if (tap(o) && !tap(p)) { drop.push(p.el); top[top.length - 1] = o; } else drop.push(o.el); } else top.push(o); }
+    for (const o of box) if (!o.el.classList.contains('set')) { const p = top.at(-1), hits = () => !!p && o.l < p.r && o.r > p.l && o.t < p.b && o.b > p.t, max = far.get(o.el);
+      // Little room left of its barline: it moves right just enough, at most to where it starts right of the barline.
+      if (max != null && hits() && p!.r + 1 <= max) { const d = p!.r + 1 - o.l; o.el.style.marginLeft = d + 'px'; o.l += d; o.r += d; }
+      if (p && o.l < p.r && o.r > p.l && o.t < p.b && o.b > p.t) { const tap = (x: typeof o) => x.el.classList.contains('tap'); if (tap(o) && !tap(p)) { drop.push(p.el); top[top.length - 1] = o; } else drop.push(o.el); } else top.push(o); }
     for (const o of box) if (o.el.classList.contains('set')) { const hit = top.find(p => o.l < p.r && o.r > p.l && o.t < p.b && o.b > p.t); if (hit) move.push([o.el, Math.min(o.b - hit.t + 1, o.b - o.t)]); }
   }
   drop.forEach(el => el.remove()); move.forEach(([el, d]) => { el.style.marginTop = -d + 'px'; });

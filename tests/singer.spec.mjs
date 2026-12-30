@@ -341,10 +341,13 @@ test.describe('preparing a song', () => {
     // They stay when the bars are found again.
     await inApp(page, `detectBars([0])`); expect(await mt()).toEqual([{ i: 1, m: '2/4', q: 104, u: 1 }]);
     await page.locator('#stShowBtn').click(); await page.getByRole('menuitemcheckbox', { name: 'Estimated bar times' }).click(); await inApp(page, 'closeToolMenu()');
-    // Above the system, right of its barline; the first bar has its number too; tenths of a second.
-    const lab = await inApp(page, `(() => { const y = e => e.getBoundingClientRect(), sy = piece.score.systems[0][0], pg = y(scoreEl.querySelector('.page')); return [...scoreEl.querySelectorAll('.btime.est, .btime.known')].slice(0, 3).map(e => [e.textContent, y(e).bottom < pg.top + staffLines(sy.staves[0], 0.3)[0] * pg.height, y(e).left > pg.left + sy.bars[0] * pg.width]); })()`);
+    // Above the system, left of its barline (clear of printed bar numbers); the first bar has its number too; tenths of a second.
+    const lab = await inApp(page, `(() => { const y = e => e.getBoundingClientRect(), sy = piece.score.systems[0][0], pg = y(scoreEl.querySelector('.page')); return [...scoreEl.querySelectorAll('.btime.est, .btime.known')].slice(0, 3).map((e, i) => [e.textContent, y(e).bottom < pg.top + staffLines(sy.staves[0], 0.3)[0] * pg.height, i > 0 || (y(e).right < pg.left + sy.bars[0] * pg.width && y(scoreEl.querySelector('.sybars')).right < y(e).left)]); })()`);
     for (const l of lab) { expect(l[0]).toMatch(/^~?\d+:\d\d\.\d( \+\d)?$/); expect(l.slice(1)).toEqual([true, true]); }
     expect(await page.locator('.btime.est').count()).toBeGreaterThan(10); expect(await page.locator('.btime.set').count()).toBeGreaterThan(5);
+    // Without room beside the system, the labels stop at the margin.
+    const room = await inApp(page, `(() => { const sc = piece.score, was = sc.crop, l = sc.systems[0][0].bars[0] - 0.01; sc.crop = { l, r: 1 }; renderStaves(); const pg = scoreEl.querySelector('.page').getBoundingClientRect(), x = scoreEl.querySelector('.sybars').getBoundingClientRect().left - pg.left - l * pg.width; sc.crop = was; renderStaves(); return x; })()`);
+    expect(room).toBeCloseTo(2, 0);
     expect(await inApp(page, `JSON.stringify(piece.anchors)`)).toBe(times);
     await page.locator('#doneBtn, #editBtn').first().click(); await expect(page.locator('.btime')).toHaveCount(0);
   });

@@ -17,6 +17,8 @@ The newest changes are on top.
 - **Pages side by side**, zoomed in: your staff stays at the same height on the screen from system to system, as in **Continuous view**. Drag the music or zoom with two fingers to put your staff where you like it; the song remembers it. Tap the percentage to go back.
 - For editors: the names offered for a new section continue the ones you used. After **Verse I** comes **Verse II**, after **Chorus 1** comes **Chorus 2**, and after **Verse 1A** you can pick **Verse 1B** or **Verse 2A**. This also works for names of your own, such as **Solo 1**.
 - For editors: a point in the middle of a bar no longer shifts the estimated times of the bars around it, unless you set its beat.
+- For editors: bar numbers and bar times in the score now have their own background colors, so they stand out from the paper. They sit left of the barline, so the bar numbers printed in the score stay readable where there is room.
+- The dashed frame around the bar being played is thicker and darker, also where it lies on the border of a system.
 - Cropped pages need less memory: only the part that shows is drawn.
 
 **Fixed**
