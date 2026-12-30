@@ -232,7 +232,8 @@ button.ttl:hover { background: var(--raise); }
    may stand in the free space beside it. --vt/--vr/--vb: how much is hidden at the top, right and bottom. */
 .pclip.cut { background: var(--paper, #fff); }   /* the paper's own color beside a page cropped closer than the others */
 .pclip.cut > .page { position: absolute; overflow: visible; background: none; }
-.pclip.cut > .page > :is(canvas, img) { clip-path: var(--cp); }
+.pclip.cut > .page > :is(canvas:not([data-part]), img) { clip-path: var(--cp); }
+.page > canvas[data-part] { position: absolute; }   /* only what the crop leaves is drawn */
 /* A photo turned to stand straight (sc.cut.rot); PDF pages are drawn turned. --cpi: --cp for the turned picture. */
 .page[data-turn] > img { rotate: var(--rot, 0deg); }
 .pclip:is(.cut, .strip) > .page[data-turn] > img { clip-path: var(--cpi); }

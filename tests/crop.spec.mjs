@@ -64,8 +64,8 @@ test('Auto crop lines up the staves of every page and hides ugly edges, in pract
   const c = await cut(page); expect(Object.keys(c)).toEqual(['0', '1', '2']);
   expect(c[1].l).toBeGreaterThan(14 / 612); expect(c[1].l).toBeLessThan(130 / 612);   // the dark edge is hidden, the voice's name shows
   expect(c[0].t).toBeLessThan((792 - 760) / 792); expect(c[0].b).toBeGreaterThan((792 - 180) / 792);
-  // Really hidden: the picture is cut there. The crop belongs to the song.
-  expect(await page.locator('#score .page canvas').nth(1).evaluate(e => getComputedStyle(e).clipPath)).toMatch(/^inset\(/);
+  // Really hidden: the picture has only the rest. The crop belongs to the song.
+  await expect.poll(() => page.locator('#score .page canvas').nth(1).evaluate(e => e.dataset.part || '')).toBe([c[1].l, c[1].t, c[1].r, c[1].b].join());
   expect(await inApp(page, 'mapJSON(piece).score.cut')).toEqual(c);
   await expect.poll(async () => (await stored(page, 'crop-song')).score.cut).toEqual(c);
   await page.reload(); await page.waitForFunction(() => window.PPBoot?.started()); await page.evaluate(() => PP.openPiece('crop-song'));
@@ -296,4 +296,23 @@ test('staves get the same size on every page, also where all systems are a littl
   const c = await cut(page), wide = n => c[n].s[1] - c[n].s[0];
   near(wide(2), wide(0), 0.012); expect(c[2].s[2]).toBe(1); near(wide(4), wide(0), 0.004); expect(c[4].s[2]).toBeUndefined();
   expect(c[0].v).toBeUndefined(); near(c[1].v, c[3].v, 0.002);   // the first page isn't lined up up and down
+});
+test('of a cropped page only what shows is drawn, the same picture at the same place, turned pages too; Crop has all of it', async ({ page }) => {
+  await open(page); await inApp(page, `(editCut(cut => { cut[0] = { l: 0.1, r: 0.8, t: 0.2, b: 0.7, a: 792 / 612 }; cut[1] = { l: 0.15, r: 0.9, t: 0.1, b: 0.75, a: 792 / 612, rot: 2 }; }), 0)`);
+  const pics = () => inApp(page, `[...scoreEl.querySelectorAll('.page')].slice(0, 2).map(p => { const c = p.querySelector('canvas'); return { done: !!c.dataset.done && isDrawn(pdfDoc[+p.dataset.p], pageViews.get(main).width), part: c.dataset.part || '', share: c.width * c.height / (c.dataset.w * c.dataset.w * 792 / 612) }; })`);
+  const drawn = part => expect.poll(async () => (await pics()).every(p => p.done && !!p.part === part), { timeout: 15000 }).toBe(true);
+  await drawn(false); expect((await pics())[0].share).toBeCloseTo(1, 2);
+  await page.locator('#editBtn').click(); await drawn(true);
+  const [a, b] = await pics(); expect(a.share).toBeCloseTo(0.7 * 0.5, 2); expect(b.share).toBeCloseTo(0.75 * 0.65, 2);
+  // Against the whole page drawn at the same size: where it stands on the page, and its dots.
+  const diff = await inApp(page, `(async () => { const out = []; for (const n of [0, 1]) {
+    const t = pdfDoc[n], v = pageViews.get(main), cv = t.pg.querySelector('canvas'), pic = c => c.getContext('2d').getImageData(0, 0, c.width, c.height), some = pic(cv), r = t.pg.getBoundingClientRect(), q = cv.getBoundingClientRect(), W = +cv.dataset.w;
+    const x = Math.round((q.left - r.left) / r.width * W), y = Math.round((q.top - r.top) / r.width * W), scale = q.width / r.width * W / cv.width, part = t.pg.dataset.part;
+    delete t.pg.dataset.part; await drawPage(v, t); const all = t.pg.querySelector('canvas').getContext('2d').getImageData(x, y, some.width, some.height), high = t.pg.getBoundingClientRect().height; t.pg.dataset.part = part;
+    let off = 0, ink = 0; for (let i = 0; i < some.data.length; i += 4) { if (some.data[i] < 128) ink++; if (Math.abs(some.data[i] - all.data[i]) > 40) off++; } out.push({ off: off / ink, ink, scale, tall: high - r.height }); } return out; })()`);
+  for (const d of diff) { expect(d.ink).toBeGreaterThan(1000); expect(d.off).toBeLessThan(0.02); expect(d.scale).toBeCloseTo(1, 2); expect(Math.abs(d.tall)).toBeLessThan(0.5); }
+  await page.locator('#editBtn').click(); await drawn(false);   // Edit opens the last tool again: Crop
+  // Taken back while only a part is drawn: the page is whole again.
+  await page.locator('#editBtn').click(); await drawn(true); await inApp(page, `(editCut(cut => { for (const k in cut) delete cut[k]; }), 0)`);
+  await drawn(false); const [w, tall] = await page.locator('#score .page').first().evaluate(e => [e.offsetWidth, e.offsetHeight]); expect(tall / w).toBeCloseTo(792 / 612, 2);
 });

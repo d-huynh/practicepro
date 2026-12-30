@@ -57,8 +57,12 @@ function applyCut(root: HTMLElement, sc: Score | null | undefined, how: string) 
       css = `--cs:${(1 / v.w).toFixed(5)};aspect-ratio:${v.w.toFixed(5)} / ${(h1 * c.a).toFixed(5)};--drop:${(sideDrop(sc!, n, whole) * w / v.w).toFixed(5)}`;
       page = `left:${pc(-v.x / v.w)};top:${pc(-top / h1)};width:${pc(1 / v.w)};--vt:${pc(Math.max(0, top))};--vr:${pc(1 - e.r)};--vb:${pc(1 - e.b)};--cp:inset(${pc(e.t)} ${pc(1 - e.r)} ${pc(1 - e.b)} ${pc(e.l)})`;
     }
+    if (pg.dataset.ar) page += `;aspect-ratio:${pg.dataset.ar}`;   // its picture may be only the part that shows
     if (own?.rot) page += turnCss(own.rot, c && how !== 'whole' ? c : NO_CUT, own.a);
     const turn = String(own?.rot || ''); if (turn) pg.dataset.turn = turn; else delete pg.dataset.turn;
+    // Only what the crop leaves is drawn (Dan 2026-12-30). Crop itself needs all of the page: an edge can be dragged out.
+    const part = pg.dataset.ar && hasCrop(c) && !(mode === 'crop' && root !== compEl) ? [c!.l, c!.t, c!.r, c!.b].join() : '';
+    if (part !== (pg.dataset.part || '')) { changed = true; if (part) pg.dataset.part = part; else delete pg.dataset.part; }
     if ((clip.dataset.cut || '') === css + page) continue;
     changed = true; clip.dataset.cut = css + page; clip.classList.toggle('cut', !!c); clip.style.cssText = css; pg.style.cssText = page; tintPaper(clip);
   }
