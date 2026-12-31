@@ -2,6 +2,12 @@
 
 The newest changes are on top.
 
+## December 31, 2026
+
+**Fixed**
+
+- The section buttons now know the estimated start of sections without a recorded time. They sit in the right place above the position bar, light up in time, and play from there when you tap them.
+
 ## December 30, 2026
 
 **Added**

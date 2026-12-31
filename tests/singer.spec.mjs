@@ -543,6 +543,29 @@ test.describe('preparing a song', () => {
     // Bar 2 has no point: its estimated time, between the points around it. One point and no tempo: no estimate.
     expect(a).toBeGreaterThan(3000); expect(a).toBeLessThan(7000); expect(alone).toEqual(['A', 'A', null, 0]);
   });
+  test('sections of the text without a time start at the estimated time of their bar', async ({ page }) => {
+    await start(page); await openExample(page);
+    const sys = mt => [{ staves: [{ y: .1, h: .1, p: 'SATB' }], bars: [.1, .3, .5, .7, .9], mt }];
+    const run = (text, mt, sheet) => inApp(page, `(() => { const pdf = [piece.score, piece.alt?.score].find(isSheet);
+      const a = { score: { ...pdf, points: [.12, .75].map((x, i) => ({ id: 'q' + i, page: 0, pt: [x, .15] })), systems: { 0: ${JSON.stringify(sys(mt))} } }, anchors: [0, 15000].map((t, i) => ({ t, page: 0, pt: [[.12, .75][i], .15], pid: 'q' + i })) };
+      const b = { score: { kind: 'lyrics', text: ${JSON.stringify(text)}, breaks: [] }, anchors: [{ t: 0, line: 1, ch: 0 }] }, [m, o] = ${sheet} ? [a, b] : [b, a];
+      Object.assign(piece, m, { alt: o, split: false, linked: false }); vCache = null; altMd = null; return 1; })()`)
+      .then(() => inApp(page, `renderScore()`)).then(() => inApp(page, `(navRender(), navSecs.map(x => [x.name, x.t ?? null]))`));
+    const near = (got, name, t) => { const x = got.find(s => s[0] === name); expect(x[1], name).toBeGreaterThan(t - 1500); expect(x[1], name).toBeLessThan(t + 1500); };
+    // By the number of the bar, with the text or only the score on screen; tapping the button plays from there.
+    for (const sheet of [false, true]) {
+      const got = await run('[Verse 1]\n[#1] one\n\n[Chorus]\n[#3] two', undefined, sheet);
+      expect(got.map(x => x[0])).toEqual(['Verse 1', 'Chorus']); expect(got[0][1]).toBe(0); near(got, 'Chorus', 10000);
+      const b = page.locator('#navTabs .navtab').nth(1); await expect(b).not.toHaveClass(/untimed/);
+      await inApp(page, 'seekTo(0)'); await b.click(); await expect.poll(() => inApp(page, 'nowMs()')).toBeGreaterThanOrEqual(got[1][1]);
+      await expect(b).toHaveClass(/on/);
+    }
+    // By a bar marked with the same name.
+    for (const sheet of [false, true]) {
+      const got = await run('[Verse 1]\none\n\n[Chorus]\ntwo', [{ i: 2, s: 'Chorus' }], sheet); expect(got).toHaveLength(2); near(got, 'Chorus', 10000);
+      await inApp(page, 'seekTo(0)'); await page.locator('#navTabs .navtab').nth(1).click(); await expect.poll(() => inApp(page, 'nowMs()')).toBeGreaterThanOrEqual(got[1][1]);
+    }
+  });
   test('the same bars are found when the page is drawn a little lighter, darker or softer', async ({ page }) => {
     // Browsers draw a PDF page slightly differently; Safari's engine once lost a bar this way.
     await start(page); await openExample(page);

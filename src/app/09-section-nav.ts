@@ -33,7 +33,15 @@ function navBuild() {
 function navBars() {
   const { sv } = viewsOf(piece); if (!sv || piece.noViews) return;
   const names = new Set(navSecs.map((x: any) => x.name.toLowerCase())), text = navSecs.slice();
-  for (const b of barSectionTimes(sv, curPart())) {
+  const marks = barSectionTimes(sv, curPart());
+  // A section of the text without any time starts with the bar of the same name, if that lies between its neighbours.
+  text.forEach((x: any, k: number) => {
+    if (x.t != null) return;
+    const from = Math.max(-1, ...text.slice(0, k).map((y: any) => y.t ?? -1)), to = text.slice(k + 1).find((y: any) => y.t != null && y.t > from)?.t ?? Infinity;
+    const b = marks.find(b => b.t != null && b.t > from && b.t < to && secInfo(b.s).disp.toLowerCase() === x.name.toLowerCase());
+    if (b) { x.t = b.t; x.est = true; }
+  });
+  for (const b of marks) {
     const { disp: name, short } = secInfo(b.s); if (names.has(name.toLowerCase())) continue;
     const twin = b.t == null ? null : text.find((x: any) => x.t != null && Math.abs(x.t - b.t!) < (b.est ? 700 : 60));
     if (twin) { twin.name += ' · ' + name; twin.short += '·' + short; twin.both = true; continue; }
@@ -70,6 +78,12 @@ function navText() {
   const an = src.an, r = routeSegs(an, md, fwd), p = textPart(), secOf = new Map();
   navSecs.forEach((x: any, k: any) => x.segs.forEach((i: number) => secOf.set(i, k)));
   an.forEach((a, k) => { const sk = secOf.get(r[k]); if (sk == null || !forPart(a, p, md)) return; const x = navSecs[sk]; if (x.t == null || a.t < x.t) x.t = a.t; });
+  // Lines without a time count with the estimated time of their bar (est), as they light up (textTimes; Dan 2026-12-31).
+  const timedAn = new Set(an), has = new Set(r);
+  for (const a of textTimes(an, md, true)) {
+    const i = timedAn.has(a) ? -1 : segOf(a, md), x = has.has(i) || !forPart(a, p, md) ? null : navSecs[secOf.get(i)];
+    if (x && (x.t == null || a.t < x.t)) { x.t = a.t; x.est = true; }
+  }
   // "[Chorus = Ch]" once: every later [Chorus] gets the same short name.
   const own = new Map(); for (const l of md.labels) if (l && /=/.test(l)) { const si = secInfo(l); own.set(si.disp.toLowerCase(), si.short); }
   navSecs.forEach((x: any) => { x.short ??= /=/.test(x.raw) ? navShort(x.raw) : own.get(x.name.toLowerCase()) ?? navShort(x.raw); });
@@ -80,7 +94,8 @@ function navJump(k: string | number) {
   if (x.bar) return navToBar(x);
   const src = navSrc(); if (!src) return;
   const el = src.els[x.segs[0]];
-  if (el?.isConnected) el.click();
+  if (x.est && barsPlay()) seekPlay(x.t + 5);   // its lines may have no time to tap
+  else if (el?.isConnected) el.click();
   else {   // no text on screen (sheet music only): switch the verse the way a tap on its line would, then seek
     const vc = verses();
     if (vc && vc.md === src.md && vc.vi.count > 1) {
