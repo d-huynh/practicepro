@@ -46,13 +46,13 @@ function pagesSoon(box: HTMLElement) {
   if (loopB != null) for (let k = a.length - 1; k >= 0; k--) if (a[k].page != null && a[k].t <= loopA!) { out.push(+a[k].page!); break; }
   return out;
 }
-// now: pages to draw before anything else; draw: all pages to draw, in this order; keep: pages that may keep their picture.
+// now: pages to draw before anything else, of those in view the one with the music first; draw: all pages to draw, in this order; keep: pages that may keep their picture.
 function nearPages(box: HTMLElement, v: PageView) {
   const b = box.getBoundingClientRect(); if (!b.height || !b.width) return null;
   const off = v.todo.map(t => { const r = clipOf(t.pg).getBoundingClientRect(); return Math.max(r.top - b.bottom, b.top - r.bottom, ...(t.pg.closest('.side, .row') ? [r.left - b.right, b.left - r.right] : []), 0); });
   const least = Math.min(...off), seen = v.todo.filter((_, i) => off[i] <= least), first = v.todo.indexOf(seen[0]), last = v.todo.indexOf(seen.at(-1)!);
   const aim = v.todo.findIndex(t => t.pg === v.aim), at = (i: number) => i >= 0 && v.todo[i] ? [v.todo[i]] : [], range = (from: number, to: number) => v.todo.slice(Math.max(0, from), to + 1);
-  const now = [...seen, ...at(aim)], soon = pagesSoon(box).flatMap(n => v.todo.filter(t => +t.pg.dataset.p! === n));
+  const now = seen.includes(v.todo[aim]) ? [...new Set([v.todo[aim], ...seen])] : [...seen, ...at(aim)], soon = pagesSoon(box).flatMap(n => v.todo.filter(t => +t.pg.dataset.p! === n));
   const draw = [...new Set([...now, ...at(last + 1), ...soon, ...range(last + 2, last + AHEAD), ...range(first - BEHIND, first - 1)])];
   return { now, draw, keep: new Set([...draw, ...range(first - BEHIND - 1, last + AHEAD + 1)]) };
 }

@@ -69,7 +69,7 @@ function fadeSpan(box: HTMLElement) {
 // due: when the new system starts in the music, on the clock of performance.now().
 function turnTo(box: HTMLElement, top: number, left: number, due = performance.now()) {
   const v = restOf(box); stopView(v); v.top = top; v.left = left; rests.set(box, v);
-  if (document.hidden) return putView(box, v, top, left);
+  if (document.hidden || landing) return putView(box, v, top, left);
   const back = lineIn(box) || rowIn(box) && Math.abs(left - box.scrollLeft) > 4 ? left < box.scrollLeft : top < box.scrollTop - 4, outBy = fadeShift(box, fadeOpt(box, 'fadeOutDir'), back), inBy = fadeShift(box, fadeOpt(box, 'fadeInDir'), back);
   const outEase = fadeOpt(box, 'fadeOutEase'), inEase = fadeOpt(box, 'fadeInEase'), msOut = fadeOpt(box, 'fadeOutMs'), msIn = fadeOpt(box, 'fadeInMs');
   // Too late for the start (a jump, or two systems close together): both move, so they keep their distance.

@@ -28,6 +28,20 @@ export async function start(page, url = './') {
 // Runs code inside the app's scope and returns its (JSON) value.
 export const inApp = (page, code) => page.evaluate(c => window.__pp(c), code);
 
+// Hides the page and shows it again as a browser does: no pictures are drawn meanwhile, and the ones asked for come after the event.
+export const hiding = page => page.addInitScript(() => {
+  const raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window), held = new Map(); let hidden = false, n = 1e9;
+  Object.defineProperty(document, 'hidden', { get: () => hidden }); Object.defineProperty(document, 'visibilityState', { get: () => hidden ? 'hidden' : 'visible' });
+  window.requestAnimationFrame = f => { if (!hidden) return raf(f); held.set(++n, f); return n; };
+  window.cancelAnimationFrame = id => { held.delete(id); caf(id); };
+  window.locks = []; Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => { const l = { released: false, release: async () => { l.released = true; } }; locks.push(l); return l; } } });
+  window.setHidden = on => {
+    hidden = on; if (on) for (const l of locks) l.released = true;
+    const l = [...held.values()]; held.clear(); if (!on) raf(t => l.forEach(f => f(t)));
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+});
+
 // The mouse wheel over the score, where the mouse is. Playwright has none in mobile Safari, so there the app gets the event.
 export const wheel = (page, dy) => base.info().project.name.startsWith('iphone') ? inApp(page, `(main.dispatchEvent(new WheelEvent('wheel', { deltaY: ${dy}, bubbles: true, cancelable: true })), 0)`) : page.mouse.wheel(0, dy);
 

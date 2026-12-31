@@ -148,7 +148,12 @@ function togglePlay() {
   if (audio.paused) recRewind();
   if (audio.paused) audio.play().catch((e: any) => toast(tx('Could not play: {message}', { message: e.message }))); else audio.pause();
 }
+// The screen stays on while the music plays. Browsers end this whenever the page is hidden, so it is asked for again on return (30-start).
 let wakeLock: WakeLockSentinel | null = null;
+function playAwake() {
+  if (audio.paused || (wakeLock && !wakeLock.released)) return;
+  try { navigator.wakeLock?.request('screen').then(w => { if (audio.paused || (wakeLock && !wakeLock.released)) w.release(); else wakeLock = w; }).catch(() => {}); } catch {}
+}
 // Play after a pause (Dan 2026-12-19): bring the current point/line (the one before the start time) back into view,
 // even if the view was scrolled away while paused.
 function resumeFollow() {
@@ -156,7 +161,7 @@ function resumeFollow() {
   lastUserScroll = 0; compUserScroll = 0;
   const t = nowMs(); highlight(true); compTick(t, true);
 }
-audio.addEventListener('play', () => { recRewind(); if (pv.el && !pv.el.paused) pv.el.pause(); if (manSeg >= 0) manSeg = -1; manPt = -1; resumeFollow(); setPlayIcons(); loopTick(); try { navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => {}); } catch {} });
+audio.addEventListener('play', () => { recRewind(); if (pv.el && !pv.el.paused) pv.el.pause(); if (manSeg >= 0) manSeg = -1; manPt = -1; resumeFollow(); setPlayIcons(); loopTick(); playAwake(); });
 // A track without any timing plays, but nothing follows it: say so when it starts (Dan 2026-12-29), once per track until the song is
 // opened again. The automatic 0:00 of the first line doesn't count.
 let saidFor: { p: Piece; ids: Set<string | null> } | null = null;

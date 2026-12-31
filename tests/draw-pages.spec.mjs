@@ -1,5 +1,5 @@
 // Only the pages near the view have a picture (src/app/17a-draw-pages.ts), on a PDF of 14 pages drawn here, each a small scan.
-import { test, expect, start, inApp } from './helpers.mjs';
+import { test, expect, hiding, start, inApp } from './helpers.mjs';
 
 const N = 14;
 function pdf() {
@@ -50,6 +50,14 @@ test('the page a repeat goes back to is drawn before the music gets there', asyn
   await open(page, { anchors: [at(0, 9), at(5000, 2)] });
   await settled(page, [0, 1, 2]);
   await inApp(page, `(curIdx = 0)`); await goTo(page, 9); await settled(page, [2, 8, 9, 10, 11]);
+});
+test('back from another app, the page with the music is drawn before the others', async ({ page }) => {
+  await hiding(page); await oneInView(page); const at = (t, n) => ({ t, page: n, pt: [0.2, 0.05], pid: 'q' + t });
+  await start(page); await page.evaluate(() => PP.ls.set('pageStop', false)); await open(page, { anchors: [at(0, 0), at(1000, 9), at(60000, 10)] }); await settled(page, [0, 1, 2]);
+  await inApp(page, `(audio.play(), setHidden(true), 0)`); await expect.poll(() => inApp(page, 'nowMs()'), { timeout: 15000 }).toBeGreaterThan(1300);
+  const first = await inApp(page, `new Promise(done => { const list = () => [...scoreEl.querySelectorAll('.page')].flatMap((p, i) => p.querySelector('canvas').dataset.done ? [i] : []), was = list(); setHidden(false);
+    (function f() { const n = list().filter(i => !was.includes(i)); n.length ? done([n[0], nearPages(main, pageViewOf(main)).now.map(t => t.n - 1)]) : setTimeout(f, 1); })(); })`);
+  expect(first).toEqual([9, [9, 8]]); await settled(page, [7, 8, 9, 10, 11]);
 });
 test('what the PDF reader holds of the pages goes after a while, and all of it when the song is closed', async ({ page }) => {
   await oneInView(page); await open(page); await settled(page, [0, 1, 2]);

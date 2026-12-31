@@ -312,7 +312,7 @@ function glide(box: HTMLElement, top: number, left: number, k = 1, most = Infini
   v.top = Math.max(0, Math.min(top, box.scrollHeight - box.clientHeight)); v.left = Math.max(0, Math.min(left, box.scrollWidth - box.clientWidth));
   rests.set(box, v);
   const y0 = box.scrollTop, x0 = box.scrollLeft, dy = v.top - y0, dx = v.left - x0;
-  if (stillMotion() || document.hidden) return putView(box, v, v.top, v.left);
+  if (stillMotion() || document.hidden || landing) return putView(box, v, v.top, v.left);
   const full = glideMs(box, dy, dx, k), q = Math.min(1, Math.max(120, most) / full.all), msX = full.x * q, msY = full.y * q, ms = full.all * q;
   const ease = (p: number) => p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2;
   let t0 = 0;
@@ -410,7 +410,8 @@ function earlyIn(box: HTMLElement, root: HTMLElement, a: Anchor[], sc: Score | n
   v.early = { from: here, t: n.t, at: t }; v.pk = spotKey(String(n.page), n.pt!); v.ahead = false;
   if (turn) turnTo(box, to.top, to.left, performance.now() + wait); else glide(box, to.top, to.left, k, wait - EARLY / 2);
 }
-function scrollAhead(t: number) {
+function scrollAhead(t: number, land = false) {
+  if (landing && !land) return;   // first to where the music is, then ahead of it (backInView)
   const now = performance.now(), dt = Math.min(100, now - aheadAt); aheadAt = now;
   if (mode !== 'practice' || audio.paused || document.hidden || ls.get('follow') === 'off') return;
   takeOver(t);
@@ -455,7 +456,25 @@ function aheadIn(box: HTMLElement, root: any, a: any, sc: Score | null | undefin
   }
   if (Math.abs(want - v.x) < 0.2) return;
   v.ahead = true;
-  putView(box, v, v.y, v.x + (want - v.x) * (1 - Math.exp(-dt / 120)));   // smooths a jump in time (a loop, a seek)
+  putView(box, v, v.y, v.x + (want - v.x) * (landing ? 1 : 1 - Math.exp(-dt / 120)));   // smooths a jump in time (a loop, a seek)
+}
+/* ---------- Back from another tab, app or the lock screen (Dan 2026-12-31) ---------- */
+// While the page is hidden the music plays on, but nothing is drawn. On return every view stands at once where following would
+// have it by now, without a scroll or fade, as if it had never stopped. Following asks for the next picture (requestAnimationFrame),
+// so all of it is done before anything shows. landing: until then, every move is a jump.
+let landing = false;
+function backInView() {
+  if (!piece) return;
+  landing = true;
+  // A scroll or fade the page was hidden in the middle of: it is over by now.
+  for (const [box, v] of [...rests]) if (v.anim) { const own = ownView(box, v); stopView(v); if (own) putView(box, v, v.top, v.left); else rests.delete(box); }
+  tick();
+  // Also at the same point as before: a view scrolled by hand would have been taken over since.
+  if (!audio.paused && mode === 'practice') refollow(nowMs());
+  requestAnimationFrame(() => {
+    try { if (piece) scrollAhead(nowMs(), true); } finally { landing = false; }
+    for (const box of [main, compMain]) { clearTimeout(nearT.get(box)); nearT.delete(box); drawNearSoon(box, 0); }
+  });
 }
 ['touchmove', 'wheel', 'handmove'].forEach(ev => main.addEventListener(ev, () => { lastUserScroll = Date.now(); dropView(main); regrip.add(main); if (rowOf(scoreEl) === 'pages') zoomedByHand(main); }, { passive: true }));
 
