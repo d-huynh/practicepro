@@ -437,7 +437,7 @@ test.describe('preparing a song', () => {
       await inApp(page, `(ls.set('barLit', true), refollow(nowMs()))`);
       for (const [ms, words] of [[1000, 'one'], [3000, 'two'], [7500, 'two'], [8800, 'three'], [10800, 'six'], [12900, 'seven'], [3000, 'two']]) expect(await lit(ms)).toContain(words);
       // While it plays; nothing is stored.
-      await lit(9500); await inApp(page, '(audio.play(), 0)'); await expect.poll(now).toContain('six'); await inApp(page, 'audio.pause()');
+      await lit(9500); await inApp(page, '(audio.play(), 0)'); const seen = []; await expect.poll(async () => { seen.push(await now(), await inApp(page, '[Math.round(nowMs()), audio.paused].join()')); return seen.join(' '); }, { intervals: [100] }).toContain('six'); await inApp(page, 'audio.pause()');
       expect(await inApp(page, 'JSON.stringify([piece.anchors, piece.alt.anchors])')).toBe(saved);
       // A line that has a time of its own later on limits the ones above it.
       const t = await inApp(page, `lineEstimates(barsPlayed(), [{ t: 0, line: 0, ch: 0 }, { t: 9000, line: 4, ch: 0 }], altModel() || model, viewsOf(piece).lv, viewsOf(piece).sv, verses()).map(a => a.line)`);

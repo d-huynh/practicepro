@@ -223,16 +223,25 @@ function allSelected() {
   return none([all.startContainer, all.startOffset], [r.startContainer, r.startOffset]) && none([r.endContainer, r.endOffset], [all.endContainer, all.endOffset]);
 }
 // Deleting or replacing all of it is done here: the browser would leave times, dashes and voices of the old lines behind.
+function clearText() {
+  scoreEl.querySelectorAll(':scope > :not(.virt)').forEach((x: Element) => x.remove());
+  const row = h('div', { class: 'line' }, h('br')), end = scoreEl.querySelector(':scope > .endrow'); scoreEl.insertBefore(row, end);
+  const r = document.createRange(); r.setStart(row, 0); caretAt(r); lyrDirty = true;
+}
+const readCleared = () => { if (commitLyricEdits()) { placeCaret(0, 0); edCaretEl = caretSpot()?.el || null; } };
+// Pasting over all of it: cleared before the browser looks where to paste (Safari doesn't look again after "beforeinput").
+scoreEl.addEventListener('paste', (e: ClipboardEvent) => {
+  if (!scoreEl.isContentEditable || e.defaultPrevented || !(e.clipboardData?.getData('text/plain') || e.clipboardData?.getData('text/html')) || !allSelected()) return;
+  typeStep('new'); clearText(); readCleared();
+}, true);
 scoreEl.addEventListener('beforeinput', (e: UiEvent) => {
   if (!scoreEl.isContentEditable || e.isComposing || !/^(?:delete|insert)/.test(e.inputType)) return;
   const all = allSelected(); pasteEmpty = e.inputType === 'insertFromPaste' && (all || !piece.score!.text!.trim() && !readEditedLines().length);
   if (!all) return;
   const del = e.inputType.startsWith('delete');
-  scoreEl.querySelectorAll(':scope > :not(.virt)').forEach((x: Element) => x.remove());
-  const row = h('div', { class: 'line' }, h('br')), end = scoreEl.querySelector(':scope > .endrow'); scoreEl.insertBefore(row, end);
-  const r = document.createRange(); r.setStart(row, 0); caretAt(r); lyrDirty = true;
+  clearText();
   if (del || e.inputType === 'insertParagraph') { e.preventDefault(); e.stopImmediatePropagation(); }
-  if (commitLyricEdits()) { placeCaret(0, 0); edCaretEl = caretSpot()?.el || null; }
+  readCleared();
   if (e.inputType === 'insertText' && e.data) insertHere(e, 'insertText', e.data);
 }, true);
 // Lines pasted into an empty text land inside or below its empty line: that line goes.

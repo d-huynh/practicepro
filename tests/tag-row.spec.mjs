@@ -39,7 +39,7 @@ test('a bar tag: other number, play, show, record its time, remove', async ({ pa
   await btn(page, 'One bar earlier').click(); await is(page, TEXT);
   await btn(page, 'Show').click(); await expect(page.locator('#compScore .barflash, .barflash')).toHaveCount(1);
   await row(page).getByRole('button', { name: /^▶/ }).click(); await expect.poll(() => inApp(page, 'nowMs()')).toBeGreaterThan(2000);
-  await inApp(page, '(audio.pause(), seekTo(2500))'); await btn(page, 'Time').click();
+  await inApp(page, 'audio.pause()'); await expect.poll(() => inApp(page, 'audio.paused')).toBe(true); await inApp(page, '(seekTo(2500), 0)'); await expect.poll(() => inApp(page, 'nowMs()')).toBe(2500); await btn(page, 'Time').click();
   await expect.poll(async () => (await stored(page, EXAMPLE)).bars?.map(b => b.t)).toEqual([2500]); await expect(row(page)).toContainText('▶ 0:02.5');
   await page.locator('#txUndoBtn').click(); await expect.poll(async () => (await stored(page, EXAMPLE)).bars?.length || 0).toBe(0);
   await caret(page, '[#2]', 2); await btn(page, 'Remove').click(); await is(page, TEXT.replace('[#2] ', ''));

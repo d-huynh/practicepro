@@ -128,7 +128,7 @@ test('side by side, a system that fits always shows whole, up and down and sidew
   await go(page, 0); await page.waitForTimeout(700); await inApp(page, '(setZoom(2.2), 0)'); const [w, h] = await inApp(page, '[main.clientWidth, main.clientHeight]');
   // The staff put near the top edge: the systems still come with their top.
   await page.waitForTimeout(300); await drag(page, Math.round(await foot(page, 0) - h * 0.1)); await expect.poll(() => inApp(page, 'rowChosen(main)')).toBeLessThan(0.15);
-  for (const i of [1, 2, 7, 8]) { await go(page, i); await page.waitForTimeout(1300); const [t, b, l, r] = await box4(page, i); expect(t).toBeGreaterThan(-1); expect(b).toBeLessThan(h + 1); if (r - l < w) { expect(l).toBeGreaterThan(-2); expect(r).toBeLessThan(w + 2); } }
+  for (const i of [1, 2, 7, 8]) { await go(page, i); await page.waitForTimeout(1300); await expect.poll(() => inApp(page, '!rests.get(main)?.anim')).toBe(true); const [t, b, l, r] = await box4(page, i); expect(t).toBeGreaterThan(-1); expect(b).toBeLessThan(h + 1); if (r - l < w) { expect(l).toBeGreaterThan(-2); expect(r).toBeLessThan(w + 2); } }
 });
 test('side by side, the place set by hand is kept while the bars lead, also after a swipe that rolls on', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 700 }); await open(page, 'pages', withSystems);
