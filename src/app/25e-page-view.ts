@@ -26,7 +26,9 @@ function flipLook(box: HTMLElement) { const r = rootOf(box); box.classList.toggl
 
 /* Size: the tallest page fits the height of the view, and no page is wider than the view. */
 function sizeRow(root: HTMLElement) {
-  const box = root === scoreEl ? main : compMain, w = box.clientWidth, H = box.clientHeight; if (!isRow(root) || !w || !H) return false;
+  const box = root === scoreEl ? main : compMain, w = box.clientWidth, H = box.clientHeight; roomLook(root);
+  if (!isRow(root) && w && H && isFree(box) && !box.scrollTop) toTop(box);
+  if (!isRow(root) || !w || !H) return false;
   if (!root.style.getPropertyValue('--sw')) root.style.setProperty('--sw', '300px');
   let most = 0; for (const c of root.querySelectorAll('.pclip')) { const r = c.getBoundingClientRect(); if (r.width && r.height > 40) most = Math.max(most, r.height / r.width); }
   const sw = Math.max(80, Math.min(w * (root.classList.contains('one') ? 1 : 0.94), (H - 12) / (most || 1.414)));
@@ -34,7 +36,7 @@ function sizeRow(root: HTMLElement) {
   const was = root.dataset.row, now = [sw.toFixed(1), w, H, most.toFixed(3)].join(); if (was === now) return false;
   root.dataset.row = now; root.style.setProperty('--ar', most.toFixed(4)); root.style.setProperty('--sw', sw.toFixed(1) + 'px'); root.style.setProperty('--vw', w + 'px'); root.style.setProperty('--vh', H + 'px'); flipLook(box);
   // Just built: not in the empty room above the pages.
-  const first = root.querySelector<HTMLElement>('.page[data-p]'); if (!was && !box.scrollTop && first && rowTall(box)) showRowPage(box, first);
+  const first = root.querySelector<HTMLElement>('.page[data-p]'); if (!was && !box.scrollTop && first && (rowTall(box) || isFree(box))) showRowPage(box, first);
   return true;
 }
 // The page most in view, and the spot of it that is at (x, y) on the screen (default: a third down the middle).
@@ -63,7 +65,7 @@ function rowLeft(box: HTMLElement, left: number, pg?: HTMLElement | null) {
   const w = box.clientWidth, m = box.getBoundingClientRect().left, off = box.scrollLeft - m; let best = left, d = Infinity;
   for (const c of pg ? [clipOf(pg)] : root.querySelectorAll<HTMLElement>('.pclip')) {
     const r = c.getBoundingClientRect(), a = r.left + off, b = r.right + off, fits = r.width <= w + 1;
-    const at = fits ? (root.classList.contains('one') ? (a + b - w) / 2 : a - ROW_GAP / 2) : Math.min(Math.max(left, a), b - w);
+    const at = fits ? (root.classList.contains('one') ? isFree(box) ? homeLeft(box, c) : (a + b - w) / 2 : a - ROW_GAP / 2) : Math.min(Math.max(left, a), b - w);
     if (Math.abs(at - left) < d) { d = Math.abs(at - left); best = at; }
   }
   return Math.max(0, Math.min(best, box.scrollWidth - w));
@@ -71,7 +73,8 @@ function rowLeft(box: HTMLElement, left: number, pg?: HTMLElement | null) {
 // Brings page pg into view, without a scroll on the way. y: a spot on it (fraction of its height) for the top of the view.
 function showRowPage(box: HTMLElement, pg: HTMLElement, y = 0) {
   const r = pg.getBoundingClientRect(), left = box.scrollLeft + clipOf(pg).getBoundingClientRect().left - box.getBoundingClientRect().left;
-  box.scrollTop += r.top + y * r.height - box.getBoundingClientRect().top - 6; box.scrollLeft = rowLeft(box, left, pg);
+  if (isFree(box) && fitsY(box, clipOf(pg))) box.scrollTop = homeTop(box, clipOf(pg)); else box.scrollTop += r.top + y * r.height - box.getBoundingClientRect().top - 6;
+  box.scrollLeft = rowLeft(box, left, pg);
 }
 // dir pages on from the one in view; it opens at its top, going back at its bottom.
 function flipPage(box: HTMLElement, dir: number) {
@@ -79,7 +82,7 @@ function flipPage(box: HTMLElement, dir: number) {
   if (box === main) lastUserScroll = Date.now(); else compUserScroll = Date.now(); regrip.add(box);
   const left = box.scrollLeft + clipOf(to).getBoundingClientRect().left - box.getBoundingClientRect().left; aimAt(box, to);
   const r = clipOf(to).getBoundingClientRect(), m = box.getBoundingClientRect().top;
-  glide(box, rowTall(box) ? box.scrollTop + (dir > 0 ? r.top - m - 6 : r.bottom - m - box.clientHeight + 6) : dir > 0 ? 0 : box.scrollHeight, rowLeft(box, left, to)); return true;
+  glide(box, isFree(box) && fitsY(box, clipOf(to)) ? homeTop(box, clipOf(to)) : rowTall(box) || isFree(box) ? box.scrollTop + (dir > 0 ? r.top - m - 6 : r.bottom - m - box.clientHeight + 6) : dir > 0 ? 0 : box.scrollHeight, rowLeft(box, left, to)); return true;
 }
 
 /* Side by side, zoomed in until a page is higher or wider than the view: the view goes by systems (Dan 2026-12-30), not by pages.
@@ -87,12 +90,10 @@ function flipPage(box: HTMLElement, dir: number) {
      its page, but a system that fits always shows whole. That height is where the singer moved it by hand. Until then the system
      stands in the middle, or the page, when all of its height shows.
    - Sideways: a system that shows whole stays; else it comes to where the singer left the last one, or to the middle.
-   Both are kept per song with the zoom of this view (vstate[…].at and .ax, fractions of the view's height and width). There is
-   room above and below the pages for that (app.css). While a whole page fits, only the sideways part counts. */
+   Both are kept per song (standOf, 25f-place.ts). There is room above and below the pages for that (app.css). While a whole page fits, only the sideways part counts. */
 const rowHigh = (box: HTMLElement) => rowWidth(rootOf(box)) * (+rootOf(box).style.getPropertyValue('--ar') || 1.414) + 9 > box.clientHeight;
 const rowTall = (box: HTMLElement) => rowOf(rootOf(box)) === 'pages' && (rowHigh(box) || rowWidth(rootOf(box)) - 1 > box.clientWidth);
 const rowScore = (box: HTMLElement) => box === main ? piece?.score : piece?.alt?.score;
-const rowState = (box: HTMLElement) => box === main ? 'row-' + orient() : 'compRow';
 // Every system (staves that were found one by one count as one, as in continuous view) with the bottom line of the singer's staff
 // (in its middle, so a leaning one doesn't move the view), its top and bottom, words included, and its left and right, if known.
 interface RowSys { n: number; sys: StaffSystem[]; foot: number; top: number; bot: number; l: number | null; r: number | null }
@@ -109,7 +110,7 @@ function rowSys(box: HTMLElement, el: HTMLElement, pt: number[] | null | undefin
   return x && pt[1] > x.top - 0.04 && pt[1] < x.bot + 0.04 ? x : null;
 }
 // The height the singer chose; null = none.
-function rowChosen(box: HTMLElement): number | null { const at = piece?.vstate?.[rowState(box)]?.at; return typeof at === 'number' && at > 0.05 && at < 0.95 ? at : null; }
+const rowChosen = (box: HTMLElement) => standAt(box);
 // Where the staff of system x of page el comes to stand in the view, in px from its top.
 function rowGoalY(box: HTMLElement, el: HTMLElement, x: RowSys) {
   const H = box.clientHeight, h = el.offsetHeight, chosen = rowChosen(box); let at: number;
@@ -129,8 +130,8 @@ function rowGoalX(box: HTMLElement, x: RowSys, left: number, w0: number, area: {
   const w = box.clientWidth, a = x.l == null ? area.left : left + x.l * w0, b = x.r == null ? area.right : left + x.r * w0, pad = Math.min(w * 0.02, (w - b + a) / 2);
   if (b - a > w) return null;
   if (a >= -1 && b <= w + 1 && ls.get('follow') !== 'center') return 0;
-  const ax = piece?.vstate?.[rowState(box)]?.ax, fits = w0 <= w + 1;
-  const to = ls.get('follow') === 'center' || typeof ax !== 'number' ? (fits && ls.get('follow') !== 'center' ? a - left + ROW_GAP / 2 : (w - b + a) / 2) : ax * w;
+  const { ax, ox } = standOf(box), fits = w0 <= w + 1;
+  const to = ls.get('follow') === 'center' || typeof ax !== 'number' ? (fits && ls.get('follow') !== 'center' ? a - left + ROW_GAP / 2 : (w - b + a) / 2 + (ls.get('follow') === 'center' ? (ox || 0) * w : 0)) : ax * w;
   return a - Math.max(pad, Math.min(to, w - (b - a) - pad));
 }
 // What the view last went to, or would have gone to (the bar being played, else the point): a hand that moves it moves that.
@@ -153,15 +154,12 @@ function rowStaff(box: HTMLElement, out = 0): { pg: HTMLElement; x: RowSys; y: n
 function noteRow(box: HTMLElement) {
   if (rests.has(box)) return;   // the music has moved it since
   const s = rowStaff(box, 0.2); if (!s) return;   // a little past the edge counts as at the edge
-  const by = Math.abs(s.y - rowGoalY(box, s.pg, s.x)), m = box.getBoundingClientRect(), r = s.pg.getBoundingClientRect(), w = box.clientWidth, k = rowState(box), was = piece.vstate?.[k] || {};
+  const by = Math.abs(s.y - rowGoalY(box, s.pg, s.x)), m = box.getBoundingClientRect(), r = s.pg.getBoundingClientRect(), w = box.clientWidth, was = standOf(box);
   // All of the page's height shows and the staff has no height of its own yet: a finger that only meant to go sideways doesn't give it one.
   const at = rowTall(box) && by >= (rowChosen(box) == null && !rowHigh(box) ? 16 : 4) ? Math.max(0.06, Math.min(0.94, s.y / box.clientHeight)) : was.at ?? null;
   const area = pageArea(s.pg, r), a = (s.x.l == null ? area.left : r.left + s.x.l * r.width) - m.left, b = (s.x.r == null ? area.right : r.left + s.x.r * r.width) - m.left;
   const ax = b - a <= w && a >= -1 && b <= w + 1 ? a / w : was.ax ?? null;
-  if (at !== (was.at ?? null) || ax !== (was.ax ?? null)) setRowAnchor(box, at, ax);
-}
-function setRowAnchor(box: HTMLElement, at: number | null, ax: number | null = null) {
-  const v = piece.vstate ||= {}, k = rowState(box); v[k] = { x: 0, y: 0, z: box === main ? zoom : compZoom, ...v[k], at, ax }; savePiece();
+  if (at !== (was.at ?? null) || ax !== (was.ax ?? null)) setStand(box, { at, ax });
 }
 // Zoomed with the buttons: the staff keeps its height, and comes to it when the pages only now are higher than the view.
 function rowZoomed(box: HTMLElement, shown: boolean) { const s = shown && rowTall(box) ? rowStaff(box, 4) : null; if (s) box.scrollTop += s.y - rowGoalY(box, s.pg, s.x); }
@@ -171,14 +169,15 @@ function rowGoal(box: HTMLElement, el: HTMLElement, left: number, dx: number) {
   const root = rootOf(box); if (!isRow(root)) return null;
   const r = clipOf(el).getBoundingClientRect(), m = box.getBoundingClientRect().left, w = box.clientWidth; if (r.width > w + 1) return null;
   const a = r.left + dx - m, fm = ls.get('follow');
-  if (root.classList.contains('one') || fm === 'center') return left + a + (r.width - w) / 2;
-  return a >= -2 && a + r.width <= w + 2 ? left : left + a - ROW_GAP / 2;
+  if (root.classList.contains('one')) return isFree(box) ? homeLeft(box, clipOf(el)) : left + a + (r.width - w) / 2;
+  const { ax, ox } = standOf(box); if (fm === 'center') return left + a - (w - r.width) / 2 - lean(ox, r.width, w) * +isFree(box);
+  return a >= -2 && a + r.width <= w + 2 ? left : left + a - (typeof ax === 'number' && isFree(box) ? Math.max(0, Math.min(ax * w, w - r.width)) : ROW_GAP / 2);
 }
 const rowFits = (box: HTMLElement, el: HTMLElement) => rowIn(box) && clipOf(el).getBoundingClientRect().width <= box.clientWidth + 1;
 // Page el is wider than the view: the view stays within its edges.
 function rowClamp(box: HTMLElement, el: HTMLElement, left: number) {
   if (!rowIn(box)) return left;
-  const r = clipOf(el).getBoundingClientRect(), a = r.left + box.scrollLeft - box.getBoundingClientRect().left; return Math.max(a, Math.min(left, a + r.width - box.clientWidth));
+  const r = clipOf(el).getBoundingClientRect(), a = r.left + box.scrollLeft - box.getBoundingClientRect().left, room = rowOf(rootOf(box)) === 'pages' ? standStart(box, 0) : 0; return Math.max(a - room, Math.min(left, a + r.width - box.clientWidth));
 }
 
 /* Turning on and off */
@@ -211,15 +210,29 @@ const setPdfView = (v: string) => { ls.set('pdfView', v); syncLine(); syncRow();
 let rowT: number | undefined;
 const rowSeen = new ResizeObserver(() => { clearTimeout(rowT); rowT = window.setTimeout(() => {
   for (const box of [main, compMain] as HTMLElement[]) {
-    const root = rootOf(box); if (!isRow(root) || box.hidden) continue;
+    const root = rootOf(box); if (box.hidden) continue;
+    if (!isRow(root)) { widthChanged(box); continue; }
     // A page on its way in (just turned, with Edit opened a moment before) still comes.
     const v = rests.get(box), to = v?.anim && root.classList.contains('one') ? [...root.querySelectorAll<HTMLElement>('.page[data-p]')].find(p => Math.abs(rowLeft(box, v.left, p) - v.left) < 2) : null;
-    const at = rowSpot(box); if (!sizeRow(root)) continue;   // the same size as before: the view is left alone
-    dropView(box); if (to) showRowPage(box, to); else putRowSpot(box, at);
+    const at = rowSpot(box), room = root.style.getPropertyValue('--room'); if (!sizeRow(root) && room === root.style.getPropertyValue('--room')) continue;   // the same size as before: the view is left alone
+    dropView(box); if (to) showRowPage(box, to); else { putRowSpot(box, at); standAgain(box); }
     if (root === scoreEl) { if (pdfDoc) drawPdfPages(++renderToken); } else if (compPdf) drawCompPdf(++compToken);
   }
 }, 30); });
 for (const el of [main, compMain, scoreEl, compEl] as HTMLElement[]) rowSeen.observe(el);
+
+// Pages below each other are as wide as the view, so they grow and shrink with it: what is at the top stays there.
+const widths = new Map<HTMLElement, number>();
+function widthChanged(box: HTMLElement) {
+  const root = rootOf(box), w = box.clientWidth, w0 = widths.get(box); if (!root.classList.contains('pages') || isLine(root) || !isFree(box) || !w) { widths.delete(box); return; }
+  widths.set(box, w); const f = w / (w0 || w), room = root.style.getPropertyValue('--room'); if (f === 1 && room === Math.round(box.clientHeight * 0.9) + 'px') return;
+  if (f !== 1) {
+    const top = box.scrollTop; let y0 = parseFloat(room), y = y0;   // the page's top before and now
+    for (const c of root.querySelectorAll<HTMLElement>('.pclip')) { const h1 = c.offsetHeight, h0 = h1 / f; if (top <= y0 + h0 + 8) { box.scrollTop = y + (top - y0) * f; break; } y0 += h0 + 8; y += h1 + 8; }
+    if (root === scoreEl) { if (pdfDoc) drawPdfPages(++renderToken); } else if (compPdf) drawCompPdf(++compToken);
+  }
+  syncRoom(box); standAgain(box);
+}
 
 /* By hand */
 for (const box of [main, compMain] as HTMLElement[]) {
@@ -263,8 +276,9 @@ for (const box of [main, compMain] as HTMLElement[]) {
   box.addEventListener('wheel', e => {
     const k = rowOf(rootOf(box)); if (!k || e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
     const most = box.scrollHeight - box.clientHeight, px = e.deltaY * (e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? box.clientHeight : 1);
-    if (k === 'pages') { if (most <= 2) { e.preventDefault(); box.scrollLeft += px; } return; }
-    if (px > 0 ? box.scrollTop < most - 2 : box.scrollTop > 2) { turned = Math.max(turned, Date.now() - 150); return; }
+    const free = isFree(box); if (k === 'pages') { if (free ? !rowHigh(box) : most <= 2) { e.preventDefault(); box.scrollLeft += px; } return; }
+    const pg = free ? rowSpot(box)?.pg : null, r = pg && clipOf(pg).getBoundingClientRect(), m = box.getBoundingClientRect();
+    if (r ? r.height > box.clientHeight + 1 && (px > 0 ? r.bottom > m.top + box.clientHeight + 2 : r.top < m.top - 2) : px > 0 ? box.scrollTop < most - 2 : box.scrollTop > 2) { turned = Math.max(turned, Date.now() - 150); return; }
     e.preventDefault(); if (Math.abs(px) < 4 || Date.now() - turned < 450) return;
     turned = Date.now(); flipPage(box, Math.sign(px));
   }, { passive: false });

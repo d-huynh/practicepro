@@ -117,12 +117,12 @@ test.describe('at home, with the audio', () => {
     await expect.poll(() => page.locator('.page[data-p="0"] canvas').evaluate(c => c.dataset.done), { timeout: 15000 }).toBe('1');
     // Where follow-along would put the view for each point.
     const tops = () => inApp(page, `[0, 1].map(i => Math.round(followSpot(main, scoreEl.querySelector('.page'), true, piece.anchors[i].pt, restOf(main), null, null).top))`);
-    await inApp(page, `(setZoom(main.clientHeight * 0.9 / scoreEl.querySelector('.page').offsetHeight), main.scrollTop = 0, 0)`);
-    expect(await tops()).toEqual([0, 0]);
-    // Scrolled away from it by hand: it comes back as a whole.
-    await inApp(page, `(main.scrollTop = 200, 0)`); const back = await tops(); expect(back[0]).toBeLessThan(10); expect(back[1]).toBe(back[0]);
+    await inApp(page, `(setZoom(main.clientHeight * 0.9 / scoreEl.querySelector('.page').offsetHeight), toTop(main), 0)`);
+    const home = await inApp(page, 'Math.round(main.scrollTop)'); for (const t of await tops()) expect(Math.abs(t - home)).toBeLessThan(2);
+    // Moved by hand: it stays there while what is sung shows, else it comes back as a whole.
+    await inApp(page, `(main.scrollTop += 200, 0)`); const back = await tops(); expect(Math.abs(back[0] - home)).toBeLessThan(10); expect(back[1]).toBe(home + 200);
     // Larger than the screen: it follows again.
-    await inApp(page, `(setZoom(2), main.scrollTop = 0, 0)`); expect((await tops())[1]).toBeGreaterThan(100);
+    await inApp(page, `(setZoom(2), toTop(main), 0)`); expect((await tops())[1]).toBeGreaterThan(home + 100);
   });
   test('the fade can start before the new system, and blend the two', async ({ page }) => {
     const pts = [[0, 0.13, 0.1], [3000, 0.13, 0.8]];
@@ -143,7 +143,7 @@ test.describe('at home, with the audio', () => {
     expect(seen.some(x => x[2])).toBe(true); await expect(page.locator('.fadesnap')).toHaveCount(0);
     expect(new Set(seen.map(x => x[1])).size).toBe(2);   // one jump: it neither scrolls nor goes back
     // Back to before the fade: the first system again.
-    await inApp(page, `(lastUserScroll = 0, seekTo(200), 0)`); await expect.poll(() => inApp(page, 'Math.round(main.scrollTop)')).toBe(seen[0][1]);
+    await inApp(page, `(lastUserScroll = 0, seekTo(200), 0)`); await expect.poll(() => inApp(page, 'Math.round(main.scrollTop)')).toBeLessThan((seen[0][1] + top) / 2);
   });
   for (const bars of [false, true]) test(`the view is at the next ${bars ? 'bar' : 'point'} by the time it begins, and takes over again after zooming by hand`, async ({ page }) => {
     // Sideways to the second point, down and back to the third, sideways to the fourth.
@@ -167,13 +167,13 @@ test.describe('at home, with the audio', () => {
     }
     // Zoomed and scrolled away by hand: the music is back in view after the time in the settings, still at the same point; not while a finger is down.
     const at = await inApp(page, `curIdx`), touch = (ev, n) => `scoreEl.dispatchEvent(Object.assign(new Event('${ev}', { bubbles: true }), { touches: Array(${n}).fill({}) }))`;
-    const big = await wide(); await inApp(page, `(${touch('touchstart', 1)}, setZoom(2.5), main.scrollTop = 0, 0)`);
+    const big = await wide(); await inApp(page, `(${touch('touchstart', 1)}, setZoom(2.5), toTop(main), 0)`); const home = await inApp(page, 'main.scrollTop');
     if (big < 2400) await expect.poll(wide, { timeout: 15000 }).not.toBe(big);   // drawn first (2400 is the largest): that can hold a slow machine up
     await page.waitForTimeout(1500);
-    expect(await inApp(page, 'main.scrollTop')).toBe(0);
-    const ms = await inApp(page, `new Promise(done => { const t = performance.now(); ${touch('touchend', 0)}; (function f() { main.scrollTop > 0 ? done(performance.now() - t) : requestAnimationFrame(f); })(); })`);
+    expect(await inApp(page, 'main.scrollTop')).toBe(home);
+    const ms = await inApp(page, `new Promise(done => { const t = performance.now(); ${touch('touchend', 0)}; (function f() { main.scrollTop > ${home} ? done(performance.now() - t) : requestAnimationFrame(f); })(); })`);
     expect(ms).toBeGreaterThan(900); expect(ms).toBeLessThan(2000);
-    await expect.poll(() => inApp(page, 'main.scrollTop'), { timeout: 4000 }).toBeGreaterThan(300);
+    await expect.poll(() => inApp(page, 'main.scrollTop'), { timeout: 4000 }).toBeGreaterThan(home + 300);
     expect(await inApp(page, 'curIdx')).toBe(at);
   });
   test('a short way back to the left scrolls, a longer one fades', async ({ page }) => {
@@ -252,9 +252,9 @@ test.describe('at home, with the audio', () => {
     const big = await at(5.5); expect(big.H * 0.39).toBeGreaterThan(1);
     expect(big.bass[0]).toBeGreaterThan(0); expect(big.bass[1]).toBeLessThanOrEqual(1); expect(big.sys[1]).toBeGreaterThan(0.97);
     // The place where the bass was left after zooming counts at the next system.
-    await inApp(page, `(liked.clear(), curIdx = 0, setZoom(0.7), main.scrollTop = 0, 0)`);
-    await expect.poll(() => inApp(page, `liked.has(main)`)).toBe(true);
-    const [want, got] = await inApp(page, `(() => { const g = scoreEl.querySelector('.page').getBoundingClientRect(), m = main.getBoundingClientRect(); return [(g.top + 0.395 * g.height - m.top) / main.clientHeight, liking(main)]; })()`);
+    await inApp(page, `(setStand(main, null), curIdx = 0, setZoom(0.7), toTop(main), 0)`);
+    await expect.poll(() => inApp(page, `standAt(main) != null`)).toBe(true);
+    const [want, got] = await inApp(page, `(() => { const g = scoreEl.querySelector('.page').getBoundingClientRect(), m = main.getBoundingClientRect(); return [(g.top + 0.395 * g.height - m.top) / main.clientHeight, standAt(main)]; })()`);
     expect(got).toBeCloseTo(want, 1);
   });
   test('“Tap moves only” does not start the audio', async ({ page }) => {

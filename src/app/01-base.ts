@@ -54,7 +54,7 @@ function toastPlace(t: any) {
 }
 function toast(msg: string, ms = 3200) { const t = $('#toast'); t.textContent = msg; toastPlace(t); t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms); }
 // Messages stay above the player bar whatever its height: skin, timing row, hint, orientation, or hidden (UI-3).
-new ResizeObserver(() => document.documentElement.style.setProperty('--dock-h', $('#dock').offsetHeight + 'px')).observe($('#dock'));
+new ResizeObserver(() => { document.documentElement.style.setProperty('--dock-h', $('#dock').offsetHeight + 'px'); tabsRoom(); }).observe($('#dock'));
 
 /* ---------- Storage: IndexedDB, with an in-memory fallback ---------- */
 const idb = (() => {

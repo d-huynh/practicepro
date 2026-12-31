@@ -125,7 +125,7 @@ test('the singer puts the staff where they like it: every system comes to the mi
   const h = await inApp(page, 'main.clientHeight'); await inApp(page, `(main.dispatchEvent(new Event('touchmove')), main.scrollTop -= ${h} * .25, main.scrollLeft -= main.clientWidth * .5, 0)`);
   const z = await stand(page, 2); expect(z.foot - now.foot).toBeGreaterThan(h * 0.24); expect(z.right).toBeLessThan(0);
   // The song opened again: the same height and zoom.
-  await expect.poll(async () => { const v = (await stored(page, EXAMPLE)).vstate; return Object.values(v).some(o => Math.abs((o.at || 0) * h - z.foot) < 2); }).toBe(true);
+  await expect.poll(async () => { const v = (await stored(page, EXAMPLE)).vstate; return Object.values(v.stands || {}).some(o => Math.abs((o.at || 0) * h - z.foot) < 2); }).toBe(true);
   await page.evaluate(id => PP.openPiece(id), EXAMPLE); await expect(strips(page)).toHaveCount(3);
   await expect.poll(async () => Math.abs((await stand(page, 0)).foot - z.foot)).toBeLessThan(2);
   // Its percent button puts it back in the middle.

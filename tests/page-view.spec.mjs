@@ -93,7 +93,7 @@ test('side by side and zoomed in, the singer’s staff keeps the height where th
   await page.setViewportSize({ width: 1200, height: 800 }); await page.addInitScript(() => { try { for (const p of ['pp.', 'pn.']) localStorage.setItem(p + 'myPart', '"B"'); } catch {} });
   await open(page, 'pages', withSystems); expect(await inApp(page, 'practicePart()')).toBe('B');
   // Whole pages fit: nothing moves up or down.
-  await go(page, 1); await page.waitForTimeout(500); expect(await inApp(page, 'main.scrollHeight - main.clientHeight')).toBeLessThan(3);
+  const top0 = await inApp(page, 'main.scrollTop'); await go(page, 1); await page.waitForTimeout(500); expect(await inApp(page, 'main.scrollTop')).toBe(top0);
   // Zoomed in with the button: one height for every system, on every page, also the first and the last one of a page.
   await go(page, 0); await page.waitForTimeout(700); await inApp(page, '(setZoom(2), 0)'); const h = await inApp(page, 'main.clientHeight'), home = await foot(page, 0); expect(home).toBeGreaterThan(h * 0.3); expect(home).toBeLessThan(h * 0.8);
   for (const i of [1, 2, 9, 0]) await at(page, i, home);
@@ -106,7 +106,7 @@ test('side by side and zoomed in, the singer’s staff keeps the height where th
   await expect.poll(() => inApp(page, '!vsRestoring')).toBe(true); expect(await inApp(page, 'zoom')).toBe(2.5);   // where it was left
   for (const i of [8, 1]) await at(page, i, put);
   // Its percent button: whole pages, and no height of its own.
-  await page.locator('#zoomLbl').evaluate(e => e.click()); expect(await inApp(page, `[zoom, piece.vstate[rowState(main)].at, main.scrollHeight - main.clientHeight < 3]`)).toEqual([1, null, true]);
+  await page.locator('#zoomLbl').evaluate(e => e.click()); expect(await inApp(page, `[zoom, standAt(main), Math.abs(main.scrollTop - homeTop(main, scoreEl.querySelector('.pclip'))) < 2]`)).toEqual([1, null, true]);
 });
 test('side by side in the second view, the staff keeps its height there', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 800 }); await open(page, 'pages', { split: true, ...withSystems });

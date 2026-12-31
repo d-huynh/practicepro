@@ -310,9 +310,10 @@ function setZoom(z: number, fx?: number | null | undefined, fy?: number | null |
   const mx = fx != null ? fx - mr.left : mr.width / 2, my = fy != null ? fy - mr.top : l ? lineY(l) * l.ch : mr.height * 0.3;
   const cx = main.scrollLeft + mx - px, cy = main.scrollTop + my - py, r = z / zoom;
   const size = () => { zoom = z; scoreEl.style.setProperty('--zoom', zoom); };
-  if (isRow(scoreEl)) { const shown = fy == null && (!rowTall(main) || rowStaff(main) != null); keepRowSpot(main, size, mr.left + mx, mr.top + my); flipLook(main); rowZoomed(main, shown); }
+  if (isRow(scoreEl)) { const shown = fy == null && (!rowTall(main) || rowStaff(main) != null); keepRowSpot(main, size, mr.left + mx, mr.top + my); flipLook(main); rowZoomed(main, shown); standHome(main); }
+  else if (isFree(main)) { keepRowSpot(main, size, mr.left + mx, mr.top + my); standHome(main); }
   else { size(); main.scrollLeft = cx * r - mx + px; main.scrollTop = cy * r - my + py; noteLine(main); }
-  lastUserScroll = Date.now(); dropView(main); regrip.add(main); zoomedByHand(main); updateZoomLbl(); wakeZoom();
+  lastUserScroll = Date.now(); dropView(main); regrip.add(main); handStarts(main, true); zoomedByHand(main); updateZoomLbl(); wakeZoom();
   if (piece) { if (!isLine(scoreEl) && !isRow(scoreEl)) piece.zoom = zoom; else { const v = piece.vstate ||= {}, k = isRow(scoreEl) ? rowKey(rowOf(scoreEl)) + orient() : vsKey(); v[k] = { x: 0, y: 0, ...v[k], z: zoom }; } saveVState(); }
   clearTimeout(zoomT); zoomT = setTimeout(() => { if (ptMenu) renderPtMenu(); if (isLine(scoreEl)) drawLineSoon(scoreEl); else if (pdfDoc) drawPdfPages(++renderToken); }, 350);
 }
@@ -332,7 +333,7 @@ function wakeZoom() { const z = $('#zoomPill'); z.classList.remove('idle'); clea
 const wakeOnTouch = (fn: any) => (e: UiEvent) => { if (mode !== 'practice' && !(e.type === 'pointerdown' && e.pointerType === 'touch')) fn(); };
 ['pointerdown', 'touchstart'].forEach(ev => { main.addEventListener(ev, wakeOnTouch(() => { if (!textEdit()) wakeZoom(); }), { passive: true }); $('#zoomPill').addEventListener(ev, wakeZoom, { passive: true }); });
 $('#zoomPill').addEventListener('click', wakeZoom); $('#zoomPill').classList.add('idle');
-$('#zoomLbl').onclick = () => { if (isLyrics()) return; setZoom(1); if (isLine(scoreEl)) lineReset(main); else if (rowOf(scoreEl) === 'pages') setRowAnchor(main, null); else if (isPages() && !isRow(scoreEl)) alignFit(scoreEl, main, viewFit(piece.score).l); };
+$('#zoomLbl').onclick = () => { if (isLyrics()) return; setZoom(1); standReset(main); if (isPages() && !isRow(scoreEl)) alignFit(scoreEl, main, viewFit(piece.score).l); };
 // The second pane (score beside the lyrics) zooms on its own: pinch, ctrl+wheel or its own − % + control.
 let compZoom = 1, compZoomT: number | undefined;
 const compPages = () => !compMain.hidden && compEl.classList.contains('pages');
@@ -343,10 +344,11 @@ function setCompZoom(z: number, fx?: number | null | undefined, fy?: number | nu
   const mx = fx != null ? fx - mr.left : mr.width / 2, my = fy != null ? fy - mr.top : l ? lineY(l) * l.ch : mr.height * 0.3;
   const cx = compMain.scrollLeft + mx - px, cy = compMain.scrollTop + my - py, r = z / compZoom;
   const size = () => { compZoom = z; compEl.style.setProperty('--zoom', compZoom); };
-  if (isRow(compEl)) { const shown = fy == null && (!rowTall(compMain) || rowStaff(compMain) != null); keepRowSpot(compMain, size, mr.left + mx, mr.top + my); flipLook(compMain); rowZoomed(compMain, shown); }
+  if (isRow(compEl)) { const shown = fy == null && (!rowTall(compMain) || rowStaff(compMain) != null); keepRowSpot(compMain, size, mr.left + mx, mr.top + my); flipLook(compMain); rowZoomed(compMain, shown); standHome(compMain); }
+  else if (isFree(compMain)) { keepRowSpot(compMain, size, mr.left + mx, mr.top + my); standHome(compMain); }
   else { size(); compMain.scrollLeft = cx * r - mx + px; compMain.scrollTop = cy * r - my + py; noteLine(compMain); }
-  compUserScroll = Date.now(); dropView(compMain); regrip.add(compMain); zoomedByHand(compMain); updateCompZoomLbl(); wakeCompZoom();
-  if (piece) { if (isLine(compEl)) (piece.vstate ||= {}).compLine = { z: compZoom, at: lineIn(compMain)?.y }; else if (isRow(compEl)) { const v = piece.vstate ||= {}, k = rowZoomKey(rowOf(compEl)); v[k] = { ...v[k], z: compZoom }; } else piece.compZoom = compZoom; savePiece(); }
+  compUserScroll = Date.now(); dropView(compMain); regrip.add(compMain); handStarts(compMain, true); zoomedByHand(compMain); updateCompZoomLbl(); wakeCompZoom();
+  if (piece) { if (isLine(compEl)) { const v = piece.vstate ||= {}; v.compLine = { ...v.compLine, z: compZoom }; } else if (isRow(compEl)) { const v = piece.vstate ||= {}, k = rowZoomKey(rowOf(compEl)); v[k] = { ...v[k], z: compZoom }; } else piece.compZoom = compZoom; savePiece(); }
   clearTimeout(compZoomT); compZoomT = setTimeout(() => { if (isLine(compEl)) drawLineSoon(compEl); else if (compPdf) drawCompPdf(++compToken); }, 350);
 }
 function updateCompZoomLbl() {
@@ -359,7 +361,7 @@ function wakeCompZoom() { const z = $('#compZoomPill'); if (!z) return; updateCo
 $('#compZoomPill').addEventListener('click', wakeCompZoom); $('#compZoomPill').classList.add('idle');
 $('#cZoomIn').onclick = () => setCompZoom(compZoom * 1.25);
 $('#cZoomOut').onclick = () => setCompZoom(compZoom / 1.25);
-$('#cZoomLbl').onclick = () => { setCompZoom(1); if (isLine(compEl)) lineReset(compMain); else if (rowOf(compEl) === 'pages') setRowAnchor(compMain, null); else if (compPages() && !isRow(compEl)) alignFit(compEl, compMain, fitOf(piece.alt!.score).l); };
+$('#cZoomLbl').onclick = () => { setCompZoom(1); standReset(compMain); if (compPages() && !isRow(compEl)) alignFit(compEl, compMain, fitOf(piece.alt!.score).l); };
 compMain.addEventListener('wheel', (e: UiEvent) => {
   if (!e.ctrlKey || !piece?.alt?.score) return;
   e.preventDefault(); const f = Math.exp(-e.deltaY * 0.01);
@@ -374,15 +376,16 @@ scoreWrapEl.addEventListener('touchstart', (e: UiEvent) => {
   if (e.touches.length !== 2 || !piece?.score) return;
   const t0 = e.touches[0].target, comp = !compMain.hidden && compMain.contains(t0 instanceof Element ? t0 : (t0 as HTMLElement).parentElement);
   const pages = comp ? compPages() : !isLyrics();
-  pinch = { d: dist(e.touches[0], e.touches[1]), comp, pages, z: pages ? (comp ? compZoom : zoom) : lyricRem };
+  pinch = { d: dist(e.touches[0], e.touches[1]), x: (e.touches[0].clientX + e.touches[1].clientX) / 2, y: (e.touches[0].clientY + e.touches[1].clientY) / 2, comp, pages, z: pages ? (comp ? compZoom : zoom) : lyricRem };
 }, { passive: true });
 scoreWrapEl.addEventListener('touchmove', (e: UiEvent) => {
   if (!pinch || e.touches.length !== 2) return;
   e.preventDefault();
   const [a, b] = e.touches, f = dist(a, b) / pinch.d, fx = (a.clientX + b.clientX) / 2, fy = (a.clientY + b.clientY) / 2;
+  if (pinch.pages) { moveAlong(pinch.comp ? compMain : main, fx - pinch.x, fy - pinch.y); pinch.x = fx; pinch.y = fy; }
   if (!pinch.pages) setLyricRem(pinch.z * f); else if (pinch.comp) setCompZoom(pinch.z * f, fx, fy); else setZoom(pinch.z * f, fx, fy);
 }, { passive: false });
-scoreWrapEl.addEventListener('touchend', (e: UiEvent) => { if (pinch && e.touches.length < 2) { pinch = null; pinchEnd = Date.now(); } });
+scoreWrapEl.addEventListener('touchend', (e: UiEvent) => { if (pinch && e.touches.length < 2) { if (pinch.pages) pinchDone(pinch.comp ? compMain : main); pinch = null; pinchEnd = Date.now(); } });
 scoreWrapEl.addEventListener('touchcancel', () => { pinch = null; });
 main.addEventListener('wheel', (e: UiEvent) => {
   if (!e.ctrlKey || !piece?.score) return;
@@ -412,8 +415,8 @@ scoreWrapEl.addEventListener('pointermove', (e: UiEvent) => {
 ['pointerup', 'pointercancel'].forEach(ev => scoreWrapEl.addEventListener(ev, (e: UiEvent) => { ptrs.delete(e.pointerId); if (ptrs.size < 2 && ppinch) { ppinch = null; pinchEnd = Date.now(); } }));
 applySize();
 let resizeT: number | undefined, lastW = 0; window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => {
-  if (piece && vsOrient && orient() !== vsOrient) { clearTimeout(vsT); restoreVState(); } if (pdfDoc) drawPdfPages(++renderToken); if (compPdf) drawCompPdf(++compToken); }, 400); });
-['touchmove', 'wheel', 'handmove'].forEach(ev => compMain.addEventListener(ev, () => { compUserScroll = Date.now(); dropView(compMain); regrip.add(compMain); if (rowOf(compEl) === 'pages') zoomedByHand(compMain); }, { passive: true }));
+  if (piece && vsOrient && orient() !== vsOrient) { clearTimeout(vsT); restoreVState(); standAgain(compMain); } if (pdfDoc) drawPdfPages(++renderToken); if (compPdf) drawCompPdf(++compToken); }, 400); });
+['touchmove', 'wheel', 'handmove'].forEach(ev => compMain.addEventListener(ev, () => { compUserScroll = Date.now(); dropView(compMain); regrip.add(compMain); handStarts(compMain); zoomedByHand(compMain); }, { passive: true }));
 document.addEventListener('keydown', e => {
   if (!piece || !$('#sheet').hidden || /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName) || (e.target as HTMLElement).isContentEditable) return;
   if (viewOn()) {   // also what page-turner pedals send

@@ -167,7 +167,7 @@ function renderMargins() {
     const ft = paneFit(scoreEl, sc);
     keepPageSpot(box, scoreEl, () => cut = applyCut(scoreEl, sc, cutMode()));
     if (cut && isRow(scoreEl)) keepRowSpot(box, () => sizeRow(scoreEl));
-    fit = applyFit(scoreEl, box, ft.f, ft.l, comp ? compZoom : zoom);
+    const s = isFree(box) && !isRow(scoreEl) && scoreEl.style.getPropertyValue('--fit') !== String(ft.f) ? rowSpot(box) : null; fit = applyFit(scoreEl, box, ft.f, ft.l, comp ? compZoom : zoom); if (fit && s) { const x = box.scrollLeft; putRowSpot(box, s); box.scrollLeft = x; }
     if (cut || fit) { if (comp) { if (compPdf) drawCompPdf(++compToken); } else if (pdfDoc) drawPdfPages(++renderToken); }
   }
   if (mode !== 'crop') return;

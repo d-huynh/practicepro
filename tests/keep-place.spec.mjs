@@ -14,29 +14,32 @@ async function open(page, more = {}) {
 // Pages wide enough that the page scrolls past 900 px down, on a phone too.
 const big = page => page.viewportSize().width > 700 ? 2 : 3.5;
 const edit = page => page.locator('#editBtn').click();
+// The view is counted from the corner of the first page: practice has room around the pages, Edit hasn't.
+const onPage = (box, y, x) => `${box}.scrollTop += clipOf(rootOf(${box}).querySelector('.page')).getBoundingClientRect().top - ${box}.getBoundingClientRect().top + ${y}${x == null ? '' : `, ${box}.scrollLeft += clipOf(rootOf(${box}).querySelector('.page')).getBoundingClientRect().left - ${box}.getBoundingClientRect().left + ${x}`}`;
+const spot = box => `(m => (lineIn(${box}) ? [${box}.scrollLeft, ${box}.scrollTop] : (r => [m.left - r.left, m.top - r.top])(clipOf(rootOf(${box}).querySelector('.page')).getBoundingClientRect())).map(Math.round))(${box}.getBoundingClientRect())`;
 // Scrolled some time ago (no longer held by the hand), then Edit at once: later, practice goes back to the music by itself.
-const scrollEdit = (page, code, box = 'main') => inApp(page, `(${code}, ${box === 'main' ? 'lastUserScroll' : 'compUserScroll'} = 0, (a => ($('#editBtn').click(), a))([${box}.scrollLeft, ${box}.scrollTop].map(Math.round)))`);
-const at = (page, box = 'main') => inApp(page, `[${box}.scrollLeft, ${box}.scrollTop].map(Math.round)`);
+const scrollEdit = (page, code, box = 'main') => inApp(page, `(${code}, ${box === 'main' ? 'lastUserScroll' : 'compUserScroll'} = 0, (a => ($('#editBtn').click(), a))(${spot(box)}))`);
+const at = (page, box = 'main') => inApp(page, spot(box));
 // Longer than following waits before it moves the page (letFollow, the redraw after a change of size).
 const still = async (page, was, box) => { for (let i = 0; i < 4; i++) { await page.waitForTimeout(200); const now = await at(page, box); expect(Math.abs(now[0] - was[0])).toBeLessThan(3); expect(Math.abs(now[1] - was[1])).toBeLessThan(3); } };
 const tab = page => inApp(page, `mode === 'crop' ? 'crop' : activeTab()`);
 
 test('the pages stay where they are between practice and Edit, with their zoom', async ({ page }) => {
-  await open(page); const a = await scrollEdit(page, `setZoom(${big(page)}), main.scrollTop = 500, main.scrollLeft = 120`);
+  await open(page); const a = await scrollEdit(page, `setZoom(${big(page)}), ${onPage('main', 500, 120)}`);
   expect(a).toEqual([120, 500]); await still(page, a);
-  await inApp(page, `(main.scrollTop = 900, main.scrollLeft = 60, 0)`); const b = await at(page);
+  await inApp(page, `(${onPage('main', 900, 60)}, 0)`); const b = await at(page);
   await edit(page); await still(page, b); expect(await inApp(page, 'zoom')).toBe(big(page));
   // Going somewhere still brings the place into view, also at the same time as before.
   await inApp(page, `(seekTo(5), highlight(true), 0)`); await expect.poll(async () => (await at(page))[1]).toBeLessThan(800);
 });
 
 test('the PDF beside the text stays where it is', async ({ page }) => {
-  await open(page, { split: true }); const a = await scrollEdit(page, `setCompZoom(2), compMain.scrollTop = 500`, 'compMain');
+  await open(page, { split: true }); const a = await scrollEdit(page, `setCompZoom(2), ${onPage('compMain', 500)}`, 'compMain');
   expect(a[1]).toBe(500); await still(page, a, 'compMain'); await edit(page); await still(page, a, 'compMain');
 });
 
 test('playing after the switch follows again', async ({ page }) => {
-  await open(page); await scrollEdit(page, `setZoom(${big(page)}), main.scrollTop = 900`);
+  await open(page); await scrollEdit(page, `setZoom(${big(page)}), ${onPage('main', 900)}`);
   await edit(page); await still(page, [(await at(page))[0], 900]);
   await inApp(page, `(audio.play(), 0)`); await expect.poll(async () => (await at(page))[1]).toBeLessThan(800);
 });

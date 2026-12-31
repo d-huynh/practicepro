@@ -6,10 +6,14 @@ The newest changes are on top.
 
 **Changed**
 
+- The score keeps the place you give it. Move your staff to the height you like, and the next systems come to the same height. This now works in every PDF display, upright and sideways, in full screen, and also with **Center each point**. The percent button in the zoom control puts everything back.
+- You can move a page that is smaller than the screen, for example to get the notes out from under the buttons in full screen. It stays there for the next pages. With **One page at a time**, drag up or down with one finger, or in any direction with two. Full screen remembers a place of its own.
+- The list of sections, and the section buttons in full screen, no longer cover the score. The page uses the room beside or above them.
 - When you come back to the app while the music plays, from another app, another tab or the lock screen, the score and the lyrics are already at the right place. Before, they first showed where you had left them and then scrolled or faded to the music.
 
 **Fixed**
 
+- **Center each point** now really puts the point in the middle. In a zoomed-in score with long phrases it ended up at the left edge.
 - The screen stays on during playback again after you switch to another app and back. Before, the phone could lock in the middle of a song.
 - The section buttons now know the estimated start of sections without a recorded time. They sit in the right place above the position bar, light up in time, and play from there when you tap them.
 - For editors: on iPhone, iPad and in Safari, typing or pasting over the whole text no longer loses the first letter or the pasted words. **Enter** in front of a **|** keeps the **|** on the line above, as in other browsers.

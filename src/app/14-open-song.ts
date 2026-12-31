@@ -59,7 +59,7 @@ async function openPiece(id: string) {
   await ensureClock();
   applyVideoMode();
   updateLoopBtn(); updateTimes(); highlight(true);
-  main.scrollTop = 0; main.scrollLeft = 0;
+  main.scrollTop = 0; main.scrollLeft = 0; toTop(main); standHome(main); standHome(compMain);
   restoreVState();
   // Score and lyrics both there: let the singer choose the layout the first time (or use their saved choice).
   if (piece.alt?.score && !piece.layoutChosen) { const d = ls.get('layoutDefault'); if (d) applyLayout(d); else layoutSheet(); }
@@ -76,7 +76,7 @@ async function applyLayout(k: string) {
   piece.split = k === 'row' || k === 'col'; piece.noViews = false; piece.layoutChosen = true;
   if (piece.split) ls.set('splitDir', k);
   savePiece(); applySplitDir();
-  await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); main.scrollTop = 0; letFollow(); tick(); highlight(true);
+  await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); toTop(main); letFollow(); tick(); highlight(true);
 }
 function layoutSheet() { showSheet(tx('How do you want to see it?'), UI.Layout); }
 // Zoom and scroll position of the score, remembered per song, separately for portrait and landscape.
@@ -89,9 +89,9 @@ function saveVState() {
   if (!piece || !isPages() || vsRestoring || main.hidden) return;
   const key = vsKey(); clearTimeout(vsT); vsT = setTimeout(() => {
     if (!piece || !isPages() || vsRestoring || vsKey() !== key || rowKind(piece.score) !== rowOf(scoreEl)) return;
-    const sw = main.scrollWidth, sh = main.scrollHeight;
+    const sw = main.scrollWidth, sh = main.scrollHeight, m = main.getBoundingClientRect(), s = lineIn(main) ? null : rowSpot(main, m.left, m.top);
     piece.vstate = piece.vstate || {};
-    piece.vstate[key] = { z: zoom, x: sw ? main.scrollLeft / sw : 0, y: sh ? main.scrollTop / sh : 0, ...(lineIn(main) ? { at: lineIn(main)!.y } : rowOf(scoreEl) === 'pages' ? { at: piece.vstate[key]?.at ?? null, ax: piece.vstate[key]?.ax ?? null } : {}) };
+    piece.vstate[key] = { ...piece.vstate[key], z: zoom, x: sw ? main.scrollLeft / sw : 0, y: sh ? main.scrollTop / sh : 0, ...(s && { s: [+s.pg.dataset.p!, s.fx, s.fy] }) };   // s: the page and the spot of it at the corner of the view, whatever room is around it
     savePiece();
   }, 500);
 }
@@ -106,8 +106,13 @@ function restoreVState() {
     // Continuous view follows to the system being sung; up and down it has a place of its own (sizeLine).
     if (!lineOn(piece?.score) || ls.get('follow') === 'off') main.scrollLeft = v.x * main.scrollWidth;
     if (!lineOn(piece?.score)) {
-      main.scrollTop = v.y * main.scrollHeight; lastUserScroll = Date.now();
-      const pg = !('at' in v) && rowTall(main) && rowSpot(main)?.pg; if (pg) showRowPage(main, pg);   // saved before there was room above the pages
+      const on = v.s && scoreEl.querySelector(`.page[data-p="${v.s[0]}"]`) as HTMLElement | null, room = isFree(main) ? main.clientHeight * 0.9 : 0; lastUserScroll = Date.now();
+      if (on) putRowSpot(main, { pg: on, fx: v.s[1], fy: v.s[2], x: 0, y: 0 });
+      else {   // saved before 2026-12-31, or before there was room above the pages
+        main.scrollTop = rowKind(piece.score) || !room ? v.y * main.scrollHeight : v.y * (main.scrollHeight - 2 * room + 6 + innerHeight * 0.4) + room - 6;
+        const pg = !('at' in v) && rowTall(main) && rowSpot(main)?.pg; if (pg) showRowPage(main, pg);
+      }
+      standHome(main);
     }
     setTimeout(() => { vsRestoring = false; }, 300);
   }));
@@ -477,7 +482,7 @@ function clearSys() { sysAt = null; sysBar?.remove(); viewScrolled = 0; }
 function viewSystem(dir: number) {
   const P = sysPane();
   const rows = P ? sysRows(P) : [];
-  if (!rows.length) { const box = P?.box || main; if (rowIn(box)) { flipPage(box, dir); return; } if (box === main) lastUserScroll = Date.now(); glide(box, box.scrollTop + dir * box.clientHeight * 0.8, box.scrollLeft); return; }
+  if (!rows.length) { const box = P?.box || main; if (rowIn(box)) { flipPage(box, dir); return; } if (box === main) lastUserScroll = Date.now(); glide(box, pageStopTop(box, box.scrollTop + dir * box.clientHeight * 0.8), box.scrollLeft); return; }
   const br = P!.box.getBoundingClientRect(), yOf = (r: any) => { const q = r.pg.getBoundingClientRect(); return q.top + r.top * q.height - br.top; };
   // Where we are: the system reached last, else the one with the marker, else (after scrolling by hand) the one at the top.
   let k = -1;
@@ -505,7 +510,7 @@ function viewSystem(dir: number) {
   const q = r.pg.getBoundingClientRect();
   if (line) { line.on = line.strips.find(s => s.pg === r.pg) || null; glide(P!.box, P!.box.scrollTop, lineX(line, line.on!)); }
   else if (row) { const to = followSpot(P!.box, r.pg, true, [r.l + 0.02, (r.top + r.bot) / 2], restOf(P!.box), null, null); aimAt(P!.box, r.pg); glide(P!.box, to.top, to.left); }
-  else glide(P!.box, P!.box.scrollTop + yOf(r) - Math.min(40, br.height * 0.08), P!.box.scrollWidth > P!.box.clientWidth + 4 ? Math.max(0, P!.box.scrollLeft + q.left + r.l * q.width - br.left - 6) : 0);
+  else glide(P!.box, P!.box.scrollTop + yOf(r) - Math.min(40, br.height * 0.08), slimPage(P!.box) ? homeLeft(P!.box, clipOf(r.pg)) : P!.box.scrollWidth > P!.box.clientWidth + 4 ? Math.max(0, P!.box.scrollLeft + q.left + r.l * q.width - br.left - 6) : 0);
   sysAt = { pg: r.pg, top: r.top, key: posKey() }; viewScrolled = 0;
 }
 $('#vPrev').onclick = () => viewStep(-1);

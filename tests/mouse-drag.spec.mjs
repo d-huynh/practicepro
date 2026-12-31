@@ -24,7 +24,7 @@ test('a mouse drag moves the pages both ways and is no tap; a click still is', {
   const b = await at(page); expect(Math.abs(b[0] - a[0] - 60)).toBeLessThan(3); expect(Math.abs(b[1] - a[1] - 80)).toBeLessThan(3);
   await page.waitForTimeout(100); expect(await inApp(page, 'nowMs()')).toBe(t); expect(await inApp(page, 'fingers')).toBe(0);
   // Only a little shaking: a click, which goes to the point.
-  await inApp(page, `(setZoom(1), main.scrollTop = 0, main.scrollLeft = 0, 0)`);
+  await inApp(page, `(setZoom(1), toTop(main), main.scrollLeft = 0, 0)`);
   const g = await page.locator('#score .page').first().boundingBox();
   await page.mouse.move(g.x + g.width * 0.5, g.y + g.height * 0.3); await page.mouse.down(); await page.mouse.move(g.x + g.width * 0.5 + 2, g.y + g.height * 0.3 + 1); await page.mouse.up();
   await expect.poll(() => inApp(page, 'curIdx')).toBeGreaterThan(0);
@@ -47,7 +47,7 @@ test('in Edit a drag moves the page, but a point is still moved and a text box s
   let a = await at(page); await drag(page, '#scoreMain', -50, -50); await page.mouse.up();
   let b = await at(page); expect(Math.abs(b[0] - a[0] - 50)).toBeLessThan(3); expect(Math.abs(b[1] - a[1] - 50)).toBeLessThan(3);
   expect(await inApp(page, 'points().length')).toBe(3);   // no point added
-  await inApp(page, `(setZoom(1), main.scrollTop = 0, main.scrollLeft = 0, 0)`); a = await at(page);
+  await inApp(page, `(setZoom(1), toTop(main), main.scrollLeft = 0, 0)`); a = await at(page);
   const n = await page.locator('#score .pnum').first().boundingBox();
   await page.mouse.move(n.x + n.width / 2, n.y + n.height / 2); await page.mouse.down(); await page.mouse.move(n.x + 60, n.y + 40, { steps: 4 }); await page.mouse.up();
   expect(await inApp(page, 'points()[0].pt[0]')).not.toBe(0.3); expect(await at(page)).toEqual(a);

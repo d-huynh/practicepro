@@ -212,32 +212,37 @@ function followSpot(box: HTMLElement, el: HTMLElement, horiz: boolean, pt: numbe
     const yM = (yT + yB) / 2, sys = rowSys(box, el, pt);
     const all = wholeScore(el), aT = all.top + dy - mr.top, aB = all.bottom + dy - mr.top;
     if (sys && rowTall(box)) top = rest.top + r.top + sys.foot * r.height - mr.top - rowGoalY(box, el, sys);   // pages side by side: the singer's staff at its height
+    else if (rowIn(box) && isFree(box) && fitsY(box, clipOf(el))) top = homeTop(box, clipOf(el));   // a page smaller than the view: its place
     else if (aB - aT <= box.clientHeight) {   // all of the score fits: nothing to scroll up or down for (Dan 2026-12-24)
-      if (aT < -1 || aB > box.clientHeight + 1) top = rest.top + aT - Math.min(6, (box.clientHeight - aB + aT) / 2);
+      const span = systemSpan(box, el, pt), shown = isFree(box) && (span ? r.top + span[0] * r.height - mr.top >= -1 && r.top + span[1] * r.height - mr.top <= box.clientHeight + 1 : yT >= 0 && yB <= box.clientHeight) && Math.min(aB, box.clientHeight) - Math.max(aT, 0) > (aB - aT) / 2;   // moved by hand, but what is sung shows
+      if (!shown && (aT < -1 || aB > box.clientHeight + 1)) top = rest.top + aT - Math.min(6, (box.clientHeight - aB + aT) / 2);
     } else {
       // The whole system in view when it fits; otherwise the singer's part with as much of the rest as fits (Dan 2026-12-24).
       const H = box.clientHeight, span = systemSpan(box, el, pt), sT = span ? r.top + span[0] * r.height - mr.top : yT, sB = span ? r.top + span[1] * r.height - mr.top : yB;
       const pad = sB - sT <= H ? Math.min(8, (H - sB + sT) / 2) : 8, seen = Math.min(sB, H) - Math.max(sT, 0);
       const fine = !span ? yT >= mr.height * 0.12 && yB <= mr.height * 0.82 : sB - sT <= H ? sT >= -1 && sB <= H + 1 : yT >= 0 && yB <= H && seen >= H * 0.9;
-      if (fm !== 'needed' || !fine) {
-        let at = yM - H * (fm === 'center' ? 0.5 : liking(box));   // how far the view moves
+      const turns = rowOf(rootOf(box)) === 'page' && (r.right <= mr.left + 2 || r.left >= mr.right - 2);   // another page: it comes with its music in place
+      if (fm !== 'needed' || !fine || turns) {
+        const chosen = standAt(box); let at = yM - H * (chosen ?? (fm === 'center' ? 0.5 : 0.3));   // how far the view moves; the singer's own height comes first
         if (span) { const a = sT - pad, b = sB - H + pad; at = Math.max(Math.min(a, b), Math.min(at, Math.max(a, b))); }
         top = rest.top + at;
-        if (stop || rowTall(box)) { const pTop = rest.top + cr.top - mr.top, pBot = rest.top + cr.bottom - mr.top; top = Math.max(Math.min(top, pBot - mr.height + 6), pTop - 6); }
+        if (chosen == null && (stop || rowTall(box))) { const pTop = rest.top + cr.top - mr.top, pBot = rest.top + cr.bottom - mr.top; top = Math.max(Math.min(top, pBot - mr.height + 6), pTop - 6); }
       }
     }
     const by = sys ? rowGoalX(box, sys, r.left - mr.left, r.width, { left: cr.left - mr.left, right: cr.right - mr.left }) : null, row = by != null ? rest.left + by : rowGoal(box, el, rest.left, dx);
     if (row != null) left = row;
+    else if (slimPage(box)) left = homeLeft(box, clipOf(el));
     else if (box.scrollWidth > box.clientWidth + 4) {
       const x = r.left + pt[0] * r.width - mr.left;
       // Music reads left to right: keep some room ahead of the point.
       // The phrase runs from the point to endX (next point on this system, or the end of the system).
       const ex = endX == null ? null : Math.min(r.left + endX * r.width, cr.right) - mr.left, pad = mr.width * 0.06;
       if (fm !== 'needed' || x < mr.width * 0.12 || x > mr.width * 0.8 || (ex != null && ex > mr.width - pad / 2 && ex - x < mr.width - 2 * pad)) {
-        left = rest.left + x - mr.width * (fm === 'center' ? 0.5 : 0.3);
+        const px = fm === 'center' ? standOf(box).px : null, edge = standStart(box, 6);
+        left = rest.left + x - mr.width * (px ?? (fm === 'center' ? 0.5 : 0.3));
         // Show the rest of the phrase when it fits, but never push the point itself out of view.
-        if (ex != null) left = Math.min(Math.max(left, rest.left + ex - mr.width + pad), rest.left + x - pad);
-        if (stop) { const pL = rest.left + cr.left - mr.left, pR = rest.left + cr.right - mr.left; left = Math.max(Math.min(left, pR - mr.width + 6), pL - 6); }
+        if (ex != null && fm !== 'center') left = Math.min(Math.max(left, rest.left + ex - mr.width + pad), rest.left + x - pad);
+        if (stop) { const pL = rest.left + cr.left - mr.left, pR = rest.left + cr.right - mr.left; left = Math.max(Math.min(left, pR - mr.width + 6), pL); if (left < pL + 1 && x - r.left < mr.width - edge - pad + (pL - rest.left)) left = pL - edge; }
         left = rowClamp(box, el, left);
       }
     }
@@ -253,10 +258,9 @@ function systemSpan(box: HTMLElement, el: HTMLElement, pt: number[]) {
   const lean = lyRise(sy.staves[0], pt[0]), a = sysTop(sy) + lean, b = Math.max(sysBot(sy), ...(sy.ly || []).map((l: any) => l.y + l.h)) + lean;
   return pt[1] > a - 0.03 && pt[1] < b + 0.03 ? [a, b] : null;
 }
-// Where singers stop zooming (and moving the page after it) is where they like their part: its height in the view (0 = top)
-// is kept for the next systems, as far as the system allows (Dan 2026-12-24). Per view, until another song opens.
-const liked = new Map<HTMLElement, { id: string; at: number }>(), likeT = new Map<HTMLElement, number>();
-const liking = (box: HTMLElement) => { const l = liked.get(box); return l && l.id === piece?.id ? l.at : 0.3; };
+// Where singers stop zooming or moving the page is where they like their part: that place is kept for the next systems, as far as
+// the system allows (Dan 2026-12-24 and 31): 25f-place.ts.
+const likeT = new Map<HTMLElement, number>();
 function zoomedByHand(box: HTMLElement) {
   const y = box.scrollTop, x = box.scrollLeft; clearTimeout(likeT.get(box));
   likeT.set(box, window.setTimeout(() => box.scrollTop === y && box.scrollLeft === x || rests.has(box) ? noteLiking(box) : zoomedByHand(box), 700));   // still rolling after a swipe: once it stops
@@ -265,12 +269,7 @@ function noteLiking(box: HTMLElement, done = false) {
   clearTimeout(likeT.get(box)); likeT.delete(box);
   if (!piece || mode !== 'practice') return;
   const inMain = box === main; if (!done && Date.now() - (inMain ? lastUserScroll : compUserScroll) < 600) return zoomedByHand(box);   // still moving
-  if (rowOf(rootOf(box)) === 'pages') return noteRow(box);
-  const c = spotNow(box), sc = inMain ? piece.score : piece.alt?.score;
-  const pg = c?.pt && isSheet(sc) && pageAt(inMain ? scoreEl : compEl, c.page, c.pt); if (!pg) return;
-  const band = curStaff({ t: 0, ...c! }, sc), lean = band ? lyRise(band as any, c.pt![0]) : 0, b = pg.getBoundingClientRect(), y = band ? (band.top + band.bottom) / 2 + lean : c.pt![1];
-  const at = (b.top + y * b.height - box.getBoundingClientRect().top) / box.clientHeight;
-  if (at > 0.05 && at < 0.95) liked.set(box, { id: piece.id, at });
+  noteHand(box);
 }
 // From the top of the first page to the bottom of the last one, inside their margins. In a row: of this page.
 function wholeScore(el: HTMLElement) {
@@ -424,7 +423,7 @@ function scrollAhead(t: number, land = false) {
 }
 function aheadIn(box: HTMLElement, root: any, a: any, sc: Score | null | undefined, cur: number, oth: number, t: number, dt: number, along: any, drift: any) {
   const i = oth >= 0 ? oth : cur, c = a[i], v = rests.get(box);
-  if (!c?.pt || box.scrollWidth <= box.clientWidth + 4) return;
+  if (!c?.pt || box.scrollWidth <= box.clientWidth + 4 || slimPage(box)) return;
   const pg = pageAt(root, c.page, c.pt); if (!pg || rowFits(box, pg)) return;
   if (!v || v.anim || v.pk !== spotKey(c.page, c.pt)) return;
   if (!ownView(box, v)) return dropView(box);   // scrolled by hand: it stays there until the next point
@@ -476,5 +475,5 @@ function backInView() {
     for (const box of [main, compMain]) { clearTimeout(nearT.get(box)); nearT.delete(box); drawNearSoon(box, 0); }
   });
 }
-['touchmove', 'wheel', 'handmove'].forEach(ev => main.addEventListener(ev, () => { lastUserScroll = Date.now(); dropView(main); regrip.add(main); if (rowOf(scoreEl) === 'pages') zoomedByHand(main); }, { passive: true }));
+['touchmove', 'wheel', 'handmove'].forEach(ev => main.addEventListener(ev, () => { lastUserScroll = Date.now(); dropView(main); regrip.add(main); handStarts(main); zoomedByHand(main); }, { passive: true }));
 

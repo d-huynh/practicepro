@@ -11,10 +11,11 @@ const learnCtls = () => $('#pieceView').classList.contains('ctls');
 const learnBox = () => [$('#pieceView > header.bar'), $('#dock')] as HTMLElement[];
 function setLearn(on: boolean) {
   if (on === learnOn || (on && (mode !== 'practice' || !piece?.score || videoOnly()))) return;
+  for (const box of [main, compMain]) if (likeT.has(box)) noteLiking(box, true);   // just moved: that was still the other screen
   learnOn = on; applyFullClass('learn', on);
   if (on) navPush('learn'); else dropLearnEntry();
   $('#learnBar').hidden = !on; placeLearn(); showLearnCtls(false);   // starts with only the music and the buttons on it
-  navSoon(); syncLearn();
+  navSoon(); syncLearn(); requestAnimationFrame(() => { for (const box of [main, compMain]) if (box.clientHeight) standAgain(box); });
 }
 // Back leaves full screen first. Left in another way, its entry goes too (at once, or when a sheet above it has closed).
 function dropLearnEntry() { if (!learnOn && piece && !histSkip && history.state?.pp === 'learn') navBackTo(navD() - 1); }
@@ -93,3 +94,5 @@ $('#lnPlay').onclick = togglePlay;
 $('#lnPrev').onclick = () => learnStep(-1); $('#lnNext').onclick = () => learnStep(1);
 for (const b of learnBox()) for (const ev of ['pointerdown', 'pointerup', 'pointermove', 'input', 'change', 'keydown']) b.addEventListener(ev, fadeLearn, { passive: true });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && learnOn && $('#sheet').hidden && !/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName)) setLearn(false); });
+// Full screen: how high the section buttons are while they stand alone at the bottom.
+function tabsRoom() { const pv = $('#pieceView').classList; if (pv.contains('lntabs') && !pv.contains('ctls')) $('#pieceView').style.setProperty('--tabs-h', $('#dock').offsetHeight + 'px'); }

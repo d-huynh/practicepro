@@ -17,7 +17,7 @@ function switchView(noRender?: boolean) {
   savePiece();
   if (noRender) return;
   setMode(mode); updateLoopBtn();
-  (async () => { await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); main.scrollTop = 0; letFollow(); tick(); highlight(true); restoreVState(); navSoon(); })();
+  (async () => { await checkMissing(); await renderScore(); applyVideoMode(); setMode(mode, true); renderTracks(); toTop(main); letFollow(); tick(); highlight(true); restoreVState(); navSoon(); })();
 }
 // The title sheet (verses, follow the music). With full = true it is Display options
 // in the player bar, also for when the header is hidden (phone in landscape): it also has the views and the way out.

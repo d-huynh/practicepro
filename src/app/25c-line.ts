@@ -190,12 +190,14 @@ const lineK = (l: Line) => l.lw * lineZoom(l.box === main ? scoreEl : compEl);  
 const lineEdge = (l: Line) => Math.max(16, l.cw * 0.06);   // what a system keeps from the edges of the view
 const lineFits = (l: Line, s: Strip) => s.w * lineK(l) <= l.cw - 2 * lineEdge(l);
 // How far to scroll sideways for a system: it is in the middle, or starts at the left when it is wider than the view.
-const lineX = (l: Line, s: Strip) => l.px + s.at * lineK(l) - (lineFits(l, s) ? (l.cw - s.w * lineK(l)) / 2 : lineEdge(l));
+const lineX = (l: Line, s: Strip) => l.px + s.at * lineK(l) - (lineFits(l, s) ? (l.cw - s.w * lineK(l)) / 2 + lineLean(l, s.w * lineK(l)) : standStart(l.box, lineEdge(l)));
+// How far from the middle the singer moved a system that fits; it still shows whole.
+const lineLean = (l: Line, w: number) => { const most = Math.max(0, (l.cw - w) / 2); return mode === 'practice' ? Math.max(-most, Math.min(most, (standOf(l.box).ox || 0) * l.cw)) : 0; };
 // Where the staves' line is in the view (0 = top) as long as nobody moved it: the system is in the middle.
 const lineHome = (l: Line) => l.h * lineK(l) <= l.ch ? (l.ch / 2 + (l.up - l.h / 2) * lineK(l)) / l.ch : 0.5;
 const lineY = (l: Line) => (l.py + l.up * lineK(l) - l.box.scrollTop) / l.ch;
 function savedLineY(box: HTMLElement): number | null {
-  const y = (box === main ? piece?.vstate?.[vsKey()] : piece?.vstate?.compLine)?.at; return typeof y === 'number' && y > 0.05 && y < 1 ? y : null;
+  const y = standOf(box, 'line-').at; return typeof y === 'number' && y > 0.05 && y < 1 ? y : null;
 }
 // Puts the view back to its place, after its size, the voice or the saved place changed.
 function placeLine(l: Line) {
@@ -289,9 +291,12 @@ function arriveView(box: HTMLElement, sc: Score) {
     if (!(l.lw > 0)) return;
     placeLine(l); drawLineSoon(l.box === main ? scoreEl : compEl);
   } else if ('n' in go) {
+    if (go.first && !rowIn(box)) toTop(box);
+    else {
     const pg = box.querySelector<HTMLElement>(`.page[data-p="${go.n}"]`), e = pg?.getBoundingClientRect();
     if (pg && rowIn(box)) showRowPage(box, pg, go.first ? 0 : go.y);
-    else if (e) box.scrollTop = go.first ? 0 : box.scrollTop + e.top + go.y * e.height - box.getBoundingClientRect().top - 8;
+    else if (e) box.scrollTop = box.scrollTop + e.top + go.y * e.height - box.getBoundingClientRect().top - 8;
+    }
   } else { box.scrollTop = go.a * box.scrollHeight; box.scrollLeft = go.b! * box.scrollWidth; }
   r.came = placeOf(box);
 }
@@ -299,17 +304,17 @@ function arriveView(box: HTMLElement, sc: Score) {
 /* Following: like pages (25-follow.ts), sideways within a system up to its end */
 // Where the view goes for a point at x (px in the view as it rests); ex: where the phrase ends. a, b: the system's edges, px too.
 function lineSpot(l: Line, el: HTMLElement, x: number, ex: number | null, a: number, b: number) {
-  const w = l.cw, m = lineEdge(l), fm = ls.get('follow'), next = l.on?.pg !== el;
-  if (b - a <= w - 2 * m) return next || fm === 'center' || x < w * 0.02 || x > w * 0.98 ? a - (w - b + a) / 2 : 0;
+  const w = l.cw, m = lineEdge(l), m0 = standStart(l.box, m), fm = ls.get('follow'), next = l.on?.pg !== el;
+  if (b - a <= w - 2 * m) return next || fm === 'center' || x < w * 0.02 || x > w * 0.98 ? a - (w - b + a) / 2 - lineLean(l, b - a) : 0;
   // Wider than the view: like a zoomed-in page (followSpot), from its start to its end, with a little room at both.
-  const pad = w * 0.06, fits = ex != null && ex - x < w - 2 * pad, start = Math.abs(a - m) < 2;
+  const pad = w * 0.06, fits = ex != null && ex - x < w - 2 * pad, start = Math.abs(a - m0) < 2;
   if (!next && fm === 'needed' && !(x < w * 0.12 && !start) && x <= w * 0.8 && !(fits && ex! > w - pad / 2)) return 0;
-  let by = x - w * (fm === 'center' ? 0.5 : 0.3);
+  let by = x - w * (fm === 'center' ? standPoint(l.box) : 0.3);
   if (fm !== 'center') {
-    if (next && x - a < w * 0.75) by = a - m;
+    if (next && x - a < w * 0.75) by = a - m0;
     if (ex != null && (fits || !next)) by = Math.min(Math.max(by, ex - w + pad), x - pad);
   }
-  return Math.max(Math.min(by, b + m - w), a - m);
+  return Math.max(Math.min(by, b + m - w), a - m0);
 }
 // Whether the view fades to its next place. Smart, on to a later system: what counts is how far its start is past the right edge
 // of the view, not how far the view moves. So a system right beside the one that ends scrolls in, also when the view moves by its
