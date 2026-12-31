@@ -135,7 +135,9 @@ scoreEl.addEventListener('contextmenu', (e: UiEvent) => {
   if (!lyricEditable() || rawTa?.isConnected) return;
   const el = (e.target === scoreEl ? caretSpot()?.el as HTMLElement : e.target.closest?.('.sect, .mline')) as HTMLElement | null; if (!el || el.parentNode !== scoreEl || el.classList.contains('virt')) return;
   if (lineKind(edText(el))?.type !== 'label') return;
-  const row = edLines().indexOf(el); if (row < 0) return; e.preventDefault(); sectMenu(row, el, { x: e.clientX, y: e.clientY });
+  const row = edLines().indexOf(el); if (row < 0) return; e.preventDefault();
+  if (e.pointerType === 'touch') getSelection()?.collapseToStart();   // Android selects the word under a long tap first
+  sectMenu(row, el, { x: e.clientX, y: e.clientY });
 });
 
 /* ---------- "+": adds a tag at the caret ---------- */

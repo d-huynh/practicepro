@@ -10,6 +10,7 @@ The newest changes are on top.
 
 **Fixed**
 
+- On phones and tablets, a long tap no longer selects words of the lyrics or the screen, so holding a section button only loops the section. Text you type or edit can still be selected.
 - The screen stays on during playback again after you switch to another app and back. Before, the phone could lock in the middle of a song.
 - The section buttons now know the estimated start of sections without a recorded time. They sit in the right place above the position bar, light up in time, and play from there when you tap them.
 - For editors: on iPhone, iPad and in Safari, typing or pasting over the whole text no longer loses the first letter or the pasted words. **Enter** in front of a **|** keeps the **|** on the line above, as in other browsers.
