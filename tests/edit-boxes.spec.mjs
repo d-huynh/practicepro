@@ -150,7 +150,9 @@ test.describe('verses under each other', () => {
     await open(page); await btn(page, /^Split$/).click();
     let v = await verses(page); const x = v[0].sp[0]; expect(x).toBeCloseTo(.4, 1); expect(v.map(l => l.sp)).toEqual([[x], [x], [x], [x]]); expect((await other(page)).sp).toBeUndefined();
     await expect(page.locator('.lysecname')).toContainText('4 lines');
-    await page.locator('.stctx .btn', { hasText: /^T\+B$/ }).click(); v = await verses(page); expect(v.map(l => l.ps[1])).toEqual(['TB', 'TB', 'TB', 'TB']);
+    // The toolbar is made once more a moment after the split; a tap at that moment would hit the old one.
+    let bar; await expect.poll(async () => { const was = bar; bar = await page.evaluateHandle(() => document.querySelector('.stctx')); return !!was && await page.evaluate(([a, b]) => a === b, [was, bar]); }, { intervals: [500] }).toBe(true);
+    await page.locator('.stctx .btn', { hasText: /^T\+B$/ }).click(); await expect.poll(async () => (await verses(page)).map(l => l.ps[1])).toEqual(['TB', 'TB', 'TB', 'TB']);
     await page.mouse.click(...await spot(page, .25, .39)); await pull(page, '.lysplit', .095); v = await verses(page); expect(v.map(l => l.sp)).toEqual([[.5], [.5], [.5], [.5]]);
     await page.locator('#ptUndoBtn').click(); expect((await verses(page)).map(l => l.sp)).toEqual([[x], [x], [x], [x]]);
     await page.mouse.click(...await spot(page, .25, .39)); await btn(page, 'Remove split').click(); expect((await verses(page)).map(l => l.sp)).toEqual([[], [], [], []]);

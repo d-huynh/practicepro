@@ -2,6 +2,12 @@
 import { test, expect, start, inApp, openSong, openExample, stored, song, EXAMPLE, boxOf } from './helpers.mjs';
 
 const now = page => inApp(page, 'nowMs()');
+// Plays from ms at a quarter of the speed until check passes: GitHub's iPhone machine sometimes draws nothing for 3 seconds, longer
+// than a line of the test is lit at full speed.
+const slowly = async (page, ms, check) => {
+  await inApp(page, `(seekTo(${ms}), audio.playbackRate = 0.25, audio.play(), 0)`); await expect(check).toPass({ timeout: 15000, intervals: [100] });
+  await inApp(page, '(audio.pause(), audio.playbackRate = 1, 0)');
+};
 // One tap on the step button; the next one comes after the jump is done (Safari still gives the old time until then).
 const step = (page, dir) => inApp(page, `new Promise(ok => { const done = () => setTimeout(ok, 50); audio.addEventListener('seeked', done, { once: true }); setTimeout(done, 1000); viewStep(${dir}); })`);
 
@@ -369,7 +375,9 @@ test.describe('preparing a song', () => {
     const tap = async (x, y) => { await page.evaluate(([x, y]) => { const pg = document.querySelector('.page[data-p="0"]'), r = pg.getBoundingClientRect(); pg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + x * r.width, clientY: r.top + y * r.height })); }, [x, y]); await expect.poll(() => inApp(page, 'audio.paused')).toBe(false);
       const t = await now(page); await expect.poll(() => now(page)).toBeGreaterThan(t + 50); await inApp(page, 'audio.pause()'); await expect.poll(() => inApp(page, 'audio.paused')).toBe(true); return t; };   // paused once it runs: Safari's engine on Linux drops a jump it is still making
     const near = (t, want) => { expect(t).toBeGreaterThanOrEqual(want); expect(t).toBeLessThan(want + 1500); };
-    near(await tap(0.6, 0.15), 20000); await lit(1000); near(await tap(0.6, 0.15), 4000);
+    near(await tap(0.6, 0.15), 20000);
+    await inApp(page, `new Promise(r => { audio.addEventListener('seeked', () => r(), { once: true }); seekTo(1000); })`);   // there before the next jump
+    near(await tap(0.6, 0.15), 4000);
     // Following the bars: the view goes to the bar, not to the point at the start of the system.
     await inApp(page, `(ls.set('barLit', false), ls.set('barScroll', true), setZoom(3), 0)`);
     const at = x => inApp(page, `(() => { const m = main.getBoundingClientRect(), g = scoreEl.querySelector('.page').getBoundingClientRect(); return (g.left + ${x} * g.width - m.left) / main.clientWidth; })()`);
@@ -401,7 +409,7 @@ test.describe('preparing a song', () => {
       expect(await lit(3000)).toEqual(on(0));
     }
     // While it plays, without a jump.
-    await lit(15000); await inApp(page, '(audio.play(), 0)'); await expect.poll(tops).toEqual(on(2)); await inApp(page, 'audio.pause()');
+    await slowly(page, 15900, async () => expect(await tops()).toEqual(on(2)));
     // Beside the text.
     await setUp(true); await inApp(page, `ls.set('barLit', true)`);
     expect(await lit(9000)).toEqual(on(1)); expect(await lit(17000)).toEqual(on(2));
@@ -437,7 +445,7 @@ test.describe('preparing a song', () => {
       await inApp(page, `(ls.set('barLit', true), refollow(nowMs()))`);
       for (const [ms, words] of [[1000, 'one'], [3000, 'two'], [7500, 'two'], [8800, 'three'], [10800, 'six'], [12900, 'seven'], [3000, 'two']]) expect(await lit(ms)).toContain(words);
       // While it plays; nothing is stored.
-      await lit(9500); await inApp(page, '(audio.play(), 0)'); const seen = []; await expect.poll(async () => { seen.push(await now(), await inApp(page, '[Math.round(nowMs()), audio.paused].join()')); return seen.join(' '); }, { intervals: [100] }).toContain('six'); await inApp(page, 'audio.pause()');
+      await slowly(page, 9900, async () => expect(await now()).toContain('six'));
       expect(await inApp(page, 'JSON.stringify([piece.anchors, piece.alt.anchors])')).toBe(saved);
       // A line that has a time of its own later on limits the ones above it.
       const t = await inApp(page, `lineEstimates(barsPlayed(), [{ t: 0, line: 0, ch: 0 }, { t: 9000, line: 4, ch: 0 }], altModel() || model, viewsOf(piece).lv, viewsOf(piece).sv, verses()).map(a => a.line)`);

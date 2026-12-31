@@ -135,8 +135,8 @@ test('it works beside the text, and with View only', async ({ page }) => {
   await open(page, { split: true }); await expect(page.locator('#score .strip, #comp .strip')).toHaveCount(3);
   await inApp(page, `(setViewOnly(true), 0)`); await expect(page.locator('#vDown')).toBeVisible();
   for (const k of [1, 2]) { await page.locator('#vDown').click(); await expect.poll(() => page.locator('.sysbar').evaluate(e => [...document.querySelectorAll('.strip')].indexOf(e.closest('.strip')))).toBe(k); }
-  // The text in front, the score in the second pane.
-  await inApp(page, `(setViewOnly(false), 0)`);
+  // The text in front, the score in the second pane. The recording is loaded first: Safari's engine on Linux freezes when a song opens during that.
+  await inApp(page, `setViewOnly(false)`);
   await page.evaluate(async id => { const p = await PP.idb.get('pieces', id); [p.score, p.alt] = [p.alt.score, { score: p.score, anchors: p.anchors }]; p.anchors = []; p.split = true; await PP.idb.put('pieces', p); await PP.openPiece(id); }, EXAMPLE);
   await expect(page.locator('#comp .strip')).toHaveCount(3);
   await inApp(page, `(seekTo(4005), 0)`);
