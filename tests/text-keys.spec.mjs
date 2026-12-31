@@ -30,6 +30,13 @@ test('typing over all of the text replaces it', async ({ page }) => {
   await expect.poll(() => text(page)).toBe('New words\nmore');
 });
 
+test('pasting over all of the text replaces it', async ({ page }) => {
+  await edit(page); await page.locator('#rawBtn').click(); const raw = page.locator('.rawta');
+  await raw.fill('Red\nblue'); await raw.press('ControlOrMeta+a'); await raw.press('ControlOrMeta+c'); await raw.fill(TEXT); await page.locator('#rawBtn').click();
+  await caret(page, 'One', 1); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.press('ControlOrMeta+v'); await leave(page);
+  await expect.poll(() => text(page)).toBe('Red\nblue');
+});
+
 test('deleting everything in the raw text empties the song', { tag: '@key' }, async ({ page }) => {
   await edit(page); await page.locator('#rawBtn').click(); await page.locator('.rawta').fill(''); await page.locator('#rawBtn').click();
   await expect.poll(() => text(page)).toBe('');

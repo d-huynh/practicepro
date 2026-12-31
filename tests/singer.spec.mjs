@@ -366,7 +366,8 @@ test.describe('preparing a song', () => {
     expect(await lit(1000)).toEqual([[10, 1]]); expect(await lit(3000)).toEqual([[30, 1]]); expect(await lit(13000)).toEqual([[50, 2]]);
     expect(await lit(19000)).toEqual([[30, 1]]);   // verse 2
     // A tap plays from the start of the bar, in the verse that is playing.
-    const tap = async (x, y) => { await page.evaluate(([x, y]) => { const pg = document.querySelector('.page[data-p="0"]'), r = pg.getBoundingClientRect(); pg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + x * r.width, clientY: r.top + y * r.height })); }, [x, y]); await expect.poll(() => inApp(page, 'audio.paused')).toBe(false); await inApp(page, 'audio.pause()'); return now(page); };
+    const tap = async (x, y) => { await page.evaluate(([x, y]) => { const pg = document.querySelector('.page[data-p="0"]'), r = pg.getBoundingClientRect(); pg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + x * r.width, clientY: r.top + y * r.height })); }, [x, y]); await expect.poll(() => inApp(page, 'audio.paused')).toBe(false);
+      const t = await now(page); await expect.poll(() => now(page)).toBeGreaterThan(t + 50); await inApp(page, 'audio.pause()'); await expect.poll(() => inApp(page, 'audio.paused')).toBe(true); return t; };   // paused once it runs: Safari's engine on Linux drops a jump it is still making
     const near = (t, want) => { expect(t).toBeGreaterThanOrEqual(want); expect(t).toBeLessThan(want + 1500); };
     near(await tap(0.6, 0.15), 20000); await lit(1000); near(await tap(0.6, 0.15), 4000);
     // Following the bars: the view goes to the bar, not to the point at the start of the system.

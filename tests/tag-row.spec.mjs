@@ -49,7 +49,7 @@ test('a bar tag: other number, play, show, record its time, remove', async ({ pa
 test('the PDF scrolls to the bar at the cursor, unless turned off', async ({ page }) => {
   await edit(page); const top = () => inApp(page, 'compMain.scrollTop'), up = () => inApp(page, '(compMain.scrollTop = 0)'), follow = page.locator('#txFollowBtn');
   await inApp(page, "(compMain.style.maxHeight = '260px', 0)"); await up();
-  await expect(follow).toHaveAttribute('aria-pressed', 'true'); await caret(page, '[#6]', 2); await expect.poll(top).toBeGreaterThan(100); await expect(page.locator('.barflash')).toHaveCount(1);
+  await expect(follow).toHaveAttribute('aria-pressed', 'true'); await Promise.all([expect(page.locator('.barflash')).toHaveCount(1), caret(page, '[#6]', 2)]); await expect.poll(top).toBeGreaterThan(100);
   expect(await inApp(page, 'scoreEl.contains(document.activeElement)')).toBe(true); await page.keyboard.type('1'); await expect(row(page)).toContainText('Bar 16'); await page.keyboard.press('Backspace');
   await follow.click(); await expect(follow).toHaveAttribute('aria-pressed', 'false'); await caret(page, 'hero'); await page.waitForTimeout(900); await up();
   await caret(page, '[#6]', 2); await expect(row(page)).toContainText('Bar 6'); await page.waitForTimeout(600); expect(await top()).toBe(0);

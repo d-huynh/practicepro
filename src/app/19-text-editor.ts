@@ -109,7 +109,10 @@ function caretPastBar() {
   }
   return false;
 }
-scoreEl.addEventListener('beforeinput', (e: UiEvent) => { if (e.inputType === 'insertParagraph' && !e.isComposing && scoreEl.isContentEditable && getSelection()!.isCollapsed) caretPastBar(); }, true);
+// Safari goes on with the caret it had before this event, so what follows a moved caret is done here, not left to the browser.
+let again = false;
+function insertHere(e: UiEvent, cmd: string, data?: string) { e.preventDefault(); e.stopImmediatePropagation(); again = true; try { document.execCommand(cmd, false, data); } finally { again = false; } }
+scoreEl.addEventListener('beforeinput', (e: UiEvent) => { if (!again && e.inputType === 'insertParagraph' && !e.isComposing && scoreEl.isContentEditable && getSelection()!.isCollapsed && caretPastBar()) insertHere(e, 'insertParagraph'); }, true);
 // Soft break on two lines: ends this line with "|", the rest goes on a new continuation line (↳, no "|" there).
 function softBreak() {
   caretPastBar();
@@ -230,6 +233,7 @@ scoreEl.addEventListener('beforeinput', (e: UiEvent) => {
   const r = document.createRange(); r.setStart(row, 0); caretAt(r); lyrDirty = true;
   if (del || e.inputType === 'insertParagraph') { e.preventDefault(); e.stopImmediatePropagation(); }
   if (commitLyricEdits()) { placeCaret(0, 0); edCaretEl = caretSpot()?.el || null; }
+  if (e.inputType === 'insertText' && e.data) insertHere(e, 'insertText', e.data);
 }, true);
 // Lines pasted into an empty text land inside or below its empty line: that line goes.
 scoreEl.addEventListener('input', (e: UiEvent) => {
