@@ -15,7 +15,8 @@ execFileSync('npm', ['install', '--prefix', tmp, '--no-save', '--ignore-scripts'
 // Left out, half of its size: writing text in the standard fonts, PNG, SVG and named colors. The app uses none of them.
 const UNUSED = /standard-fonts[\\/](?!all-enc).*\.json$|[\\/]upng[\\/]|[\\/]html-entities[\\/]|[\\/]node-html-better-parser[\\/]|[\\/]culori[\\/]/i;
 mkdirSync(out, { recursive: true });
-await build({
+const made = await build({
+  metafile: true,
   stdin: { contents: "export { PDFDocument, PDFPage, PDFObjectCopier, PDFName, PDFRawStream, PDFRef, PDFDict, PDFArray, PDFNumber, decodePDFRawStream } from '@cantoo/pdf-lib';", resolveDir: tmp },
   outfile: join(out, 'pdf-lib.min.mjs'), bundle: true, minify: true, format: 'esm', target: OLDEST, charset: 'utf8', legalComments: 'inline', logLevel: 'error',
   plugins: [{ name: 'unused', setup(b) {
@@ -27,6 +28,10 @@ await build({
   } }],
 });
 copyFileSync(join(tmp, 'node_modules/@cantoo/pdf-lib/LICENSE.md'), join(out, 'LICENSE'));
+copyFileSync(join(tmp, 'node_modules/tslib/LICENSE.txt'), join(out, 'LICENSE_TSLIB'));
+// Each package inside needs its license in tools/licenses.mjs.
+const inside = new Set(Object.entries(Object.values(made.metafile.outputs)[0].inputs).filter(([f, v]) => v.bytesInOutput && !f.startsWith('unused:') && f.includes('node_modules/')).map(([f]) => f.match(/.*node_modules\/((?:@[^/]+\/)?[^/]+)/)[1]));
+for (const p of inside) if (!['@cantoo/pdf-lib', 'fflate', 'tslib'].includes(p)) throw new Error(`New inside pdf-lib: ${p}. Add its license to tools/licenses.mjs, then its name here.`);
 await import(join(out, 'pdf-lib.min.mjs'));   // fails here if something needed was left out
 rmSync(tmp, { recursive: true });
 console.log(`pdf-lib ${VERSION} written to vendor/pdflib/`);

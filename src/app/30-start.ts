@@ -483,6 +483,7 @@ async function applyUpdate() {
   else toast(tx('The new version is not ready yet. Try again in a few minutes.'), 5000);
 }
 $('#brandBtn').addEventListener('click', checkUpdate);
+$('#licBtn').addEventListener('click', () => showSheet(() => tx('Open source licenses'), UI.Licenses));
 // Library footer: when this browser has stored R2 keys, a button shows whether they are unlocked in this tab
 // (sessionStorage pp.r2s, set by the Online storage page) and opens that page, which asks for the password if locked.
 // Nothing is decrypted here.

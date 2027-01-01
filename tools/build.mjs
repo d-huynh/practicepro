@@ -13,6 +13,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, transformSync } from 'esbuild';
 import { compile, compileModule } from 'svelte/compiler';
+import { licenses } from './licenses.mjs';
 import { LANGS, LOCALES, S, SECTIONS, DIRECTIVES } from '../i18n.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,7 +25,7 @@ const fail = m => { console.error(m); process.exit(1); };
 // Files the browser gets as they are. A new app file goes in here, and in SHELL when the app needs it offline.
 const PLAIN = ['index.html', 'admin.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'format.js', 'cloud.js', 'config.js', 'admin.js', 'sw.js', 'manifest.webmanifest', 'example.zip', 'icons', 'vendor', 'docs', '.nojekyll'];
 // Files of the offline copy: the service worker checks each one against its hash in version.js, so two versions never mix.
-const VENDOR = ['vendor/fflate.js', 'vendor/pdflib/pdf-lib.min.mjs', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/pdfjs/jbig2.wasm', 'vendor/pdfjs/openjpeg.wasm'];
+const VENDOR = ['licenses.json', 'vendor/fflate.js', 'vendor/pdflib/pdf-lib.min.mjs', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/pdfjs/jbig2.wasm', 'vendor/pdfjs/openjpeg.wasm'];
 // The app loads only the language it shows. The offline copy has them all, so switching works without a connection too.
 const TEXTS = Object.keys(LANGS).filter(l => l !== 'en').map(l => `lang/${l}.js`);
 const LAST = ['manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
@@ -46,7 +47,9 @@ const svelte = { name: 'svelte', setup(b) {
   b.onLoad({ filter: /\.svelte$/ }, a => done(compile(read(a.path), { filename: a.path, generate: 'client', runes: true, discloseVersion: false, warningFilter: w => !QUIET.includes(w.code) }), a.path));
   b.onLoad({ filter: /\.svelte\.ts$/ }, a => done(compileModule(strip(read(a.path), 'esnext'), { filename: a.path, generate: 'client' }), a.path));
 } };
-const ui = (await build({ entryPoints: ['src/ui/index.ts'], bundle: true, write: false, format: 'iife', globalName: 'UI', target: 'es2023', charset: 'utf8', conditions: ['svelte', 'browser', 'production'], plugins: [svelte], legalComments: 'none', minifyWhitespace: true, logLevel: 'error' })).outputFiles[0].text;
+const bundle = await build({ entryPoints: ['src/ui/index.ts'], bundle: true, write: false, format: 'iife', globalName: 'UI', target: 'es2023', charset: 'utf8', conditions: ['svelte', 'browser', 'production'], plugins: [svelte], legalComments: 'none', minifyWhitespace: true, metafile: true, logLevel: 'error' }), ui = bundle.outputFiles[0].text;
+// Shown by Open source licenses at the bottom of the library.
+let legal; try { legal = JSON.stringify(licenses(Object.values(bundle.metafile.outputs)[0].inputs, read('index.html') + read('admin.html'))); } catch (e) { fail(e.message); }
 const code = "'use strict';\n" + ui + names.map(f => strip(read(`src/app/${f}`))).join('');
 // Made small before it is wrapped in its function: esbuild then takes the names shared by the files of src/app/ for global
 // ones and keeps them. The tests call the app's functions by those names, and errors stay readable.
@@ -64,7 +67,7 @@ for (const f of TEXTS) { const l = f.slice(5, -3); words[f] = `(self.PP_TEXTS ||
 
 // 2. The version: when something the app is made of last changed, so a push that only touches tests or texts for developers
 // doesn't send phones an update. With changes that aren't committed yet: now.
-const madeOf = [...PLAIN.filter(f => f !== 'docs'), 'i18n.js', 'src', 'tools/build.mjs', 'package-lock.json'];
+const madeOf = [...PLAIN.filter(f => f !== 'docs'), 'i18n.js', 'src', 'tools/build.mjs', 'tools/licenses.mjs', 'package-lock.json'];
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
 if (process.env.CI && git('rev-parse', '--is-shallow-repository') === 'true') fail('The version comes from the history: check out with all commits (fetch-depth: 0).');
 const built = git('status', '--porcelain', '--', ...madeOf) ? new Date() : new Date(git('log', '-1', '--format=%cI', '--', ...madeOf));
@@ -83,6 +86,7 @@ if (!/indexedDB\.open\((['"`])practicepro\1/.test(code)) fail('app.js does not o
 writeFileSync(join(site, 'app.js'), small(code));
 mkdirSync(join(site, 'lang')); mkdirSync(join(next, 'lang'));
 for (const f in words) writeFileSync(join(site, f), words[f]);
+for (const d of [site, next]) writeFileSync(join(d, 'licenses.json'), legal);
 stamp(site, SHELL);
 
 // 4. The preview version, with its own storage names.

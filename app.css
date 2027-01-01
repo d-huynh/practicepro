@@ -1374,6 +1374,13 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 /* Library footer: storage note, storage size, cloud link and version, centred (version last). */
 .libfoot { text-align: center; }
 #verInfo a { color: inherit; }
+.linkbtn.quiet { color: inherit; font: inherit; opacity: .7; }
+/* Open source licenses: one folded row per library. */
+.lic { border-bottom: 1px solid var(--line); }
+.lic > summary { cursor: pointer; padding: 10px 0; }
+.lic > summary .small { display: block; }
+.lic a { color: var(--accent); }
+.lic pre { margin: 10px 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; font-size: .75rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 /* Cloud link + R2 key state (only when this browser has stored keys): lock icon and key name, opens Online storage. */
 .cloudfoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; }
 .keybtn { color: var(--ink); display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; font-size: .85rem; text-decoration: none; max-width: 100%; }

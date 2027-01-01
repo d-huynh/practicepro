@@ -13,6 +13,9 @@ def js(m):
         assert 'PDFJS="vendor/pdfjs/"' in src and 'fetch("example.zip")' in src, 'app.js changed: update tools/build-preview.py'
         src = src.replace('PDFJS="vendor/pdfjs/"', "PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/5.5.207/'")
         src = src.replace('fetch("example.zip")', "fetch(document.getElementById('demoZip') ? 'data:application/zip;base64,' + document.getElementById('demoZip').textContent.trim() : 'example.zip')")
+    if m.group(1) == 'app.js':
+        assert 'fetch("licenses.json")' in src, 'app.js changed: update tools/build-preview.py'
+        src = src.replace('fetch("licenses.json")', "fetch('data:application/json;base64," + base64.b64encode((root / 'licenses.json').read_bytes()).decode() + "')")
     if m.group(1) == 'i18n.js':   # every language, as there are no files to load here
         src = ''.join(f.read_text() for f in sorted((root / 'lang').glob('*.js'))) + src
     return '<script>\n' + src.replace('</script', '<\\/script') + '\n</script>'

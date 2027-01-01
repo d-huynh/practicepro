@@ -25,7 +25,11 @@ for (const f of ['pdf', 'pdf.worker']) writeFileSync(join(out, f + '.min.mjs'),
   transformSync(code(f), { format: 'esm', minify: true, target: OLDEST, legalComments: 'inline', charset: 'utf8' }).code);
 // Scans: black and white ones (JBIG2, fax) and JPEG 2000 are decoded by files of their own. Without WebAssembly the first
 // kind is decoded by the worker itself, the second by openjpeg_nowasm_fallback.js.
-for (const f of ['jbig2.wasm', 'LICENSE_JBIG2', 'LICENSE_PDFJS_JBIG2', 'openjpeg.wasm', 'openjpeg_nowasm_fallback.js', 'LICENSE_OPENJPEG', 'LICENSE_PDFJS_OPENJPEG']) copyFileSync(pkg('wasm/' + f), join(out, f));
+for (const f of ['jbig2.wasm', 'LICENSE_JBIG2', 'LICENSE_PDFJS_JBIG2', 'openjpeg.wasm', 'openjpeg_nowasm_fallback.js', 'LICENSE_OPENJPEG', 'LICENSE_PDFJS_OPENJPEG', 'LICENSE_QCMS', 'LICENSE_PDFJS_QCMS']) copyFileSync(pkg('wasm/' + f), join(out, f));
 copyFileSync(pkg('LICENSE'), join(out, 'LICENSE'));
+// core-js is inside PDF.js's legacy build, without its license. After an update, compare pkg('wasm/') with tools/licenses.mjs.
+const core = readFileSync(pkg('legacy/build/pdf.min.mjs'), 'utf8').match(/zloirock\/core-js\/blob\/v([\d.]+)\/LICENSE/)[1];
+execFileSync('npm', ['pack', '-s', `core-js@${core}`], { cwd: tmp }); execFileSync('tar', ['xzf', `core-js-${core}.tgz`, 'package/LICENSE'], { cwd: tmp });
+copyFileSync(pkg('LICENSE'), join(out, 'LICENSE_COREJS'));
 rmSync(tmp, { recursive: true });
 console.log(`PDF.js ${VERSION} written to vendor/pdfjs/`);

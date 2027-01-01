@@ -2,6 +2,12 @@
 
 The newest changes are on top.
 
+## January 2, 2027
+
+**Added**
+
+- **Open source licenses**, at the bottom of the library: the projects by others that PracticePro is built with, and their licenses.
+
 ## January 1, 2027
 
 **Added**

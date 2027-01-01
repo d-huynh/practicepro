@@ -8,6 +8,14 @@ PracticePro is a static PWA served by GitHub Pages. Music and scores never go in
 - Online storage (admin): `admin.html` + `admin.js`, a separate page that singers never load
 - Libraries are vendored in `vendor/` (fflate 0.8.2, PDF.js 5.5.207, Cantoo's pdf-lib 2.11.1) so the app works offline.
 
+## Licenses of libraries
+
+**Open source licenses**, at the bottom of the library, lists everything the app ships that others made, with the license texts. The build writes the list (`licenses.json`) and stops when something has no license:
+
+- An npm package that ends up in `app.js` is added by itself, with the license file in its folder. Say what it is for in `USES` in `tools/licenses.mjs`.
+- A file in `vendor/` or a font needs an entry in `LIST` there, and its license text in `vendor/`. Also look for other projects inside the library, and for a NOTICE file if the license is Apache.
+- Only add libraries whose license allows it here: MIT, BSD, ISC, Apache 2.0 and OFL are fine, GPL and AGPL are not without a decision about the app itself.
+
 ## PDF.js
 
 `vendor/pdfjs/` is written by `node tools/vendor-pdfjs.mjs`: the published legacy build of the version named there, with its newest syntax rewritten for Chrome 98 and Safari 15.4 (the oldest the app itself runs on). To change the version, change it in that script and in `tools/build-preview.py`, and run the script.

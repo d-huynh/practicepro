@@ -17,6 +17,17 @@ test.describe('menus and sheets', () => {
     await expect(link).toContainText('PracticePro '); await expect(link).toHaveAttribute('href', /\/CHANGELOG\.md$/); await expect(link).toHaveAttribute('target', '_blank');
     await link.scrollIntoViewIfNeeded(); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   });
+  test('the open source licenses open from the bottom of the library, each with its text', async ({ page }) => {
+    await start(page);
+    await page.locator('#licBtn').click();
+    const rows = sheet(page).locator('.lic');
+    for (const name of ['PDF.js', 'Svelte', 'fflate', 'Literata']) await expect(rows.filter({ has: page.getByText(name, { exact: true }) })).toHaveCount(1);
+    const pdf = rows.filter({ has: page.getByText('PDF.js', { exact: true }) });
+    await pdf.locator('summary').click(); await expect(pdf.locator('pre').last()).toContainText('Apache License');
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    for (const t of await rows.locator('pre').allTextContents()) expect(t.length).toBeGreaterThan(50);
+    await page.goBack(); await expect(page.locator('#sheet')).toBeHidden();
+  });
   test('a new name in Info shows in the header and is saved', async ({ page }) => {
     await start(page); const s = song(); await openSong(page, s);
     await inApp(page, `(setMode('sync'), editToolsSheet())`);
