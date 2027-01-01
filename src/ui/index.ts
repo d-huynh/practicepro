@@ -30,6 +30,7 @@ export { default as PlaylistNote } from './PlaylistNote.svelte';
 export { default as PlaylistSongs } from './PlaylistSongs.svelte';
 export { default as PowerText } from './PowerText.svelte';
 export { default as Reset } from './Reset.svelte';
+export { default as SavePdf } from './SavePdf.svelte';
 export { default as SectionName } from './SectionName.svelte';
 export { default as SectionTracks } from './SectionTracks.svelte';
 export { default as Settings } from './Settings.svelte';

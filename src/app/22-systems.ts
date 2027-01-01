@@ -1341,6 +1341,7 @@ $('#ptMoreBtn').onclick = (e: UiEvent) => {
     if (others > 0) { const { n, si } = stSel; items.push([txn('Same voices on {n} other systems like this one', others), () => copyVoices(n, si)]); }
   }
   items.push([tx('Fill the text from the PDF…'), fillSheet]);
+  items.push([tx('Save the score as a PDF…'), savePdfSheet]);
   items.push([tx('Compare detection (experimental)'), openCompare]);
   items.push([tx('Read lyrics (experimental)'), openRead]);
   toolMenu(e.currentTarget as HTMLButtonElement, items);

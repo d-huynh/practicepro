@@ -29,9 +29,9 @@ function freeHeld() {
   const own = piece ? allScoreIds(piece) : []; for (const id of [...pdfDocs.keys()]) if (!own.includes(id)) dropPdfDoc(id);
 }
 // Every drawing of a page goes through here. The caller may cancel() it.
-// turn: how the page is turned to stand straight (turnMatrix).
-function renderPage(page: any, cv: HTMLCanvasElement, viewport: any, cx = cv.getContext('2d'), turn?: number[] | null) {
-  holdPage(page); const job = page.render({ canvasContext: cx, viewport, ...(turn && { transform: turn }) });
+// turn: how the page is turned to stand straight (turnMatrix). paper: the color behind it, white if not given.
+function renderPage(page: any, cv: HTMLCanvasElement, viewport: any, cx = cv.getContext('2d'), turn?: number[] | null, paper?: string) {
+  holdPage(page); const job = page.render({ canvasContext: cx, viewport, ...(turn && { transform: turn }), ...(paper && { background: paper }) });
   return { cancel: () => job.cancel(), promise: job.promise.finally(holdSoon) as Promise<void> };
 }
 

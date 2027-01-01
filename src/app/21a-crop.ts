@@ -45,6 +45,12 @@ function sideDrop(sc: Score, n: number, whole: boolean) {
   const room = (c: PageCut | null) => !c?.s || c.v == null ? null : whole ? roomAbove(c, 0) : Math.max(topRoom(sc), roomAbove(c, c.t));
   const own = room(cutOf(sc, n)); return own == null ? 0 : Math.max(...Object.values(sc.cut!).map(c => room(c) ?? 0)) - own;
 }
+// What shows of page n, which has a crop: x and w in widths of the page, top and h in heights. Also used to save a PDF (21b).
+function shownPart(sc: Score, n: number, whole: boolean) {
+  const c = cutOf(sc, n)!, v = cutView(sc, n, whole), e = whole ? NO_CUT : c, w = c.s ? c.s[1] - c.s[0] : 1;
+  const top = whole || !c.s || c.v == null ? e.t : e.t - Math.max(0, topRoom(sc) - roomAbove(c, c.t)) * w / c.a;
+  return { ...v, top, h: e.b - top };
+}
 // Puts the crop on the pages in root. Returns whether anything changed.
 function applyCut(root: HTMLElement, sc: Score | null | undefined, how: string) {
   let changed = false; const pc = (v: number) => (v * 100).toFixed(3) + '%';
@@ -52,8 +58,7 @@ function applyCut(root: HTMLElement, sc: Score | null | undefined, how: string) 
     const pg = clip.querySelector('.page') as HTMLElement, own = cutOf(sc, +pg.dataset.p!), c = own;
     let css = '', page = '';
     if (c) {
-      const n = +pg.dataset.p!, whole = how === 'whole', v = cutView(sc!, n, whole), e = whole ? NO_CUT : c, w = c.s ? c.s[1] - c.s[0] : 1;
-      const top = whole || !c.s || c.v == null ? e.t : e.t - Math.max(0, topRoom(sc!) - roomAbove(c, c.t)) * w / c.a, h1 = e.b - top;
+      const n = +pg.dataset.p!, whole = how === 'whole', v = shownPart(sc!, n, whole), { top, h: h1 } = v, e = whole ? NO_CUT : c, w = c.s ? c.s[1] - c.s[0] : 1;
       css = `--cs:${(1 / v.w).toFixed(5)};aspect-ratio:${v.w.toFixed(5)} / ${(h1 * c.a).toFixed(5)};--drop:${(sideDrop(sc!, n, whole) * w / v.w).toFixed(5)}`;
       page = `left:${pc(-v.x / v.w)};top:${pc(-top / h1)};width:${pc(1 / v.w)};--vt:${pc(Math.max(0, top))};--vr:${pc(1 - e.r)};--vb:${pc(1 - e.b)};--cp:inset(${pc(e.t)} ${pc(1 - e.r)} ${pc(1 - e.b)} ${pc(e.l)})`;
     }

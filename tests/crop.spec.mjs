@@ -198,7 +198,7 @@ test('The ⋮ menu left Add staves to Systems, and text boxes to Lyrics; the too
   }
   await page.locator('#ctxSysBtn').click(); await page.locator('#stAddBtn').click();
   expect(await inApp(page, 'piece.score.systems[0].length')).toBe(1);
-  await page.locator('#ptMoreBtn').click(); await expect(page.locator('#toolMenu button')).toHaveCount(3); await page.keyboard.press('Escape');
+  await page.locator('#ptMoreBtn').click(); await expect(page.locator('#toolMenu button')).toHaveCount(4); await page.keyboard.press('Escape');
   await page.locator('#ctxPageBtn').click(); await expect(page.locator('#stDetectBtn')).toBeHidden(); await expect(page.locator('#ctxCropBtn')).toBeVisible();
   await page.locator('#ctxLyrBtn').click(); await expect(page.locator('#lyDrawBtn')).toBeVisible();
 });

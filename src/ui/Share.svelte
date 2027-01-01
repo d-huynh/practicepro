@@ -20,6 +20,7 @@
 {#each parts as [title, desc], i (title)}
   <div class="opt"><div><b>{title}</b><span class="muted">{desc}</span></div><button class="btn primary" disabled={busy === i} onclick={() => make(i)}>{tx('Save')}</button></div>
 {/each}
+{#if sheetOf(p)}<div class="opt"><div><b>{tx('Score as a PDF')}</b><span class="muted">{tx('Cropped and lined up as it is here. Scans can be made smaller.')}</span></div><button class="btn primary" onclick={savePdfSheet}>{tx('Save…')}</button></div>{/if}
 <span class="lbl2">{tx('Separate files')}</span>
 <div class="alist">{#each files as f}<div class="opt"><div><b>{f.label}</b><span class="muted">{f.name}</span></div><button class="btn" onclick={() => save(f)}>{tx('Save')}</button></div>{/each}</div>
 <p class="muted small" style="margin:0">{tx('Nothing is uploaded anywhere. You choose where each file goes.')}</p>
