@@ -3,7 +3,7 @@ function goLibrary() { goLibraryNow(); navBackTo(0); }
 function goLibraryNow() { let saving = null; if (dead.has(piece)) piece = null!; const was = piece, upd0 = piece?.updated; commitLyricEdits(); stopAudio(); viewAwake(false); if (isEmptyPiece(piece)) idb.del('pieces', piece.id); else if (piece) { delete piece.fresh; saving = savePiece(true); } piece = null!; holdSoon(); setLearn(false); closeSheetNow(); $('#pieceView').hidden = true; $('#libView').hidden = false; Promise.resolve(saving).catch(() => {}).then(() => { window.PP.renderLibrary(); if (was && was.updated !== upd0) window.PPX?.recheck?.([was.src?.key, was.pub?.key].filter(Boolean)); }); }   // after the save, so playlist rows see the change (sync button)
 $('#backBtn').onclick = goLibrary;
 $('#newBtn').onclick = newPieceSheet;
-$('#importBtn').onclick = () => pickFile('.zip,.ppro,.json,application/zip,application/json', importFile);
+$('#importBtn').onclick = () => pickFile('.zip,.ppro,.json,.msf,application/zip,application/json,application/octet-stream', openFiles, true);
 $('#ttlBtn').onclick = () => { openTr.delete('#edit'); editToolsSheet(); };   // Edit details starts folded each time
 $('#skinBtn').onclick = () => sourceSheet(true);
 $('#trackBtn').onclick = () => trackSheet();
@@ -518,4 +518,4 @@ function voicePrompt() {
   window.PPX?.start?.();
 })();
 // Internals shared with cloud.js (playlists and publishing).
-window.PP = { UI, showSheet, sheetShows, updText, advancedUI, inspectSheet, mapJSON, staffBand, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, byVoice, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async (id: string) => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
+window.PP = { UI, showSheet, sheetShows, updText, advancedUI, inspectSheet, mapJSON, staffBand, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, byVoice, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async (id: string) => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openFiles, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };

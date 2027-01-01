@@ -18,6 +18,7 @@ export { default as Info } from './Info.svelte';
 export { default as Inspect } from './Inspect.svelte';
 export { default as Layout } from './Layout.svelte';
 export { default as Link } from './Link.svelte';
+export { default as MsfReport } from './MsfReport.svelte';
 export { default as NewPlaylist } from './NewPlaylist.svelte';
 export { default as Offline } from './Offline.svelte';
 export { default as OpenPlaylist } from './OpenPlaylist.svelte';

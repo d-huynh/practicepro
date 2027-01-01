@@ -126,6 +126,14 @@ button.ttl:hover { background: var(--raise); }
 /* The highlights' settings inside Look: the sample stays in view only while they are. */
 .hlgroup { display: flex; flex-direction: column; gap: 20px; }
 /* Finer settings, folded (More.svelte). */
+.ms-one, .ms-song { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.ms-song > summary { cursor: pointer; } .ms-song > summary span { margin-left: 8px; }
+.ms-one > .lbl2, .ms-song > .lbl2 { display: block; margin-top: 10px; }
+.ms-l { list-style: none; margin: 4px 0 0; padding: 0; font-size: .95rem; }
+.ms-l li { position: relative; padding: 3px 0 3px 22px; overflow-wrap: anywhere; }
+.ms-l li::before { position: absolute; left: 2px; font-weight: 700; }
+.ms-yes li::before { content: "✓"; color: var(--accent); } .ms-no li { color: var(--muted); } .ms-no li::before { content: "–"; }
+.ms-song > .btn { margin-top: 10px; }
 .more > summary { cursor: pointer; font-weight: 700; font-size: .92rem; padding: 6px 0; color: var(--accent); }
 .more > div { display: flex; flex-direction: column; gap: 20px; padding-top: 14px; }
 /* The voice picker (voicePicker in 11-voice-parts.ts): choices, then a row of divisions per picked voice. */

@@ -663,8 +663,8 @@ window.PPX = {
     renderPlaylists();
     fromHash();
     window.addEventListener('hashchange', fromHash);
-    // Opening .ppro / .zip files with the installed app (desktop Chrome and Edge).
-    if ('launchQueue' in window) launchQueue.setConsumer(async lp => { if (lp.files?.length) dispatchEvent(new Event('pp-file-opened')); for (const fh of lp.files || []) P.importFile(await fh.getFile()); });
+    // Opening .ppro / .zip / .msf files with the installed app (desktop Chrome and Edge).
+    if ('launchQueue' in window) launchQueue.setConsumer(async lp => { if (lp.files?.length) dispatchEvent(new Event('pp-file-opened')); P.openFiles(await Promise.all((lp.files || []).map(fh => fh.getFile()))); });
   },
 };
 })();
