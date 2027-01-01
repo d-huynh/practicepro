@@ -241,6 +241,7 @@ async function drawLine(root: HTMLElement) {
         l.job = renderPage(page, cv, page.getViewport({ scale, offsetX: -s.l * pw, offsetY: -s.t * pw * s.a }), undefined, turnMatrix(turnOf(l.sc, s.n), (0.5 - s.l) * pw, (0.5 - s.t) * pw * s.a)); await (l.job as any).promise;
       } catch { freeCanvas(cv); no.add(s); continue; } finally { l.job = null; }   // the PDF was closed meanwhile, or the page can't be drawn
       if (lines.get(root) !== l) return freeCanvas(cv);
+      if (lostCvs.has(cv)) { freeCanvas(cv); continue; }   // lost while it was drawn: once more
       const old = s.pg.querySelector('canvas'); freeCanvas(old); old?.remove(); cv.dataset.done = '1'; s.pg.prepend(cv);
     }
   } finally { l.busy = false; }

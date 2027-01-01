@@ -430,7 +430,7 @@ document.addEventListener('keydown', e => {
   else if (mode === 'sync' && (e.key === 'Backspace' || e.key === 'ArrowUp')) { e.preventDefault(); undo(); }
   else if (e.key === 'ArrowLeft') skip(-5); else if (e.key === 'ArrowRight') skip(5);
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (piece) savePiece(true); return; } if (viewOn()) viewAwake(true); playAwake(); backInView(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (piece) savePiece(true); return; } if (viewOn()) viewAwake(true); playAwake(); redrawLost(); backInView(); });
 setPlayIcons();
 
 // First visit: ask for the singer's voice part once (optional). It picks the track or video on every piece.

@@ -35,6 +35,7 @@ PracticePro is a static PWA served by GitHub Pages. Music and scores never go in
 - Draw a PDF page with `renderPage`, never `page.render`: it keeps track of what PDF.js holds (for a scan, the whole picture) and drops it about 10 seconds after the last drawing.
 - Give a canvas back with `freeCanvas` when it isn't needed any more. Letting go of it isn't enough, Safari above all keeps the memory.
 - A page can be without a picture: check `canvas.dataset.done` before you copy from one. Its size on the screen is right all the same.
+- The browser can empty a canvas while the app is in the background. `redrawLost` finds those pages on return and draws them again. A new place that keeps drawn pages must be added there.
 - The canvas of a cropped page holds only the part that shows (`data-part`: left, top, right, bottom as fractions of the page), except while Crop is open. `data-w` is the width the whole page would have. Measure the page, not its canvas.
 
 ## Languages

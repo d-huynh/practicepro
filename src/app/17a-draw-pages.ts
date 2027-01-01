@@ -31,7 +31,8 @@ function freeHeld() {
 // Every drawing of a page goes through here. The caller may cancel() it.
 // turn: how the page is turned to stand straight (turnMatrix). paper: the color behind it, white if not given.
 function renderPage(page: any, cv: HTMLCanvasElement, viewport: any, cx = cv.getContext('2d'), turn?: number[] | null, paper?: string) {
-  holdPage(page); const job = page.render({ canvasContext: cx, viewport, ...(turn && { transform: turn }), ...(paper && { background: paper }) });
+  holdPage(page); for (const ev of ['contextlost', 'contextrestored']) cv.addEventListener(ev, pictureLost);
+  const job = page.render({ canvasContext: cx, viewport, ...(turn && { transform: turn }), ...(paper && { background: paper }) });
   return { cancel: () => job.cancel(), promise: job.promise.finally(holdSoon) as Promise<void> };
 }
 
@@ -92,12 +93,43 @@ async function drawPage(v: PageView, t: PdfPage) {
   } catch (e: any) {
     freeCanvas(cv); if (e?.name !== 'RenderingCancelledException' && v.alive()) { t.bad = true; console.warn('page ' + t.n, e); } return;
   } finally { v.now = null; }
-  if (!v.alive()) return freeCanvas(cv);
+  if (!v.alive() || lostCvs.has(cv)) return freeCanvas(cv);   // lost while it was drawn: drawNear draws it again
   const old = t.pg.querySelector('canvas'); cv.dataset.done = '1'; old?.replaceWith(cv); freeCanvas(old); pageCvs.set(t.key, cv); tintPaper(t.pg.closest<HTMLElement>('.pclip'));
 }
 function letGo(t: PdfPage) {
   const cv = t.pg.querySelector('canvas'); if (cv?.dataset.done) { freeCanvas(cv); delete cv.dataset.part; cv.style.cssText = 'aspect-ratio:' + t.size.join(' / '); if (pageCvs.get(t.key) === cv) pageCvs.delete(t.key); }
   if (t.page) { dropHeld(t.page); t.page = null; }
+}
+/* Pictures the browser threw away */
+// A browser can lose what was drawn while the app is in the background: Android closes the process that holds the pictures when
+// memory is short. The canvas stays, at its size, but empty, so the PDF was blank on return (Dan 2027-01-01). Such a page is
+// drawn again. The browser tells with an event, but not every one does, so on return a dot of each picture is looked at as well.
+const lostCvs = new WeakSet<HTMLCanvasElement>(); let lostT: number | undefined;
+function pictureLost(e: Event) {
+  if (e.type === 'contextlost') lostCvs.add(e.target as HTMLCanvasElement);
+  clearTimeout(lostT); lostT = window.setTimeout(() => { if (!document.hidden) redrawLost(); }, 50);   // hidden: on return
+}
+// Which of these pictures are empty. A drawn page has paper everywhere, so a clear dot means it is gone.
+function lostOf(cvs: HTMLCanvasElement[]) {
+  const all = cvs.filter(cv => cv.dataset.done); if (!all.length) return new Set<HTMLCanvasElement>();
+  // This large, the browser copies the dots where the pictures are, and only the dots are read back.
+  const dots = h('canvas', { width: 256, height: 256 }), cx = dots.getContext('2d'); if (!cx) return new Set(all);
+  all.forEach((cv, i) => cx.drawImage(cv, cv.width >> 1, cv.height >> 1, 1, 1, i % 256, i >> 8, 1, 1));
+  const d = cx.getImageData(0, 0, 256, (all.length >> 8) + 1).data; freeCanvas(dots);
+  return new Set(all.filter((cv, i) => lostCvs.has(cv) || !d[i * 4 + 3]));
+}
+function redrawLost() {
+  if (!piece) return;
+  const inLines = [...lines.values()].flatMap(l => l.strips.flatMap(s => s.pg.querySelector('canvas') || []));
+  const views = [...pageViews].filter(([, v]) => v.alive()), inPages = views.flatMap(([, v]) => v.todo.flatMap(t => t.pg.querySelector('canvas') || []));
+  const lost = lostOf([...new Set([...pageCvs.values(), ...inPages, ...inLines])]);
+  for (const [box, v] of views) {
+    for (const t of v.todo) { t.bad = false; if (lost.has(t.pg.querySelector('canvas')!)) letGo(t); }   // bad: there may have been no memory for it
+    drawNearSoon(box, 0);
+  }
+  for (const [k, cv] of [...pageCvs]) if (lost.has(cv)) { freeCanvas(cv); pageCvs.delete(k); }
+  for (const cv of inLines) if (lost.has(cv)) { freeCanvas(cv); cv.remove(); }
+  for (const root of lines.keys()) drawLineSoon(root, 0);
 }
 // The view moved. A page in view without its picture is drawn at once; the ones around it wait until a scroll or fade is over.
 const nearT = new Map<HTMLElement, number>();

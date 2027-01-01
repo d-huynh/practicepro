@@ -11,6 +11,10 @@ The newest changes are on top.
 - You can bring your songs over from MobileSheets. Save or share them there as **.msf** files, then tap **Open shared file** in PracticePro and pick one or several. The PDF, the recordings and the title come along. Smart buttons that play a recording from a certain time become timed points on the score.
 - After the import, a list shows for each song what was imported and what wasn't. Drawings, stamps and notes on the score can't be imported yet.
 
+**Fixed**
+
+- When you come back after the app was in the background for a while, the score is no longer empty.
+
 ## December 31, 2026
 
 **Changed**
