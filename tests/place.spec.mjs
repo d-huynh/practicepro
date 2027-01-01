@@ -25,7 +25,9 @@ async function open(page, view, set = {}, more = {}) {
   }, [pdf(), view, { ...withSystems, ...more }, set]);
   await expect.poll(() => page.locator('#score .pclip').count()).toBeGreaterThanOrEqual(N); await expect.poll(() => inApp(page, '!vsRestoring')).toBe(true); await inApp(page, '(lastUserScroll = 0, 0)');
 }
-const still = async page => { await page.waitForTimeout(60); await expect.poll(() => inApp(page, '!rests.get(main)?.anim'), { timeout: 8000 }).toBe(true); await page.waitForTimeout(60); };
+// The view starts to move with the next picture, which can take a second or more on GitHub's iPhone machine: two pictures first.
+const pictures = page => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+const still = async page => { await page.waitForTimeout(60); await pictures(page); await expect.poll(() => inApp(page, '!rests.get(main)?.anim'), { timeout: 8000 }).toBe(true); await pictures(page); };
 const go = async (page, i) => { await inApp(page, `(letFollow(), lastUserScroll = 0, regrip.clear(), seekTo(${i * 1000 + 5}), curIdx = ${i}, highlight(true), 0)`); await still(page); };
 // The middle of the singer's staff of system i, as a share of the view's height, and the left and right of the system, of its width.
 const staff = (page, i) => inApp(page, `(() => { const a = piece.anchors[${i}], pg = pageAt(scoreEl, a.page, a.pt), r = pg.getBoundingClientRect(), m = main.getBoundingClientRect(), b = curStaff(a, piece.score), s = piece.score.systems[a.page][${i % 2}].bars;

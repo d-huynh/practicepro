@@ -14,10 +14,12 @@ test.describe('with a finger', () => {
     for (const s of ['#score .line', '#score .sect', '.navtab', '.navmap-b', '#pTitle', '#tCur']) expect(await select(page, s), s).toBe('none');
     expect(await inApp(page, 'loopA')).toBeNull();
     const b = page.locator('#navTabs .navtab').nth(1); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox();
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }] });
+    // A real touch only works in Chrome; in Safari's engine the mouse button is held, which sends the same "pointerdown".
+    const chrome = page.context().browser().browserType().name() === 'chromium', cdp = chrome && await page.context().newCDPSession(page);
+    if (!chrome) { await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await page.mouse.down(); }
+    else await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }] });
     await expect.poll(() => inApp(page, 'loopA')).toBe(4000);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    if (!chrome) await page.mouse.up(); else await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     expect(await page.evaluate(() => String(getSelection()))).toBe('');
   });
 
@@ -35,6 +37,10 @@ test.describe('with a finger', () => {
   });
 });
 
-test('with a mouse the lyrics can still be selected', async ({ page }) => {
-  await start(page); await openSong(page, song()); expect(await select(page, '#score .line')).not.toBe('none');
+test.describe('with a mouse', () => {
+  test.use({ hasTouch: false, isMobile: false });
+  test('the lyrics can still be selected', async ({ page }) => {
+    await start(page); await openSong(page, song()); expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(false);
+    expect(await select(page, '#score .line')).not.toBe('none');
+  });
 });

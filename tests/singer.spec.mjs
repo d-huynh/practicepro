@@ -162,7 +162,7 @@ test.describe('at home, with the audio', () => {
     const seen = await page.evaluate(() => window.seen), ids = [...new Set(seen.map(x => x[0]))].filter(i => i > 0); expect(ids.length).toBeGreaterThanOrEqual(3);
     for (const i of ids) {
       const own = seen.filter(x => x[0] === i), was = seen.filter(x => x[0] === i - 1), rest = own.find(x => x[3] > own[0][3] + 80) || own.at(-1);
-      expect(Math.abs(own[0][1] - rest[1]) + Math.abs(own[0][2] - rest[2])).toBeLessThan(10);   // there when it begins
+      expect(Math.abs(own[0][1] - rest[1]) + Math.abs(own[0][2] - rest[2]), JSON.stringify([...was.slice(-12), ['starts'], ...own.slice(0, 8)])).toBeLessThan(10);   // there when it begins
       expect(Math.abs(was[0][1] - rest[1]) + Math.abs(was[0][2] - rest[2])).toBeGreaterThan(50);   // and it had a way to go
     }
     // Zoomed and scrolled away by hand: the music is back in view after the time in the settings, still at the same point; not while a finger is down.
