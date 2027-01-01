@@ -967,6 +967,15 @@ button.fl-name { cursor: pointer; text-decoration: underline; text-decoration-co
 .seg-gap .seg-t { flex: 0 1 5.6em; }
 .seg-same { align-self: center; }
 .seg-foot { display: flex; gap: 8px; flex-wrap: wrap; }
+/* Line up: two waveforms on one time axis (LineUp.svelte) */
+.lu-box { display: flex; flex-direction: column; gap: 8px; }
+.lu-wave { position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--bg); touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; }
+.lu-wave canvas { display: block; width: 100%; }
+.lu-name { position: absolute; top: 3px; left: 4px; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 5px; border-radius: 6px; background: color-mix(in srgb, var(--bg) 80%, transparent); font-weight: 700; pointer-events: none; }
+.lu-name.mine { color: var(--accent); }
+.lu-head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink); pointer-events: none; }
+.lu-ic svg { width: 16px; height: 16px; display: inline-block; vertical-align: -3px; margin-right: 4px; }
+.lu-nudge { align-items: center; } .lu-nudge output { min-width: 5.5em; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 .opt { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
 .opt > div { flex: 1; min-width: 0; }
 .opt b { display: block; }

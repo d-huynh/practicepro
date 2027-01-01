@@ -17,6 +17,7 @@ export { default as ImportTimes } from './ImportTimes.svelte';
 export { default as Info } from './Info.svelte';
 export { default as Inspect } from './Inspect.svelte';
 export { default as Layout } from './Layout.svelte';
+export { default as LineUp } from './LineUp.svelte';
 export { default as Link } from './Link.svelte';
 export { default as MsfReport } from './MsfReport.svelte';
 export { default as NewPlaylist } from './NewPlaylist.svelte';

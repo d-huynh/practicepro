@@ -26,15 +26,7 @@
   /** Any change writes the whole play order as the track's explicit list. */
   async function change(fn: (l: Row[]) => void) {
     const next = rows.map(r => ({ ...r.sg })); fn(next);
-    const l: Row[] = (cleanSegments(next) || []).filter((s: Row) => !s.file || s.file === GAP || t.more?.some((m: any) => m.id === s.file));
-    // Appended files with no row left drop out of the track.
-    const gone = (t.more || []).filter((m: any) => !l.some(s => s.file === m.id)).map((m: any) => m.id);
-    if (gone.length) { t.more = t.more!.filter((m: any) => !gone.includes(m.id)); if (!t.more!.length) delete t.more; }
-    if (l.length === 1 && !l[0].file && !l[0].from && l[0].to == null && !t.more) delete t.segments; else t.segments = l as any;
-    if (t.id === activeTrack) { if (gone.length) await prepExtras(t); applySegs(); }
-    vCache = null; opCache = {};
-    await savePiece(gone.length > 0); if (gone.length) { await gcMedia(gone); await checkMissing(); }
-    updateTimes(); navSoon(); renderDots(); renderTracks(); curIdx = -2; compIdx = -2; tick(); highlight(true); refresh();
+    await saveRows(t, next as AudioRow[]);
   }
   const set = (i: number, key: 'from' | 'to', v: number | undefined, strict?: boolean) => {
     const s = { ...rows[i].sg }; if (key === 'from') s.from = Math.max(0, v || 0); else if (v == null) delete s.to; else s.to = v;
@@ -100,5 +92,5 @@
     {/if}
   {/each}
   <span class="muted small">{(isFinite(total) ? tx('Played one after another, {time} in all.', { time: fmt(total) }) : tx('Played one after another.')) + ' ' + tx('Start and end trim each one (empty end = end of the file); ⧉ plays it again. The track’s timings follow this order.')}</span>
-  <div class="seg-foot"><button class="btn" type="button" title={tx('Puts 1 s of silence at the start; set its length and move it there')} onclick={() => change(l => { l.unshift(gapRow(1000)); })}>{tx('+ Add silence')}</button><button class="btn" type="button" onclick={() => appendSheet(t)}>{tx('+ Append audio')}</button><button class="btn" type="button" title={tx('Use another file as this track’s audio; settings and timings stay')} onclick={() => pickFile(AUDIO_FILES, (f: File) => replaceTrackAudio(t, f))}>{tx('Replace audio…')}</button></div>
+  <div class="seg-foot"><button class="btn" type="button" title={tx('Puts 1 s of silence at the start; set its length and move it there')} onclick={() => change(l => { l.unshift(gapRow(1000)); })}>{tx('+ Add silence')}</button><button class="btn" type="button" onclick={() => appendSheet(t)}>{tx('+ Append audio')}</button>{#if now(() => piece.tracks.length > 1)}<button class="btn" type="button" title={tx('Compare the waveforms of two tracks and move this one until they match')} onclick={() => lineUpSheet(t)}>{tx('Line up with a track…')}</button>{/if}<button class="btn" type="button" title={tx('Use another file as this track’s audio; settings and timings stay')} onclick={() => pickFile(AUDIO_FILES, (f: File) => replaceTrackAudio(t, f))}>{tx('Replace audio…')}</button></div>
 </div>

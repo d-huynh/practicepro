@@ -6,6 +6,7 @@ The newest changes are on top.
 
 **Added**
 
+- For editors: **line up two recordings** that don't start at the same moment. Open a track in **Info**, and under **Audio** tap **Line up with a track…**. You see both as waveforms, and the app finds where they fit. You can move the track by hand, and play both together to check, one in each ear. If the two recordings have a different tempo, it tells you. The audio files stay as they are.
 - **Save the score as a PDF**, cropped, straightened and lined up as you see it in the app. You find it in **Share**, and for editors in the score's **⋮** menu. Scanned pages and photos can be saved with less detail to make the file smaller, and you see the size before you save. Scores from notation software stay sharp.
 - You can bring your songs over from MobileSheets. Save or share them there as **.msf** files, then tap **Open shared file** in PracticePro and pick one or several. The PDF, the recordings and the title come along. Smart buttons that play a recording from a certain time become timed points on the score.
 - After the import, a list shows for each song what was imported and what wasn't. Drawings, stamps and notes on the score can't be imported yet.

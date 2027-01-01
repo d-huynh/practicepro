@@ -24,6 +24,10 @@ PracticePro is a static PWA served by GitHub Pages. Music and scores never go in
 - A page is a scan when pictures cover it and next to nothing else shows (`scanDpi`). It is drawn anew as a JPEG, unless the page as it is would be smaller: black and white scans usually are.
 - A PDF that pdf-lib can't read is saved as pictures of its pages.
 
+## Lining up tracks
+
+`src/app/28c-line-up.ts` compares two tracks by where notes begin (`onsets`: how much louder each of ten ranges of pitch gets, every 10 ms), not by their waveforms, so a single voice also matches the full mix. `matchTracks` finds the best shift for the whole song, then checks it with 7-second pieces along the way; when those don't agree it tries other tempos, up to 6 % apart. The shift is saved as silence or a trim at the start of the track's play order.
+
 ## Memory of the score
 
 `src/app/17a-draw-pages.ts` draws only the pages near the view, and frees pictures of pages further away. When you add code that draws:
