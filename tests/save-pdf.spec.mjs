@@ -69,10 +69,11 @@ test('aligned pages are equally wide, blank space has the color of the paper', a
 });
 
 test('the sheet shows the new size, and a locked PDF works too', async ({ page }) => {
+  test.slow();   // making it takes 4 to 20 seconds on GitHub's iPhone machine
   await open(page); await inApp(page, 'savePdfSheet()');
-  await expect(page.getByRole('button', { name: 'Save PDF' })).toBeEnabled({ timeout: 20000 });
+  await expect(page.getByRole('button', { name: 'Save PDF' })).toBeEnabled({ timeout: 45000 });
   await expect(page.getByRole('status').filter({ hasText: '4 pages' })).toContainText('before:');
-  await page.getByRole('radio', { name: '150' }).click(); await expect(page.getByRole('button', { name: 'Save PDF' })).toBeEnabled({ timeout: 20000 });
+  await page.getByRole('radio', { name: '150' }).click(); await expect(page.getByRole('button', { name: 'Save PDF' })).toBeEnabled({ timeout: 45000 });
   // Locked against changes: it opens without a password.
   expect(await inApp(page, `(async () => {
     const L = await loadPdfLib(), m = await idb.get('media', 'sp'), d = await L.PDFDocument.load(new Uint8Array(await m.blob.arrayBuffer()));

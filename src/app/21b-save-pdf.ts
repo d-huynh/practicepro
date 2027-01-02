@@ -98,7 +98,9 @@ const paperRgb = (s: string) => s === '#fff' ? [1, 1, 1] : (s.match(/\d+/g) || [
 
 // The picture of a page or photo, only the part that shows. dots: how many per point of the page.
 async function drawPart(src: { page?: any; img?: HTMLImageElement; W: number; H: number }, rot: number, e: { l: number; r: number; t: number; b: number }, dots: number, paper?: string) {
-  const s = Math.min(dots, Math.sqrt(MOST_DOTS / ((e.r - e.l) * (e.b - e.t) * src.W * src.H))), W = src.W * s, H = src.H * s, cv = document.createElement('canvas');
+  // A hair less than asked for: at exactly half the dots of a scan, PDF.js halves it first in one direction only (rounding), and
+  // Safari's engine on Linux then draws a turned page askew.
+  const s = Math.min(dots * (src.page && rot ? 0.999 : 1), Math.sqrt(MOST_DOTS / ((e.r - e.l) * (e.b - e.t) * src.W * src.H))), W = src.W * s, H = src.H * s, cv = document.createElement('canvas');
   const x = Math.round(e.l * W), y = Math.round(e.t * H); cv.width = Math.max(1, Math.round(e.r * W) - x); cv.height = Math.max(1, Math.round(e.b * H) - y);
   const m = turnMatrix(rot, W / 2, H / 2) || [1, 0, 0, 1, 0, 0]; m[4] -= x; m[5] -= y;
   try {

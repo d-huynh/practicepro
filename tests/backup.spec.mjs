@@ -18,7 +18,7 @@ const fill = (page, list) => page.evaluate(async list => {
 const all = page => page.evaluate(async () => ({ pieces: (await PP.idb.all('pieces')).sort((a, b) => a.id < b.id ? -1 : 1),
   media: Object.fromEntries(await Promise.all((await PP.idb.all('media')).map(async m => [m.id, [m.name, m.type, m.size, __pp('crcOf')(new Uint8Array(await m.blob.arrayBuffer()))]]))) }));
 // The picked file is in the browser's private storage, which has the same kind of handle as a file on disk.
-const picker = page => page.addInitScript(() => { window.showSaveFilePicker = async o => { window.suggested = o.suggestedName; return (await navigator.storage.getDirectory()).getFileHandle('backup.zip', { create: true }); }; });
+const picker = page => page.addInitScript(() => { window.showSaveFilePicker = async o => { window.suggested = o.suggestedName; const dir = await navigator.storage.getDirectory(), f = await dir.getFileHandle('backup.zip', { create: true }); f.remove ||= () => dir.removeEntry('backup.zip'); return f; }; });   // Safari has neither the picker nor remove()
 const noPicker = page => page.addInitScript(() => { delete window.showSaveFilePicker; window.showSaveFilePicker = undefined; navigator.canShare = undefined; });
 const wipe = page => page.evaluate(async () => { for (const s of ['pieces', 'media']) for (const k of await PP.idb.keys(s)) await PP.idb.del(s, k); for (const k of ['playlists', 'localPls', 'myVoices', 'plSongs']) PP.ls.set(k, k === 'plSongs' ? {} : []); await PP.renderLibrary(); });
 const job = page => page.locator('#libJobs .job');
