@@ -15,6 +15,8 @@ const SYS = `{ 0: [{ staves: [{ c: 'tr', p: 'SA', y: .3, h: .05 }, { c: 'ba', p:
 const sys = page => inApp(page, `(({ bars, nc, mt }) => ({ bars, nc, mt }))(piece.score.systems[0][0])`);
 const btn = (page, name) => page.locator('.stctx .btn', { hasText: name });
 
+const drawLines = async (page, n) => { await page.locator('#lyDrawBtn').click(); await page.locator('#toolMenu .pl-mi', { hasText: n }).click(); };
+
 test.describe('bars by hand', () => {
   test('split where tapped, join, move, undo; what belongs to the bars goes along', { tag: '@key' }, async ({ page }) => {
     await edit(page, 'bar');
@@ -75,18 +77,18 @@ test.describe('text boxes by hand', () => {
   const lines = page => inApp(page, `lyAll(piece.score.systems[0][0]).map(o => o.l)`);
   test('Draw, then a tap: a box as high as the others, between those beside it', { tag: '@key' }, async ({ page }) => {
     await edit(page, 'lyrics'); await inApp(page, `(piece.score.systems = ${LY}, renderStaves(), 1)`);
-    await page.locator('#lyDrawBtn').click(); await page.mouse.click(...await spot(page, .6, .372));
+    await drawLines(page, '1 line'); await page.mouse.click(...await spot(page, .6, .372));
     await expect.poll(async () => (await lines(page)).length).toBe(2);
     const l = (await lines(page)).find(o => o.hand); expect(l.h).toBe(.014); expect(Math.abs(l.y - .365)).toBeLessThan(.003); expect(l.x0).toBeCloseTo(.304, 3); expect(l.x1).toBeUndefined();
     await expect(page.locator('.lyline.sel')).toHaveCount(1); await expect(page.locator('#lyDrawBtn')).toHaveAttribute('aria-pressed', 'false');
     // On a box: that one is picked, none is added.
     await inApp(page, `(stSel = null, renderStaves(), 1)`);
-    await page.locator('#lyDrawBtn').click(); await page.mouse.click(...await spot(page, .2, .372)); await expect(page.locator('.lyline.sel')).toHaveCount(1); expect(await lines(page)).toHaveLength(2);
+    await drawLines(page, '1 line'); await page.mouse.click(...await spot(page, .2, .372)); await expect(page.locator('.lyline.sel')).toHaveCount(1); expect(await lines(page)).toHaveLength(2);
   });
   test('drawn and dragged ends snap to the barlines, unless Snap is off', async ({ page }) => {
     await edit(page, 'lyrics'); await inApp(page, `(piece.score.systems = ${LY}, suggestWords = async () => {}, renderStaves(), 1)`);
     const w = await page.evaluate(() => document.querySelector('.page').offsetWidth), h = await page.evaluate(() => document.querySelector('.page').offsetHeight), off = 8 / w;
-    const draw = async () => { await page.locator('#lyDrawBtn').click(); await drag(page, ...await spot(page, .5 + off, .47), (.2 - 2 * off) * w, .015 * h); return (await lines(page)).at(-1); };
+    const draw = async () => { await drawLines(page, '1 line'); await drag(page, ...await spot(page, .5 + off, .47), (.2 - 2 * off) * w, .015 * h); return (await lines(page)).at(-1); };
     let l = await draw(); expect([l.x0, l.x1]).toEqual([.5, .7]);
     const g = await boxOf(page, '.lygrip.side.r'), end = await spot(page, .7, .4775);
     await inApp(page, `renderStaves()`); const gy = (await boxOf(page, '.lygrip.side.r')); await drag(page, gy.x + gy.width / 2, gy.y + gy.height / 2, end[0] + .2 * w - 5 - gy.x - gy.width / 2); l = (await lines(page)).at(-1); expect(l.x1).toBe(.9);
@@ -130,7 +132,7 @@ test.describe('verses under each other', () => {
   const other = page => inApp(page, `piece.score.systems[0][0].ly[0]`), width = page => page.evaluate(() => document.querySelector('.page').offsetWidth);
   const open = async page => { await edit(page, 'lyrics'); await inApp(page, `(ls.set('lySnap', true), piece.score.systems = ${V}, renderStaves(), 1)`); await page.mouse.click(...await spot(page, .4, .39)); };
   const pull = async (page, sel, dx) => { const b = await boxOf(page, sel); await drag(page, b.x + b.width / 2, b.y + b.height / 2, dx * await width(page)); };
-  const which = page => page.locator('.stctx .btn', { hasText: '▾' });
+  const which = page => page.locator('.stctx .btn[title^="Choose which lines"]');
 
   test('an end moves and snaps in all of them, or only in the picked ones; one undo', { tag: '@key' }, async ({ page }) => {
     await open(page); await expect(which(page)).toHaveText('All 4 lines ▾'); await expect(page.locator('.lyline.with')).toHaveCount(3);
@@ -156,6 +158,63 @@ test.describe('verses under each other', () => {
     await page.mouse.click(...await spot(page, .25, .39)); await pull(page, '.lysplit', .095); v = await verses(page); expect(v.map(l => l.sp)).toEqual([[.5], [.5], [.5], [.5]]);
     await page.locator('#ptUndoBtn').click(); expect((await verses(page)).map(l => l.sp)).toEqual([[x], [x], [x], [x]]);
     await page.mouse.click(...await spot(page, .25, .39)); await btn(page, 'Remove split').click(); expect((await verses(page)).map(l => l.sp)).toEqual([[], [], [], []]);
+  });
+});
+
+test.describe('several verses added at once', () => {
+  // System 1 has its three verses; of system 2 only the second was found.
+  const V = `{ 0: [{ staves: [{ c: 'tr', p: 'SA', y: .2, h: .05 }, { c: 'ba', p: 'TB', y: .36, h: .05 }], bars: [.1, .5, .9], ly: [0, 1, 2].map(i => ({ y: r3(.27 + i * .02), h: .014 })) },
+    { staves: [{ c: 'tr', p: 'SA', y: .5, h: .05 }, { c: 'ba', p: 'TB', y: .66, h: .05 }], bars: [.1, .5, .9], ly: [{ y: .59, h: .014, ps: 'SA' }] }] }`;
+  const open = async (page, words = 'null') => { await edit(page, 'lyrics'); await inApp(page, `(ls.set('lySnap', true), boxWords = async () => ${words}, piece.score.systems = ${V}, renderStaves(), 1)`); };
+  const ys = (page, si = 1) => inApp(page, `lyAll(piece.score.systems[0][${si}]).map(o => r3(o.l.y))`);
+  const near = (got, want) => { expect(got).toHaveLength(want.length); got.forEach((y, i) => expect(Math.abs(y - want[i]), got.join()).toBeLessThan(.004)); };
+
+  test('Draw knows how many verses there are; a tap on the first adds the missing ones; one undo', { tag: '@key' }, async ({ page }) => {
+    await open(page); await page.locator('#lyDrawBtn').click();
+    await expect(page.locator('#toolMenu .pl-mi')).toHaveText(['1 line', '2 lines', '3 lines · as elsewhere', '4 lines', '5 lines', '6 lines']);
+    await shot(page, 'draw-verses-menu'); await page.keyboard.press('Escape');
+    await drawLines(page, '3 lines'); await expect(page.locator('#lyDrawBtn')).toHaveAttribute('aria-pressed', 'true');
+    await page.mouse.click(...await spot(page, .4, .577)); await expect.poll(async () => (await ys(page)).length).toBe(3);
+    near(await ys(page), [.57, .59, .61]); await shot(page, 'draw-verses-added');
+    expect(await inApp(page, `piece.score.systems[0][1].ly.map(l => l.ps)`)).toEqual(['SA', 'SA', 'SA']);   // the voices of the one that was there
+    await expect(page.locator('#lyDrawBtn')).toHaveAttribute('aria-pressed', 'false'); await expect(btn(page, 'All 3 lines')).toHaveCount(1);
+    await page.locator('#ptUndoBtn').click(); near(await ys(page), [.59]);
+    // All there already: nothing is added.
+    await drawLines(page, '3 lines'); await page.mouse.click(...await spot(page, .4, .277)); await expect(page.locator('#toast')).toContainText('have a box already'); expect(await ys(page, 0)).toHaveLength(3);
+  });
+  test('a drag over all of them makes rows of the same height', async ({ page }) => {
+    await open(page); await inApp(page, `(piece.score.systems[0][1].ly = [], renderStaves(), 1)`); await drawLines(page, '3 lines');
+    const h = await page.evaluate(() => document.querySelector('.page').offsetHeight), w = await page.evaluate(() => document.querySelector('.page').offsetWidth), [x, y] = await spot(page, .1, .57);
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + .8 * w, y + .06 * h, { steps: 5 }); await expect(page.locator('.lydraft i')).toHaveCount(2); await shot(page, 'draw-verses-drag'); await page.mouse.up();
+    near(await ys(page), [.57, .59, .61]);
+  });
+  test('lines below a picked one, and under a staff', async ({ page }) => {
+    await open(page, `[[.2, .3], [.4, .6]]`);
+    await inApp(page, `pickSt({ n: 0, si: 1, k: '', j: 0 })`); await btn(page, 'Add lines below').click();
+    await expect(page.locator('#toolMenu .pl-mi').nth(1)).toHaveText('2 lines · makes 3, as elsewhere'); await page.locator('#toolMenu .pl-mi').nth(1).click();
+    near(await ys(page), [.59, .61, .63]);
+    // Letting go uses the words found in each of the new ones.
+    await expect(page.locator('.lysug')).toHaveCount(2); await inApp(page, `(stSel = null, renderStaves(), 1)`);
+    expect(await inApp(page, `piece.score.systems[0][1].ly.map(l => [l.ps, l.w?.length || 0, l.be || 0])`)).toEqual([['SA', 0, 0], ['SA', 2, .9], ['SA', 2, .9]]);
+    await inApp(page, `(piece.score.systems[0][1].ly = [], setTab('systems'), pickSt({ n: 0, si: 1, k: 0 }), 1)`); await btn(page, 'Add text lines').click(); await page.locator('#toolMenu .pl-mi', { hasText: '3 lines' }).click();
+    const got = await ys(page); expect(got).toHaveLength(3); expect(got[1] - got[0]).toBeCloseTo(.02, 2); expect(got[2]).toBeLessThan(.67);
+  });
+  test('nudge moves all verses in small steps and gives them one height; a height dragged goes for all; a box snaps under the one above', { tag: '@key' }, async ({ page }) => {
+    await open(page); const all = () => inApp(page, `piece.score.systems[0][0].ly.map(l => [l.y, l.h])`), name = n => page.locator('.stctx').getByRole('button', { name: n, exact: true });
+    await inApp(page, `(piece.score.systems[0][0].ly[2].h = .010, pickSt({ n: 0, si: 0, k: '', j: 0 }), 1)`);
+    await name('Nudge').click(); await shot(page, 'nudge'); await name('Move down a little').click(); await name('Move down a little').click(); expect(await all()).toEqual([[.272, .014], [.292, .014], [.312, .01]]);
+    await name('Same height').click(); expect(await all()).toEqual([[.272, .014], [.292, .014], [.31, .014]]);
+    await name('A little taller').click(); expect(await all()).toEqual([[.271, .016], [.291, .016], [.309, .016]]);
+    await page.locator('#score').evaluate(() => document.activeElement?.blur()); await page.keyboard.press('ArrowUp'); expect((await all()).map(l => l[0])).toEqual([.27, .29, .308]);
+    await page.keyboard.press('Shift+ArrowDown'); expect(await all()).toEqual([[.271, .014], [.291, .014], [.309, .014]]);
+    for (let i = 0; i < 6; i++) await page.locator('#ptUndoBtn').click(); expect((await all())[2]).toEqual([.31, .01]);
+    // The bottom handle.
+    await inApp(page, `(piece.score.systems = ${V}, stSel = null, pickSt({ n: 0, si: 0, k: '', j: 0 }), 1)`); await spot(page, .5, .29);
+    const h = await page.evaluate(() => document.querySelector('.page').offsetHeight), g = await boxOf(page, '.lygrip:not(.top):not(.side)'); await drag(page, g.x + g.width / 2, g.y + g.height / 2, 0, -Math.max(6, .004 * h));
+    const hs = (await all()).map(l => l[1]); expect(hs[0]).toBeLessThan(.013); expect(new Set(hs).size).toBe(1);
+    // Dragged to 3 px below where it would touch the first.
+    await inApp(page, `(piece.score.systems = ${V}, piece.score.systems[0][0].ly.splice(1, 1), stSel = null, pickSt({ n: 0, si: 0, k: '', j: 1 }), 1)`);
+    const [x, y] = await spot(page, .6, .317); await drag(page, x, y, 0, -(.31 - .286) * h + 3); expect((await all())[1][0]).toBe(.286);
   });
 });
 
