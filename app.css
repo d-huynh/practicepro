@@ -25,9 +25,10 @@ button { touch-action: manipulation; cursor: pointer; }
 /* Fingers: a long tap does the app's own action (loop a section, open a menu) and never selects words (Dan 2026-12-31). Text that
    is typed or meant for copying stays selectable; so does everything with a mouse. Safari hands "none" down into text fields. */
 @media (pointer: coarse) {
-  #app, button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  #app :is(input, textarea, [contenteditable="true"]) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
-  #app a { -webkit-touch-callout: default; }
+  body { -webkit-touch-callout: none; }   /* a slow drag: no menu of the browser, see 26c-long-press.ts */
+  #app, button, .range-row, .clpg, .pv-bar { -webkit-user-select: none; user-select: none; }
+  #app :is(input, textarea, [contenteditable="true"]) { -webkit-user-select: text; user-select: text; }
+  :is(input, textarea, [contenteditable="true"], a) { -webkit-touch-callout: default; }
 }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .gut { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }

@@ -13,6 +13,10 @@ The newest changes are on top.
 - **Search, sort and filter** the library: by last used, name or size, and only songs, only playlists, or only what is stored on your device.
 - **Open source licenses**, at the bottom of the library: the projects by others that PracticePro is built with, and their licenses.
 
+**Fixed**
+
+- On phones and tablets, slowly dragging something a short way, such as a point, the edge of a page or a slider, no longer opens the browser's own menu in the middle of the drag. Text fields and links keep that menu.
+
 ## January 1, 2027
 
 **Added**
