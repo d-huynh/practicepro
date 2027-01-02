@@ -94,25 +94,61 @@ async function printedBarline(n: number, sy: StaffSystem, x: number, a: number, 
   }
   return best == null ? null : r3(best / W);
 }
-// A system in which no bars were found: one bar from end to end, to be split by hand. Its ends are those of the song's other systems.
+/* Bar › Split stays on (Dan 2027-01-02: one bar at a time is too slow where several are wrong): every tap puts a barline there, on the
+   printed one when it is close, and every barline can be dragged. */
+let cutting: Promise<unknown> = Promise.resolve();   // quick taps wait for each other: each one changes the bars the next one splits
+function cutTap(pg: HTMLElement, e: UiEvent) {
+  // On a line: nothing. Beside it, where its handle still reaches: a barline goes there too.
+  const on = e.target.closest<HTMLElement>('.barhx')?.getBoundingClientRect(); if (on && Math.abs(e.clientX - on.left - on.width / 2) <= 8) return;
+  const r = pg.getBoundingClientRect(), n = +pg.dataset.p!, x = (e.clientX - r.left) / r.width, sc = piece.score!, sy = systemAt(sc, n, (e.clientY - r.top) / r.height, x); if (!sy) return;
+  // The line shows at once; reading the page for the printed one can take a moment.
+  const [t, b] = [staffLines(sy.staves[0], x)[0], staffLines(sy.staves.at(-1)!, x)[1]], el = h('div', { class: 'sybar new', 'aria-hidden': 'true', style: `left:${x * 100}%;top:${t * 100}%;height:${(b - t) * 100}%` });
+  pg.append(el);
+  const si = pageSystems(sc, n).indexOf(sy);
+  cutting = cutting.then(() => cutAt(sc, n, si, x)).catch(() => {}).finally(() => el.remove());
+}
+async function cutAt(sc: Score, n: number, si: number, x: number) {
+  const sy = piece?.score === sc && pageSystems(sc, n)[si]; if (!sy) return;
+  const was = sy.bars, has = was?.length! > 1, b = has ? was! : barEndsOf(n), i = b.filter(v => v <= x).length - 1, out = i < 0 || i > b.length - 2;
+  const a = i < 0 ? 0 : b[i] + BAR_MIN, z = i > b.length - 2 ? 1 : b[i + 1] - BAR_MIN;
+  if (x < a || x > z) return;   // on a barline that is there already
+  const at = await printedBarline(n, sy, x, a, z).catch(() => null);
+  if (piece?.score !== sc || pageSystems(sc, n)[si] !== sy || sy.bars !== was) return;   // changed meanwhile
+  // Before the first barline or after the last one only where one is printed: a tap beside the music is no barline.
+  if (out && (at == null || !has)) return toast(tx('No barline found there. Tap between the ends of the system.'));
+  if (has) editBars(n, si, { split: i, x: at ?? x });
+  else editStaff(n, si, (_: Staff[], sy: StaffSystem) => { sy.bars = [b[0], r3(at ?? x), b[1]]; markBarEdit(sy, sy.bars, []); });
+}
+// Every barline of a system, to drag.
+function cutLines(sy: StaffSystem, pg: HTMLElement, n: number, si: number) {
+  if (!(sy.bars?.length! > 1) || !sy.staves.length) return [];
+  const A = sy.staves[0], B = sy.staves.at(-1)!, lean = barLean(A, pg);
+  return sy.bars!.map((x, j) => barHandle(n, si, j, x, staffLines(A, x)[0], staffLines(B, x)[1], lean));
+}
+// Where the bars of a system without any start and end: as in the song's other systems.
+function barEndsOf(n: number) {
+  const sc = piece.score!, c = cropOf(sc, n), other = [...pageSystems(sc, n), ...Object.values(sc.systems || {}).flat()].find(o => o.bars?.length! > 1)?.bars;
+  return [r3(other?.[0] ?? c.l), r3(other?.at(-1) ?? c.r)];
+}
+// A system in which no bars were found: one bar from end to end, to be split by hand.
 let barless: { n: number; si: number } | null = null;
 function addBars(n: number, si: number) {
-  const sc = piece.score!, c = cropOf(sc, n), other = [...pageSystems(sc, n), ...Object.values(sc.systems || {}).flat()].find(o => o.bars?.length! > 1)?.bars;
-  const b = [r3(other?.[0] ?? c.l), r3(other?.at(-1) ?? c.r)];
+  const b = barEndsOf(n);
   barless = null; barPick = { n, si, i: 0 };
   editStaff(n, si, (_: Staff[], sy: StaffSystem) => { sy.bars = b; markBarEdit(sy, b, []); });
   toast(tx('Tap where a barline is, then Split.'), 4000);
 }
 
-/* The barlines of the picked bar: drag sideways. */
-let barHx: { el: HTMLElement; pick: HTMLElement; pg: HTMLElement; n: number; si: number; j: number; x: number; at: number; lo: number; hi: number; x0: number; id: number; moved: boolean } | null = null;
+/* The barlines of the picked bar, or all of them while Split is on: drag sideways. */
+let barHx: { el: HTMLElement; pick: HTMLElement | null; pg: HTMLElement; n: number; si: number; j: number; x: number; at: number; lo: number; hi: number; x0: number; id: number; moved: boolean } | null = null;
 function barHandles(sy: StaffSystem, i: number, top: number, bot: number) {
-  return [i, i + 1].map(j => h('button', { type: 'button', class: 'barhx', 'data-j': j, 'aria-label': tx('Barline: drag it sideways'), style: `left:${sy.bars![j] * 100}%;top:${top * 100}%;height:${(bot - top) * 100}%` }));
+  return [i, i + 1].map(j => barHandle(barPick.n, barPick.si, j, sy.bars![j], top, bot));
 }
+const barHandle = (n: number, si: number, j: number, x: number, top: number, bot: number, lean = '') => h('button', { type: 'button', class: 'barhx', 'data-n': n, 'data-s': si, 'data-j': j, 'aria-label': tx('Barline: drag it sideways'), style: `left:${x * 100}%;top:${top * 100}%;height:${(bot - top) * 100}%` + (lean && ';--lean:' + lean) });
 scoreEl.addEventListener('pointerdown', (e: UiEvent) => {
-  const el = e.target.closest<HTMLElement>('.barhx'), sy = pickedSys(); if (!el || !sy || !staffOn() || e.button > 0) return;
+  const el = e.target.closest<HTMLElement>('.barhx'), n = +el?.dataset.n!, si = +el?.dataset.s!, sy = el && pageSystems(piece.score, n)[si]; if (!el || !sy || !staffOn() || e.button > 0) return;
   const j = +el.dataset.j!, b = sy.bars!, pg = el.closest<HTMLElement>('.page')!;
-  barHx = { el, pick: pg.querySelector<HTMLElement>('.sybarpick')!, pg, n: barPick.n, si: barPick.si, j, x: b[j], at: b[j], lo: j ? b[j - 1] + BAR_MIN : 0, hi: j + 1 < b.length ? b[j + 1] - BAR_MIN : 1, x0: e.clientX, id: e.pointerId, moved: false };
+  barHx = { el, pick: pg.querySelector<HTMLElement>('.sybarpick'), pg, n, si, j, x: b[j], at: b[j], lo: j ? b[j - 1] + BAR_MIN : 0, hi: j + 1 < b.length ? b[j + 1] - BAR_MIN : 1, x0: e.clientX, id: e.pointerId, moved: false };
   e.preventDefault(); e.stopPropagation();
   try { el.setPointerCapture(e.pointerId); } catch {}
 }, true);
@@ -127,7 +163,9 @@ scoreEl.addEventListener('pointermove', (e: UiEvent) => {
 }, true);
 const barHxDrop = (e: UiEvent) => {
   const d = barHx; if (!d || e.pointerId !== d.id) return;
-  barHx = null; ptDragEnd = stMoved = Date.now(); e.stopPropagation();
+  barHx = null; e.stopPropagation();
+  if (barCut && !d.moved) return;   // a tap: the click goes on to cutTap
+  ptDragEnd = stMoved = Date.now();
   if (!d.moved) return;
   if (e.type === 'pointercancel' || Math.abs(d.at - d.x) < 0.0005) return renderStaves();
   editBars(d.n, d.si, { move: d.j, x: d.at });

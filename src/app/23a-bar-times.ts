@@ -277,12 +277,13 @@ function pickedBar() {
   const { n, si, i } = barPick, home = sameSystems(piece.score!, n)[si], x = barLine(piece.score).find(o => o.n === n && o.si === home && o.i === i);
   return x ? { ...x, si, home, num: barNums(piece.score).get(sy)[i], off: !!sy.nc?.includes(i), sec: pageSystems(piece.score, n)[home].mt?.find(o => o.i === i)?.s || '' } : null;
 }
-function pickBar(n: number, si: number, i: number) { staffTab = 'bar'; stSel = barSel = null; stDraw = false; barPick = { n, si, i }; renderStaves(); }
+function pickBar(n: number, si: number, i: number) { staffTab = 'bar'; stSel = barSel = null; stDraw = barCut = false; barPick = { n, si, i }; renderStaves(); }
 // A tap on the page in the Bar tab: the bar there; next to the bars, or on the picked one: nothing picked. It never plays: a tap
 // on a time does (Dan 2026-12-29).
 function tapBar(e: UiEvent) {
   const pg = e.target.closest<HTMLElement>('.page'), was = barPick; barPick = stSel = barless = null;
   if (pg && recBars()) return tapRecBar(pg, e);
+  if (barCut) { if (pg) cutTap(pg, e); return; }
   if (pg) {
     const r = pg.getBoundingClientRect(), n = +pg.dataset.p!, x = (e.clientX - r.left) / r.width, sy = systemAt(piece.score, n, (e.clientY - r.top) / r.height, x), b = sy?.bars || [];
     const i = b.findIndex((v, j) => j + 1 < b.length && x >= v && x < b[j + 1]), si = pageSystems(piece.score, n).indexOf(sy!);
