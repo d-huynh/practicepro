@@ -15,6 +15,8 @@ The newest changes are on top.
 
 **Fixed**
 
+- For editors: **Detect** finds much more on faint or uneven scans: staves with broken lines, their barlines, and verses that stand close together, also those below the lowest staff. Tap **Detect** again on songs where something was missing.
+- Detect reads the new picture after a page was cleaned up a second time, instead of giving the earlier result again.
 - On phones and tablets, slowly dragging something a short way, such as a point, the edge of a page or a slider, no longer opens the browser's own menu in the middle of the drag. Text fields and links keep that menu.
 
 ## January 1, 2027
