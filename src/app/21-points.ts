@@ -90,7 +90,7 @@ function updatePointCtx() {
   $('#ptDelBtn').disabled = !q; $('#ptSecBtn').disabled = !barPick && !q;
   $('#ptSecBtn').title = tx('Start a new section at the picked bar');
   $('#ptDelBtn').setAttribute('aria-label', q ? tx('Remove point {n}', { n: selPoint! + 1 }) : tx('Remove point'));
-  $('#barOffBtn').setAttribute('aria-pressed', String(!!barSel)); $('#lyDrawBtn').setAttribute('aria-pressed', String(stDraw)); $('#lySnapBtn').setAttribute('aria-pressed', String(lySnapOn()));
+  $('#barOffBtn').setAttribute('aria-pressed', String(!!barSel)); $('#barCutBtn').setAttribute('aria-pressed', String(barCut)); $('#lyDrawBtn').setAttribute('aria-pressed', String(stDraw)); $('#lySnapBtn').setAttribute('aria-pressed', String(lySnapOn()));
   if (barArm && (tab !== 'bar' || (barArm.pages.length === 1 && barArm.pages[0] !== page))) disarmBars();
   $('#ptUndoBtn').disabled = !pointsUndo.length; $('#ptRedoBtn').disabled = !pointsRedo.length;
   if (!barArm) setDetect($('#barDetectBtn'), 'bar', page, many || pickedSystem(page) != null);

@@ -489,7 +489,7 @@ function syncPdfBar() {
   main.classList.toggle('stfaint', st && staffTab !== 'systems');
   main.classList.toggle('barsview', barsView()); main.classList.toggle('timedpts', timedPts());
   main.classList.toggle('lyronly', lyricsTab());   // Lyrics: only the boxes of words can be picked
-  main.classList.toggle('stdraw', st && stDraw);
+  main.classList.toggle('stdraw', st && stDraw); main.classList.toggle('barcut', st && barCut);
   updatePointCtx();
 }
 // Systems › Detect reads the page in view; pressed again on that page it tries looser settings.
@@ -539,6 +539,7 @@ const placeStaff = (el: HTMLElement, s: Staff, pg: HTMLElement) => { el.style.cs
 let stSel: any = null, stDraw = false;
 // The system whose bars show their numbers, to pick the ones that don't count: { n, si }.
 let barSel: any = null;
+let barCut = false;   // Bar › Split is on: every tap puts a barline (23e)
 const stSelEl = () => !stSel ? null : stSel.j == null ? piece.score!.systems?.[stSel.n]?.[stSel.si]?.staves?.[stSel.k] : lyLine(stSel.n, stSel.si, stSel.k, stSel.j)[1];
 const isSelStaff = (n: number, si: number, k: LineOwner) => stSel && stSel.j == null && stSel.n === n && stSel.si === si && stSel.k === k;
 // A line of text's box: where it is on the page, leaning on a tilted scan.
@@ -570,7 +571,8 @@ function renderStaves() {
   if (!staffOn()) { stSel = null; stDraw = false; }
   if (stSel && (!stSelEl() || (lyricsTab() && stSel.j == null))) stSel = null;
   if (!staffOn() || stSel || stDraw || !(piece.score!.systems?.[barSel?.n]?.[barSel?.si]?.bars?.length! > 1)) barSel = null;
-  if (!staffOn() || staffTab !== 'bar' || stSel || stDraw || barSel || !pickedBar()) barPick = null;
+  if (!staffOn() || staffTab !== 'bar' || stSel || stDraw || barSel) barCut = false;
+  if (!staffOn() || staffTab !== 'bar' || stSel || stDraw || barSel || barCut || !pickedBar()) barPick = null;
   if (!staffOn() || staffTab !== 'bar' || stSel || barSel || barPick) barless = null;
   syncPdfBar(); renderCompare(); renderRead();
   { const e = stSel && staffOn() ? stSelEl() : null; if (e) lastPick = { n: stSel.n, y: e.y + e.h / 2, t: Date.now() }; }
@@ -579,13 +581,14 @@ function renderStaves() {
   $('#hint').textContent = stDraw && lyDrawN > 1 ? txn('Tap the first of the {n} lines of words, or drag over all of them.', lyDrawN)
     : stDraw ? tx('Tap the words that were missed, or drag over them to draw a box.')
     : barSel ? tx('Tap the number of a bar that should not count, such as a pickup bar. Tap it again to count it. Tap the page when done.')
+    : barCut ? tx('Tap where a barline is missing. Drag a line to move it.')
     : any && staffTab === 'bar' ? tx('Tap a bar to set its section, key, meter and tempo.')
     : any && lyricsTab() ? tx('Tap a line of words for its tools, then drag it to move it. Draw adds a line that was missed.')
     : any ? tx('Tap a staff or a dashed line of text for its tools; tap it again for all its settings. Drag a label to move it. A missed line of words: Lyrics › Draw.')
     : tx('No staves yet. Tap Systems › Detect, or Systems › Add staves for a treble and bass staff.');
   // Lines of text nobody sings yet (no voices on their staves or picked): flagged red with '?'.
   const noP = Object.entries(sc!.systems || {}).reduce((m, [key, list]) => m + list.reduce((m2, sy) => m2 + lyAll(sy).filter((o) => lySecs(sy, o.k, o.l, cropOf(sc, +key)).some(x => !x.ps)).length, 0), 0);
-  if (noP && !stDraw && !barSel) $('#hint').textContent = txn('{n} lines of text have no voices yet (red ?): tap one, then its chip.', noP) + ' ' + $('#hint').textContent;
+  if (noP && !stDraw && !barSel && !barCut) $('#hint').textContent = txn('{n} lines of text have no voices yet (red ?): tap one, then its chip.', noP) + ' ' + $('#hint').textContent;
   // Each page: a lock that keeps it out of detection.
   if (!isLine(scoreEl)) for (const pg of scoreEl.querySelectorAll('.page')) {
     const n = +pg.dataset.p, on = pageLocked(n);
@@ -611,7 +614,7 @@ function renderStaves() {
           grips ? h('button', { type: 'button', class: 'stgrip top', ...a, 'aria-label': tx('Top of staff {n}', { n: k + 1 }) }) : null,
           grips ? h('button', { type: 'button', class: 'stgrip', ...a, 'aria-label': tx('Height of staff {n}', { n: k + 1 }) }) : null));
       });
-      pg.append(...barMarks(sy, pg, nums.get(sy), n, si));
+      pg.append(...barMarks(sy, pg, nums.get(sy), n, si), ...(barCut ? cutLines(sy, pg, n, si) : []));
       // Lines of words: the system's own (read by all its staves) and each staff's.
       const lyEl = (l: WordLine, k: LineOwner, j: number, who: string) => {
         const a = { 'data-n': n, 'data-s': si, 'data-k': k, 'data-j': j }, lbl = tx('Text {n}', { n: j + 1 }) + ' · ' + (who || tx('All staves'));
@@ -665,11 +668,11 @@ const barLblY = (sy: StaffSystem, x: number) => 1 - staffLines(sy.staves[0], x)[
 // across the whole piece (barNums). Bars that don't count are shaded and show "–"; bars with a section, key, meter or tempo of their own
 // show it. A tap on a chip picks the bar. Skip bars numbers every bar of a system; there a tap on a bar's chip takes it out
 // of the count or puts it back.
+// A tilted scan: the barlines lean as much as the staves rise.
+function barLean(s: Staff, pg: HTMLElement) { const k = Array.isArray(s.sk) ? s.sk[1] : 0; return k && pg.offsetWidth ? `skewX(${(-Math.atan(k * pg.offsetHeight / pg.offsetWidth) * 180 / Math.PI).toFixed(2)}deg)` : ''; }
 function barMarks(sy: StaffSystem, pg: HTMLElement, nums: any, n: number, si: number) {
   if (!(sy.bars?.length! > 1) || !sy.staves.length) return [];
-  const A = sy.staves[0], B = sy.staves[sy.staves.length - 1], k = Array.isArray(A.sk) ? A.sk[1] : 0;
-  // A tilted scan: the lines lean as much as the staves rise.
-  const lean = k && pg.offsetWidth ? `;transform:skewX(${(-Math.atan(k * pg.offsetHeight / pg.offsetWidth) * 180 / Math.PI).toFixed(2)}deg)` : '';
+  const A = sy.staves[0], B = sy.staves[sy.staves.length - 1], skew = barLean(A, pg), lean = skew && ';transform:' + skew;
   const open = barSel?.n === n && barSel.si === si, off = (i: number) => !!sy.nc?.includes(i), first = nums.findIndex((_: any, i: number) => !off(i));
   const span = (x: number) => { const t = staffLines(A, x)[0], b = staffLines(B, x)[1]; return `top:${t * 100}%;height:${(b - t) * 100}%${lean}`; };
   // At the bar's own left end (Dan, 2026-12-21: easier to read where a system starts than where it ends).
@@ -1301,6 +1304,7 @@ $('#barDetectBtn').onclick = (e: UiEvent) => {
 $('#ctxClearBtn').onclick = (e: UiEvent) => { const v = pageInView(); if (v) (ptOn() ? pointClearMenu : clearMenu)(e.currentTarget as HTMLButtonElement, v.n); };
 $('#stAddBtn').onclick = () => addStaves();
 $('#lyDetectBtn').onclick = (e: UiEvent) => { const v = pageInView(); if (v) lyDetectMenu(e.currentTarget as HTMLButtonElement, v.n); };
+$('#barCutBtn').onclick = () => { barCut = !barCut; stSel = barSel = barPick = barless = null; renderStaves(); };
 $('#lyDrawBtn').onclick = (e: UiEvent) => { if (!stDraw) return drawMenu(e.currentTarget as HTMLButtonElement); stDraw = false; stSel = null; renderStaves(); };
 $('#barOffBtn').onclick = () => { if (barSel) { barSel = null; renderStaves(); } else uncountedBars(); };
 // Point preview (dashed markers on each staff): of the selected point, of every point, or off; remembered on this

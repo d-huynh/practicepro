@@ -48,6 +48,26 @@ test.describe('bars by hand', () => {
     await inApp(page, `(stTap = { n: 0, x: ${was[2] + .008}, y: .3 }, pickBar(0, 0, 2), splitBar())`);
     expect(Math.abs((await bars())[3] - was[2])).toBeLessThan(.0025);
   });
+  test('Split stays on: each tap puts a barline, every line can be dragged', { tag: '@key' }, async ({ page }) => {
+    await edit(page, 'bar');
+    await inApp(page, `(piece.score.systems = ${SYS}, piece.score.systems[0].push({ staves: [{ c: 'tr', p: 'SA', y: .6, h: .05 }] }), renderStaves(), 1)`);
+    const was = await sys(page), cut = page.locator('#barCutBtn'), n = async () => (await sys(page)).bars.length;
+    await cut.click(); await expect(cut).toHaveAttribute('aria-pressed', 'true'); await expect(page.locator('.barhx')).toHaveCount(5);
+    // Two taps right after each other, without waiting for the first.
+    const a = await spot(page, .4, .37), b = await spot(page, .8, .37); await page.mouse.click(...a); await page.mouse.click(...b);
+    await expect.poll(n, { timeout: 15000 }).toBe(7); await expect(page.locator('.stctx')).toHaveCount(0); await expect(cut).toHaveAttribute('aria-pressed', 'true');
+    let s = await sys(page); expect(Math.abs(s.bars[2] - .4)).toBeLessThan(.02); expect(Math.abs(s.bars[5] - .8)).toBeLessThan(.02); expect(s.nc).toEqual([4, 5]); expect(s.mt).toEqual([{ i: 1, m: '3/4' }, { i: 3, s: '#B' }]);
+    await shot(page, 'split-on');
+    const w = await page.evaluate(() => document.querySelector('.page').offsetWidth), g = await boxOf(page, '.barhx[data-s="0"][data-j="2"]');
+    await drag(page, g.x + g.width / 2, g.y + g.height / 2, .04 * w); const moved = await sys(page); expect(moved.bars[2]).toBeCloseTo(s.bars[2] + .04, 2); expect(moved.bars.filter((_, i) => i !== 2)).toEqual(s.bars.filter((_, i) => i !== 2));
+    await page.waitForTimeout(450);   // the click at the end of a drag is no tap
+    // On a line that is there: nothing. In a system without bars: its first barline.
+    await page.mouse.click(...await spot(page, .5, .37)); await page.mouse.click(...await spot(page, .5, .62));
+    await expect.poll(() => inApp(page, `piece.score.systems[0][1].bars?.length`), { timeout: 15000 }).toBe(3); expect(await sys(page)).toEqual(moved);
+    for (let i = 0; i < 4; i++) await page.locator('#ptUndoBtn').click(); expect(await sys(page)).toEqual(was); await expect(cut).toHaveAttribute('aria-pressed', 'true');
+    await cut.click(); await expect(page.locator('.barhx')).toHaveCount(0);
+    await page.mouse.click(...await spot(page, .4, .37)); await expect(page.locator('.stctx')).toHaveCount(1);   // a tap picks a bar again
+  });
   test('a system without bars gets some', async ({ page }) => {
     await edit(page, 'bar');
     await inApp(page, `(piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: .3, h: .05 }] }] }, renderStaves(), 1)`);
@@ -172,7 +192,7 @@ test.describe('several verses added at once', () => {
   test('Draw knows how many verses there are; a tap on the first adds the missing ones; one undo', { tag: '@key' }, async ({ page }) => {
     await open(page); await page.locator('#lyDrawBtn').click();
     await expect(page.locator('#toolMenu .pl-mi')).toHaveText(['1 line', '2 lines', '3 lines · as elsewhere', '4 lines', '5 lines', '6 lines']);
-    await shot(page, 'draw-verses-menu'); await page.keyboard.press('Escape');
+    await shot(page, 'draw-verses-menu'); await inApp(page, '(closeToolMenu(), 1)');   // Escape only works a moment after the menu opens
     await drawLines(page, '3 lines'); await expect(page.locator('#lyDrawBtn')).toHaveAttribute('aria-pressed', 'true');
     await page.mouse.click(...await spot(page, .4, .577)); await expect.poll(async () => (await ys(page)).length).toBe(3);
     near(await ys(page), [.57, .59, .61]); await shot(page, 'draw-verses-added');

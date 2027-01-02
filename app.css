@@ -391,8 +391,14 @@ main:not(.mode-practice) .strip > .page { pointer-events: none; }
 .sybars.open.off { background: #dfe3e8; color: #555; }
 /* The picked bar's two barlines: drag to move them. */
 .barhx { position: absolute; z-index: 5; width: 28px; margin-left: -14px; padding: 0; border: 0; background: transparent; cursor: ew-resize; touch-action: none; }
-.barhx::before { content: ''; position: absolute; left: 12.5px; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: var(--accent); }
+.barhx::before { content: ''; position: absolute; left: 12.5px; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: var(--accent); transform: var(--lean, none); }
 .barhx::after { content: ''; position: absolute; left: 7px; top: 50%; width: 14px; height: 14px; margin-top: -7px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #fff; background: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+/* Split is on: every line has a handle, small and at the top, clear of the notes. A finger still scrolls the page up and down from there. */
+.barcut .page { cursor: crosshair; }
+.barcut .sybar:not(.new) { display: none; }
+.barcut .sybar.new { background: var(--accent); }
+.barcut .barhx { touch-action: pan-y; }
+.barcut .barhx::after { left: 9px; top: 0; width: 10px; height: 10px; }
 .sybarpick { position: absolute; z-index: 1; pointer-events: none; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 4px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .field #barTempo { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 10px; padding: 10px 12px; font: inherit; }
 .segctl.keys { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); width: 100%; max-width: 420px; }
@@ -499,8 +505,6 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 /* Phones: "Page 1", Points, Bars and Systems fit beside Full screen and ⋮. */
 @media (max-width: 420px) { .pdfbar { gap: 3px; } #tabRow { gap: 3px; } #tabRow .tab { padding: 2px 5px; gap: 3px; font-size: .78rem; } #tabRow .tab .ti { width: 16px; } #tabRow .btn.icon { padding: 2px 4px; min-width: 28px; } }
 /* Phones, German and Ukrainian: the Bar tab's tools and the five tabs fit too. */
-@media (max-width: 420px) { :root:not(:lang(en)) #barOffBtn .tl { display: none; } }
-@media (max-width: 385px) { #barOffBtn .tl { display: none; } }
 @media (max-width: 385px) { :root:not(:lang(en)) #tabRow .tab { padding: 2px 3px; } }
 /* Phones: Systems and Lyrics are spelled out only while open. */
 @media (max-width: 420px) { #tabRow .tab:is(#ctxSysBtn, #ctxLyrBtn):not([aria-pressed="true"]) .tl { display: none; } }
@@ -523,7 +527,9 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 @media (max-width: 420px) { #syOddBtn:not([hidden]) ~ #stShowBtn .tl { display: none; } #syOddBtn:not([hidden]) ~ #stShowBtn::after { content: "▾"; } }
 @media (max-width: 420px) { #ptCtxRow[data-tab="rec"] .tl { display: none; } #ptCtxRow[data-tab="rec"] .btn { padding: 2px 5px; font-size: .78rem; min-width: 30px; justify-content: center; } #ptCtxRow[data-tab="rec"] .ctxscroll { gap: 3px; } .recsel { padding: 0 2px; font-size: .78rem; } #ptCtxRow:is([data-tab="page"], [data-tab="bar"], [data-tab="systems"], [data-tab="lyrics"]) { gap: 3px; } #ptCtxRow:is([data-tab="page"], [data-tab="bar"], [data-tab="systems"], [data-tab="lyrics"]) .ctxscroll { gap: 3px; } #ptCtxRow:is([data-tab="page"], [data-tab="bar"], [data-tab="systems"], [data-tab="lyrics"]) .btn:has(.ti) { padding: 2px 4px; gap: 2px; font-size: .78rem; } }
 @media (max-width: 385px) { :root:lang(uk) #stDetectBtn .tl { display: none; } :root:lang(uk) #ptCtxRow.many #stDetectBtn::after { content: "▾"; } }
-@media (max-width: 385px) { :root:not(:lang(en)) #barDetectBtn:not(.armed) .tl { display: none; } :root:not(:lang(en)) #ptCtxRow.many #barDetectBtn:not(.armed)::after { content: "▾"; } }
+/* Bar tab on a phone: Split keeps its name, the tools beside it make room. */
+@media (max-width: 420px) { #ptCtxRow[data-tab="bar"] :is(#barOffBtn, #stShowBtn, #barDetectBtn:not(.armed)) .tl { display: none; } #ptCtxRow[data-tab="bar"] #stShowBtn::after, #ptCtxRow.many[data-tab="bar"] #barDetectBtn:not(.armed)::after { content: "▾"; } }
+@media (max-width: 385px) { :root:lang(uk) #barCutBtn .tl { display: none; } }
 @media (max-width: 385px) { #ptCtxRow[data-tab="rec"] .btn { padding: 2px 4px; min-width: 28px; } #ptCtxRow[data-tab="bar"] .btn:has(.ti) { padding: 2px 3px; } }
 @media (max-width: 385px) { .ctxscroll:has(#syOddBtn:not([hidden])) :is(#stDetectBtn, #lyDetectBtn) .tl { display: none; } #ptCtxRow.many .ctxscroll:has(#syOddBtn:not([hidden])) :is(#stDetectBtn, #lyDetectBtn)::after { content: "▾"; } }
 /* Edit › Systems: a tap on a band or a dashed box picks it (handles + a small tool bar); drags on it still scroll. */
