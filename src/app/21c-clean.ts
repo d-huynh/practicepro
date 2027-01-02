@@ -129,7 +129,7 @@ function putFiles(sc: Score, files: FileRef[], cut: Record<number, PageCut>, eac
     const { id, name, type, pages, orig } = files[i]; Object.assign(it, { id, name, type }); if (pages) it.pages = pages; else delete it.pages; if (orig) it.orig = orig; else delete it.orig;
   });
   if (Object.keys(cut).length) sc.cut = cut; else delete sc.cut;
-  queueMicrotask(async () => { for (const r of [scoreEl, compEl]) { const l = lines.get(r); if (l) { lines.delete(r); freeLine(l); } } vCache = null; grayKeep = null; await checkMissing(); await renderScore(); renderDots(); highlight(true); });
+  queueMicrotask(async () => { for (const r of [scoreEl, compEl]) { const l = lines.get(r); if (l) { lines.delete(r); freeLine(l); } } vCache = null; grayKeep = null; sysCache.clear(); await checkMissing(); await renderScore(); renderDots(); highlight(true); });
 }
 // size: how high the pages that change are, for their width. One undo step.
 // lines: the staves found on the scan, per page.

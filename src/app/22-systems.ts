@@ -578,7 +578,8 @@ function renderStaves() {
   { const e = stSel && staffOn() ? stSelEl() : null; if (e) lastPick = { n: stSel.n, y: e.y + e.h / 2, t: Date.now() }; }
   if (!staffOn()) return renderBarTimes();
   const sc = piece.score, any = Object.values(sc!.systems || {}).some(l => l.length);
-  $('#hint').textContent = stDraw ? tx('Tap the words that were missed, or drag over them to draw a box.')
+  $('#hint').textContent = stDraw && lyDrawN > 1 ? txn('Tap the first of the {n} lines of words, or drag over all of them.', lyDrawN)
+    : stDraw ? tx('Tap the words that were missed, or drag over them to draw a box.')
     : barSel ? tx('Tap the number of a bar that should not count, such as a pickup bar. Tap it again to count it. Tap the page when done.')
     : barCut ? tx('Tap where a barline is missing. Drag a line to move it.')
     : any && staffTab === 'bar' ? tx('Tap a bar to set its section, key, meter and tempo.')
@@ -620,7 +621,7 @@ function renderStaves() {
         const sel = stSel && stSel.j === j && stSel.n === n && stSel.si === si && stSel.k === k;
         const [x0, x1] = lySpan(l, c), secs = lySecs(sy, k, l, c), w = Math.max(0.001, x1 - x0), at = (x: number) => ((x - x0) / w * 100).toFixed(2) + '%';
         // The ends suggested for a new box: its side handles stand there (PDF-23).
-        const sug = sel && lySug?.l === l && lySug.w ? lySug : null;
+        const sug = sel && lySug?.l === l && lySug.w ? lySug : lySug?.more?.find((o: LineSug) => o.l === l);
         // Unpicked lines are thin frames only (tap one to pick it); the picked one gets its label and its handles,
         // which sit outside the box (top and bottom, apart sideways) so they don't crowd the lines next to it.
         // Each section shows who sings it (chips at its left end); the picked line's chips open its parts.
@@ -705,9 +706,10 @@ function renderStCtx() {
   const stack = [el, ...lyMatesOfSel().map(o => o.l)], top = Math.min(...stack.map(l => l.y)) + Math.min(...lean), bot = Math.max(...stack.map(l => l.y + l.h)) + Math.max(...lean), up = j == null ? 8 : pg.querySelector('.lylbl.far') ? 54 : 32, down = j == null ? 8 : 20;   // clear of a text line's handles and label
   const b = (label: string, fn: any, cls?: string, title?: string) => h('button', { type: 'button', class: 'btn' + (cls ? ' ' + cls : ''), ...(title && { title }), onclick: (e: UiEvent) => { e.stopPropagation(); fn(e.currentTarget); } }, label);
   if (lyBar && lyBar.l !== el) lyBar = null;
+  if (lyTune !== el) lyTune = null;
   const splits = j == null ? [] : lySecs(piece.score!.systems![n][si], k, el, c).slice(1);
-  const items = lyBar ? partsBarItems(piece.score!.systems![n][si], el, c) : j == null ? [
-    b(tx('Add text line'), () => addLyricLine(n, si, k)),
+  const items = lyBar ? partsBarItems(piece.score!.systems![n][si], el, c) : j != null && lyTune === el ? tuneItems(n, si, k, j) : j == null ? [
+    b(tx('Add text lines') + ' ▾', (t: HTMLButtonElement) => linesMenu(t, n, (el as Staff).ly?.length || 0, tx('How many lines of words to add under this staff.'), x => addStaffLines(n, si, k, x)), '', tx('Add boxes for words under this staff, several verses at once')),
     b(tx('Voices…'), () => staffSheet(n, si, k)),
     bigStaff(el as Staff) ? b(tx('Split in two'), (t: HTMLButtonElement) => askArrange(t, 'split', n, si, k)) : null,
     pianoMate(piece.score!.systems![n][si].staves, k) >= 0 ? b(tx('Piano staff'), (t: HTMLButtonElement) => askArrange(t, 'merge', n, si, k)) : null,
@@ -718,10 +720,11 @@ function renderStCtx() {
     h('button', { type: 'button', class: 'btn icon', 'aria-label': tx('Next line of text'), title: tx('Next line of text'), disabled: !lyStep(1, true), onclick: (e: UiEvent) => { e.stopPropagation(); lyStep(1); } }, '›'),
     b(tx('Sung by: {parts}', { parts: lySecs(piece.score!.systems![n][si], k, el, c).map(secPN).join(' | ') }), () => partsBar(n, si, k, j)),
     lyStack(n, si, k, j).rows.length > 1 ? b(stackLabel(n, si, k, j) + ' ▾', (t: HTMLButtonElement) => stackMenu(t, n, si, k, j), '', tx('Choose which lines change together')) : null,
+    b(tx('Nudge'), () => { lyTune = el as WordLine; renderStaves(); }, '', tx('Move in small steps, or set the height')),
     b(tx('Split'), () => splitHere(n, si, k, j), '', tx('Cut the line in two where you tapped, for example when the voices change')),
     // Of several splits, the one nearest to where the box was tapped.
     splits.length ? b(tx('Remove split'), () => lyUnsplit(n, si, k, j, splits.reduce((m, x) => Math.abs(x.a - (stSel.tx ?? 0)) < Math.abs(m.a - (stSel.tx ?? 0)) ? x : m).i, true), '', tx('Take the nearest split out again')) : null,
-    b(tx('Add a line below'), () => addLineBelow(n, si, k, j)),
+    b(tx('Add lines below') + ' ▾', (t: HTMLButtonElement) => linesMenu(t, n, lyStack(n, si, k, j).rows.length, tx('The new lines get the voices, splits and ends of this one.'), x => addLinesBelow(n, si, k, j, x)), '', tx('Add more verses under this line, several at once')),
     b(tx('Remove'), () => { stSel = null; editStaff(n, si, (st: Staff[], s2: any) => { const own = k === '' ? s2 : st[k]; if (!own?.ly) return; own.ly.splice(j, 1); if (!own.ly.length) delete own.ly; }); }, 'danger')
   ];
   const bar = h('div', { class: 'stctx' + (lyBar ? ' lybar' : ''), role: 'toolbar', 'aria-label': lyBar ? tx('Sung by') : j == null ? tx('Staff tools') : tx('Text line tools') },
@@ -757,25 +760,35 @@ function placeStCtx(bar: HTMLElement, pg: HTMLElement, n: number, top: number, b
 /* Dan 2026-12-21: a text box added or moved by hand: where its words start and end is looked for (the same reading of
    the page as Detect) and shown dashed while the box stays picked. Letting go of the box uses it (the box hugs those
    words, which also feed the lyric triangle); dragging an end by hand first drops the suggestion. */
-let lySug: any = null;   // { l: the line, w: words [[left, right]] page fractions, a, b: suggested ends }
-async function suggestWords() {
+type LineSug = { l: WordLine; w?: number[][]; a: number; b: number };
+let lySug: any = null;   // { l: the line, w: words [[left, right]] page fractions, a, b: suggested ends, more: LineSug of the lines added with it }
+async function suggestWords(more: WordLine[] = []) {
   const sel = stSel, l = sel?.j != null ? stSelEl() as WordLine | null : null; if (!l || !isPages()) return;
   lySug = { l };
-  let w = null; try { w = await boxWords(sel.n, l); } catch {}
-  if (lySug?.l !== l) return;
-  if (!w?.length || stSelEl() !== l) { lySug = null; return; }
-  const c = cropOf(piece.score, sel.n), sy = piece.score!.systems?.[sel.n]?.[sel.si], [ra, rb] = lyReach(l, c);
-  // An end that sits on a barline was put there: it stays. The right one goes to the end of the last word's bar, unless the box was
-  // drawn shorter than the words.
-  const bars = lySnapOn() && sy?.bars || [], on = (x: number | undefined) => x != null && bars.some(v => Math.abs(v - x) < 0.0015);
-  lySug = { l, w, a: on(l.x0) ? l.x0 : r3(Math.max(ra, w[0][0] - LY_PAD)), b: on(l.x1) ? l.x1 : (sy && w.at(-1)![1] < rb - 0.004 ? barEnd(sy, l, c, w, undefined) : null) ?? r3(Math.min(rb, w[w.length - 1][1] + LY_PAD)) };
+  const c = cropOf(piece.score, sel.n), sy = piece.score!.systems?.[sel.n]?.[sel.si], found: LineSug[] = [];
+  for (const o of [l, ...more]) {
+    let w = null; try { w = await boxWords(sel.n, o); } catch {}
+    if (lySug?.l !== l) return;
+    if (!w?.length) continue;
+    const [ra, rb] = lyReach(o, c);
+    // An end that sits on a barline was put there: it stays. The right one goes to the end of the last word's bar, unless the box was
+    // drawn shorter than the words.
+    const bars = lySnapOn() && sy?.bars || [], on = (x: number | undefined) => x != null && bars.some(v => Math.abs(v - x) < 0.0015);
+    found.push({ l: o, w, a: on(o.x0) ? o.x0! : r3(Math.max(ra, w[0][0] - LY_PAD)), b: on(o.x1) ? o.x1! : (sy && w.at(-1)![1] < rb - 0.004 ? barEnd(sy, o, c, w, undefined) : null) ?? r3(Math.min(rb, w[w.length - 1][1] + LY_PAD)) });
+  }
+  if (!found.length || stSelEl() !== l) { lySug = null; return; }
+  lySug = { ...(found.find(o => o.l === l) || { l }), more: found.filter(o => o.l !== l) };
   renderStaves();
   toast(tx('Dashed: where the words seem to start and end. Used when you let go of the box; drag an end to set it yourself.'), 4500);
 }
 function applySug(sg: any) {
-  if (!sg.w) return false;
-  for (const [key, list] of Object.entries(piece.score!.systems || {})) for (const [si, sy] of list.entries()) if (lyAll(sy).some(o => o.l === sg.l)) {
-    editStaff(+key, si, () => { const l = sg.l; l.w = sg.w; delete l.ext; if (l.x0 != null) l.x0 = sg.a; if (l.x1 != null) l.x1 = sg.b; else if (l.be !== 0) l.be = barEnd(sy, l, cropOf(piece.score, +key)); if (l.be == null) delete l.be; barEnds(sy, +key, true); });
+  const list: LineSug[] = [...(sg.w ? [sg] : []), ...(sg.more || [])]; if (!list.length) return false;
+  for (const [key, all] of Object.entries(piece.score!.systems || {})) for (const [si, sy] of all.entries()) {
+    const has = lyAll(sy).map(o => o.l), mine = list.filter(o => has.includes(o.l)); if (!mine.length) continue;
+    editStaff(+key, si, () => {
+      for (const { l, w, a, b } of mine) { l.w = w; delete l.ext; if (l.x0 != null) l.x0 = a; if (l.x1 != null) l.x1 = b; else if (l.be !== 0) l.be = barEnd(sy, l, cropOf(piece.score, +key)); if (l.be == null) delete l.be; }
+      barEnds(sy, +key, true);
+    });
     return true;
   }
   return false;
@@ -1071,8 +1084,10 @@ const lyHxDrop = (e: UiEvent) => {
   const d = lyHx; if (!d || e.pointerId !== d.id) return;
   lyHx = null; main.classList.remove('lysnapping'); ptDragEnd = Date.now(); e.stopPropagation();
   if (!d.moved) return;
-  if ((d.what === 'l' || d.what === 'r') && lySug?.l === lyLine(d.n, d.si, d.k, d.j)[1]) lySug = null;   // ends set by hand: no suggestion
+  let more: LineSug[] = [];
+  if ((d.what === 'l' || d.what === 'r') && lySug?.l === lyLine(d.n, d.si, d.k, d.j)[1]) { more = lySug.more || []; lySug = null; }   // ends set by hand: no suggestion; the lines added with it keep their words
   editStaff(d.n, d.si, () => {
+    for (const o of more) { o.l.w = o.w; if (o.l.x0 != null) o.l.x0 = o.a; if (o.l.x1 != null) o.l.x1 = o.b; }
     const [, l] = lyLine(d.n, d.si, d.k, d.j); if (!l) return;
     if (d.sug) { l.w = d.sug.w; delete l.ext; if (l.x0 != null) l.x0 = d.sug.a; if (l.x1 != null) l.x1 = d.sug.b; }
     // Only the dragged end is set, here and in the lines that go along.
@@ -1089,6 +1104,7 @@ scoreEl.addEventListener('pointerdown', (e: UiEvent) => {
   const ly = b.matches('.lylbl, .lygrip, .lyline'), [n, si, k, j]: any[] = ly ? lyIdx(b) : stIdx(b);
   const s = ly ? lyLine(n, si, k, j)[1] : piece.score!.systems?.[n]?.[si]?.staves?.[k]; if (!s) return;
   stDrag = { b, band: b.closest<HTMLElement>(ly ? '.lyline' : '.staff'), pg: b.closest<HTMLElement>('.page'), n, si, k, j, ly, grip: b.matches('.stgrip, .lygrip'), top: b.classList.contains('top'), y0: e.clientY, x0: e.clientX, dx: 0, span: ly && lySpan(s, cropOf(piece.score, n)), s0: { ...s }, s: { ...s }, id: e.pointerId, moved: false };
+  if (ly) stDrag.mates = dragMates({ n, si, k, j, pg: stDrag.pg, c: cropOf(piece.score, n) }, s as WordLine);
   e.preventDefault(); e.stopPropagation();
   try { b.setPointerCapture(e.pointerId); } catch {}
 }, true);
@@ -1111,7 +1127,8 @@ scoreEl.addEventListener('pointermove', (e: UiEvent) => {
   // Top handle: the top edge moves, the bottom stays put (and the five lines stay where they are on the page).
   if (d.top) { const bot = s0.y + s0.h, y = Math.min(bot - 0.008, Math.max(0, bot - 0.3, s0.y + dy)); d.s.y = r3(y); d.s.h = r3(bot - y); if (Array.isArray(s0.l)) d.s.l = [r3(s0.l[0] + s0.y - d.s.y), s0.l[1]]; }
   else if (d.grip) d.s.h = r3(Math.min(0.3, Math.max(0.008, s0.h + dy)));
-  else d.s.y = r3(Math.min(1 - s0.h, Math.max(0, s0.y + dy)));
+  else d.s.y = r3(Math.min(1 - s0.h, Math.max(0, d.ly ? snapRow(d, s0.y + dy, pr.height) : s0.y + dy)));
+  if (d.ly && d.grip) for (const m of d.mates) if (m.el) m.el.style.cssText = lyBox({ ...m.l, y: m.l.y + d.s.y - s0.y, h: d.s.h }, d.pg, m.a, m.z);   // the same height for all
   if (d.ly) { d.band.style.cssText = lyBox(d.s, d.pg, d.span[0] + d.dx, d.span[1] + d.dx); placeLySel(); } else placeStaff(d.band, d.s, d.pg);
   d.band.classList.add('dragging');
 }, true);
@@ -1125,6 +1142,7 @@ const stDrop = (e: UiEvent) => {
       editStaff(d.n, d.si, (st: Staff[], sy: StaffSystem) => {
         const list = d.k === '' ? sy.ly : st[d.k]?.ly; if (!list?.[d.j]) return;
         const nl = { ...list[d.j], y: d.s.y, h: d.s.h };
+        if (d.grip) for (const m of d.mates as DragMate[]) setRow(m.l, m.l.y + d.s.y - d.s0.y, d.s.h);
         if (d.dx) { nl.x0 = r3(d.span[0] + d.dx); nl.x1 = r3(d.span[1] + d.dx); if (nl.sp) nl.sp = nl.sp.map(s => ({ ...s, x: r3(s.x + d.dx) })); }
         if (Math.abs(d.dx) > 0.01 || Math.abs(d.s.y + d.s.h / 2 - d.s0.y - d.s0.h / 2) > d.s0.h * 0.4) { delete nl.w; delete nl.ext; delete nl.be; }   // moved to other words
         list[d.j] = nl; list.sort((a, b) => a.y - b.y); stSel = { n: d.n, si: d.si, k: d.k, j: list.indexOf(nl) };
@@ -1180,7 +1198,7 @@ scoreEl.addEventListener('pointerdown', (e: UiEvent) => {
   if (!stDraw && (e.pointerType !== 'mouse' || !/systems|lyrics/.test(staffTab))) return;   // on the other tabs the mouse moves the page
   const pg = e.target.closest<HTMLElement>('.page'); if (!pg) return;
   const r = pg.getBoundingClientRect();
-  lyDraw = { pg, n: +(pg as HTMLElement).dataset.p!, y0: (e.clientY - r.top) / r.height, x0: (e.clientX - r.left) / r.width, cy: e.clientY, id: e.pointerId, el: null, armed: stDraw };
+  lyDraw = { pg, n: +(pg as HTMLElement).dataset.p!, y0: (e.clientY - r.top) / r.height, x0: (e.clientX - r.left) / r.width, cy: e.clientY, id: e.pointerId, el: null, armed: stDraw, count: stDraw ? lyDrawN : 1 };
   e.preventDefault();
 });
 scoreEl.addEventListener('pointermove', (e: UiEvent) => {
@@ -1188,7 +1206,7 @@ scoreEl.addEventListener('pointermove', (e: UiEvent) => {
   if (!d.el && Math.abs(e.clientY - d.cy) < 6) return;
   e.preventDefault();
   const r = d.pg.getBoundingClientRect(), y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)), c = cropOf(piece.score, d.n);
-  if (!d.el) { d.el = h('div', { class: 'lydraft' }); d.pg.append(d.el); try { d.pg.setPointerCapture(e.pointerId); } catch {} }
+  if (!d.el) { d.el = h('div', { class: 'lydraft' }, ...Array.from({ length: d.count - 1 }, (_, i) => h('i', { style: `top:${(i + 1) / d.count * 100}%` }))); d.pg.append(d.el); try { d.pg.setPointerCapture(e.pointerId); } catch {} }
   d.y1 = y; d.x1 = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
   // Narrower than most of the width: the box covers only that stretch (words for some voices later in the system).
   const [xa, xb] = lyDrawX(d, c);
@@ -1199,11 +1217,13 @@ const lyDrawDrop = (e: UiEvent) => {
   const d = lyDraw; if (!d || e.pointerId !== d.id) return;
   lyDraw = null; d.el?.remove(); main.classList.remove('lysnapping');
   // In draw mode a tap without a drag adds a box of the usual size (PDF-26).
-  if (!d.el && d.armed && e.type === 'pointerup') { drawEnd = Date.now(); addTappedLine(d.n, d.x0, d.y0); return; }
+  if (!d.el && d.armed && e.type === 'pointerup') { drawEnd = Date.now(); if (d.count > 1) addTappedVerses(d.n, d.x0, d.y0, d.count); else addTappedLine(d.n, d.x0, d.y0); return; }
   if (!d.el || e.type === 'pointercancel') return;
   drawEnd = Date.now();
   const y = r3(Math.min(d.y0, d.y1)), hh = r3(Math.abs(d.y1 - d.y0));
-  if (hh >= 0.005) addDrawnLine(d.n, y, hh, lyDrawX(d, cropOf(piece.score, d.n)));
+  const xs = lyDrawX(d, cropOf(piece.score, d.n));
+  if (d.count > 1) { if (hh >= 0.005 * d.count) addDrawnVerses(d.n, y, hh, xs, d.count); else toast(tx('Drag over all {n} lines, from the top of the first to the bottom of the last.', { n: d.count }), 4000); }
+  else if (hh >= 0.005) addDrawnLine(d.n, y, hh, xs);
 };
 function lyDrawX(d: any, c: Crop) {
   const a = Math.max(c.l, Math.min(d.x0, d.x1 ?? d.x0)), b = Math.min(c.r, Math.max(d.x0, d.x1 ?? d.x0));
@@ -1228,8 +1248,7 @@ function addTappedLine(n: number, x: number, y: number) {
   const at = (o: { l: WordLine }) => o.l.y + lyRise(o.l, x), all = lyAll(sy);
   const hit = all.find(o => { const [a, b] = lyWordSpan(o.l, c); return y >= at(o) && y <= at(o) + o.l.h && x >= a && x <= b; });
   if (hit) { stDraw = false; stSel = { n, si: pageSystems(sc, n).indexOf(sy), k: hit.k, j: hit.j, tx: r3(x) }; return renderStaves(); }
-  const usual = [[sy], pageSystems(sc, n), Object.values(sc!.systems || {}).flat()].map(l => l.flatMap(s => lyAll(s)).map(o => o.l.h).sort((a, b) => a - b)).find(l => l.length);
-  const [t, b] = staffLines(sy.staves[0]), hh = usual ? usual[usual.length >> 1] : r3(Math.max(0.008, (b - t) * 0.55));
+  const hh = usualHeight(n, sy);
   let l = c.l, r = c.r;
   for (const o of all) { if (Math.abs(at(o) + o.l.h / 2 - y) > hh * 0.7) continue; const [p, q] = lyWordSpan(o.l, c); if (q <= x) l = Math.max(l, q + 0.004); if (p >= x) r = Math.min(r, p - 0.004); }
   addDrawnLine(n, r3(Math.min(0.995 - hh, Math.max(0, y - hh / 2))), hh, [l, r], x);
@@ -1238,7 +1257,7 @@ scoreEl.addEventListener('pointerup', lyDrawDrop); scoreEl.addEventListener('poi
 // at: the page x where y is meant (a tilted scan), else the middle of the box.
 function addDrawnLine(n: number, y: number, hh: number, xs: number[], at = (xs[0] + xs[1]) / 2) {
   const sy = systemAt(piece.score, n, y + hh / 2, at);
-  if (!sy) { toast(tx('No staves near this line. Detect or add staves first, then draw the box.'), 4000); return; }
+  if (!sy) return noStaves();
   const si = pageSystems(piece.score, n).indexOf(sy), st = sy.staves;
   // On a tilted scan the box takes the system's tilt: its middle stays where it was drawn.
   const tilt = st.find(s => s.sk)?.sk; if (tilt) y = r3(y - lyRise({ sk: tilt }, at));
@@ -1284,8 +1303,8 @@ $('#barDetectBtn').onclick = (e: UiEvent) => {
 $('#ctxClearBtn').onclick = (e: UiEvent) => { const v = pageInView(); if (v) (ptOn() ? pointClearMenu : clearMenu)(e.currentTarget as HTMLButtonElement, v.n); };
 $('#stAddBtn').onclick = () => addStaves();
 $('#lyDetectBtn').onclick = (e: UiEvent) => { const v = pageInView(); if (v) lyDetectMenu(e.currentTarget as HTMLButtonElement, v.n); };
-$('#lyDrawBtn').onclick = () => { stDraw = !stDraw; stSel = null; renderStaves(); };
 $('#barCutBtn').onclick = () => { barCut = !barCut; stSel = barSel = barPick = barless = null; renderStaves(); };
+$('#lyDrawBtn').onclick = (e: UiEvent) => { if (!stDraw) return drawMenu(e.currentTarget as HTMLButtonElement); stDraw = false; stSel = null; renderStaves(); };
 $('#barOffBtn').onclick = () => { if (barSel) { barSel = null; renderStaves(); } else uncountedBars(); };
 // Point preview (dashed markers on each staff): of the selected point, of every point, or off; remembered on this
 // device. The system highlight stays.

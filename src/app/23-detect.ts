@@ -430,7 +430,21 @@ function lyricCuts(systems: any, dark: any, w: number, H: number, x0: number, x1
     // across (a phrase ends early, or starts after rests) is looked for there only: rows with ink over nearCov of the
     // width, as tall as letters, starting within a space of the others' line.
     let runs = runsAt(0.5), minCore = sp * 0.4;
-    if (near != null) {
+    if (near == null) {
+      // Verses one under the other that reach less far across (short words, rests, an echo): two or more rows of one height at
+      // even distances, over nearCov of the width, each with almost nothing just above and below it. Notes don't repeat like that.
+      const rows: any[] = [];
+      for (const q of runsAt(nearCov)) {
+        let m = 0; for (let i = q.a; i <= q.e; i++) m = Math.max(m, cov[i]);
+        let t = q.a, b = q.e; while (cov[t] < m * 0.6) t++; while (cov[b] < m * 0.6) b--;
+        const hh = b - t + 1, low = (from: number, to: number) => { let v = 1; for (let i = Math.max(0, from); i <= Math.min(n - 1, to); i++) v = Math.min(v, cov[i]); return v; };
+        if (hh >= sp * 0.6 && hh <= sp * 2 && t >= sp * 0.7 && low(t - hh, t - 1) < m * 0.5 && low(b + 1, b + hh) < m * 0.5) rows.push({ a: t, e: b });
+      }
+      const next = (p: any, q: any) => { const d = q.a - p.a, u = p.e - p.a + 1, v = q.e - q.a + 1; return d >= sp * 1.4 && d <= sp * 3.5 && Math.max(u, v) <= Math.min(u, v) * 1.4 ? d : 0; };
+      const verses = rows.filter((q, i) => (i && next(rows[i - 1], q)) || (rows[i + 1] && next(q, rows[i + 1])));
+      for (const q of verses) if (!runs.some(o => o.a <= q.e && o.e >= q.a && o.e - o.a + 1 >= minCore)) runs = [...runs.filter(o => o.a > q.e || o.e < q.a), q];
+      runs.sort((p, q) => p.a - q.a);
+    } else {
       runs = runsAt(nearCov).filter(r => near === 'any' || Math.abs(r.a - near!) <= sp); minCore = sp * 0.6;
       if (near === 'any') near = -1e9;   // no lone-word search without a place to look
       // Still nothing: a lone word or two ("Yes!") there, ink with blank rows above and below, as tall as letters.
@@ -529,7 +543,7 @@ function lyricCuts(systems: any, dark: any, w: number, H: number, x0: number, x1
     sys.forEach((A: any, i: number) => {
       const B = sys[i + 1]; if (!B) return;
       // Its lyrics: lines of text under A (one per verse); the split stays below them.
-      const ly = textLines(A.b + 1, B.t - 1, A.sp, Math.max(A.lx, B.lx), true);
+      const ly = textLines(A.b + 1, B.t - 1, A.sp, Math.max(A.lx, B.lx), true, null, 0.35);
       if (ly.length) setLy(A, B, ly); else A.cut = gapCut(dark, w, x0, x1, A, B).cut;
     });
     // No words found anywhere in the system: they may start after some bars' rest, so they cross less than half the
@@ -559,7 +573,7 @@ function lyricCuts(systems: any, dark: any, w: number, H: number, x0: number, x1
     });
     const L = sys[sys.length - 1], N = systems[si + 1]?.[0];
     // Lyrics under a system's last staff: text lines that follow on from it (each within 5 spaces of the one above).
-    const lastLy = (lim: number, stop: number, staffBelow?: boolean) => { const ly = []; let end = L.b; for (const t of textLines(L.b + 1, lim, L.sp, L.lx, staffBelow!)) { if (t.a - end > L.sp * 5 || t.e >= stop) break; ly.push(t); end = t.e; } if (ly.length) { L.lyr = ly; L.lyrBelow = true; } return end; };
+    const lastLy = (lim: number, stop: number, staffBelow?: boolean) => { const ly = []; let end = L.b; for (const t of textLines(L.b + 1, lim, L.sp, L.lx, staffBelow!, null, 0.2)) { if (t.a - end > L.sp * 5 || t.e >= stop) break; ly.push(t); end = t.e; } if (ly.length) { L.lyr = ly; L.lyrBelow = true; } return end; };
     if (N) {
       let g = gapCut(dark, w, x0, x1, L, N); lastLy(N.t - 1, g.cut, true);
       if (L.lyr) g = gapCut(dark, w, x0, x1, L, N, L.lyr[L.lyr.length - 1].e);
@@ -729,19 +743,31 @@ function leftover(g: any, sys: any, x0: number, x1: number) {
   }
   return slopes.length < 10 ? 0 : slopes.sort((p, q) => p - q)[slopes.length >> 1];
 }
+/* System sy as looser settings see it (list: what they found at its place; all: the page's systems): taken when it is one system with
+   all of sy's staves and more, of the same size and clear of the other systems. With the same staves, only barlines are added. */
+function fuller(sy: any, list: any[], all: any[]) {
+  const M = list[0], like = (a: any, b: any) => Math.abs(a.t - b.t) < a.sp * 0.6 && Math.abs(a.b - b.b) < a.sp * 0.6; if (list.length !== 1) return sy;
+  if (!sy.every((st: any) => M.some((x: any) => like(st, x)))) return sy;
+  if (M.length > sy.length) return M.every((x: any) => Math.abs(x.sp - sy[0].sp) < sy[0].sp * 0.12 && Math.abs(x.lx - sy[0].lx) < sy[0].sp * 3) && all.every(o => o === sy || M[M.length - 1].b < o[0].t || M[0].t > o[o.length - 1].b) ? M : sy;
+  const was = sy[0].edges || [], now = M[0].edges || [], words = (s: any) => s.some((x: any) => x.lyr?.length || x.lyrUp?.length);
+  if (M.length !== sy.length || now.length < was.length || !was.slice(1).every((x: number) => now.some((v: number) => Math.abs(v - x) < sy[0].sp))) return sy;
+  if (!words(sy) && words(M)) return M;
+  if (now.length > was.length) sy[0].edges = now;
+  return sy;
+}
 const sysCache = new Map(), detectTry = new Map();
 // What Detect uses (Dan 2026-12-24): the PDF's own data first (23b-detect-vector), the picture of the page for what that
 // lacks. Same shape as imageSystemsOf; a photo or a scan has only the picture.
 // groups: staves put together by hand stay one system.
 async function systemsOf(n: number, level = 0, groups = handGroups(n)) {
-  const r = await imageSystemsOf(n, level, groups); if (!r) return null;
-  const V = await vectorOf(n, groups);
+  const V = await vectorOf(n, groups), r = await imageSystemsOf(n, level, groups, !V.systems.length); if (!r) return null;
   return V.systems.length ? { ...r, systems: combineSystems(V, r.systems).map(f => f.sys) } : r;
 }
 let grayKeep: any = null;   // the last page read, for "Try again"
 const grayKey = (n: number, c: Crop) => [piece.id, n, c.l, c.r, turnOf(piece.score, n)].join(':');
-async function imageSystemsOf(n: number, level = 0, groups = handGroups(n)) {
-  const c = cropOf(piece.score, n), pk = grayKey(n, c), key = pk + ':' + level + ':' + groups.join(';');
+// full: there is only the picture, so looser settings complete what the strict ones found (fuller).
+async function imageSystemsOf(n: number, level = 0, groups = handGroups(n), full = true) {
+  const c = cropOf(piece.score, n), pk = grayKey(n, c), key = pk + ':' + level + full + ':' + groups.join(';');
   if (sysCache.has(key)) return sysCache.get(key);
   const g = grayKeep?.k === pk ? grayKeep.g : await pageGray(n); if (!g) return null;
   grayKeep = { k: pk, g };
@@ -759,10 +785,13 @@ async function imageSystemsOf(n: number, level = 0, groups = handGroups(n)) {
     const asGood = own && own.every((st: any, i: number) => st.lx <= sy[i].lx + st.sp) && (own[0].edges?.length || 0) >= (sy[0].edges?.length || 0);
     return lean(asGood ? own : sy, t + d);
   };
-  // Looser tries only add: systems found with stricter settings stay, looser ones fill the gaps between them.
+  // Looser tries only add: systems found with stricter settings stay, looser ones fill the gaps between them. They also
+  // complete a system that is there already (fuller), at the first try too: on a faint scan its second staff can be missed.
   let systems = find(DETECT_LEVELS[0]);
-  for (let k = 1; k <= level; k++) {
+  for (let k = 1; k < DETECT_LEVELS.length && (full || k <= level); k++) {
     const more = find(DETECT_LEVELS[k]);
+    if (full) systems = systems.map(sy => fuller(sy, more.filter((o: any) => o[o.length - 1].b > sy[0].t && o[0].t < sy[sy.length - 1].b), systems));
+    if (k > level) continue;
     const free = (sy: any) => systems.every(o => sy[sy.length - 1].b < o[0].t || sy[0].t > o[o.length - 1].b);
     systems = [...systems, ...more.filter(free)].sort((x, y) => x[0].t - y[0].t);
   }

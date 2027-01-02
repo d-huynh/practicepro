@@ -25,9 +25,10 @@ button { touch-action: manipulation; cursor: pointer; }
 /* Fingers: a long tap does the app's own action (loop a section, open a menu) and never selects words (Dan 2026-12-31). Text that
    is typed or meant for copying stays selectable; so does everything with a mouse. Safari hands "none" down into text fields. */
 @media (pointer: coarse) {
-  #app, button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  #app :is(input, textarea, [contenteditable="true"]) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
-  #app a { -webkit-touch-callout: default; }
+  body { -webkit-touch-callout: none; }   /* a slow drag: no menu of the browser, see 26c-long-press.ts */
+  #app, button, .range-row, .clpg, .pv-bar { -webkit-user-select: none; user-select: none; }
+  #app :is(input, textarea, [contenteditable="true"]) { -webkit-user-select: text; user-select: text; }
+  :is(input, textarea, [contenteditable="true"], a) { -webkit-touch-callout: default; }
 }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .gut { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
@@ -521,7 +522,7 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 }
 @media (max-width: 385px) { #ptCtxRow[data-tab="point"] .btn:is(:has(.ti), #ptAddBtn, #ptDelBtn, #ptListBtn) { padding-left: 4px; padding-right: 4px; gap: 2px; } #ptCtxRow[data-tab="point"] .btn.icon { min-width: 28px; padding: 2px 4px; } }
 /* Phones, Page, Bar, Systems and Lyrics tabs: tighter, so all their tools fit (Draw, Snap and Clear show only their icon); Ukrainian is the longest. */
-@media (max-width: 420px) { :is(#lyDrawBtn, #lySnapBtn, #ctxClearBtn) .tl { display: none; } #ctxClearBtn::after { content: "▾"; } }
+@media (max-width: 420px) { :is(#lyDrawBtn, #lySnapBtn, #ctxClearBtn) .tl { display: none; } :is(#lyDrawBtn, #ctxClearBtn)::after { content: "▾"; } }
 /* With the button of the unusual systems there is no room for the word Show either. */
 @media (max-width: 420px) { #syOddBtn:not([hidden]) ~ #stShowBtn .tl { display: none; } #syOddBtn:not([hidden]) ~ #stShowBtn::after { content: "▾"; } }
 @media (max-width: 420px) { #ptCtxRow[data-tab="rec"] .tl { display: none; } #ptCtxRow[data-tab="rec"] .btn { padding: 2px 5px; font-size: .78rem; min-width: 30px; justify-content: center; } #ptCtxRow[data-tab="rec"] .ctxscroll { gap: 3px; } .recsel { padding: 0 2px; font-size: .78rem; } #ptCtxRow:is([data-tab="page"], [data-tab="bar"], [data-tab="systems"], [data-tab="lyrics"]) { gap: 3px; } #ptCtxRow:is([data-tab="page"], [data-tab="bar"], [data-tab="systems"], [data-tab="lyrics"]) .ctxscroll { gap: 3px; } #ptCtxRow:is([data-tab="page"], [data-tab="bar"], [data-tab="systems"], [data-tab="lyrics"]) .btn:has(.ti) { padding: 2px 4px; gap: 2px; font-size: .78rem; } }
@@ -552,6 +553,7 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 .lydraft { position: absolute; z-index: 4; pointer-events: none; box-sizing: border-box; border: 2px dashed var(--accent); border-radius: 3px; background: color-mix(in srgb, var(--accent) 14%, transparent); }
 /* The handles the box will have. */
 .lydraft::before, .lydraft::after { content: ''; position: absolute; top: 50%; width: 12px; height: 12px; margin-top: -6px; box-sizing: border-box; border: 1.5px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.lydraft i { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--accent); }
 .lydraft::before { left: -7px; } .lydraft::after { right: -7px; }
 .stdraw .page { touch-action: none; cursor: crosshair; }
 .stdraw .staff::before, .stdraw .lyline { cursor: crosshair; }
