@@ -20,13 +20,14 @@ button[aria-pressed="true"], button[aria-selected="true"] { background: var(--in
 .seg { display: flex; } .seg button { border-radius: 0; margin-left: -1px; } .seg button:first-child { border-radius: 8px 0 0 8px; margin: 0; } .seg button:last-child { border-radius: 0 8px 8px 0; }
 .nav { display: flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #stage { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--table); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; }
-.pg { position: absolute; inset: 0; } .pg.move { transition: transform .22s ease-out; } .pg canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #fff; }
+.pg { position: absolute; inset: 0; background: var(--table); } .pg canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #fff; }
 #tag { position: absolute; left: 50%; top: 10px; translate: -50% 0; padding: 4px 12px; border-radius: 99px; background: #171514e0; color: #fff; font-weight: 650; pointer-events: none; }
+#line { position: absolute; inset: 0 auto 0 -2px; width: 4px; background: var(--red); box-shadow: 0 0 0 1px #fff; pointer-events: none; }
 #busy { position: absolute; inset: auto 0 0; height: 4px; overflow: hidden; } #busy i { display: block; height: 100%; width: 35%; background: var(--red); animation: go 1.1s linear infinite; } @keyframes go { from { margin-left: -35%; } to { margin-left: 100%; } }
 #steps { display: flex; gap: 4px; overflow-x: auto; padding: 6px 8px 0; scrollbar-width: none; } #steps button { flex: none; }
 footer p { flex: 1; margin: 0; min-height: 2.8em; } footer span { color: var(--dim); }
 [hidden] { display: none !important; }
-@media (prefers-reduced-motion: reduce) { .pg.move { transition: none; } #busy i { animation: none; width: 100%; } }
+@media (prefers-reduced-motion: reduce) { #busy i { animation: none; width: 100%; } }
 </style>
 </head>
 <body>
@@ -34,10 +35,10 @@ footer p { flex: 1; margin: 0; min-height: 2.8em; } footer span { color: var(--d
 <header>
   <select id="song" aria-label="Song" title="A song with a score on this device"></select>
   <span class="nav"><button id="pv" title="Previous page" aria-label="Previous page">‹</button><span id="pn">–</span><button id="nx" title="Next page" aria-label="Next page">›</button></span>
-  <span class="seg" id="mode" role="group" aria-label="Changing steps"><button data-v="swipe" title="The next step slides in">Slide</button><button data-v="cut" title="The next step shows at once, in the same place">Instant</button></span>
+  <span class="seg" id="mode" role="group" aria-label="Changing steps"><button data-v="wipe" title="A line moves over the page and uncovers the next step; drag to move it yourself">Wipe</button><button data-v="cut" title="The next step shows at once, in the same place">Instant</button></span>
   <span class="seg" id="hold" role="group" aria-label="What holding the picture shows"><button data-v="first" title="Hold the picture to see the original">Hold: original</button><button data-v="prev" title="Hold the picture to see the step before">Step before</button></span>
 </header>
-<main id="stage" aria-label="The page"><div id="tag" hidden></div><div id="busy" hidden><i></i></div></main>
+<main id="stage" aria-label="The page"><div id="line" hidden></div><div id="tag" hidden></div><div id="busy" hidden><i></i></div></main>
 <div id="steps" role="tablist" aria-label="Steps"></div>
 <footer><button id="sp" title="Previous step (←)" aria-label="Previous step">‹</button><p role="status" id="say">Loading…</p><button id="sn" title="Next step (→)" aria-label="Next step">›</button></footer>
 <script>
@@ -47,7 +48,7 @@ footer p { flex: 1; margin: 0; min-height: 2.8em; } footer span { color: var(--d
 'use strict';
 const $ = id => document.getElementById(id), query = new URLSearchParams(location.search), stage = $('stage');
 const SIDE = 4000, DEFAULT = { o: { flat: true, light: true, specks: true, gray: false, white: 50, ink: 30 } };   // as in src/app/21c-clean.ts
-let songs = [], files = [], n = 0, at = 0, mode = 'swipe', hold = 'first', run = 0, pics = [], view = { k: 1, x: 0, y: 0 }, worker = null, job = 0, waits = new Map();
+let songs = [], files = [], n = 0, at = 0, mode = 'wipe', hold = 'first', run = 0, pics = [], view = { k: 1, x: 0, y: 0 }, worker = null, job = 0, waits = new Map();
 const say = t => { $('say').textContent = t; };
 
 /* The songs, read only */
@@ -141,14 +142,32 @@ function marks() {
   for (const [i, b] of [...$('steps').children].entries()) b.setAttribute('aria-selected', i === at); $('steps').children[at]?.scrollIntoView({ block: 'nearest', inline: 'center' });
   $('sp').disabled = at < 1; $('sn').disabled = at >= pics.length - 1; if (pics[at]) say(pics[at].text);
 }
-let turn = 0;
-async function go(i, from = 0) {
-  if (!pics[i] || i === at && front?.firstChild) return; const me = ++turn, dir = Math.sign(i - at) || 1; at = i; marks(); wait(true);
-  const d = side || layer(); side = null; d.style.transform = `translateX(${from || dir * 100}%)`; d.style.visibility = mode === 'swipe' ? '' : 'hidden';
-  let ok = false; try { ok = await paint(d, i); } catch (e) { say(e.message || e); } if (me !== turn) return clear(d); wait(false); if (!ok) return clear(d);
-  const old = front; front = d;
-  if (mode === 'swipe' && old && !matchMedia('(prefers-reduced-motion: reduce)').matches) { d.getBoundingClientRect(); for (const e of [d, old]) e.classList.add('move'); d.style.transform = 'none'; old.style.transform = `translateX(${-dir * 100}%)`; setTimeout(() => { d.classList.remove('move'); clear(old); }, 240); }
-  else { d.style.transform = 'none'; d.style.visibility = ''; clear(old); }
+// The wipe: the next step lies over the old one in the same place, and a line uncovers it. Forward it comes from the right, back from the left.
+let turn = 0, wipe = null;
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+function cut(d, dir, p) {   // p: how much is uncovered, 0 to 1
+  const a = (d.old || front)?.box, b = d.box || a; if (!b) return; const W = stage.clientWidth, l = Math.max(0, Math.min(b.X, (a || b).X)), e = Math.min(W, Math.max(b.X + b.w, (a || b).X + (a || b).w)), x = dir > 0 ? e - p * (e - l) : l + p * (e - l);
+  d.style.clipPath = dir > 0 ? `inset(0 0 0 ${x}px)` : `inset(0 ${W - x}px 0 0)`; $('line').style.transform = `translateX(${x}px)`; $('line').hidden = p <= 0 || p >= 1;
+}
+const onTop = d => { stage.insertBefore(d, $('line')); d.style.visibility = ''; };
+async function sweep(d, dir, from, to) {   // moves the line there by itself; another step stops it
+  const me = turn, t0 = performance.now(), long = 450 * Math.abs(to - from);
+  for (let t = 0; t < 1 && me === turn && d.isConnected;) { t = long ? Math.min(1, (performance.now() - t0) / long) : 1; cut(d, dir, from + (to - from) * (1 - (1 - t) ** 2)); if (t < 1) await new Promise(requestAnimationFrame); }
+  if (me === turn) $('line').hidden = true;
+}
+const unwipe = () => { if (wipe) { clear(wipe.d); wipe = null; $('line').hidden = true; } };
+function wiping(dx) {   // a finger moves the line; it can go back and forth until it lets go
+  const dir = -Math.sign(dx); if (wipe && dir && wipe.dir !== dir) unwipe(); const b = front.box, W = stage.clientWidth, l = Math.max(0, b.X), e = Math.min(W, b.X + b.w), x = start.x - stage.getBoundingClientRect().left;
+  if (!wipe) { if (!dir || !pics[at + dir]) return; const d = layer(), w = wipe = { d, dir, i: at + dir, p: 0, ready: false }; d.style.visibility = 'hidden'; w.ok = paint(d, w.i).then(ok => { if (ok && wipe === w) { w.ready = true; onTop(d); cut(d, dir, w.p); } return ok; }); w.ok.catch(() => {}); }
+  // The line reaches the other side when the finger does, also when it started in the middle.
+  wipe.p = Math.min(1, Math.abs(dx) / Math.min(e - l, Math.max((e - l) * .4, wipe.dir > 0 ? x - l : e - x))); if (wipe.ready) cut(wipe.d, wipe.dir, wipe.p);
+}
+async function go(i, w) {
+  if (!w) unwipe(); if (!pics[i] || i === at && front?.firstChild) return; const me = ++turn, dir = Math.sign(i - at) || 1; at = i; marks(); wait(true); wipe = null; clear(side); side = null;
+  const d = w?.d || layer(); if (!w?.ready) d.style.visibility = 'hidden';
+  let ok = false; try { ok = await (w ? w.ok : paint(d, i)); } catch (e) { say(e.message || e); } if (me !== turn) return clear(d); wait(false); if (!ok) return clear(d);
+  const old = front, move = mode === 'wipe' && old && !still.matches; d.old = old; if (move) cut(d, dir, w?.p || 0); onTop(d); front = d;
+  if (move) await sweep(d, dir, w?.p || 0, 1); d.style.clipPath = ''; d.old = null; clear(old); if (me === turn) $('line').hidden = true;
 }
 const wait = on => { $('busy').hidden = !on; };
 
@@ -168,19 +187,20 @@ stage.addEventListener('pointerdown', e => {
   if (e.button || !front?.firstChild) return; stage.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); clearTimeout(timer); inside();
   start = { x: e.clientX, y: e.clientY, view: { ...view }, drag: false, two: down.size > 1, t: e.timeStamp };
   if (down.size === 1) timer = setTimeout(() => compare(true), 220);
-  else { compare(false); const [p, q] = [...down.values()]; start.gap = Math.hypot(p[0] - q[0], p[1] - q[1]); start.mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; }
+  else { compare(false); unwipe(); const [p, q] = [...down.values()]; start.gap = Math.hypot(p[0] - q[0], p[1] - q[1]); start.mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; }
 });
 stage.addEventListener('pointermove', e => {
   if (!down.has(e.pointerId) || !start) return; down.set(e.pointerId, [e.clientX, e.clientY]); const dx = e.clientX - start.x, dy = e.clientY - start.y, b = front?.box; if (!b) return;
   if (down.size > 1) { const [p, q] = [...down.values()], gap = Math.hypot(p[0] - q[0], p[1] - q[1]), mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; view.x -= (mid[0] - start.mid[0]) / b.w; view.y -= (mid[1] - start.mid[1]) / b.h; settle(); zoomAt(view.k * gap / start.gap, ...mid); start.gap = gap; start.mid = mid; return; }
   if (held || start.two) return; if (!start.drag && Math.hypot(dx, dy) < 8) return; start.drag = true; clearTimeout(timer);
   if (view.k > 1.01) { view.x = start.view.x - dx / b.w; view.y = start.view.y - dy / b.h; settle(); }
-  else if (mode === 'swipe') front.style.transform = `translateX(${dx * (pics[at - Math.sign(dx)] ? 1 : .25)}px)`;
+  else if (mode === 'wipe' && !still.matches) wiping(dx);
 });
 for (const t of ['pointerup', 'pointercancel']) stage.addEventListener(t, e => {
   if (!down.delete(e.pointerId)) return; clearTimeout(timer); const s = start, was = held; compare(false); if (down.size) { start = null; return; } start = null; inside();
-  if (!s || s.two || was || !s.drag || view.k > 1.01) return; const dx = e.clientX - s.x, next = at - Math.sign(dx);
-  if (t === 'pointerup' && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(e.clientY - s.y) && pics[next]) go(next); else if (front) { const f = front; f.classList.add('move'); f.style.transform = 'none'; setTimeout(() => f.classList.remove('move'), 240); }
+  if (!s || s.two || was || !s.drag || view.k > 1.01) return unwipe(); const dx = e.clientX - s.x, next = at - Math.sign(dx), w = wipe, far = Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(e.clientY - s.y);
+  if (w) { const quick = far && e.timeStamp - s.t < 300; if (t === 'pointerup' && (w.p > .4 || quick)) go(w.i, w); else if (w.ready) { wipe = null; sweep(w.d, w.dir, w.p, 0).then(() => clear(w.d)); } else unwipe(); }
+  else if (t === 'pointerup' && far && pics[next]) go(next);
 });
 stage.addEventListener('contextmenu', e => e.preventDefault());
 stage.addEventListener('dblclick', e => { if (view.k > 1.01) { view = { k: 1, x: .5, y: .5 }; settle(); } else zoomAt(3, e.clientX, e.clientY); inside(); });
@@ -191,7 +211,7 @@ addEventListener('keyup', e => { if (e.key === ' ') compare(false); }); addEvent
 /* A page */
 async function show(k) {
   const me = ++run; n = k; turn++; held = false; wait(true); $('tag').hidden = true; $('pn').textContent = `${n + 1} / ${files.length}`; $('pv').disabled = n < 1; $('nx').disabled = n >= files.length - 1; $('sp').disabled = $('sn').disabled = true;
-  const keep = at; clear(front); clear(side); front = side = null; pics = [];  $('steps').replaceChildren(); say('Reading the page…');
+  const keep = at; unwipe(); for (const d of stage.querySelectorAll('.pg')) clear(d); $('line').hidden = true; front = side = null; pics = [];  $('steps').replaceChildren(); say('Reading the page…');
   try {
     const f = files[n], own = f.it.orig?.clean?.[f.k], how = asked && asked.song === $('song').value && asked.page === n ? asked.how : own || DEFAULT, { cv, note } = await picture(f, how.q || 0); if (me !== run) return drop(cv);
     say('Looking for the staves…'); const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height), a = await ask({ type: 'steps', data: d.data.buffer, width: cv.width, height: cv.height }, [d.data.buffer]); if (me !== run) return drop(cv);
