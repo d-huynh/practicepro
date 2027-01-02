@@ -51,13 +51,13 @@ async function redetectSystem(n: number, si: number) {
   try { await redetectIn(n, si, old); } finally { btn.disabled = false; }
 }
 async function redetectIn(n: number, si: number, old: StaffSystem | undefined) {
-  const t = sysTop(old!), b = sysBot(old!);
+  const t = sysTop(old!), b = sysBot(old!), level = nextTry('sys', n, si);
   // Systems found mostly inside where this one is (bands of neighbours touch it, so a small overlap does not count).
   const here = (sy: StaffSystem) => Math.min(b, sysBot(sy)) - Math.max(t, sysTop(sy)) > 0.5 * Math.min(b - t, sysBot(sy) - sysTop(sy));
-  let got = null;
+  let got = null, exact = false;
   try {
     for (let lv = 0; lv < DETECT_LEVELS.length && !got; lv++) {
-      const r = await systemsOf(n, lv); if (!r) break;
+      const r = await systemsOf(n, Math.max(lv, sysTry(n)), undefined, level); if (!r) break; exact = r.exact;
       const list = r.systems.map((sys: any) => systemLayout(sys, r.H, r.W)).filter(here);
       if (list.length) got = list;
     }
@@ -71,8 +71,8 @@ async function redetectIn(n: number, si: number, old: StaffSystem | undefined) {
   const covered = (x: StaffSystem) => got.some((sy: StaffSystem) => Math.min(sysBot(x), sysBot(sy)) - Math.max(sysTop(x), sysTop(sy)) > 0.5 * (sysBot(x) - sysTop(x)));
   editSystems((all: any[]) => { const list = all[n] || [], i = list.indexOf(old); if (i >= 0) { list.splice(i, 1, ...got); all[n] = list.filter((x: any) => got.includes(x) || !covered(x)); dropInStaff(all[n]); for (const sy of got) barEnds(sy, n); } });
   const ni = pageSystems(piece.score, n).indexOf(got[0]);
-  if (ni >= 0) { stSel = { n, si: ni, k: 0 }; renderStaves(); }
-  toast(got.length === 1 ? tx('System detected again. Undo puts the old one back.') : txn('Found {n} systems here. Undo puts the old one back.', got.length), 4000);
+  if (ni >= 0) { detectTry.set(tryKey('sys', n, ni), level); stSel = { n, si: ni, k: 0 }; renderStaves(); }
+  toast((got.length === 1 ? tx('System detected again. Undo puts the old one back.') : txn('Found {n} systems here. Undo puts the old one back.', got.length)) + tryNote(level, exact), 4000);
 }
 // Add staves: a new system in the middle of the view, unless one is there already (then below the last one).
 function addStaves() {
@@ -112,8 +112,11 @@ const DETECT_LEVELS = [
   { ink: 185, row: 0.16, lo: 0.65, hi: 1.45, gap: 2 },
   { ink: 215, row: 0.1, lo: 0.6, hi: 1.6, gap: 3 },
 ];
+// How strict the search for barlines and words is, at each tap on Detect (Dan 2027-01-02): how much of a barline must be there, how much
+// ink may stick to it (in staff spaces), how much of a line through all staves and the gaps between them, and how far across the page a line of words must reach (1 = as usual).
+const LOOSE = [{ bar: 0.94, stuck: 0.3, whole: 0.88, words: 1 }, { bar: 0.88, stuck: 0.4, whole: 0.78, words: 0.8 }, { bar: 0.82, stuck: 0.5, whole: 0.66, words: 0.65 }];
 // groups: [top line, bottom line] of systems whose staves were put together by hand (page fractions, see handGroups).
-function findSystems(g: any, x0: number, x1: number, lv = DETECT_LEVELS[0], groups: number[][] = []) {
+function findSystems(g: any, x0: number, x1: number, lv = DETECT_LEVELS[0], groups: number[][] = [], loose = LOOSE[0]) {
   const { w, h: H } = g, span = x1 - x0, dark = new Uint8Array(g.gray.length);
   for (let j = 0; j < dark.length; j++) dark[j] = g.gray[j] < lv.ink ? 1 : 0;
   const at = (x: number, y: number) => y >= 0 && y < H && dark[y * w + x];
@@ -198,8 +201,8 @@ function findSystems(g: any, x0: number, x1: number, lv = DETECT_LEVELS[0], grou
   // Where a staff's left end was missed, or lines of the facing page show at the edge of a scan, the system's other
   // staves tell where it starts.
   for (const sys of systems) { const lx = sys.map((st: any) => st.lx).sort((a: number, b: number) => a - b)[sys.length >> 1]; for (const st of sys) st.clef = clefOf(st, dark, w, H) || (Math.abs(st.lx - lx) > st.sp ? clefOf({ ...st, lx }, dark, w, H) : ''); }
-  lyricCuts(systems, dark, w, H, x0, x1);
-  for (const sys of systems) sys[0].edges = findBars(sys, dark, w, H, x0, x1, g.tilt || 0);
+  lyricCuts(systems, dark, w, H, x0, x1, loose.words);
+  for (const sys of systems) sys[0].edges = findBars(sys, dark, w, H, x0, x1, g.tilt || 0, loose);
   return systems;
 }
 /* The clef at the start of a staff, told by its size and place in staff spaces: 'tr', 'ba', 'c' (alto, tenor), or '' when
@@ -242,7 +245,7 @@ function clefOf(st: any, dark: Uint8Array, w: number, H: number): string {
    system's staves, or one that runs on through the gap to the next staff. A note's stem is told apart by the
    notehead, flag or beam stuck to it, or by sticking out of the staff without reaching the next one.
    Lines close together (double bar, repeat sign, final bar) count once; the line the system begins with is no bar end. */
-function findBars(sys: any, dark: any, w: number, H: number, x0: number, x1: number, tilt: any) {
+function findBars(sys: any, dark: any, w: number, H: number, x0: number, x1: number, tilt: any, loose = LOOSE[0]) {
   const n = sys.length, F = sys[0], L = sys[n - 1], my = (F.t + L.b) / 2, sp = sys.reduce((s: any, A: any) => s + A.sp, 0) / n;
   // The page was straightened by moving columns up or down, so on a tilted scan upright lines still lean: X(x, y) is
   // where the line through x (at the system's middle) is at row y.
@@ -254,7 +257,7 @@ function findBars(sys: any, dark: any, w: number, H: number, x0: number, x1: num
   const marks: any[] = [];
   sys.forEach((A: any, k: number) => {
     const up = sys[k - 1], down = sys[k + 1], runs = [], half = Math.max(1, Math.round((A.b - A.t) / 4 * 0.2));
-    for (let x = x0; x < x1; x++) if (cover(x, A.t, A.b) >= 0.94) { const r = runs[runs.length - 1]; if (r && r.e >= x - 1) r.e = x; else runs.push({ a: x, e: x }); }
+    for (let x = x0; x < x1; x++) if (cover(x, A.t, A.b) >= loose.bar) { const r = runs[runs.length - 1]; if (r && r.e >= x - 1) r.e = x; else runs.push({ a: x, e: x }); }
     for (const r of runs) {
       if (r.e - r.a > sp * 1.1) continue;   // a block of ink (beams, a clef), no line
       const x = Math.round((r.a + r.e) / 2);
@@ -280,7 +283,7 @@ function findBars(sys: any, dark: any, w: number, H: number, x0: number, x1: num
       // Sticking out: past the top or bottom line without running all the way to the next staff.
       const thru = down ? cover(x, A.b, down.t) > 0.94 : false, thruUp = up ? cover(x, up.b, A.t) > 0.94 : false, out = Math.max(3, Math.round(sp * 0.7));
       const over = (!thruUp && cover(x, A.t - out, A.t) > 0.8) || (!thru && cover(x, A.b, A.b + out) > 0.8);
-      marks.push({ x, a: r.a, e: r.e, k, thru, clean: stuck <= sp * 0.3 && !over });
+      marks.push({ x, a: r.a, e: r.e, k, thru, clean: stuck <= sp * loose.stuck && !over });
     }
   });
   // The same x on several staves is one line.
@@ -290,8 +293,15 @@ function findBars(sys: any, dark: any, w: number, H: number, x0: number, x1: num
   const bars = groups.filter(g => {
     const on = new Set(g.m.map(m => m.k)), clean = new Set(g.m.filter(m => m.clean).map(m => m.k));
     if (n > 1 && g.m.some(m => m.thru && on.has(m.k + 1)) && clean.size) return true;
-    return on.size >= Math.ceil(n * 0.75) && clean.size >= Math.ceil(n / 2);
+    return loose === LOOSE[0] ? on.size >= Math.ceil(n * 0.75) && clean.size >= Math.ceil(n / 2) : on.size === n && clean.size === n;
   });
+  // A faint line with holes that runs from the first staff to the last, also between the staves: no stem does that.
+  if (n > 1) for (let x = x0, a = -1; x <= x1; x++) {
+    const on = x < x1 && cover(x, F.t, L.b) >= loose.whole && sys.every((A: any, k: number) => cover(x, A.t, A.b) >= loose.whole - 0.05 && (!k || cover(x, sys[k - 1].b, A.t) >= loose.whole - 0.05));
+    if (on && a < 0) a = x; if (on || a < 0) continue;
+    const m = (a + x - 1) / 2; if (x - a <= sp * 0.8 && !bars.some(g => Math.abs(g.x - m) <= sp)) bars.push({ x: m, m: [] }); a = -1;
+  }
+  bars.sort((p, q) => p.x - q.x);
   // Where the staff lines begin and end.
   const mid = (l: number[]) => l.sort((p, q) => p - q)[l.length >> 1];
   const lines5 = (A: any, x: any) => A.rows.filter((r: any) => ink(x, r) || ink(x, r - 1) || ink(x, r + 1)).length;
@@ -389,7 +399,7 @@ function gapCut(dark: any, w: number, x0: number, x1: number, A: any, B: any, wo
 // Split points for a page: st.cut between staves of a system; between systems the last staff gets st.down (split)
 // and st.low (bottom of its own ink), the next system's first staff st.up and st.high (top of its own ink).
 // The page's last staff: st.low = bottom of its words below.
-function lyricCuts(systems: any, dark: any, w: number, H: number, x0: number, x1: number) {
+function lyricCuts(systems: any, dark: any, w: number, H: number, x0: number, x1: number, reach = 1) {
   const span = x1 - x0, BINS = 48, bw = span / BINS;
   const blocks: any = (a: number, e: any, sp: number) => {   // ink blocks in rows a..e; blank runs shorter than a quarter of a space don't split
     const out: any = [], quiet = Math.max(2, span * 0.002), join = Math.max(1, Math.round(sp / 4));
@@ -429,7 +439,7 @@ function lyricCuts(systems: any, dark: any, w: number, H: number, x0: number, x1
     // near: where the other staves of the system have their words (rows below the staff). A line of words only partly
     // across (a phrase ends early, or starts after rests) is looked for there only: rows with ink over nearCov of the
     // width, as tall as letters, starting within a space of the others' line.
-    let runs = runsAt(0.5), minCore = sp * 0.4;
+    nearCov *= reach; let runs = runsAt(0.5 * reach), minCore = sp * 0.4;
     if (near == null) {
       // Verses one under the other that reach less far across (short words, rests, an echo): two or more rows of one height at
       // even distances, over nearCov of the width, each with almost nothing just above and below it. Notes don't repeat like that.
@@ -743,10 +753,35 @@ function leftover(g: any, sys: any, x0: number, x1: number) {
   }
   return slopes.length < 10 ? 0 : slopes.sort((p, q) => p - q)[slopes.length >> 1];
 }
+const likeStaff = (a: any, b: any) => Math.abs(a.t - b.t) < a.sp * 0.6 && Math.abs(a.b - b.b) < a.sp * 0.6;
+// The systems with the barlines and lines of words that a looser look (more) finds on the same staves. Nothing is taken away.
+function withMore(all: FinalSystem[], more: any[]) {
+  const systems: any[] = all.map(f => f.sys);
+  const out = systems.map(sys => Object.assign(sys.map((st: any) => ({ ...st })), sys.kinds && { kinds: sys.kinds }));
+  // Lyrics have one size on a page: with a few lines known, a new one has to be about as high.
+  // Ink right above the next staff is its notes.
+  const highs = systems.flat().flatMap((A: any) => (A.lyr || []).map((l: any) => l.e - l.a + 1)).sort((p: number, q: number) => p - q), usual = highs.length > 3 ? highs[highs.length >> 1] : 0;
+  out.forEach((sys, si) => {
+    for (const M of more) {
+      if (M.length !== sys.length || !sys.every((st: any, i: number) => likeStaff(st, M[i]))) continue;
+      const sp = sys[0].sp, now: number[] = sys[0].edges || [];
+      if (all[si].from.bars !== 'image') { /* exact */ } else if (now.length > 1) sys[0].edges = [...now, ...(M[0].edges || []).filter((x: number) => x > now[0] && x < now[now.length - 1] && !now.some(v => Math.abs(v - x) < sp * 4))].sort((p, q) => p - q);
+      else if (M[0].edges?.length > 1) sys[0].edges = M[0].edges;
+      if (all[si].from.words === 'image') sys.forEach((A: any, i: number) => {
+        const B = M[i], was: any[] = A.lyr || [], add = (B.lyr || []).filter((l: any) => l.w.length && (!sys[i + 1] || sys[i + 1].t - l.e > sp) && (!usual || Math.abs(l.e - l.a + 1 - usual) <= usual * 0.25) && !was.some(o => l.a <= o.e && l.e >= o.a) && !sys[i + 1]?.lyrUp?.some((o: any) => l.a <= o.e && l.e >= o.a));
+        if (!add.length) return;
+        A.lyr = [...was, ...add].sort((p, q) => p.a - q.a);
+        for (const k of ['cut', 'low', 'down'] as const) if (B[k] != null) A[k] = Math.max(A[k] ?? 0, B[k]);
+        const last = i === sys.length - 1, N = out[si + 1]?.[0]; if (last) { A.lyrBelow = true; if (N && A.down != null) N.up = Math.max(N.up ?? 0, A.down); }
+      });
+    }
+  });
+  return out;
+}
 /* System sy as looser settings see it (list: what they found at its place; all: the page's systems): taken when it is one system with
    all of sy's staves and more, of the same size and clear of the other systems. With the same staves, only barlines are added. */
 function fuller(sy: any, list: any[], all: any[]) {
-  const M = list[0], like = (a: any, b: any) => Math.abs(a.t - b.t) < a.sp * 0.6 && Math.abs(a.b - b.b) < a.sp * 0.6; if (list.length !== 1) return sy;
+  const M = list[0], like = likeStaff; if (list.length !== 1) return sy;
   if (!sy.every((st: any) => M.some((x: any) => like(st, x)))) return sy;
   if (M.length > sy.length) return M.every((x: any) => Math.abs(x.sp - sy[0].sp) < sy[0].sp * 0.12 && Math.abs(x.lx - sy[0].lx) < sy[0].sp * 3) && all.every(o => o === sy || M[M.length - 1].b < o[0].t || M[0].t > o[o.length - 1].b) ? M : sy;
   const was = sy[0].edges || [], now = M[0].edges || [], words = (s: any) => s.some((x: any) => x.lyr?.length || x.lyrUp?.length);
@@ -756,30 +791,46 @@ function fuller(sy: any, list: any[], all: any[]) {
   return sy;
 }
 const sysCache = new Map(), detectTry = new Map();
+/* Each Detect button looks less strictly when it is tapped again for the same page or the same picked system (Dan 2027-01-02), and
+   starts over after the loosest. Tries are counted per tool: 'bar', 'ly' or 'sys' (one system); Systems › Detect has the page's own count. */
+const tryKey = (what: string, n: number, si?: number) => (what && what + ':') + piece.id + ':' + n + (si == null ? '' : ':' + si);
+const sysTry = (n: number): number => detectTry.get(tryKey('', n)) || 0;
+const triedAgain = (what: string, n: number, si?: number) => detectTry.has(tryKey(what, n, si));
+function nextTry(what: string, n: number, si?: number): number {
+  const k = tryKey(what, n, si), lv = detectTry.has(k) ? (detectTry.get(k) + 1) % DETECT_LEVELS.length : what ? sysTry(n) : 0;
+  detectTry.set(k, lv); return lv;
+}
+// The page's systems are new: their bars, words and single systems start over.
+function freshTries(n: number) { const k = tryKey('', n); for (const q of [...detectTry.keys()]) if (q !== k && (q.endsWith(':' + k) || q.includes(':' + k + ':'))) detectTry.delete(q); }
+// Said after the result of a looser try. exact: the PDF itself says where everything is.
+const tryNote = (level: number, exact?: boolean) => !level ? '' : ' ' + (exact ? tx('(read from the PDF’s own data, so another try finds the same)') : tx('(looser settings, try {n} of {m})', { n: level + 1, m: DETECT_LEVELS.length }));
 // What Detect uses (Dan 2026-12-24): the PDF's own data first (23b-detect-vector), the picture of the page for what that
 // lacks. Same shape as imageSystemsOf; a photo or a scan has only the picture.
 // groups: staves put together by hand stay one system.
-async function systemsOf(n: number, level = 0, groups = handGroups(n)) {
-  const V = await vectorOf(n, groups), r = await imageSystemsOf(n, level, groups, !V.systems.length); if (!r) return null;
-  return V.systems.length ? { ...r, systems: combineSystems(V, r.systems).map(f => f.sys) } : r;
+// loose: how hard to look for barlines and words (LOOSE); what that finds is added to what is there.
+async function systemsOf(n: number, level = 0, groups = handGroups(n), loose = level) {
+  const V = await vectorOf(n, groups), r = await imageSystemsOf(n, level, groups, !V.systems.length, loose); if (!r) return null;
+  const all: FinalSystem[] = V.systems.length ? combineSystems(V, r.systems) : r.systems.map((sys: any) => ({ sys, from: { staves: 'image', bars: 'image', words: 'image' } }));
+  // What the PDF's data says is exact: only what came from the picture is looked at again.
+  return { ...r, systems: loose ? withMore(all, r.more) : all.map(f => f.sys), exact: all.every(f => f.from.bars !== 'image' && f.from.words !== 'image') };
 }
 let grayKeep: any = null;   // the last page read, for "Try again"
 const grayKey = (n: number, c: Crop) => [piece.id, n, c.l, c.r, turnOf(piece.score, n)].join(':');
 // full: there is only the picture, so looser settings complete what the strict ones found (fuller).
-async function imageSystemsOf(n: number, level = 0, groups = handGroups(n), full = true) {
-  const c = cropOf(piece.score, n), pk = grayKey(n, c), key = pk + ':' + level + full + ':' + groups.join(';');
+async function imageSystemsOf(n: number, level = 0, groups = handGroups(n), full = true, loose = 0) {
+  const c = cropOf(piece.score, n), pk = grayKey(n, c), key = pk + ':' + level + full + loose + ':' + groups.join(';');
   if (sysCache.has(key)) return sysCache.get(key);
   const g = grayKeep?.k === pk ? grayKeep.g : await pageGray(n); if (!g) return null;
   grayKeep = { k: pk, g };
   const x0 = Math.round(c.l * g.w), x1 = Math.round(c.r * g.w);
   // A tilted scan: detect on the page straightened; each system keeps its slope (sk), so its boxes are drawn leaning.
   if (!g.straight) g.straight = straighten(g, x0, x1);
-  const cx = (x0 + x1) / 2, t = g.straight.t, find = (lv: any) => findSystems(g.straight.g, x0, x1, lv, groups).map(sy => ownTilt(sy, lv));
+  const cx = (x0 + x1) / 2, t = g.straight.t, find = (lv: any, lo = LOOSE[0]) => findSystems(g.straight.g, x0, x1, lv, groups, lo).map(sy => ownTilt(sy, lv, lo));
   // A system that leans differently from the page by 0.1° or more is read again with the page straightened for it.
   const lean = (sy: any, k: number) => sy.map((st: any) => ({ ...st, ...(Math.abs(k) >= 0.0009 && { sk: [r3(cx / g.w), Math.round(k * g.w / g.h * 1e4) / 1e4] }) }));
-  const ownTilt = (sy: any, lv: any) => {
+  const ownTilt = (sy: any, lv: any, lo: any) => {
     const d = leftover(g.straight.g, sy, x0, x1); if (Math.abs(d) < 0.00175) return lean(sy, t);
-    const own = findSystems(sheared(g, cx, t + d), x0, x1, lv, groups).find((o: any) => o.length === sy.length && o.every((st: any, i: number) => Math.abs((st.t + st.b) - (sy[i].t + sy[i].b)) < 2 * st.sp));
+    const own = findSystems(sheared(g, cx, t + d), x0, x1, lv, groups, lo).find((o: any) => o.length === sy.length && o.every((st: any, i: number) => Math.abs((st.t + st.b) - (sy[i].t + sy[i].b)) < 2 * st.sp));
     // Its lines may bend instead of lean: then the second reading can miss where a staff starts, and bars with it. It
     // counts only when it finds as much as the first.
     const asGood = own && own.every((st: any, i: number) => st.lx <= sy[i].lx + st.sp) && (own[0].edges?.length || 0) >= (sy[0].edges?.length || 0);
@@ -795,7 +846,7 @@ async function imageSystemsOf(n: number, level = 0, groups = handGroups(n), full
     const free = (sy: any) => systems.every(o => sy[sy.length - 1].b < o[0].t || sy[0].t > o[o.length - 1].b);
     systems = [...systems, ...more.filter(free)].sort((x, y) => x[0].t - y[0].t);
   }
-  const r = { systems, H: g.h, W: g.w };
+  const r = { systems, H: g.h, W: g.w, more: loose ? DETECT_LEVELS.flatMap(lv => find(lv, LOOSE[loose])) : [] };
   sysCache.set(key, r); return r;
 }
 // Systems just found on page n, with what was set by hand on the ones that were there before.
@@ -818,14 +869,13 @@ async function detectStaves(every: number[], one: boolean) {
   const pages = every.filter((n: number) => !pageLocked(n)), locked = every.length - pages.length;
   if (!pages.length) { if (locked) toast(all ? tx('Every page is locked.') : tx('Page {n} is locked. Tap Page › Unlock first.', { n: page + 1 })); return; }
   const btn = $('#stDetectBtn'); btn.disabled = true;
-  const tk = piece.id + ':' + page, level = all ? 0 : detectTry.has(tk) ? (detectTry.get(tk) + 1) % DETECT_LEVELS.length : 0;
-  if (!all) detectTry.set(tk, level);
+  const level = all ? 0 : nextTry('', page); pages.forEach(freshTries);
   try {
-    const found = new Map<number, StaffSystem[]>();
+    const found = new Map<number, StaffSystem[]>(); let exact = false;
     const id = piece.id;
-    for (const [i, n] of pages.entries()) { if (!await detectStep(i, pages, id)) return; const r = await systemsOf(n, level); if (r?.systems.length) found.set(n, r.systems.map((sys: any) => systemLayout(sys, r.H, r.W))); }
+    for (const [i, n] of pages.entries()) { if (!await detectStep(i, pages, id)) return; const r = await systemsOf(n, level); if (r?.systems.length) exact = r.exact, found.set(n, r.systems.map((sys: any) => systemLayout(sys, r.H, r.W))); }
     if (piece?.id !== id) return void $('#toast').classList.remove('show');
-    const how = level ? ' ' + tx('(looser settings, try {n} of {m})', { n: level + 1, m: DETECT_LEVELS.length }) : '';
+    const how = tryNote(level, exact);
     if (!found.size) { toast((all ? tx('No staves found on the pages.') : tx('No staves found on this page.')) + how, 4000); renderStaves(); return; }
     let ns = 0, nb = 0; stSel = null;
     editSystems((sys: any) => {
@@ -841,20 +891,22 @@ async function detectStaves(every: number[], one: boolean) {
 // Detect bars only (Dan, 2026-12-21): re-reads the page(s) and updates each existing system's bars, without
 // touching its staff layout, kinds or voices (Detect / Re-detect system do that, and find bars too in passing).
 // Useful after a staff was moved or resized by hand, or on pieces detected before bars existed.
-async function detectBars(range: number[], force?: boolean) {
+// only: one system of the (single) page.
+async function detectBars(range: number[], force?: boolean, only?: number) {
   const sc = piece.score, all = range.length > 1, page = range[0], every = range.filter((n: number) => pageSystems(sc, n).length);
   const pages = every.filter((n: number) => force || !pageLocked(n)), locked = every.length - pages.length;
   if (!pages.length) return toast((locked ? (all ? tx('Every page is locked.') : tx('Page {n} is locked. Tap Page › Unlock first.', { n: page + 1 })) : tx('No systems found yet. Detect them first.')), 4000);
   const btn = $('#barDetectBtn'); btn.disabled = true;
   try {
-    let ns = 0, nb = 0; const got: [number, any][] = [], id = piece.id;
+    let ns = 0, nb = 0; const got: [number, any][] = [], id = piece.id, level = all ? 0 : nextTry('bar', page, only);
     for (const [i, n] of pages.entries()) {
       if (!await detectStep(i, pages, id)) return;
-      try { const r = await systemsOf(n, detectTry.get(id + ':' + n) || 0); if (r) got.push([n, r]); } catch { /* no picture of the page */ }
+      try { const r = await systemsOf(n, sysTry(n), undefined, all ? sysTry(n) : level); if (r) got.push([n, r]); } catch { /* no picture of the page */ }
     }
     if (piece?.id !== id) return void $('#toast').classList.remove('show');
     if (got.length) editSystems((sysMap: any[]) => {   // one undo step
-      for (const [n, r] of got) for (const sy of sysMap[n] || []) {
+      for (const [n, r] of got) for (const [si, sy] of (sysMap[n] || []).entries()) {
+        if (only != null && si !== only) continue;
         const t = sysTop(sy) * r.H, b = sysBot(sy) * r.H;
         const m = r.systems.find((sys: any) => Math.min(b, sys[sys.length - 1].b) - Math.max(t, sys[0].t) > 0.5 * Math.min(b - t, sys[sys.length - 1].b - sys[0].t));
         const bars = m?.[0].edges?.length > 1 ? m[0].edges.map((x: number) => r3(x / r.W)) : undefined;
@@ -862,7 +914,7 @@ async function detectBars(range: number[], force?: boolean) {
         barEnds(sy, n);
       }
     });
-    toast((ns ? txn('Found the bars of {n} systems.', ns) + ' ' + txn('{n} bars', nb) + '.' : tx('No bars found.')) + (locked ? ' ' + txn('{n} locked pages left as they were.', locked) : ''), 4000);
+    toast((ns ? txn('Found the bars of {n} systems.', ns) + ' ' + txn('{n} bars', nb) + '.' : tx('No bars found.')) + tryNote(level, got[0]?.[1].exact) + (locked ? ' ' + txn('{n} locked pages left as they were.', locked) : ''), 4000);
   } catch (e: any) { toast(tx('Could not read the page: {error}', { error: e.message || e }), 5000); }
   finally { if (btn) btn.disabled = false; }
 }

@@ -32,3 +32,33 @@ test('after a page is cleaned, Detect reads the new picture', async ({ page }) =
   await start(page); await inApp(page, scan()); await expect(page.locator('#score .page img, #score .page canvas').first()).toBeVisible();
   expect(await inApp(page, `(async () => { await imageSystemsOf(0); const was = sysCache.size; putFiles(piece.score, filesNow(piece.score), {}); await new Promise(r => setTimeout(r, 0)); return [was > 0, sysCache.size]; })()`)).toEqual([true, 0]);
 });
+
+test('each Detect button looks less strictly when tapped again, for the page or only the picked system', { tag: '@key' }, async ({ page }) => {
+  await start(page); await inApp(page, scan()); await expect(page.locator('#score .page img, #score .page canvas').first()).toBeVisible();
+  const toast = page.locator('#toast'), items = () => page.locator('#toolMenu .pl-mi').allTextContents(), pick = t => page.locator('#toolMenu .pl-mi', { hasText: t }).click();
+  const bars = () => inApp(page, 'piece.score.systems[0].map(sy => (sy.bars || []).length - 1)'), words = () => inApp(page, 'piece.score.systems[0].map(sy => lyAll(sy).length)');
+  await inApp(page, `setTab('systems')`); await page.locator('#stDetectBtn').click(); await expect.poll(bars).toEqual([4, 4]); expect(await words()).toEqual([6, 6]);
+  // Bars: again for the page, then only for the picked system; the other one stays as it is.
+  const lose = () => inApp(page, `editSystems(all => { for (const sy of all[0]) sy.bars = [sy.bars[0], sy.bars.at(-1)]; })`);
+  await inApp(page, `setTab('bar')`); const bar = page.locator('#barDetectBtn');
+  await expect(bar).toHaveText('Detect'); await lose(); await bar.click(); await expect.poll(bars).toEqual([4, 4]); await expect(toast).not.toContainText('looser');
+  await expect(bar).toHaveText('Retry'); await bar.click(); await expect(toast).toContainText('try 2 of 3'); await bar.click(); await expect(toast).toContainText('try 3 of 3'); await bar.click(); await expect(toast).not.toContainText('looser'); expect(await bars()).toEqual([4, 4]);
+  await lose(); await inApp(page, 'pickBar(0, 1, 0)'); await bar.click(); expect(await items()).toEqual(['This system', 'This page again (page 1)']);
+  await pick('This system'); await expect.poll(bars).toEqual([1, 4]);
+  await bar.click(); expect((await items())[0]).toBe('This system again'); await pick('This system again'); await expect(toast).toContainText('Found the bars of 1 system'); await expect(toast).toContainText('try 2 of 3');
+  // The same from the tools of a picked staff.
+  await inApp(page, `(setTab('systems'), stSel = { n: 0, si: 0, k: 0 }, renderStaves())`); await page.locator('.stctx .btn', { hasText: 'Detect bars' }).click(); await expect.poll(bars).toEqual([4, 4]);
+  // Lyrics, in the picked line's system.
+  await inApp(page, `(editSystems(all => { for (const sy of all[0]) for (const o of [sy, ...sy.staves]) if (o.ly) o.ly.splice(1); }), setTab('lyrics'))`); const was = await words(), ly = page.locator('#lyDetectBtn');
+  await inApp(page, `(() => { const k = lyAll(piece.score.systems[0][0])[0].k; stSel = { n: 0, si: 0, k, j: 0 }; renderStaves(); })()`);
+  await ly.click(); expect((await items())[0]).toBe('This system'); await pick('This system'); await expect.poll(words).toEqual([6, was[1]]); await expect(toast).toContainText('Found 6 lines of lyrics in this system.');
+  // A locked page is left alone.
+  await inApp(page, `(toggleLock(0), stSel = null, setTab('bar'), pickBar(0, 1, 0))`); await bar.click(); expect((await items())[0]).toBe('This system (locked)'); await pick('This system'); await expect(toast).toContainText('Page 1 is locked');
+});
+
+test('a barline with holes counts when it runs through all staves; one with many holes after another tap', async ({ page }) => {
+  const holes = k => scan().replace('g.fillRect(x * W, top, 2, 200 + 4 * sp + 2);', `{ if (x !== bars[2]) { g.fillRect(x * W, top, 2, 200 + 4 * sp + 2); continue; } for (let y = top, i = 0; y < top + 250; y += 4, i++) if (i % ${k}) g.fillRect(x * W, y, 2, Math.min(4, top + 250 - y)); }`);
+  const bars = level => inApp(page, `systemsOf(0, 0, undefined, ${level}).then(r => r.systems.map(s => s[0].edges.length - 1))`);
+  await start(page); await inApp(page, holes(9)); await expect(page.locator('#score .page img, #score .page canvas').first()).toBeVisible(); expect(await bars(0)).toEqual([4, 4]);
+  await inApp(page, holes(4).replaceAll('scan-song', 'scan-song2')); await expect(page.locator('#score .page img, #score .page canvas').first()).toBeVisible(); expect(await bars(0)).toEqual([3, 3]); expect(await bars(2)).toEqual([4, 4]);
+});
