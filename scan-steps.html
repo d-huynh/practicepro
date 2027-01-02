@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PracticePro – Scan cleanup, step by step</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#fff, #161515); --ink: light-dark(#171514, #f1eeea); --dim: light-dark(#625d58, #a8a19a); --table: light-dark(#d5d2cd, #2a2826); --line: light-dark(#c9c5bf, #46423e); --red: light-dark(#b8340f, #ff8a66); }
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; padding: env(safe-area-inset-top, 0) 0 env(safe-area-inset-bottom, 0); }
+header, footer { display: flex; align-items: center; gap: 6px; padding: 6px 8px; }
+header { flex-wrap: wrap; } h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+button, select { font: inherit; min-height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); cursor: pointer; touch-action: manipulation; }
+select { flex: 1 1 130px; max-width: 420px; font-size: 16px; } button:disabled { opacity: .4; cursor: default; }
+button[aria-pressed="true"], button[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+:focus-visible { outline: 2px solid var(--red); outline-offset: 1px; }
+.seg { display: flex; } .seg button { border-radius: 0; margin-left: -1px; } .seg button:first-child { border-radius: 8px 0 0 8px; margin: 0; } .seg button:last-child { border-radius: 0 8px 8px 0; }
+.nav { display: flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#stage { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--table); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; }
+.pg { position: absolute; inset: 0; } .pg.move { transition: transform .22s ease-out; } .pg canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #fff; }
+#tag { position: absolute; left: 50%; top: 10px; translate: -50% 0; padding: 4px 12px; border-radius: 99px; background: #171514e0; color: #fff; font-weight: 650; pointer-events: none; }
+#busy { position: absolute; inset: auto 0 0; height: 4px; overflow: hidden; } #busy i { display: block; height: 100%; width: 35%; background: var(--red); animation: go 1.1s linear infinite; } @keyframes go { from { margin-left: -35%; } to { margin-left: 100%; } }
+#steps { display: flex; gap: 4px; overflow-x: auto; padding: 6px 8px 0; scrollbar-width: none; } #steps button { flex: none; }
+footer p { flex: 1; margin: 0; min-height: 2.8em; } footer span { color: var(--dim); }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .pg.move { transition: none; } #busy i { animation: none; width: 100%; } }
+</style>
+</head>
+<body>
+<h1>Scan cleanup, step by step</h1>
+<header>
+  <select id="song" aria-label="Song" title="A song with a score on this device"></select>
+  <span class="nav"><button id="pv" title="Previous page" aria-label="Previous page">‹</button><span id="pn">–</span><button id="nx" title="Next page" aria-label="Next page">›</button></span>
+  <span class="seg" id="mode" role="group" aria-label="Changing steps"><button data-v="swipe" title="The next step slides in">Slide</button><button data-v="cut" title="The next step shows at once, in the same place">Instant</button></span>
+  <span class="seg" id="hold" role="group" aria-label="What holding the picture shows"><button data-v="first" title="Hold the picture to see the original">Hold: original</button><button data-v="prev" title="Hold the picture to see the step before">Step before</button></span>
+</header>
+<main id="stage" aria-label="The page"><div id="tag" hidden></div><div id="busy" hidden><i></i></div></main>
+<div id="steps" role="tablist" aria-label="Steps"></div>
+<footer><button id="sp" title="Previous step (←)" aria-label="Previous step">‹</button><p role="status" id="say">Loading…</p><button id="sn" title="Next step (→)" aria-label="Next step">›</button></footer>
+<script>
+// Shows what scan.js does to a page, one step after the other. It only reads the songs of the app, and writes nothing.
+// Opened from Clean up with ?song, ?page and ?how (the choices and the grid moved by hand), or by itself.
+(() => {
+'use strict';
+const $ = id => document.getElementById(id), query = new URLSearchParams(location.search), stage = $('stage');
+const SIDE = 4000, DEFAULT = { o: { flat: true, light: true, specks: true, gray: false, white: 50, ink: 30 } };   // as in src/app/21c-clean.ts
+let songs = [], files = [], n = 0, at = 0, mode = 'swipe', hold = 'first', run = 0, pics = [], view = { k: 1, x: 0, y: 0 }, worker = null, job = 0, waits = new Map();
+const say = t => { $('say').textContent = t; };
+
+/* The songs, read only */
+const db = new Promise((ok, no) => {
+  const r = indexedDB.open('practicepro'); let fresh = false;
+  r.onupgradeneeded = () => { fresh = true; r.transaction.abort(); };   // no app here yet: don't make its database
+  r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); ok(r.result); }; r.onerror = e => { e.preventDefault(); no(new Error(fresh ? 'There are no songs in this browser yet. Open PracticePro here first.' : String(r.error?.message || r.error))); };
+});
+const read = async (store, id) => { const s = (await db).transaction(store, 'readonly').objectStore(store), r = id === undefined ? s.getAll() : s.get(id); return new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); };
+const sheetOf = p => [p.score, p.alt?.score].find(s => s && s.kind !== 'lyrics'), filesOf = sc => sc.kind === 'pdf' ? [sc] : sc.items || [];
+
+/* The picture of a page, as the app reads it */
+let pdfjs = null, open = null;
+async function pdfOf(id, blob) {
+  if (open?.id === id) return open.doc; open?.doc.destroy(); open = null;
+  const url = f => new URL('vendor/pdfjs/' + f, document.baseURI).href;
+  if (!pdfjs) { pdfjs = await import(url('pdf.min.mjs')); pdfjs.GlobalWorkerOptions.workerSrc = url('pdf.worker.min.mjs'); }
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), wasmUrl: url('') }).promise; open = { id, doc }; return doc;
+}
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+const drop = c => { if (c) c.width = c.height = 0; };
+async function blobOf(it) { const m = (it.orig && await read('media', it.orig.id)) || await read('media', it.id); if (!m?.blob) throw new Error('The file of this page is not on this device.'); return m; }
+async function pages(sc) {   // every page of the score: its file, and its page in there
+  const l = []; for (const it of filesOf(sc)) { const pdf = /pdf/i.test(it.type || '') || /\.pdf$/i.test(it.name || ''); let c = 1; if (pdf) { const m = await blobOf(it); c = (await pdfOf(m.id, m.blob)).numPages; } for (let k = 0; k < c; k++) l.push({ it, k, pdf }); } return l;
+}
+async function picture({ it, k, pdf }, q) {
+  const m = await blobOf(it); let cv, note = '';
+  if (pdf) {
+    const page = await (await pdfOf(m.id, m.blob)).getPage(k + 1), v = page.getViewport({ scale: 1 }), ol = await page.getOperatorList(); let dots = 0;
+    ol.fnArray.forEach((f, i) => { const a = ol.argsArray[i], [w, h] = f === pdfjs.OPS.paintImageXObject ? [a[1], a[2]] : f === pdfjs.OPS.paintInlineImageXObject || f === pdfjs.OPS.paintImageMaskXObject ? [a[0].width, a[0].height] : [0, 0]; dots = Math.max(dots, w / v.width, h / v.height); });
+    if (!dots) note = 'This page has no scan in it. ';
+    const s = Math.min(dots || 300 / 72, SIDE / Math.max(v.width, v.height), Math.sqrt(16e6 / v.width / v.height)), vp = page.getViewport({ scale: s }); cv = canvas(vp.width, vp.height);
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); await page.render({ canvasContext: g, canvas: cv, viewport: vp }).promise; page.cleanup();
+  } else { const b = await createImageBitmap(m.blob), s = Math.min(1, SIDE / Math.max(b.width, b.height)); cv = canvas(b.width * s, b.height * s); cv.getContext('2d').drawImage(b, 0, 0, cv.width, cv.height); b.close(); }
+  if (q) { const t = q % 2 ? canvas(cv.height, cv.width) : canvas(cv.width, cv.height), g = t.getContext('2d'); g.translate(t.width / 2, t.height / 2); g.rotate(q * Math.PI / 2); g.drawImage(cv, -cv.width / 2, -cv.height / 2); drop(cv); cv = t; }
+  return { cv, note };
+}
+
+/* The steps. Each has a name, a picture (made when it is first shown) and what to say about it. */
+const ask = (m, move = []) => new Promise((ok, no) => {
+  if (!worker) { worker = new Worker('scan.js'); worker.onmessage = ({ data: r }) => { const w = waits.get(r.id); waits.delete(r.id); r.error ? w?.no(new Error(r.error)) : w?.ok(r); }; worker.onerror = e => { e.preventDefault(); for (const w of waits.values()) w.no(new Error('scan.js could not be loaded.')); waits.clear(); }; }
+  waits.set(++job, { ok, no }); worker.postMessage({ ...m, id: job }, move);
+});
+const RED = '#d11a1a', BLUE = '#1769e0', GREEN = '#0a8f3c';
+function steps(scan, a, how, note) {
+  const { w, h } = a, ms = k => ` · ${a.took[k] || 0} ms`, o = { ...DEFAULT.o, ...how.o }, moves = how.mv, made = new Map();
+  const over = (base, f) => async () => { const b = await base(), c = canvas(w, h), g = c.getContext('2d'); g.drawImage(b, 0, 0, w, h); g.lineJoin = g.lineCap = 'round'; f(g); return c; };
+  const line = (g, p, c, t) => { g.strokeStyle = c; g.lineWidth = t; g.beginPath(); p.forEach(q => g.lineTo(q[0], q[1])); g.stroke(); };
+  const once = (k, f) => () => { if (!made.has(k)) made.set(k, f()); return made.get(k); };
+  const drawn = (k, opts) => once(k, async () => { const r = await ask({ type: 'render', o: { ...o, white: o.white / 100, ink: o.ink / 100, moves, size: 2600, ...opts } }), c = canvas(r.width, r.height); c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(r.data), r.width, r.height), 0, 0); return c; });
+  const cells = f => { const { gw, gh, map } = a.light, c = canvas(gw, gh), g = c.getContext('2d'), d = g.createImageData(gw, gh); for (let i = 0; i < gw * gh; i++) d.data.set([...f(map, i), 255], i * 4); g.putImageData(d, 0, 0); const b = canvas(w, h); b.getContext('2d').drawImage(c, 0, 0, gw * 12, gh * 12); return b; };
+  const px = Math.max(1.5, a.space / 6), bent = a.staves.map(c => { const [p, q] = [c[0], c.at(-1)], off = c.map(r => r[1] - p[1] - (q[1] - p[1]) * (r[0] - p[0]) / (q[0] - p[0] || 1)); return { c, p, q, most: off.reduce((m, v) => Math.abs(v) > Math.abs(m) ? v : m, 0), lean: Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI }; });
+  const sizes = a.staves.flat().map(p => p[2]), lo = Math.min(...sizes), hi = Math.max(...sizes), found = !!a.staves.length, edges = Object.entries(a.edges).filter(([, e]) => e);
+  const even = drawn('even', { flat: false, light: true, specks: false, moves: undefined, gray: false }), black = once('ink', async () => { const c = canvas(w, h), g = c.getContext('2d'), d = g.createImageData(w, h); for (let i = 0; i < w * h; i++) { const v = a.ink[i]; d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = v; d.data[i * 4 + 3] = 255; } g.putImageData(d, 0, 0); return c; });
+  const original = async () => scan;
+  // The size of a staff space as a color: blue = far away, red = near.
+  // A difference under a tenth stays green, so noise doesn't look like distance.
+  const mean = (lo + hi) / 2, span = Math.max(hi - lo, mean * .1), heat = s => `hsl(${120 - 240 * (s - mean) / span} 85% 42%)`;
+  const grid = (g, l, c, t) => { for (let i = 0; i <= 16; i++) line(g, Array.from({ length: l.ny + 1 }, (_, j) => { const k = j * (l.nx + 1) + i * l.nx / 16; return [l.x[k], l.y[k]]; }), c, t); for (let j = 0; j <= 16; j++) line(g, Array.from({ length: l.nx + 1 }, (_, i) => { const k = j * l.ny / 16 * (l.nx + 1) + i; return [l.x[k], l.y[k]]; }), c, t); };
+  return [
+    { name: 'Scan', pic: once('scan', original), text: `${note}${scan.width} × ${scan.height} dots. The search works on ${w} × ${h}${ms('small')}` },
+    { name: 'Light map', pic: once('light', async () => cells((m, i) => [m[i * 3], m[i * 3 + 1], m[i * 3 + 2]])), text: `How bright the paper is everywhere, without the ink${ms('light')}` },
+    { name: 'Even light', pic: even, text: 'The scan divided by the light map: shadows and paper color are gone.' },
+    { name: 'Ink', pic: black, text: `What counts as ink, and how dark it is. The staves are searched in here${ms('ink')}` },
+    { name: 'Staves', pic: once('staves', over(black, g => { for (const c of a.staves) for (let k = -2; k <= 2; k++) line(g, c.map(p => [p[0], p[1] + k * p[2]]), RED, px / 2); })), text: found ? `${a.staves.length} staves. The red lines should cover all five lines from end to end${ms('staves')}` : `No staves found${ms('staves')}` },
+    { name: 'Bend', pic: once('bend', over(even, g => { g.font = `600 ${Math.max(16, a.space * 2)}px system-ui`; for (const { c, p, q, most, lean } of bent) { g.fillStyle = 'rgba(23,105,224,.28)'; g.beginPath(); c.forEach(r => g.lineTo(r[0], r[1])); g.fill(); line(g, [p, q], BLUE, px); line(g, c, RED, px); g.fillStyle = RED; g.fillText(`${(Math.abs(most) / a.space).toFixed(1)} sp · ${lean.toFixed(1)}°`, p[0], p[1] - a.space * 3.2); } })), text: found ? `Red: the middle line. Blue: how a straight one would run. Most bent: ${Math.max(...bent.map(b => Math.abs(b.most) / a.space)).toFixed(1)} staff spaces (sp).` : 'Nothing to measure without staves.' },
+    { name: 'Distance', pic: once('far', over(even, g => { for (const c of a.staves) for (let i = 1; i < c.length; i++) line(g, [c[i - 1], c[i]], heat(c[i][2]), a.space * 3.2); })), text: found ? `The gap between the lines says how near the paper was. Blue: far (${lo.toFixed(1)} dots), red: near (${hi.toFixed(1)} dots).` : 'Nothing to measure without staves.' },
+    { name: 'Upright', pic: once('up', over(even, g => { for (const s of a.stems) { const l = a.space * (1.5 + s.w * .6); line(g, [[s.x - s.q * l, s.y - l], [s.x + s.q * l, s.y + l]], GREEN, px); } for (const [, e] of edges) line(g, e, BLUE, px * 1.6); })), text: `Green: ${a.stems.length} places where stems and bar lines say what points straight up${ms('stems')}. Blue: ${edges.length ? 'edges of the paper: ' + edges.map(e => e[0]).join(', ') : 'no edges of the paper found'}${ms('edges')}` },
+    { name: 'Surface', pic: once('surface', over(even, g => grid(g, a.flat, RED, px * .7))), text: a.how === 'staves' ? `The smooth sheet fitted to all of that. Each red square becomes a straight one${ms('surface')}` : a.how === 'edges' ? 'The sheet fitted to the edges of the paper, as there are not enough staves.' : 'Neither staves nor edges to go by: the page stays as it is.' },
+    { name: 'Flat', pic: drawn('flat', { flat: true, light: false, specks: false, gray: false }), text: `The scan, drawn again flat.${moves ? ' With your grid by hand.' : ''}` },
+    { name: 'Flat and even', pic: drawn('both', { specks: false }), text: `Flat, with even light. Paper white ${o.white}, dark ink ${o.ink}.` },
+    { name: 'Result', pic: drawn('end', {}), text: `The choices: ${[o.flat && 'flatten', o.light && 'even light', o.light && o.specks && 'remove specks', o.gray && 'no color'].filter(Boolean).join(', ') || 'none'}. Search ${(a.ms / 1000).toFixed(1)} s.` },
+  ];
+}
+
+/* Showing them: the same place and size for every step, so only the change is seen */
+let front = null, side = null;
+const layer = () => { const d = document.createElement('div'); d.className = 'pg'; stage.prepend(d); return d; };
+function place(d) {
+  const c = d?.firstChild; if (!c) return; const W = stage.clientWidth, H = stage.clientHeight, s = Math.min((W - 8) / c.width, (H - 8) / c.height) * view.k, w = c.width * s, h = c.height * s;
+  // view.x, view.y: which spot of the page (fractions) is in the middle, so steps of another size stay in place too.
+  const X = w <= W ? (W - w) / 2 : Math.min(0, Math.max(W - w, W / 2 - view.x * w)), Y = h <= H ? (H - h) / 2 : Math.min(0, Math.max(H - h, H / 2 - view.y * h));
+  c.style.transform = `translate(${X}px,${Y}px) scale(${s})`; d.box = { X, Y, w, h };
+}
+const settle = () => { place(front); place(side); };
+new ResizeObserver(settle).observe(stage);
+// A step is drawn as its own copy: the same one can be in both layers.
+async function paint(d, i) { const me = run, c = await pics[i].pic(); if (me !== run || !d.isConnected) return false; const v = canvas(c.width, c.height); v.getContext('2d').drawImage(c, 0, 0); drop(d.firstChild); d.replaceChildren(v); place(d); return true; }
+const clear = d => { if (d) { drop(d.firstChild); d.remove(); } };
+function marks() {
+  for (const [i, b] of [...$('steps').children].entries()) b.setAttribute('aria-selected', i === at); $('steps').children[at]?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  $('sp').disabled = at < 1; $('sn').disabled = at >= pics.length - 1; if (pics[at]) say(pics[at].text);
+}
+let turn = 0;
+async function go(i, from = 0) {
+  if (!pics[i] || i === at && front?.firstChild) return; const me = ++turn, dir = Math.sign(i - at) || 1; at = i; marks(); wait(true);
+  const d = side || layer(); side = null; d.style.transform = `translateX(${from || dir * 100}%)`; d.style.visibility = mode === 'swipe' ? '' : 'hidden';
+  let ok = false; try { ok = await paint(d, i); } catch (e) { say(e.message || e); } if (me !== turn) return clear(d); wait(false); if (!ok) return clear(d);
+  const old = front; front = d;
+  if (mode === 'swipe' && old && !matchMedia('(prefers-reduced-motion: reduce)').matches) { d.getBoundingClientRect(); for (const e of [d, old]) e.classList.add('move'); d.style.transform = 'none'; old.style.transform = `translateX(${-dir * 100}%)`; setTimeout(() => { d.classList.remove('move'); clear(old); }, 240); }
+  else { d.style.transform = 'none'; d.style.visibility = ''; clear(old); }
+}
+const wait = on => { $('busy').hidden = !on; };
+
+/* Fingers: hold = compare, drag = move the zoomed page or go to the next step, two fingers or the wheel = zoom */
+const down = new Map(); let held = false, timer = 0, start = null;
+const spot = (x, y) => { const r = stage.getBoundingClientRect(), b = front?.box; return b ? [(x - r.left - b.X) / b.w, (y - r.top - b.Y) / b.h] : [.5, .5]; };
+function zoomAt(k, x, y) { const [u, v] = spot(x, y), r = stage.getBoundingClientRect(); view.k = Math.min(12, Math.max(1, k)); const c = front?.firstChild; if (!c) return; const s = Math.min((stage.clientWidth - 8) / c.width, (stage.clientHeight - 8) / c.height) * view.k; view.x = u - (x - r.left - stage.clientWidth / 2) / (c.width * s); view.y = v - (y - r.top - stage.clientHeight / 2) / (c.height * s); settle(); }
+const inside = () => { const b = front?.box; if (b) { const h = (size, len) => len > 0 ? Math.min(.5, size / len / 2) : .5, a = h(stage.clientWidth, b.w), c = h(stage.clientHeight, b.h); view.x = Math.min(1 - a, Math.max(a, view.x)); view.y = Math.min(1 - c, Math.max(c, view.y)); } };
+async function compare(on) {
+  if (on === held) return; held = on; const i = hold === 'first' ? 0 : Math.max(0, at - 1), me = turn;
+  if (!on) { $('tag').hidden = true; clear(side); side = null; if (front) front.style.visibility = ''; return; }
+  $('tag').textContent = pics[i].name; const d = layer(); d.style.visibility = 'hidden'; clear(side); side = d;
+  if (!await paint(d, i).catch(() => false) || !held || me !== turn) { clear(d); if (side === d) side = null; return; }
+  d.style.visibility = ''; front.style.visibility = 'hidden'; $('tag').hidden = false;
+}
+stage.addEventListener('pointerdown', e => {
+  if (e.button || !front?.firstChild) return; stage.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); clearTimeout(timer); inside();
+  start = { x: e.clientX, y: e.clientY, view: { ...view }, drag: false, two: down.size > 1, t: e.timeStamp };
+  if (down.size === 1) timer = setTimeout(() => compare(true), 220);
+  else { compare(false); const [p, q] = [...down.values()]; start.gap = Math.hypot(p[0] - q[0], p[1] - q[1]); start.mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; }
+});
+stage.addEventListener('pointermove', e => {
+  if (!down.has(e.pointerId) || !start) return; down.set(e.pointerId, [e.clientX, e.clientY]); const dx = e.clientX - start.x, dy = e.clientY - start.y, b = front?.box; if (!b) return;
+  if (down.size > 1) { const [p, q] = [...down.values()], gap = Math.hypot(p[0] - q[0], p[1] - q[1]), mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; view.x -= (mid[0] - start.mid[0]) / b.w; view.y -= (mid[1] - start.mid[1]) / b.h; settle(); zoomAt(view.k * gap / start.gap, ...mid); start.gap = gap; start.mid = mid; return; }
+  if (held || start.two) return; if (!start.drag && Math.hypot(dx, dy) < 8) return; start.drag = true; clearTimeout(timer);
+  if (view.k > 1.01) { view.x = start.view.x - dx / b.w; view.y = start.view.y - dy / b.h; settle(); }
+  else if (mode === 'swipe') front.style.transform = `translateX(${dx * (pics[at - Math.sign(dx)] ? 1 : .25)}px)`;
+});
+for (const t of ['pointerup', 'pointercancel']) stage.addEventListener(t, e => {
+  if (!down.delete(e.pointerId)) return; clearTimeout(timer); const s = start, was = held; compare(false); if (down.size) { start = null; return; } start = null; inside();
+  if (!s || s.two || was || !s.drag || view.k > 1.01) return; const dx = e.clientX - s.x, next = at - Math.sign(dx);
+  if (t === 'pointerup' && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(e.clientY - s.y) && pics[next]) go(next); else if (front) { const f = front; f.classList.add('move'); f.style.transform = 'none'; setTimeout(() => f.classList.remove('move'), 240); }
+});
+stage.addEventListener('contextmenu', e => e.preventDefault());
+stage.addEventListener('dblclick', e => { if (view.k > 1.01) { view = { k: 1, x: .5, y: .5 }; settle(); } else zoomAt(3, e.clientX, e.clientY); inside(); });
+stage.addEventListener('wheel', e => { e.preventDefault(); inside(); zoomAt(view.k * Math.exp(-e.deltaY * (e.deltaMode ? 30 : 1) * .0015), e.clientX, e.clientY); }, { passive: false });
+addEventListener('keydown', e => { if (/^(SELECT|INPUT)$/.test(e.target.tagName)) return; if (e.key === 'ArrowRight') go(at + 1); else if (e.key === 'ArrowLeft') go(at - 1); else if (e.key === ' ' && pics.length) { e.preventDefault(); compare(true); } });
+addEventListener('keyup', e => { if (e.key === ' ') compare(false); }); addEventListener('blur', () => compare(false));
+
+/* A page */
+async function show(k) {
+  const me = ++run; n = k; turn++; held = false; wait(true); $('tag').hidden = true; $('pn').textContent = `${n + 1} / ${files.length}`; $('pv').disabled = n < 1; $('nx').disabled = n >= files.length - 1; $('sp').disabled = $('sn').disabled = true;
+  const keep = at; clear(front); clear(side); front = side = null; pics = [];  $('steps').replaceChildren(); say('Reading the page…');
+  try {
+    const f = files[n], own = f.it.orig?.clean?.[f.k], how = asked && asked.song === $('song').value && asked.page === n ? asked.how : own || DEFAULT, { cv, note } = await picture(f, how.q || 0); if (me !== run) return drop(cv);
+    say('Looking for the staves…'); const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height), a = await ask({ type: 'steps', data: d.data.buffer, width: cv.width, height: cv.height }, [d.data.buffer]); if (me !== run) return drop(cv);
+    // Shown at the size the search works with: sharp enough, and a fifth of the memory.
+    const small = canvas(Math.min(cv.width, 2600 * Math.min(1, cv.width / cv.height)), 0); small.height = Math.round(small.width * cv.height / cv.width); const g = small.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cv, 0, 0, small.width, small.height); const size = [cv.width, cv.height]; drop(cv);
+    pics = steps(small, a, how, note); pics[0].text = pics[0].text.replace(/\d+ × \d+ dots/, `${size[0]} × ${size[1]} dots`);
+    $('steps').append(...pics.map((p, i) => { const b = document.createElement('button'); b.type = 'button'; b.role = 'tab'; b.title = `Step ${i + 1}: ${p.name}`; b.textContent = `${i + 1} ${p.name}`; b.onclick = () => go(i); return b; }));
+    at = -1; const m = mode; mode = 'cut'; await go(Math.min(keep, pics.length - 1)); mode = m;
+  } catch (e) { if (me === run) { wait(false); say(e.message || String(e)); } }
+}
+let asked = null; try { if (query.get('song') && query.get('how')) asked = { song: query.get('song'), page: query.get('page') - 1, how: JSON.parse(query.get('how')) }; } catch {}
+async function song(id, page = 0) {
+  const me = ++run; wait(true); say('Opening the score…'); try { const l = await pages(sheetOf(songs.find(s => s.id === id))); if (me !== run) return; files = l; await show(Math.min(Math.max(0, page), files.length - 1)); } catch (e) { if (me === run) { wait(false); say(e.message || String(e)); } }
+}
+const seg = (id, get, set) => { const s = () => { for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.v === get()); }; for (const b of $(id).children) b.onclick = () => { set(b.dataset.v); s(); }; s(); };
+seg('mode', () => mode, v => { mode = v; }); seg('hold', () => hold, v => { hold = v; });
+$('pv').onclick = () => show(n - 1); $('nx').onclick = () => show(n + 1); $('sp').onclick = () => go(at - 1); $('sn').onclick = () => go(at + 1); $('song').onchange = () => song($('song').value);
+(async () => {
+  try {
+    songs = (await read('pieces')).filter(p => sheetOf(p) && filesOf(sheetOf(p)).length).sort((a, b) => (b.used || 0) - (a.used || 0));
+    if (!songs.length) throw new Error('No song on this device has a PDF or photos.');
+    $('song').append(...songs.map(p => new Option(p.title || 'Untitled', p.id))); const id = songs.find(p => p.id === query.get('song'))?.id || songs[0].id; $('song').value = id; await song(id, (query.get('page') || 1) - 1);
+  } catch (e) { wait(false); say(e.message || String(e)); }
+})();
+})();
+</script>
+</body>
+</html>

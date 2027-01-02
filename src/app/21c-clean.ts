@@ -152,7 +152,7 @@ function changeFiles(files: FileRef[], size: Map<number, number>, lines: Map<num
   });
   if (had) storeMargins(sc, all);
   for (const a of [...piece.anchors, ...(piece.alt?.anchors || [])]) { const q = a.pid && points().find(q => q.id === a.pid); if (q) a.pt = q.pt!.slice(); }
-  savePiece(true); syncCropRow(); renderMargins();
+  const saved = savePiece(true); syncCropRow(); renderMargins(); return saved;
 }
 
 /* The new files */
@@ -208,7 +208,7 @@ async function cleanPages(want: Map<number, { o: CleanOpts; q?: number; mv?: Cle
     }
   } finally { w?.stop(); }
   if (piece !== p0 || piece.score !== sc || !size.size) return 0;
-  changeFiles(files, size, lines); return size.size;
+  await changeFiles(files, size, lines); return size.size;
 }
 async function scanShape(it: FileRef, k: number) {
   if (isPdfFile(it)) { const v = (await scanPageOf(it, k)).getViewport({ scale: 1 }); return v.height / v.width; }

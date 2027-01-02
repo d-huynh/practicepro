@@ -92,3 +92,27 @@ test('everything fits on a small phone', async ({ page }) => {
  
   expect(await page.locator('.clbar').first().evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
 });
+
+// scan-steps.html: a page for finding out why a scan doesn't get clean. It reads the songs of the app and changes nothing.
+const dots = page => page.evaluate(() => { const c = [...document.querySelectorAll('.pg canvas')].filter(c => getComputedStyle(c).visibility === 'visible').at(0), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0; for (let i = 0; i < d.length; i += 404) s = (s * 31 + d[i] + d[i + 1]) | 0; return s; });
+test('the steps of the cleaning show one after the other, in the same place', async ({ page }) => {
+  test.slow(); await start(page); await inApp(page, setup('pdf')); const before = JSON.stringify(await stored(page, 'clean-song'));
+  await page.goto('scan-steps.html?song=clean-song&page=1'); const say = page.locator('#say'), steps = page.locator('#steps button');
+  await expect(steps).toHaveCount(12, { timeout: 60000 }); await expect(say).toContainText('1240 × 175'); await expect(page.locator('#busy')).toBeHidden(); await expect(page.locator('#pn')).toHaveText('1 / 3');
+  await page.getByRole('button', { name: 'Instant' }).click(); const seen = new Set();
+  for (let i = 0; i < 12; i++) { await steps.nth(i).click(); await expect(steps.nth(i)).toHaveAttribute('aria-selected', 'true'); await expect(page.locator('#busy')).toBeHidden({ timeout: 20000 }); await expect(page.locator('.pg canvas')).toHaveCount(1); seen.add(await dots(page)); if (process.env.SHOTS) await page.screenshot({ path: `/tmp/s-${i + 1}.png` }); }
+  expect(seen.size).toBeGreaterThan(10); await steps.nth(4).click(); await expect(say).toContainText('5 staves');
+  // Hold: the original, or the step before; letting go brings the step back.
+  await expect(page.locator('#busy')).toBeHidden(); const own = await dots(page); await page.mouse.move(500, 300); await page.mouse.down(); await expect(page.locator('#tag')).toHaveText('Scan'); expect(await dots(page)).not.toBe(own); await page.mouse.up(); await expect(page.locator('#tag')).toBeHidden(); expect(await dots(page)).toBe(own);
+  await page.getByRole('button', { name: 'Step before' }).click(); await page.mouse.move(500, 300); await page.mouse.down(); await expect(page.locator('#tag')).toHaveText('Ink'); await page.mouse.up();
+  // Zoomed in, the next step shows the same place. At full size a swipe goes to the next step.
+  await page.mouse.wheel(0, -900); const at = () => page.locator('.pg canvas').first().evaluate(c => { const r = c.getBoundingClientRect(); return [(500 - r.left) / r.width, (300 - r.top) / r.height, r.width]; });
+  const a = await at(); expect(a[2]).toBeGreaterThan(1200); await page.keyboard.press('ArrowRight'); await expect(say).toContainText('Most bent'); await expect(page.locator('#busy')).toBeHidden(); const b = await at(); for (const i of [0, 1]) expect(Math.abs(a[i] - b[i])).toBeLessThan(0.01);
+  await page.mouse.dblclick(500, 300); await page.getByRole('button', { name: 'Slide' }).click(); await page.mouse.move(500, 300); await page.mouse.down(); await page.mouse.move(400, 300, { steps: 4 }); await page.mouse.up(); await expect(say).toContainText('how near the paper was');
+  await page.locator('#nx').click(); await expect(page.locator('#pn')).toHaveText('2 / 3'); await expect(steps).toHaveCount(12, { timeout: 60000 });
+  await page.setViewportSize({ width: 360, height: 640 }); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360); expect((await page.locator('#stage').boundingBox()).height).toBeGreaterThan(400); if (process.env.SHOTS) await page.screenshot({ path: '/tmp/s-phone.png' });
+  await page.goto('./'); await page.waitForFunction(() => window.PPBoot?.started()); expect(JSON.stringify(await stored(page, 'clean-song'))).toBe(before);
+});
+test('without the app\'s songs the steps page says so and makes no database', async ({ page }) => {
+  await page.goto('scan-steps.html'); await expect(page.locator('#say')).toContainText('no songs in this browser'); expect(await page.evaluate(async () => (await indexedDB.databases?.())?.length || 0)).toBe(0);
+});

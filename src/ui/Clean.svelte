@@ -70,6 +70,7 @@
     } catch (e: any) { work = ''; if (alive) error = tx('Could not clean the page: {message}', { message: e.message || e }); }
   }
   const mine = (k: number) => { const { q, mv } = ownOf(k); return { o: { ...o }, q, ...(moved(mv) && { mv }) }; };
+  const steps = () => 'scan-steps.html?' + new URLSearchParams({ song: piece.id, page: String(n + 1), how: JSON.stringify(mine(n)) });
   open(untrack(() => start)); onDestroy(() => { alive = false; run++; worker.stop(); freeScanDoc(); for (const c of [A, B]) if (c) freeCanvas(c); });
 </script>
 <div class="clean" aria-busy={busy}>
@@ -104,6 +105,7 @@
         <button class="btn" type="button" disabled={!cleaned || !!work} title={tx('Show this page as it was scanned')} onclick={() => apply(new Map([[n, null]]), true)}>{tx('Undo cleaning')}</button>
         {#if pages > 1}<button class="btn" type="button" disabled={!!work} title={tx('Show all pages as they were scanned')} onclick={() => apply(all(() => null), true)}>{tx('On all pages')}</button>{/if}
       </div>{/if}
+      {#if advancedUI()}<a class="btn" href={steps()} target="_blank" title={tx('Shows what the cleaning does to this page, step by step')}>{tx('Show the steps')}</a>{/if}
     </div>{/if}
   </div>
   <div class="clbar foot">

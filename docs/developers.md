@@ -31,6 +31,7 @@ PracticePro is a static PWA served by GitHub Pages. Music and scores never go in
 **Clean up scans** (`src/app/21c-clean.ts`, sheet `src/ui/Clean.svelte`) bakes the cleaned pages into a new file that takes the place of the scan in the song, so nothing else has to know about it. `scan.js` does the work in a worker: it evens out the light, finds the staves, fits a smooth surface to them and redraws the page flat. It uses no library and no part of the app.
 
 - The untouched scan stays in the `media` store. The score's file points to it with `orig` (`id`, `name`, `type`, and `clean`: what was done to each page). Cleaning again always starts from it. `pieceMediaIds` counts it as used. `mapJSON` leaves `orig` out on purpose: it is neither song data nor personal data, but something only this device needs.
+- `scan-steps.html` shows what `scan.js` does to a page, step by step, for finding out why a scan doesn't get clean. It reads the songs of the app from this browser and writes nothing. With Advanced user on, **Clean up** › Options links to it with the page and the choices. It isn't part of the offline copy, and it is in English only.
 - Everything stored for a page moves with it: `cleanMove` gives the new place of any spot. Something new that is stored with a place on the page has to be moved there, and in `turnPage`.
 
 - Pages from notation software are copied with their text and lines, and only moved, turned and cut. Notes on them become part of the page, links go.

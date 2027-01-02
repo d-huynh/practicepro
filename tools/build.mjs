@@ -23,7 +23,7 @@ const read = f => readFileSync(f, 'utf8');
 const fail = m => { console.error(m); process.exit(1); };
 
 // Files the browser gets as they are. A new app file goes in here, and in SHELL when the app needs it offline.
-const PLAIN = ['index.html', 'admin.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'format.js', 'cloud.js', 'scan.js', 'config.js', 'admin.js', 'sw.js', 'manifest.webmanifest', 'example.zip', 'icons', 'vendor', 'docs', '.nojekyll'];
+const PLAIN = ['index.html', 'admin.html', 'scan-steps.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'format.js', 'cloud.js', 'scan.js', 'config.js', 'admin.js', 'sw.js', 'manifest.webmanifest', 'example.zip', 'icons', 'vendor', 'docs', '.nojekyll'];
 // Files of the offline copy: the service worker checks each one against its hash in version.js, so two versions never mix.
 const VENDOR = ['licenses.json', 'vendor/fflate.js', 'vendor/pdflib/pdf-lib.min.mjs', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/pdfjs/jbig2.wasm', 'vendor/pdfjs/openjpeg.wasm'];
 // The app loads only the language it shows. The offline copy has them all, so switching works without a connection too.
@@ -106,6 +106,7 @@ if (!/indexedDB\.open\((['"`])practicenxt\1/.test(own(code))) fail('next/app.js 
 put('app.js', code, small);   // renamed first: made small, the names could be written in other ways
 for (const f in words) put(f, words[f]);
 for (const f of ['settings.js', 'theme.js', 'format.js', 'cloud.js', 'scan.js', 'sw.js']) put(f, read(f), s => SMALL.includes(f) ? shrink(s, f) : s);
+put('scan-steps.html', read('scan-steps.html'));
 put('preview.js', read('src/preview.js'));
 const swap = (s, a, b) => s.includes(a) ? s.replace(a, b) : fail(`index.html: "${a}" not found, update tools/build.mjs`);
 let html = read('index.html');

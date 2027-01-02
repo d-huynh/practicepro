@@ -310,14 +310,16 @@ function flatten(w, h, F, ups, E) {
   return { X, Y, W: W * px, H: H * px, rows, edge, staffPx: px };
 }
 
-function analyse(pic, max) {
-  const t0 = Date.now(), s = shrink(pic, max || 2000), L = lightMap(s), light = smoothLight(L), D = darkness(s, light), F = findStaves(D, s.w, s.h), ups = uprights(D, s.w, s.h, F), E = pageEdges(s, L);
+// keep: also what it saw on the way, and how long each step took (scan-steps.html).
+function analyse(pic, max, keep) {
+  const t0 = Date.now(), took = {}, time = (k, f) => { const t = Date.now(), r = f(); took[k] = Date.now() - t; return r; };
+  const s = time('small', () => shrink(pic, max || 2000)), L = time('light', () => lightMap(s)), light = smoothLight(L), D = time('ink', () => darkness(s, light)), F = time('staves', () => findStaves(D, s.w, s.h)), ups = time('stems', () => uprights(D, s.w, s.h, F)), E = time('edges', () => pageEdges(s, L));
   let m = null, how = 'none';
-  if (F.staves.length >= 2) { m = flatten(s.w, s.h, F, ups, E); how = 'staves'; }
+  if (F.staves.length >= 2) { m = time('surface', () => flatten(s.w, s.h, F, ups, E)); how = 'staves'; }
   if (m && !(m.W > s.w * .3 && m.W < s.w * 3 && m.H > s.h * .3 && m.H < s.h * 3)) m = null;
   if (!m) { m = fromEdges(E, s.w, s.h); how = m ? 'edges' : 'none'; }
   const g = lattice(m || plain(s.w, s.h));
-  return { k: s.k, w: s.w, h: s.h, light, how, flat: g, plain: m ? lattice(plain(s.w, s.h)) : g, staves: F.staves.map(c => c.map(p => [p.x, p.y, p.s])), edges: E, space: F.space, ups: ups.length, staffPx: m && m.staffPx, ms: Date.now() - t0 };
+  return { k: s.k, w: s.w, h: s.h, light, how, flat: g, plain: m ? lattice(plain(s.w, s.h)) : g, staves: F.staves.map(c => c.map(p => [p.x, p.y, p.s])), edges: E, space: F.space, ups: ups.length, staffPx: m && m.staffPx, ms: Date.now() - t0, ...(keep && { ink: D, stems: ups, took }) };
 }
 // The way back as a fine grid: for every place on the flat page, the place in the picture.
 function lattice(m) { const nx = 96, ny = 128, x = new Float32Array((nx + 1) * (ny + 1)), y = new Float32Array(x.length); for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const o = j * (nx + 1) + i; x[o] = m.X.at(i / nx, j / ny); y[o] = m.Y.at(i / nx, j / ny); } return { nx, ny, x, y, W: m.W, H: m.H }; }
@@ -388,6 +390,7 @@ root.Scan = { analyse, render, bend };
 // ---------- in the app ----------
 // This file runs as a worker (src/app/21c-clean.ts). Every message gets one answer with its id.
 //   load   {data, width, height}  -> {how, staves, lines, w, h, flat, plain}: what was found; lines: the middle line of each staff
+//   steps  {data, width, height}  -> the same plus what each step saw, in pixels of a smaller picture; for scan-steps.html
 //   render {o, save}              -> {data, width, height, g, gray}: the page; gray: 16 shades, two dots a byte, when it has no colour
 // Grids go to the app with 17 x 17 places as fractions of the picture, and moves by hand come as such fractions.
 if (typeof document === 'undefined' && typeof postMessage === 'function') {
@@ -406,6 +409,10 @@ if (typeof document === 'undefined' && typeof postMessage === 'function') {
       if (m.type === 'load') {
         pic = { data: new Uint8ClampedArray(m.data), width: m.width, height: m.height }; a = null; a = Scan.analyse(pic);
         return postMessage({ id: m.id, how: a.how, staves: a.staves.length, lines: a.staves.map(c => c.filter((_, i) => i % Math.ceil(c.length / 24) === 0 || i === c.length - 1).map(p => [p[0] / a.w, p[1] / a.h])), w: a.w, h: a.h, flat: small(a.flat, a), plain: small(a.plain, a) });
+      }
+      if (m.type === 'steps') {
+        pic = { data: new Uint8ClampedArray(m.data), width: m.width, height: m.height }; a = null; a = Scan.analyse(pic, 0, true);
+        const ink = Uint8Array.from(a.ink, v => 255 - v * 255), { ink: _, ...rest } = a; delete a.ink; return postMessage({ ...rest, id: m.id, ink }, [ink.buffer]);
       }
       const mv = m.o.moves && { ...m.o.moves, dx: m.o.moves.dx.map(v => v * a.w), dy: m.o.moves.dy.map(v => v * a.h) }, o = { ...m.o, moves: mv }, r = Scan.render(pic, a, o), gray = m.save && o.light ? shades(r.data, r.width, r.height) : null;
       postMessage({ id: m.id, data: r.data.buffer, width: r.width, height: r.height, g: small(Scan.bend(o.flat ? a.flat : a.plain, mv), a), gray }, [r.data.buffer, ...(gray ? [gray.buffer] : [])]);

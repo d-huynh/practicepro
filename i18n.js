@@ -2630,6 +2630,8 @@ export const S = {
     en: { one: '{n} page is as it was scanned again.' },
     de: { one: '{n} Seite ist wieder so, wie sie gescannt wurde.', other: '{n} Seiten sind wieder so, wie sie gescannt wurden.' },
     uk: { one: '{n} сторінка знову така, як її відскановано.', few: '{n} сторінки знову такі, як їх відскановано.', many: '{n} сторінок знову такі, як їх відскановано.', other: '{n} сторінок знову такі, як їх відскановано.' } },
+  'Show the steps': { de: 'Schritte zeigen', uk: 'Показати кроки' },
+  'Shows what the cleaning does to this page, step by step': { de: 'Zeigt Schritt für Schritt, was die Bereinigung mit dieser Seite macht', uk: 'Показує крок за кроком, що очищення робить із цією сторінкою' },
   'Save PDF': { de: 'PDF speichern', uk: 'Зберегти PDF' },
   'Save the new PDF on this device or send it': { de: 'Das neue PDF auf diesem Gerät speichern oder senden', uk: 'Зберегти новий PDF на цьому пристрої або надіслати' },
   'The song keeps its own file.': { de: 'Das Lied behält seine eigene Datei.', uk: 'Пісня зберігає свій файл.' },
