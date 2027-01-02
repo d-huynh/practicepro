@@ -32,6 +32,16 @@ PracticePro is a static PWA served by GitHub Pages. Music and scores never go in
 - A page is a scan when pictures cover it and next to nothing else shows (`scanDpi`). It is drawn anew as a JPEG, unless the page as it is would be smaller: black and white scans usually are.
 - A PDF that pdf-lib can't read is saved as pictures of its pages.
 
+## Backup of all songs
+
+`src/app/29b-zip.ts` writes and reads big zip files, `29c-backup.ts` makes and restores backups.
+
+- A backup is a Blob that points to the files in the browser's storage, so it is never in memory as a whole. Chrome and Edge, also on Android, write it straight into the file the person picks; other browsers download it.
+- In the zip: a folder per song with its files and `song.json` (the whole stored record, with personal data), and `practicepro-backup.json` with the list, the playlists and the settings. Files come from `pieceMediaIds`, so a new kind of file a song keeps must be added there.
+- **No keys.** Settings go in by name only (`settings.js` and `OWN_SETTINGS`), and a readable song key is replaced by its name. A new stored setting that isn't in `settings.js` must be added to `OWN_SETTINGS` to be backed up.
+- Restoring goes song by song, files first. What is already here is passed over, so the same file picked again goes on after a stop.
+- Jobs (`addJob`) run one at a time. While one runs, the app doesn't switch to a new version by itself.
+
 ## Lining up tracks
 
 `src/app/28c-line-up.ts` compares two tracks by where notes begin (`onsets`: how much louder each of ten ranges of pitch gets, every 10 ms), not by their waveforms, so a single voice also matches the full mix. `matchTracks` finds the best shift for the whole song, then checks it with 7-second pieces along the way; when those don't agree it tries other tempos, up to 6 % apart. The shift is saved as silence or a trim at the start of the track's play order.

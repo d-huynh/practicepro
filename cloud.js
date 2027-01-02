@@ -500,8 +500,9 @@ const rows = new Map(), localRows = new Map();
 // added or unfolded, or when one of its songs was.
 function placePlaylists() {
   const tOf = new Map((P.UI.library.songs || []).map(x => [x.p.id, x.t])), last = ids => Math.max(0, ...ids.map(id => tOf.get(id) || 0));
-  for (const x of saved()) { const row = rows.get(x.code); if (row) row.t = Math.max(x.used || 0, last((P.ls.get('plCache.' + x.code, null)?.songs || []).map(s => s.id))); }
-  for (const x of localPls()) { const row = localRows.get(LOPEN(x.id)); if (row) row.t = Math.max(x.used || x.updated || 0, last(x.songs)); }
+  const of = new Map((P.UI.library.songs || []).map(x => [x.p.id, x])), held = (row, ids) => { row.size = (ids || []).reduce((n, id) => n + (of.get(id)?.size || 0), 0); row.stored = !!ids && ids.every(id => of.get(id)?.stored); };   // for the library's order and filter
+  for (const x of saved()) { const row = rows.get(x.code); if (row) { const l = P.ls.get('plCache.' + x.code, null)?.songs, ids = (l || []).map(s => s.id); row.t = Math.max(x.used || 0, last(ids)); held(row, l && ids); } }
+  for (const x of localPls()) { const row = localRows.get(LOPEN(x.id)); if (row) { row.t = Math.max(x.used || x.updated || 0, last(x.songs)); held(row, x.songs.filter(id => of.has(id))); } }
   P.UI.library.lists = [...rows.values(), ...localRows.values()].sort((a, b) => b.t - a.t);
 }
 // The rows of a kind, in the order of the stored playlists; a row stays the same one while its playlist is there.

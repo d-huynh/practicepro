@@ -69,7 +69,7 @@
       { c: lastSeconds, song: all, ui: 'adv' }] },
     { title: tx('Player'), items: [{ c: Skin, own: true, song: full && !view }, { c: Tap, own: true, song: tap }] },
     { title: '', bare: true, items: [{ c: SectionNav, p: { all }, own: true, song: practice }] },
-    { title: tx('Library and playlists'), items: [{ c: library, ui: 'adv' }] },
+    { title: tx('Library and playlists'), items: [{ c: storage }, { c: library, ui: 'adv' }] },
     { title: tx('Editing'), items: [{ c: tapDelay, ui: 'adv' }] },
     { title: tx('Troubleshooting'), items: [{ c: advanced, ui: 'adv' }, { c: DebugInfo, song: all && now(() => !!piece?.score), ui: 'adv' }, { c: inspect, ui: 'adv' }] }
   ]);
@@ -122,6 +122,10 @@
   <div class="field"><label class="lbl2 ic" for="lastSec"><Icon k="last" />{tx('Sections without words')}</label>
   <label class="small" style="display:flex;gap:8px;align-items:center;font-weight:400">{tx('Play the end from')}<input type="number" id="lastSec" min="0" max="120" step="1" value={now(lastDefault)} style="width:5em" onchange={e => setLast(e.currentTarget)}>{tx('seconds before the words')}</label>
   <span class="muted small">{tx('A long [Intro] or [Interlude] gets a button that skips to its last seconds. 0 hides it. “[Interlude] [last 8s]” in the text sets it for one section.')}</span></div>
+{/snippet}
+{#snippet storage()}
+  <div class="opt"><Icon k="data" /><div><b>{tx('Backup')}</b><span class="muted">{tx('All songs, notes and settings in one file.')}</span></div><button class="btn" type="button" title={tx('Save all songs in one file, or bring them back from one')} onclick={() => backupSheet()}>{tx('Open')}</button></div>
+  <div class="opt"><Icon k="tools" /><div><b>{tx('Manage songs')}</b><span class="muted">{tx('See what takes up space, delete several songs at once')}</span></div><button class="btn" type="button" title={tx('See what takes up space, delete several songs at once')} onclick={manageSheet}>{tx('Open')}</button></div>
 {/snippet}
 {#snippet library()}
   <OptCheck id="showUpd" icon="updated" title={tx('Show when each piece was last updated')} sub={tx('In the library and in playlists, under the title.')} checked={get('showUpdated')} onchange={on => set('showUpdated', on, lib)} />

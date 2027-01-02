@@ -210,7 +210,9 @@ async function importMsf(fs: File[]) {
 }
 // "Open shared file": PracticePro songs one by one, as each may ask something; MobileSheets songs together, with one report.
 async function openFiles(fs: File[]) {
-  const ms: File[] = [], own: File[] = []; for (const f of fs) ((await isMsf(f)) || /\.ms[fb]$/i.test(f.name) ? ms : own).push(f);
+  const ms: File[] = [], own: File[] = [], backups: File[] = [];
+  for (const f of fs) ((await isMsf(f)) || /\.ms[fb]$/i.test(f.name) ? ms : await isBackup(f) ? backups : own).push(f);
   for (const f of own) await importFile(f, false);
   if (ms.length) await importMsf(ms);
+  if (backups.length) restoreSheet(backups);
 }

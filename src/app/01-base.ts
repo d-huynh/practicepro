@@ -161,7 +161,11 @@ async function saveFile(filename: string, blob: BlobPart | MediaSource) {
     try { await navigator.share({ files: [file], title: filename }); return true; }
     catch (e: any) { if (e?.name === 'AbortError') return false; }
   }
-  try { const a = h('a', { href: URL.createObjectURL(blob as Blob), download: filename }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); return true; }
+  return downloadFile(filename, blob as Blob);
+}
+// keep: how long the browser may take to read it, in ms.
+function downloadFile(filename: string, blob: Blob, keep = 30000) {
+  try { const a = h('a', { href: URL.createObjectURL(blob), download: filename }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), keep); return true; }
   catch { toast(tx('Saving files is not available here.')); return false; }
 }
 
