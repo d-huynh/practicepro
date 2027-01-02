@@ -215,6 +215,7 @@ function ptSnap(o: any) {
   if ('sys' in o) r.sys = piece.score!.systems || null;
   if ('cut' in o) r.cut = piece.score!.cut || null;
   if ('mg' in o) r.mg = [piece.score!.crop || null, piece.score!.pageCrop || null];
+  if ('fl' in o) r.fl = filesNow(piece.score!);
   if ('tb' in o) r.tb = [allBarTimes(), o.tb[0]];
   if ('an' in o) { const lv = viewsOf(piece).lv; r.links = lv?.score.links; r.an = piece.anchors; r.aa = piece.alt?.anchors; r.loose = piece.loose; }
   if ('ly' in o) r.ly = textSnap(o.ly.score?.text ?? null);
@@ -226,6 +227,7 @@ function ptStep(from: any[], to: any[]) { const s = from.pop(); if (!s) return;
   to.push(ptSnap(o)); if (to.length > 100) to.shift(); piece.score!.points = o.pts; selPoint = o.sel; if ('sys' in o) { stSel = null; if (o.sys) piece.score!.systems = o.sys; else delete piece.score!.systems; renderStaves(); }
   // Bars changed by hand: their tapped times go back too, unless more were tapped since.
   if ('tb' in o && JSON.stringify(allBarTimes()) === JSON.stringify(o.tb[1])) { setAllBarTimes(o.tb[0]); navSoon(); }
+  if ('fl' in o) putFiles(piece.score!, o.fl, o.cut || {});   // scans cleaned, or not any more (21c)
   if ('cut' in o) { for (const { n, d, a } of turnsTo(piece.score!, o.cut || {})) turnTimes(piece, n, d, a); if (o.cut) piece.score!.cut = o.cut; else delete piece.score!.cut; }
   if ('mg' in o) { const sc = piece.score!, [c, pc] = o.mg; if (c) sc.crop = c; else delete sc.crop; if (pc) sc.pageCrop = pc; else delete sc.pageCrop; }
   // A section started from a point: the text goes back too, with every track's times on its lines.

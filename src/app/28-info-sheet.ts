@@ -201,6 +201,7 @@ async function saveLyricsText(raw: string) {
 // Changes the list of score files and keeps points and timings on the same pages.
 async function editScoreFiles(change: any) {
   const v = viewsOf(piece).sv; if (!v) return;
+  pointsUndo = []; pointsRedo = [];   // their pages are others now
   const sc: any = v.score, before: any = scoreFiles(sc).slice();
   for (const it of before) if (isPdfFile(it) && !it!.pages) { const m = await idb.get('media', it!.id!); if (m) try { it!.pages = await pdfPageCount(m.blob); } catch {} }
   const after = before.slice(); change(after);
@@ -208,7 +209,7 @@ async function editScoreFiles(change: any) {
   const s0 = startOf(before), s1 = startOf(after), pmap = new Map();
   for (const it of before) for (let k = 0; k < count(it); k++) if (s1.has(it)) pmap.set(s0.get(it) + k, s1.get(it) + k);
   const removed = before.filter((it: any) => !after.includes(it)), cr0 = sc.crop, pc0 = sc.pageCrop, sy0 = sc.systems, cut0 = sc.cut;
-  if (sc.kind === 'pdf') { const snap = { id: sc.id, name: sc.name, type: sc.type, pages: sc.pages }, items = after.map((x: any) => x === sc ? snap : x), pts0 = sc.points; Object.keys(sc).forEach(k => delete sc[k]); Object.assign(sc, { kind: 'images', items, points: pts0, crop: cr0, pageCrop: pc0, systems: sy0, cut: cut0 }); }
+  if (sc.kind === 'pdf') { const snap = { id: sc.id, name: sc.name, type: sc.type, pages: sc.pages, ...(sc.orig && { orig: sc.orig }) }, items = after.map((x: any) => x === sc ? snap : x), pts0 = sc.points; Object.keys(sc).forEach(k => delete sc[k]); Object.assign(sc, { kind: 'images', items, points: pts0, crop: cr0, pageCrop: pc0, systems: sy0, cut: cut0 }); }
   else sc.items = after;
   if (sc.pageCrop) { const pc: any = {}; for (const [k, c] of Object.entries(sc.pageCrop)) { const np = pmap.get(+k); if (np > 0) pc[np] = c; } if (Object.keys(pc).length) sc.pageCrop = pc; else delete sc.pageCrop; }
   if (!sc.crop) delete sc.crop;
@@ -230,12 +231,13 @@ async function editScoreFiles(change: any) {
 // Swaps one file of the score for another; its points and timings stay where they were on its pages.
 async function replaceScoreFile(i: number, f: any) {
   const v = viewsOf(piece).sv; if (!v) return;
+  pointsUndo = []; pointsRedo = [];
   const sc: any = v.score, m: any = await addMedia(f);
   if (sc.kind === 'pdf') { const pts0 = sc.points, cr0 = sc.crop, pc0 = sc.pageCrop, sy0 = sc.systems, cut0 = sc.cut; const old = sc.id; Object.keys(sc).forEach(k => delete sc[k]); Object.assign(sc, { kind: 'images', items: [{ id: old }], points: pts0 }, cr0 ? { crop: cr0 } : {}, pc0 ? { pageCrop: pc0 } : {}, sy0 ? { systems: sy0 } : {}, cut0 ? { cut: cut0 } : {}); }
   const it: any = sc.items![i], oldId = it.id;
   // The crops of its pages fitted the old file only.
   if (sc.cut) { const n0 = pageCount({ ...sc, items: sc.items.slice(0, i) }), n1 = n0 + (isPdfFile(it) ? it.pages || 1 : 1); for (const k of Object.keys(sc.cut)) if (+k >= n0 && +k < n1) { const c = sc.cut[k]; if (c.rot) { turnPage(sc, +k, -c.rot, c.a); turnTimes(piece, +k, -c.rot, c.a); } delete sc.cut[k]; } if (!Object.keys(sc.cut).length) delete sc.cut; }
-  Object.assign(it, { id: m.id, name: m.name, type: m.type }); delete it.pages;
+  Object.assign(it, { id: m.id, name: m.name, type: m.type }); delete it.pages; delete it.orig;
   if (isPdfFile(it)) try { it.pages = await pdfPageCount(m.blob); } catch {}
   vCache = null; await savePiece(true); closeSheet(); if (oldId !== m.id) await gcMedia([oldId]);
   await checkMissing(); await renderScore(); curIdx = -2; tick(); highlight(true);
@@ -321,7 +323,7 @@ async function removePieces(ids: string[]) {
   if (keys.length) { const v = ls.get('plSongs', {}); keys.forEach(k => delete v[k]); ls.set('plSongs', v); }
   return gone;
 }
-const pieceMediaIds = (p: Piece) => [...(p.tracks || []).map(t => t.id), ...allScoreIds(p)];   // allScoreIds includes appended audio
+const pieceMediaIds = (p: Piece) => [...(p.tracks || []).map(t => t.id), ...allScoreIds(p), ...origIds(p)];   // origIds: untouched scans; allScoreIds includes appended audio
 // Clears what earlier deletes and replaced files left behind: media no piece uses, notes about
 // playlists no longer in the library, and song versions of songs no longer on this device.
 // Media added in the last hour is kept, in case another tab is still making a piece with it.

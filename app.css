@@ -504,7 +504,7 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 /* Phones: Systems and Lyrics are spelled out only while open. */
 @media (max-width: 420px) { #tabRow .tab:is(#ctxSysBtn, #ctxLyrBtn):not([aria-pressed="true"]) .tl { display: none; } }
 .pdfbar .tab { font-variant-numeric: tabular-nums; }
-@media (max-width: 420px) { #ctxCropBtn .tl { display: none; } .pdfctx .btn, .pdfbar .btn { padding: 2px 7px; } .pdfctx .btn.icon, .pdfbar .btn.icon { min-width: 30px; } }
+@media (max-width: 420px) { :is(#ctxCropBtn, #ctxCleanBtn) .tl { display: none; } .pdfctx .btn, .pdfbar .btn { padding: 2px 7px; } .pdfctx .btn.icon, .pdfbar .btn.icon { min-width: 30px; } }
 /* Phones, Point tab: tighter, and all but the first button (time and count of points) show only their icon, as does Section on the Bar tab
    (screen readers still get the name). */
 @media (max-width: 420px) {
@@ -853,6 +853,26 @@ button.lyps { pointer-events: auto; cursor: pointer; }
 /* Sheets */
 .sheet { position: fixed; inset: 0; z-index: 20; background: rgba(8,10,20,.45); display: flex; align-items: flex-end; justify-content: center; }
 .sheet-panel { background: var(--surface); width: 100%; max-width: 640px; max-height: 88%; overflow-y: auto; border-radius: 16px 16px 0 0; padding-block: 16px calc(20px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 14px; }
+/* Clean up (Clean.svelte) takes the whole window, as much of it as possible for the pages. */
+.sheet-panel:has(.clean) { max-width: none; height: 100%; max-height: none; border-radius: 0; gap: 4px; overflow: hidden; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
+.sheet-panel:has(.clean) .sheet-head { position: static; margin: 0; padding: 4px 8px 0; } .sheet-panel:has(.clean) .sheet-head h2 { font-size: 1rem; }
+@media (min-width: 621px) { .sheet-panel:has(.clean) { position: relative; } .sheet-panel:has(.clean) .sheet-head { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 4px); right: 8px; padding: 0; } .sheet-panel:has(.clean) .sheet-head h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .clbar:first-child { padding: 4px 56px 0 8px; } }
+.clean { flex: 1; min-height: 0; padding-inline: 0 !important; display: flex; flex-direction: column; gap: 4px; }
+.clbar { display: flex; align-items: center; gap: 6px; padding-inline: 8px; } .clbar.foot { padding-bottom: 6px; } .clbar .grow { flex: 1; } .clbar .btn { min-height: 36px; padding: 4px 10px; font-size: .88rem; flex: none; }
+.clbar p { flex: 1; min-width: 0; margin: 0; font-size: .82rem; line-height: 1.25; color: var(--muted); } .clbar p.bad { color: var(--accent); }
+@media (max-width: 620px) { .clbar.foot { flex-wrap: wrap; row-gap: 2px; } .clbar.foot p { flex: 1 0 100%; order: -1; } .clbar.foot .clnav { margin-right: auto; } }
+.clnav { display: flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; font-size: .88rem; } .clnav .btn { min-width: 32px; padding: 4px; }
+.clstage { flex: 1; min-height: 0; position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); gap: 6px; padding: 4px; background: color-mix(in srgb, var(--ink) 18%, var(--surface)); }
+.clstage:not(.ab) { grid-template-columns: minmax(0, 1fr); } .clstage.a > .b, .clstage.b > .a { display: none; }
+@media (max-aspect-ratio: 3/4) { .clstage.ab { grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr); } }
+.clbox { overflow: auto; display: flex; min-width: 0; min-height: 0; } .clpg { position: relative; flex: none; margin: auto; background: #fff; }
+.clpg canvas, .clpg svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; } .clpg canvas { cursor: zoom-in; } .clpg canvas.in { cursor: zoom-out; } .clbox.a canvas { cursor: default; }
+.clpg svg { overflow: visible; } .clpg path { fill: none; stroke: #c4161c; stroke-width: 1.5; } .clpg g { cursor: grab; touch-action: none; } .clpg circle { fill: #c4161c; stroke: #fff; stroke-width: 1.5; } .clpg .hit { fill: transparent; stroke: none; }
+.clbusy { position: absolute; inset: auto 0 0; height: 4px; overflow: hidden; } .clbusy i { display: block; height: 100%; width: 35%; background: var(--accent); animation: clgo 1.1s linear infinite; } @keyframes clgo { from { margin-left: -35%; } to { margin-left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .clbusy i { animation: none; width: 100%; } }
+.clopts { position: absolute; z-index: 2; right: 6px; top: 6px; width: min(340px, calc(100% - 12px)); max-height: calc(100% - 12px); overflow: auto; display: grid; gap: 8px; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+.clrow { display: flex; flex-wrap: wrap; gap: 6px; } .clopts .btn { min-height: 36px; padding: 4px 10px; font-size: .88rem; } .clopts .btn[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.clopts label { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 8px; font-size: .88rem; } .clopts input { width: 100%; accent-color: var(--accent); }
 /* The title row stays at the top while the sheet scrolls, so Close is always in reach. */
 .sheet-panel { scroll-padding-top: 72px; }
 .sheet-head { position: sticky; top: -16px; z-index: 5; flex: none; margin-top: -16px; padding-block: 12px 8px; background: var(--surface); display: flex; align-items: center; gap: 8px; }

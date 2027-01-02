@@ -117,7 +117,13 @@ interface Band { page: number; top: number; bottom: number; lines?: number[] }
 /** What shows of a page (21a-crop.ts). v: the height that lines up across the pages; rot: degrees it is turned clockwise. */
 interface PageCut { l: number; r: number; t: number; b: number; a: number; s?: number[]; v?: number; rot?: number; was?: (number | null)[] }
 
-interface FileRef { id: string; name?: string; type?: string; durationMs?: number; pages?: number }
+/** A scan that was cleaned (21c-clean.ts). orig: the untouched file, which stays on this device, and what was done to its pages. */
+interface FileRef { id: string; name?: string; type?: string; durationMs?: number; pages?: number; orig?: { id: string; name?: string; type?: string; clean: Record<number, CleanPage> } }
+/** o: the choices. q: quarter turns to the right before anything else. mv: the grid moved by hand. g: the way back, 17 x 17
+    places on the original page (x, y, x, y …, as ten-thousandths). */
+interface CleanPage { o: CleanOpts; q?: number; mv?: CleanMoves; g: number[] }
+interface CleanOpts { flat: boolean; light: boolean; specks: boolean; gray: boolean; white: number; ink: number }
+interface CleanMoves { cols: number; rows: number; dx: number[]; dy: number[] }
 interface Score extends Partial<FileRef> {
   kind: string; text?: string; breaks?: number[][]; items?: FileRef[];
   points?: Point[]; links?: { line: number; ch: number; point: number }[];

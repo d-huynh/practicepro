@@ -159,6 +159,8 @@ async function buildPages(root: any, sc: Score | null | undefined, alive: any, u
   applyCut(root, sc, labels ? cutMode() : '');   // labels: the main pane
   return todo;
 }
+// The untouched scans behind cleaned ones (21c-clean.ts). Only kept, never sent along.
+const origIds = (p: Piece) => [p.score, p.alt?.score].flatMap(sc => scoreFiles(sc)).flatMap(it => (it as FileRef)?.orig?.id || []);
 function allScoreIds(p: Piece) { return [...scoreMediaIds(p.score), ...scoreMediaIds(p.alt?.score), ...extraIds(p)]; }   // (and appended audio)
 function lyricsView(p: Piece) { return p.score?.kind === 'lyrics' ? { score: p.score, anchors: p.anchors } : p.alt?.score?.kind === 'lyrics' ? p.alt : null; }
 function scoreMediaIds(sc: Score | null | undefined) { if (!sc) return []; if (sc.kind === 'pdf') return [sc.id]; if (sc.kind === 'images') return sc.items!.map(i => i.id); return []; }

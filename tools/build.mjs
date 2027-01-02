@@ -23,14 +23,14 @@ const read = f => readFileSync(f, 'utf8');
 const fail = m => { console.error(m); process.exit(1); };
 
 // Files the browser gets as they are. A new app file goes in here, and in SHELL when the app needs it offline.
-const PLAIN = ['index.html', 'admin.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'format.js', 'cloud.js', 'config.js', 'admin.js', 'sw.js', 'manifest.webmanifest', 'example.zip', 'icons', 'vendor', 'docs', '.nojekyll'];
+const PLAIN = ['index.html', 'admin.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'format.js', 'cloud.js', 'scan.js', 'config.js', 'admin.js', 'sw.js', 'manifest.webmanifest', 'example.zip', 'icons', 'vendor', 'docs', '.nojekyll'];
 // Files of the offline copy: the service worker checks each one against its hash in version.js, so two versions never mix.
 const VENDOR = ['licenses.json', 'vendor/fflate.js', 'vendor/pdflib/pdf-lib.min.mjs', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/pdfjs/jbig2.wasm', 'vendor/pdfjs/openjpeg.wasm'];
 // The app loads only the language it shows. The offline copy has them all, so switching works without a connection too.
 const TEXTS = Object.keys(LANGS).filter(l => l !== 'en').map(l => `lang/${l}.js`);
 const LAST = ['manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
-const SHELL = ['index.html', 'admin.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'i18n.js', 'format.js', 'app.js', 'cloud.js', 'config.js', 'admin.js', ...TEXTS, ...VENDOR, ...LAST];
-const SHELL_NEXT = ['index.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'i18n.js', 'format.js', 'app.js', 'cloud.js', 'preview.js', 'config.js', ...TEXTS, ...VENDOR, ...LAST];
+const SHELL = ['index.html', 'admin.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'i18n.js', 'format.js', 'app.js', 'cloud.js', 'scan.js', 'config.js', 'admin.js', ...TEXTS, ...VENDOR, ...LAST];
+const SHELL_NEXT = ['index.html', 'app.css', 'themes.css', 'settings.js', 'theme.js', 'i18n.js', 'format.js', 'app.js', 'cloud.js', 'scan.js', 'preview.js', 'config.js', ...TEXTS, ...VENDOR, ...LAST];
 
 // 1. The program: check all types, take them away, and join the files in name order. They share one scope.
 // The menus and sheets (src/ui/, Svelte components) become one object, UI, at the start of that scope: they can use
@@ -56,7 +56,7 @@ const code = "'use strict';\n" + ui + names.map(f => strip(read(`src/app/${f}`))
 const small = s => '(() => {\n' + transformSync(s, { target: 'es2023', charset: 'utf8', legalComments: 'none', minify: true }).code + '})();\n';
 // The styles and the scripts every singer loads: comments and spaces taken out, in the scripts also long local names.
 // Styles keep their rules as written, so older browsers read the same ones.
-const SMALL = ['app.css', 'themes.css', 'format.js', 'cloud.js'];
+const SMALL = ['app.css', 'themes.css', 'format.js', 'cloud.js', 'scan.js'];
 const shrink = (s, f) => transformSync(s, f.endsWith('.css') ? { loader: 'css', charset: 'utf8', legalComments: 'none', minifyWhitespace: true } : { target: 'es2023', charset: 'utf8', legalComments: 'none', minify: true }).code;
 
 // The translations: the code with the few texts every language needs, and one file per language.
@@ -105,7 +105,7 @@ function put(f, s, last = x => x) {
 if (!/indexedDB\.open\((['"`])practicenxt\1/.test(own(code))) fail('next/app.js does not open the preview version\'s own database');
 put('app.js', code, small);   // renamed first: made small, the names could be written in other ways
 for (const f in words) put(f, words[f]);
-for (const f of ['settings.js', 'theme.js', 'format.js', 'cloud.js', 'sw.js']) put(f, read(f), s => SMALL.includes(f) ? shrink(s, f) : s);
+for (const f of ['settings.js', 'theme.js', 'format.js', 'cloud.js', 'scan.js', 'sw.js']) put(f, read(f), s => SMALL.includes(f) ? shrink(s, f) : s);
 put('preview.js', read('src/preview.js'));
 const swap = (s, a, b) => s.includes(a) ? s.replace(a, b) : fail(`index.html: "${a}" not found, update tools/build.mjs`);
 let html = read('index.html');

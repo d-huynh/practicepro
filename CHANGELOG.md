@@ -6,6 +6,7 @@ The newest changes are on top.
 
 **Added**
 
+- For editors: **clean up scans**. On the **Page** tab, tap **Clean up**: bent pages become flat, and shadows and the color of the paper go away. You see the scan and the result side by side, and can correct a bend by hand with a grid. Points, staves, lyrics boxes and bars stay on their notes. Your original scan is kept on your device, so you can always go back to it.
 - **Open source licenses**, at the bottom of the library: the projects by others that PracticePro is built with, and their licenses.
 
 ## January 1, 2027

@@ -8,6 +8,7 @@ export { default as AddScore } from './AddScore.svelte';
 export { default as AddToPlaylist } from './AddToPlaylist.svelte';
 export { default as Append } from './Append.svelte';
 export { default as Bar } from './Bar.svelte';
+export { default as Clean } from './Clean.svelte';
 export { default as ClearTimes } from './ClearTimes.svelte';
 export { default as Confirm } from './Confirm.svelte';
 export { default as CopyTimes } from './CopyTimes.svelte';

@@ -145,7 +145,7 @@ function syncCropPage() {
 for (const k of ['scroll', 'wheel', 'touchmove', 'pointerdown']) main.addEventListener(k, () => { if (mode !== 'crop' || mgDrag) return; if (k !== 'scroll') cropAt = null; syncCropPage(); }, { passive: true });
 function syncCropRow() {
   const on = mode === 'crop', many = scoreEl.querySelectorAll('.page').length > 1; $('#cropRow').hidden = $('#cropCtx').hidden = !on; if (!on) { cropAt = null; return; } syncCropPage();
-  const own = (l: any[]) => !!l.length && 'cut' in JSON.parse(l.at(-1));   // only steps made here
+  const own = (l: any[]) => { const o = l.length && JSON.parse(l.at(-1)); return !!o && 'cut' in o && !('fl' in o); };   // only steps made here
   $('#crUndoBtn').disabled = !own(pointsUndo); $('#crRedoBtn').disabled = !own(pointsRedo);
   if (!piece.score?.cut) cropShow = false;
   const inner = cropFrame === 'margins', align = cropFrame === 'align', off = tx(inner ? 'Remove the margins' : align ? 'Take this page out of the alignment' : 'Remove the crop');
@@ -296,14 +296,17 @@ const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
 const turnsTo = (sc: Score, cut: Record<number, PageCut>) => [...new Set([...Object.keys(sc.cut || {}), ...Object.keys(cut)])].map(Number)
   .map(n => ({ n, d: (cut[n]?.rot || 0) - turnOf(sc, n), a: (cut[n] || sc.cut![n]).a })).filter(x => Math.abs(x.d) > 1e-6);
 // Everything stored for page n moves along with the page when it is turned by d degrees.
-function turnPage(sc: Score, n: number, d: number, a: number) {
-  const at = turnSpot(d, a), c = cropOf(sc, n), pts = (sc.points || []).filter(q => q.page === n && q.pt), moved: [Point, [WordLine | null, number, number][]][] = [];
+const turnPage = (sc: Score, n: number, d: number, a: number) => movePage(sc, n, turnSpot(d, a), sy => turnSystem(sy, d, a));
+type Spot = (x: number, y: number) => number[];
+// at: the new place of any spot of the page.
+function movePage(sc: Score, n: number, at: Spot, system: (sy: StaffSystem) => void) {
+  const c = cropOf(sc, n), pts = (sc.points || []).filter(q => q.page === n && q.pt), moved: [Point, [WordLine | null, number, number][]][] = [];
   for (const q of pts) if (q.lx?.length) {   // lyrics positions set by hand keep to their line of words
     const sy = systemAt(sc, n, q.pt[1], q.pt[0]);
     moved.push([q, q.lx.map(e => { const l = sy && lxLine(sy, c, e), [x, y] = at(e[1], e[0] + (l ? lyRise(l, e[1]) : 0)); return [l, r4(x), r4(y)]; })]);
   }
   for (const q of pts) q.pt = at(q.pt[0], q.pt[1]).map(v => Math.min(1, Math.max(0, r4(v))));
-  for (const sy of pageSystems(sc, n)) turnSystem(sy, d, a);
+  for (const sy of pageSystems(sc, n)) system(sy);
   for (const [q, l] of moved) q.lx = l.map(([line, x, y]) => [line ? lyMid(line) : y, x]);
 }
 function turnSystem(sy: StaffSystem, d: number, a: number) {
@@ -327,8 +330,8 @@ function turnSystem(sy: StaffSystem, d: number, a: number) {
   for (const { l } of lyAll(sy)) { const o = l as any; if (o.cut && by[o.cut[0]] != null) o.cut = [o.cut[0], r4(o.cut[1] + by[o.cut[0]]), o.cut[2]]; }
 }
 // The same for what the timings hold: spots of points and tapped bars, in every set of times.
-function turnTimes(p: Piece, n: number, d: number, a: number) {
-  const at = turnSpot(d, a);
+const turnTimes = (p: Piece, n: number, d: number, a: number) => moveTimes(p, n, turnSpot(d, a));
+function moveTimes(p: Piece, n: number, at: Spot) {
   for (const l of [p.anchors, p.alt?.anchors, p.bars, ...storedSets(p).flatMap(s => Object.values(s))]) if (Array.isArray(l)) for (const o of l as { page?: number; pt?: number[] }[]) if (o.page === n && o.pt) o.pt = at(o.pt[0], o.pt[1]).map(r4);
 }
 
