@@ -192,7 +192,7 @@ test.describe('several verses added at once', () => {
   test('Draw knows how many verses there are; a tap on the first adds the missing ones; one undo', { tag: '@key' }, async ({ page }) => {
     await open(page); await page.locator('#lyDrawBtn').click();
     await expect(page.locator('#toolMenu .pl-mi')).toHaveText(['1 line', '2 lines', '3 lines · as elsewhere', '4 lines', '5 lines', '6 lines']);
-    await shot(page, 'draw-verses-menu'); await page.keyboard.press('Escape');
+    await shot(page, 'draw-verses-menu'); await inApp(page, '(closeToolMenu(), 1)');   // Escape only works a moment after the menu opens
     await drawLines(page, '3 lines'); await expect(page.locator('#lyDrawBtn')).toHaveAttribute('aria-pressed', 'true');
     await page.mouse.click(...await spot(page, .4, .577)); await expect.poll(async () => (await ys(page)).length).toBe(3);
     near(await ys(page), [.57, .59, .61]); await shot(page, 'draw-verses-added');
