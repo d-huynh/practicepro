@@ -104,7 +104,7 @@ test('On a cleared page staves, bars and lyrics boxes can be made by hand, and C
   await page.locator('#stAddBtn').click(); expect(await sum(page)).toEqual(['1/0/0']);
   await inApp(page, `setTab('bar')`); const at = async (fx, code) => { const b = await page.locator('#score .page').boundingBox(), y = await inApp(page, code); await page.mouse.click(b.x + b.width * fx, b.y + b.height * y); };
   await at(0.5, `(s => s.y + s.h / 2)(piece.score.systems[0][0].staves[0])`); await page.getByRole('button', { name: 'Add bars by hand' }).click(); expect(await sum(page)).toEqual(['1/1/0']);
-  await inApp(page, `setTab('lyrics')`); await page.locator('#lyDrawBtn').click(); await at(0.5, `(s => s.y + s.h - 0.01)(piece.score.systems[0][0].staves[0])`);
+  await inApp(page, `setTab('lyrics')`); await page.locator('#lyDrawBtn').click(); await pick(page, '1 line'); await at(0.5, `(s => s.y + s.h - 0.01)(piece.score.systems[0][0].staves[0])`);
   await expect.poll(() => sum(page)).toEqual(['1/1/1']); await page.waitForTimeout(500);
   for (const tab of ['lyrics', 'bar', 'systems']) { await inApp(page, `setTab('${tab}')`); await page.locator('#ctxClearBtn').click(); expect(await menu(page)).toEqual(['This page (nothing to clear)']); await pick(page, 'This page'); await expect(page.locator('#toast')).toContainText('Nothing to clear'); }
   expect(await sum(page)).toEqual(['1/1/1']);

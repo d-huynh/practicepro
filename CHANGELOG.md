@@ -12,7 +12,13 @@ The newest changes are on top.
 - **Restore a backup** on the same or another device. You see what is in the file first, and choose what happens to songs that are different on your device. If it is interrupted, pick the same file again and it goes on where it stopped.
 - **Manage songs**, also at the bottom of the library: see what takes up space, find older versions, and delete several songs or single files at once. Songs that are only on your device are marked before you delete them.
 - **Search, sort and filter** the library: by last used, name or size, and only songs, only playlists, or only what is stored on your device.
+- For editors: **add boxes for several verses at once**. On the **Lyrics** tab, tap **Draw** and choose how many lines. Drag one big box over all the verses and it is divided evenly, or tap the first verse and the others follow below it. The menu shows how many verses the song has elsewhere. Verses that already have a box keep it. **Add lines below** and **Add text lines** ask for a number too.
+- For editors: **Nudge** moves boxes of lyrics in small steps, or makes them taller or lower. It works on all verses together, and **Same height** makes them equally high. With a keyboard, use the up and down arrow keys, with Shift for the height.
 - **Open source licenses**, at the bottom of the library: the projects by others that PracticePro is built with, and their licenses.
+
+**Changed**
+
+- For editors: changing the height of one verse's box changes the other verses too. A box that you drag close to the one above or below it snaps into place, unless **Snap** is off.
 
 **Fixed**
 
