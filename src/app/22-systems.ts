@@ -710,6 +710,7 @@ function renderStCtx() {
     b(tx('Voices…'), () => staffSheet(n, si, k)),
     bigStaff(el as Staff) ? b(tx('Split in two'), (t: HTMLButtonElement) => askArrange(t, 'split', n, si, k)) : null,
     pianoMate(piece.score!.systems![n][si].staves, k) >= 0 ? b(tx('Piano staff'), (t: HTMLButtonElement) => askArrange(t, 'merge', n, si, k)) : null,
+    b(tx('Detect bars'), () => detectBars([n], false, si), '', tx('Find the bars of this system again. Each tap looks less strictly.')),
     groupChoices(n, si).length ? b(tx('Group'), (t: HTMLButtonElement) => groupMenu(t, n, si), '', tx('Put staves found separately together as one system')) : null,
     b(tx('Remove'), () => { stSel = null; delStaff(n, si, k); }, 'danger')
   ] : [
@@ -1284,7 +1285,7 @@ $('#ctxLockBtn').onclick = (e: UiEvent) => {
 };
 // Finding bar numbers changes little (staves, voices and text lines stay), so a locked page only asks for a second tap.
 let barArm: any = null;   // { pages, timer } while waiting for it
-function disarmBars() { clearTimeout(barArm?.timer); barArm = null; const b = $('#barDetectBtn'); b.classList.remove('armed'); setTool(b, tx('Detect') + (pageNums().length > 1 ? ' ▾' : ''), 'wand', tx('Detect bar numbers')); }
+function disarmBars() { clearTimeout(barArm?.timer); barArm = null; const b = $('#barDetectBtn'); b.classList.remove('armed'); updatePointCtx(); }
 function runBars(n: number) {
   if (!withSystems(n) || !pageLocked(n)) return detectBars([n]);
   barArm = { pages: [n], timer: setTimeout(disarmBars, 6000) };
@@ -1294,7 +1295,7 @@ function runBars(n: number) {
 $('#barDetectBtn').onclick = (e: UiEvent) => {
   if (barArm) { const { pages } = barArm; disarmBars(); return detectBars(pages, true); }
   const v = pageInView(); if (!v) return;
-  if (pageNums().length < 2) return runBars(v.n);
+  if (pageNums().length < 2 && pickedSystem(v.n) == null) return runBars(v.n);
   barDetectMenu(e.currentTarget as HTMLButtonElement, v.n);
 };
 $('#ctxClearBtn').onclick = (e: UiEvent) => { const v = pageInView(); if (v) (ptOn() ? pointClearMenu : clearMenu)(e.currentTarget as HTMLButtonElement, v.n); };
@@ -1321,7 +1322,7 @@ $('#stDetectBtn').onclick = (e: UiEvent) => {
   if (stSel && stSel.j == null && stSelEl()) return redetectSystem(stSel.n, stSel.si);
   const v = pageInView(); if (!v) return;
   if (pageNums().length < 2) return detectStaves([v.n], true);
-  toolMenu(e.currentTarget as HTMLButtonElement, pageChoices(v.n, { ok: n => !pageLocked(n), run: detectStaves, again: detectTry.has(piece.id + ':' + v.n) }), tx('Find systems, bars and lyrics automatically. Locked pages are skipped.'));
+  toolMenu(e.currentTarget as HTMLButtonElement, pageChoices(v.n, { ok: n => !pageLocked(n), run: detectStaves, again: triedAgain('', v.n) }), tx('Find systems, bars and lyrics automatically. Locked pages are skipped.'));
 };
 const SHOW_NAMES: Record<string, () => string> = { clef: () => tx('Staff labels'), lyr: () => tx('Lyrics labels'), bars: () => tx('Bar numbers'), allbars: () => tx('Every bar number'), staff: () => tx('Staff highlights'), lybox: () => tx('Lyrics boxes'),
   fill: () => tx('Color all lyrics by voice'), odd: () => tx('Unusual systems'), pts: () => tx('Points with times'), times: () => tx('Estimated bar times'), handles: () => tx('System handles') };

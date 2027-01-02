@@ -93,11 +93,11 @@ function updatePointCtx() {
   $('#barOffBtn').setAttribute('aria-pressed', String(!!barSel)); $('#barCutBtn').setAttribute('aria-pressed', String(barCut)); $('#lyDrawBtn').setAttribute('aria-pressed', String(stDraw)); $('#lySnapBtn').setAttribute('aria-pressed', String(lySnapOn()));
   if (barArm && (tab !== 'bar' || (barArm.pages.length === 1 && barArm.pages[0] !== page))) disarmBars();
   $('#ptUndoBtn').disabled = !pointsUndo.length; $('#ptRedoBtn').disabled = !pointsRedo.length;
-  if (!barArm) setTool($('#barDetectBtn'), tx('Detect') + (many ? ' ▾' : ''), 'wand', tx('Detect bar numbers'));
+  if (!barArm) setDetect($('#barDetectBtn'), 'bar', page, many || pickedSystem(page) != null);
   setTool($('#ctxClearBtn'), tx('Clear') + ' ▾', tab === 'point' ? 'eraser' : 'trash', tx('Clear'));
   $('#ctxClearBtn').title = tab === 'point' ? tx('Clear the times of points, or remove points') : tx('Take away what was detected, to draw it by hand');
   if (tab === 'point') { syncPointList(q); $('#ctxClearBtn').disabled = !pts.length; } else $('#ctxClearBtn').disabled = false;
-  setTool($('#lyDetectBtn'), tx('Detect') + (many || locked ? ' ▾' : ''), 'wand', tx('Detect lyrics'));
+  setDetect($('#lyDetectBtn'), 'ly', page, many || locked || (tab === 'lyrics' && pickedSystem(page) != null));
   syncDetectBtn();
 }
 function setTab(which: string | null | undefined) {

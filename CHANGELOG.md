@@ -7,6 +7,7 @@ The newest changes are on top.
 **Added**
 
 - For editors: **clean up scans**. On the **Page** tab, tap **Clean up**: bent pages become flat, and shadows and the color of the paper go away. You see the scan and the result side by side, and can correct a bend by hand with a grid. Points, staves, lyrics boxes and bars stay on their notes. Your original scan is kept on your device, so you can always go back to it.
+- For editors: **every Detect button looks harder each time you tap it again**. On the **Systems**, **Bar** and **Lyrics** tabs, the next tap on the same page uses looser settings, and the message says which try it is. Pick a bar, a staff or a line of lyrics first to detect **only that system** again.
 - For editors: **split bars quickly**. On the **Bar** tab, tap **Split**: it stays on, and every tap on the score puts a barline there, right on the printed one when it is close. Drag any barline to move it.
 - For editors: **see the number of every bar**, so that a missing barline stands out. It is a choice under **Show** on the **Bar** tab.
 - For editors: **each tab has its own Show menu** and remembers what you chose there, now also on the **Page** tab. The choices are in groups, and those that depend on another one are gray while it is off.
