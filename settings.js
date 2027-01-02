@@ -24,7 +24,7 @@
     edit: { offset: 150, ptShift: true, ptLit: true, ptPreview: true, ptPrevAll: false, stHandles: false, barTimes: false, 'stShow.clef': true, 'stShow.lyr': true, 'stShow.bars': true, 'stShow.staff': true, 'stShow.lybox': true, 'stShow.odd': true, 'stShow.pts': true,
       // Recording bars: the score follows the music; ms the music starts earlier after a stop and at an estimated time (Dan 2026-12-28: no control for it yet).
       recFollow: true, tagScroll: true, recLead: 2000, lyrFill: false, lySnap: true },
-    other: { advancedUI: false, debugInfo: false, showUpdated: false, plCheck: 'auto' }
+    other: { advancedUI: false, debugInfo: false, showUpdated: false, libSort: 'used', plCheck: 'auto' }
   };
   var UPDATES = [
     // Text size used to be a step from 0 to 5.
@@ -81,5 +81,5 @@
     set(VERSION, last);
   }
   update(UPDATES);
-  window.PPS = { ls: { get: get, set: set }, groups: Object.keys(GROUPS), changed: changed, reset: reset, restore: restore, update: update };
+  window.PPS = { ls: { get: get, set: set }, isSetting: has, groups: Object.keys(GROUPS), changed: changed, reset: reset, restore: restore, update: update };
 })();

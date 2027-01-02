@@ -456,6 +456,7 @@ function showVersion() {
 let checking = false;
 async function checkUpdate() {
   if (checking) return;
+  if (jobsBusy()) return toast(tx('Wait until the backup or restore is over.'));
   checking = true;
   toast(tx('Checking for updates…'), 10000);
   try {
@@ -485,6 +486,8 @@ async function applyUpdate() {
   else toast(tx('The new version is not ready yet. Try again in a few minutes.'), 5000);
 }
 $('#brandBtn').addEventListener('click', checkUpdate);
+$('#manageBtn').addEventListener('click', manageSheet);
+$('#backupBtn').addEventListener('click', () => backupSheet());
 $('#licBtn').addEventListener('click', () => showSheet(() => tx('Open source licenses'), UI.Licenses));
 // Library footer: when this browser has stored R2 keys, a button shows whether they are unlocked in this tab
 // (sessionStorage pp.r2s, set by the Online storage page) and opens that page, which asks for the password if locked.
@@ -521,4 +524,4 @@ function voicePrompt() {
   window.PPX?.start?.();
 })();
 // Internals shared with cloud.js (playlists and publishing).
-window.PP = { UI, showSheet, sheetShows, updText, advancedUI, inspectSheet, mapJSON, staffBand, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, byVoice, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async (id: string) => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openFiles, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };
+window.PP = { UI, showSheet, sheetShows, updText, advancedUI, inspectSheet, mapJSON, staffBand, partOf, nameParts, trackParts, myParts, partScore, partName, partsName, sortParts, byVoice, PART_CODES, removePieces, sweepOrphans, trackLabel, allScoreIds, checkMissing: async () => { if (piece) { await checkMissing(); renderTracks(); } }, reloadIfStreaming: async (id: string) => { if (piece && activeTrack === id && audio.src && !audioURL) { piece.src = (await idb.get('pieces', piece.id))?.src || piece.src; await loadTrack(id); } }, $, h, ls, idb, toast, openSheet, closeSheet, buildBundle, importFile, openFiles, busy: jobsBusy, openPiece, goLibrary, renderLibrary, renderPieceList: renderLibrary, fmtSize, slug, pickFile, isOpen: () => !!piece, current: () => piece };

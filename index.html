@@ -89,13 +89,16 @@ window.PPBoot = (function () {
     <main id="libMain" class="gut">
       <div class="lib-inner">
         <details id="libNews" class="news" hidden></details>
+        <div id="libJobs" role="status"></div>
         <div class="lib-actions">
           <button class="btn primary" id="newBtn" title="Add a song: audio, sheet music or lyrics">New piece</button>
           <button class="btn" id="importBtn" title="Open songs from files: sent to you, or from MobileSheets (.msf)">Open shared file</button>
         </div>
+        <div id="libTools"></div>
         <ul id="pieceList"></ul>
         <p class="note libfoot" id="storeNote"><span>Everything you open here stays on this device.</span><span>Use Share on a piece to back it up or send it to your choir.</span><span>Sharing copyrighted music is prohibited in most countries, and is a known cause of hoarse voices.</span><span>Please support the musicians who bring you the joy of singing.</span></p>
         <p class="muted small libfoot" id="storageInfo"></p>
+        <p class="muted small libfoot"><button type="button" class="linkbtn" id="manageBtn" title="See what takes up space, delete several songs at once">Manage songs…</button> · <button type="button" class="linkbtn" id="backupBtn" title="Save all songs in one file, or bring them back from one">Back up or restore…</button></p>
         <p class="muted small libfoot cloudfoot"><a href="admin.html" style="opacity:.7">Upload to your cloud storage</a><a class="btn keybtn" id="keyBtn" href="admin.html" hidden></a></p>
         <p class="muted small libfoot"><button type="button" class="linkbtn quiet" id="licBtn" title="The open source software in this app and its licenses">Open source licenses</button></p>
         <p class="muted small libfoot" id="verInfo" style="opacity:.7"></p>
@@ -329,7 +332,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') (() => {
   }
   // A message says why the page is about to be drawn again (Dan 2026-12-30). Whoever taps something in the meantime goes on
   // undisturbed; the new version then opens the next time.
-  const free = () => reg?.waiting && reg.active && !touched && !document.hidden && PPBoot.started() && inLibrary();
+  const free = () => reg?.waiting && reg.active && !touched && !document.hidden && PPBoot.started() && inLibrary() && !window.PP?.busy?.();
   function auto() {
     if (told || switching || !free()) return;
     PP.toast(tx('New version available'), 6000);
