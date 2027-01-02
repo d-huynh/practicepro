@@ -91,7 +91,7 @@ test('unusual systems are listed and marked until they are right', { tag: '@key'
   await inApp(page, `(editStaff(0, 4, (st, sy) => { st.forEach(s => delete s.ly); }), 1)`); expect(await list()).toContain('4 3 staves, usually 4,No lyrics');
   await inApp(page, `(editStaff(0, 5, st => st[0].ly.forEach((l, i) => { l.v = [i + 1]; })), 1)`); expect((await list()).some(x => x[0] === '5')).toBe(false);
   // The highlight can be switched off, and only the tabs that show the staves have it.
-  await inApp(page, `(ls.set('stShow.odd', false), renderStaves(), 1)`); await expect(page.locator('.syodd')).toHaveCount(0); await expect(page.locator('#syOddBtn')).toBeVisible();
+  await inApp(page, `(ls.set('show.systems.odd', false), ls.set('show.lyrics.odd', false), renderStaves(), 1)`); await expect(page.locator('.syodd')).toHaveCount(0); await expect(page.locator('#syOddBtn')).toBeVisible();
   await inApp(page, `setTab('bar')`); await expect(page.locator('#syOddBtn')).toBeHidden();
 });
 

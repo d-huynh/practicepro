@@ -14,7 +14,7 @@ test('only values that differ from the default are stored', async ({ page }) => 
   let s = await kept(page); expect(s.follow).toBe('"center"'); expect(s.pageStop).toBeUndefined();
   await page.evaluate(() => PP.ls.set('follow', 'needed'));
   s = await kept(page); expect(s.follow).toBeUndefined();
-  expect(await inApp(page, `[ls.get('follow'), ls.get('pageStop'), ls.get('nav.map'), ls.get('stShow.clef')]`)).toEqual(['needed', true, false, true]);
+  expect(await inApp(page, `[ls.get('follow'), ls.get('pageStop'), ls.get('nav.map'), ls.get('show.systems.clef')]`)).toEqual(['needed', true, false, true]);
 });
 
 test('the first start of this version keeps what people chose', { tag: '@key' }, async ({ page }) => {
@@ -22,22 +22,22 @@ test('the first start of this version keeps what people chose', { tag: '@key' },
   await put(page, { ...PERSONAL, settingsV: null, follow: 'center', pageStop: true, 'nav.map': true, 'nav.tabs': true, staffFollow: false, lyricSize: 4, scrollSpeed: 'fast' });
   await again(page);
   const s = await kept(page);
-  expect(s).toMatchObject({ settingsV: '5', scrollMsX: '200', scrollMsY: '200', follow: '"center"', 'nav.map': 'true', staffFollow: 'false', lyricRem: '2.05' });
+  expect(s).toMatchObject({ settingsV: '6', scrollMsX: '200', scrollMsY: '200', follow: '"center"', 'nav.map': 'true', staffFollow: 'false', lyricRem: '2.05' });
   for (const k of ['pageStop', 'nav.tabs', 'lyricSize', 'scrollSpeed']) expect(s[k]).toBeUndefined();
   for (const [k, v] of Object.entries(PERSONAL)) expect(JSON.parse(s[k]), k).toEqual(v);
 });
 
 test('a later version can reset a setting for everyone, once', async ({ page }) => {
   await start(page); await put(page, { ...PERSONAL, follow: 'off', scheme: 'vespers' });
-  const steps = [{ to: 5, reset: ['scheme'] }, { to: 6, reset: ['follow', 'myPart', 'playlists'] }];   // the last two are no settings
+  const steps = [{ to: 6, reset: ['scheme'] }, { to: 7, reset: ['follow', 'myPart', 'playlists'] }];   // the last two are no settings
   await page.evaluate(st => PPS.update(st), steps);
   let s = await kept(page);
-  expect(s.follow).toBeUndefined(); expect(s).toMatchObject({ scheme: '"vespers"', settingsV: '6' });
+  expect(s.follow).toBeUndefined(); expect(s).toMatchObject({ scheme: '"vespers"', settingsV: '7' });
   for (const [k, v] of Object.entries(PERSONAL)) expect(JSON.parse(s[k]), k).toEqual(v);
   await page.evaluate(st => { PP.ls.set('follow', 'off'); PPS.update(st); }, steps);
   s = await kept(page); expect(s.follow).toBe('"off"');
   // An older app version (after going back) leaves the number alone.
-  await again(page); expect((await kept(page)).settingsV).toBe('6');
+  await again(page); expect((await kept(page)).settingsV).toBe('7');
 });
 
 test('Settings resets one group or everything, with Undo', async ({ page }) => {
@@ -180,4 +180,11 @@ test('advanced settings stand in a frame, in Settings and in Display options', a
     await expect(page.locator('#sheet .advset .modepick, #sheet .advset #staffFollow')).toHaveCount(0);
   }
   await inApp(page, '(ls.set("advancedUI", false), sourceSheet(true), 0)'); await expect(page.locator('#staffFollow')).toBeVisible(); await expect(page.locator('#sheet .advset')).toHaveCount(0);
+});
+
+test('what the PDF editor showed in all tabs is where each tab starts', async ({ page }) => {
+  await start(page); await put(page, { settingsV: 5, 'stShow.lybox': false, 'stShow.bars': false, barTimes: true }); await again(page);
+  const s = await kept(page);
+  expect(s).toMatchObject({ 'show.bar.lybox': 'false', 'show.lyrics.lybox': 'false', 'show.page.bars': 'false', 'show.point.times': 'true', 'show.bar.times': 'true' });
+  for (const k of ['show.page.lybox', 'show.bar.bars', 'stShow.lybox', 'barTimes']) expect(s[k]).toBeUndefined();
 });

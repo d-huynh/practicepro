@@ -1270,6 +1270,10 @@ svg.navlines path.on { stroke: var(--accent); stroke-width: 2; opacity: .9; }
 .pl-mi:hover, .pl-mi:focus-visible { background: var(--raise); outline: none; }
 .pl-desc { flex: none; width: 0; min-width: 100%; box-sizing: border-box; margin: 0 0 4px; padding: 6px 12px 9px; border-bottom: 1px solid var(--line); font-size: .82rem; line-height: 1.35; color: var(--muted); }
 .pl-menu:has(> .pl-desc) { min-width: 250px; }
+.pl-head { flex: none; margin-top: 4px; padding: 8px 12px 2px; border-top: 1px solid var(--line); font-size: .78rem; font-weight: 700; color: var(--muted); }
+.pl-desc + .pl-head { margin-top: 0; border-top: 0; }
+.pl-mi.sub { padding-left: 34px; }
+.pl-mi:disabled { opacity: .45; cursor: default; background: none; }
 .pl-mi.danger { color: var(--danger); }
 .pl-mi[role="menuitemradio"]::before, .pl-mi[role="menuitemcheckbox"]::before { content: ""; display: inline-block; width: 1.3em; }
 .pl-mi.on { font-weight: 700; }

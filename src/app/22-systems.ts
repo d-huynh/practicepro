@@ -479,12 +479,9 @@ function syncPdfBar() {
   syncCropRow();
   $('#pdfBar').hidden = !(ctxOn() || mode === 'crop');
   main.classList.toggle('stedit', st);
-  // Systems › Show: labels that are switched off (the Bar tab always shows its numbers).
-  for (const k of ['clef', 'lyr', 'bars']) main.classList.toggle('sthide-' + k, st && !stShow(k) && !(k === 'bars' && staffTab === 'bar') && !(k === 'lyr' && staffTab === 'lyrics'));
-  // Dan 2026-12-25: the staves' boxes can be hidden and all words colored by voice, in the tabs that have the Show button.
-  main.classList.toggle('sthide-staff', st && staffTab !== 'page' && !stShow('staff'));
-  main.classList.toggle('sthide-lybox', st && staffTab !== 'page' && !stShow('lybox'));   // Dan 2026-12-28; the picked one stays
-  main.classList.toggle('lyrfill', st && staffTab !== 'page' && ls.get('lyrFill'));
+  // Show: what is switched off in this tab. Of the lyrics boxes the picked one stays (Dan 2026-12-28).
+  for (const k of ['clef', 'lyr', 'bars', 'staff', 'lybox']) main.classList.toggle('sthide-' + k, st && !stShow(k));
+  main.classList.toggle('lyrfill', st && stShow('fill'));
   // Dan 2026-12-23: the staves are only a faint background while something else is edited.
   main.classList.toggle('stfaint', st && staffTab !== 'systems');
   main.classList.toggle('barsview', barsView()); main.classList.toggle('timedpts', timedPts());
@@ -506,11 +503,11 @@ function syncDetectBtn() {
 }
 let ctxRaf = 0;
 main.addEventListener('scroll', () => { if (ctxRaf || !ctxOn()) return; ctxRaf = requestAnimationFrame(() => { ctxRaf = 0; if (piece) { updatePointCtx(); placeLySel(); } }); }, { passive: true });
-// Systems › Show: 'clef' (staff labels), 'lyr' (labels of the lines of text), 'bars' (bar numbers), 'staff' (the staves'
-// colored boxes); on unless switched off.
-const stShow = (k: string) => !!ls.get('stShow.' + k);
-// Systems › Show › System handles (remembered on this device): every staff shows its handles, not only the picked one.
-const stHandles = () => ls.get('stHandles');
+// Show, remembered for each tab (Dan 2027-01-02; SHOW in settings.js has the defaults): 'clef' (staff labels), 'lyr' (labels of the
+// lines of text), 'bars' (bar numbers), 'allbars' (the number of every bar), 'staff' (the staves' colored boxes), 'lybox', 'fill'
+// (lyrics colored by voice), 'odd', 'pts' (points with times), 'times' (estimated bar times), 'handles' (on every staff).
+const showKey = (k: string) => `show.${staffOn() ? staffTab : recBars() ? 'bar' : 'point'}.${k}`;
+const stShow = (k: string) => !!ls.get(showKey(k));
 // Pages locked against detection (Dan): Detect, Detect all and Re-detect system leave their staves alone.
 const pageLocked = (n: number) => !!piece?.score?.lockedPages?.[n];
 function toggleLock(n: number) {
@@ -598,7 +595,7 @@ function renderStaves() {
       title: on ? tx('Locked: Detect leaves this page alone') : tx('Lock this page so Detect leaves it alone'),
       onclick: (e: UiEvent) => { e.stopPropagation(); toggleLock(n); } }, h('span', { class: 'stlk-ic', 'aria-hidden': 'true' }, on ? '🔒' : '🔓'), ' ' + tx('Page {n}', { n: n + 1 })));
   }
-  const allH = stHandles();
+  const allH = staffTab === 'systems' && stShow('handles');
   // Bars are numbered across the whole piece, reading order (page, then system top to bottom).
   const nums = barNums(sc);
   for (const [key, list] of Object.entries(sc!.systems || {})) {
@@ -666,7 +663,7 @@ const barLblY = (sy: StaffSystem, x: number) => 1 - staffLines(sy.staves[0], x)[
 // The barlines Detect found in a system, as faint lines from its first staff to its last, and a chip with the
 // number of its first bar (Dan, 2026-12-21: easier to find a bar from than a count), counted in reading order
 // across the whole piece (barNums). Bars that don't count are shaded and show "–"; bars with a section, key, meter or tempo of their own
-// show it. A tap on a chip picks the bar. Skip bars numbers every bar of a system; there a tap on a bar's chip takes it out
+// show it; Show › Every bar number: all of them, to see where one is missing. A tap on a chip picks the bar. Skip bars numbers every bar of a system; there a tap on a bar's chip takes it out
 // of the count or puts it back.
 // A tilted scan: the barlines lean as much as the staves rise.
 function barLean(s: Staff, pg: HTMLElement) { const k = Array.isArray(s.sk) ? s.sk[1] : 0; return k && pg.offsetWidth ? `skewX(${(-Math.atan(k * pg.offsetHeight / pg.offsetWidth) * 180 / Math.PI).toFixed(2)}deg)` : ''; }
@@ -680,10 +677,10 @@ function barMarks(sy: StaffSystem, pg: HTMLElement, nums: any, n: number, si: nu
     ...(open && { 'aria-pressed': String(!off(i)) }),
     'aria-label': off(i) ? tx('Bar not counted') : open ? tx('Bar {n}: counted. Tap to leave it out of the count.', { n: nums[i] }) : tx('Bar {n}. Tap for its section, key, meter and tempo.', { n: nums[i] }) + (barSigns(sy, i) && ' ' + barSigns(sy, i)),
     title: off(i) ? tx('Bar not counted') : null,
-    onclick: (e: UiEvent) => { e.stopPropagation(); if (open) toggleBar(n, si, i); else pickBar(n, si, i); } }, (off(i) ? '–' : open ? String(nums[i]) : tx('Bar {n}', { n: nums[i] })) + (!open && barSigns(sy, i) ? ' · ' + barSigns(sy, i) : ''));
+    onclick: (e: UiEvent) => { e.stopPropagation(); if (barCut) return; if (open) toggleBar(n, si, i); else pickBar(n, si, i); } }, (off(i) ? '–' : open || (stShow('allbars') && i !== first && !barSigns(sy, i)) ? String(nums[i]) : tx('Bar {n}', { n: nums[i] })) + (!open && barSigns(sy, i) ? ' · ' + barSigns(sy, i) : ''));
   return [...sy.bars!.slice(1).map((x: any) => h('div', { class: 'sybar', 'aria-hidden': 'true', style: `left:${x * 100}%;` + span(x) })),
     ...(sy.nc || []).map((i: number) => h('div', { class: 'sybaroff', 'aria-hidden': 'true', style: `left:${sy.bars![i] * 100}%;width:${(sy.bars![i + 1] - sy.bars![i]) * 100}%;` + span((sy.bars![i] + sy.bars![i + 1]) / 2) })),
-    ...nums.map((_: any, i: number) => i).filter((i: number) => open || off(i) || i === first || barSigns(sy, i) || (barPick?.n === n && barPick.si === si && barPick.i === i)).map(chip)];
+    ...nums.map((_: any, i: number) => i).filter((i: number) => open || off(i) || i === first || stShow('allbars') || barSigns(sy, i) || (barPick?.n === n && barPick.si === si && barPick.i === i)).map(chip)];
 }
 function pickBars(n: number, si: number) { staffTab = 'bar'; stSel = null; stDraw = false; barSel = { n, si }; renderStaves(); }
 function toggleBar(n: number, si: number, i: number) {
@@ -1312,7 +1309,7 @@ $('#ptPrevBtn').onclick = (e: UiEvent) => {
   const all = ptPrevAll(), one = !all && ls.get('ptPreview');
   const set = (o: boolean, al: boolean) => () => { ls.set('ptPreview', o); ls.set('ptPrevAll', al); syncPtPrev(); if (piece) renderDots(); };
   toolMenu(e.currentTarget as HTMLButtonElement, [[tx('Selected point'), set(true, false), one], [tx('All points'), set(true, true), all], [tx('Off'), set(false, false), !all && !one],
-    [tx('Light up the lyrics as in practice'), () => { ls.set('ptLit', !ptLit()); if (piece) renderDots(); }, ptLit(), true]], tx('Show where a point will be highlighted on the staves and in the lyrics.'));
+    [tx('Light up the lyrics as in practice'), () => { ls.set('ptLit', !ptLit()); if (piece) renderDots(); }, ptLit(), true], null, showItem('times')], tx('Show where a point will be highlighted on the staves and in the lyrics.'));
 };
 function syncPtPrev() {
   setTool($('#ptPrevBtn'), tx('Preview') + ' ▾');
@@ -1326,17 +1323,12 @@ $('#stDetectBtn').onclick = (e: UiEvent) => {
   if (pageNums().length < 2) return detectStaves([v.n], true);
   toolMenu(e.currentTarget as HTMLButtonElement, pageChoices(v.n, { ok: n => !pageLocked(n), run: detectStaves, again: detectTry.has(piece.id + ':' + v.n) }), tx('Find systems, bars and lyrics automatically. Locked pages are skipped.'));
 };
-// The Bar tab always shows bar numbers and has no use for handles.
-$('#stShowBtn').onclick = (e: UiEvent) => {
-  const bar = staffTab === 'bar', lyr = lyricsTab(), label = (k: string, l: string) => [l, () => { ls.set('stShow.' + k, !stShow(k)); renderStaves(); }, stShow(k), true];
-  const times = [tx('Estimated bar times'), () => { ls.set('barTimes', !barTimesOn()); renderDots(); }, barTimesOn(), true];
-  const fill = [tx('Color all lyrics by voice'), () => { ls.set('lyrFill', !ls.get('lyrFill')); syncPdfBar(); }, ls.get('lyrFill'), true], boxes = label('staff', tx('Staff highlights')), words = label('lybox', tx('Lyrics boxes'));
-  const pts = [tx('Points with times'), () => { ls.set('stShow.pts', !stShow('pts')); renderDots(); }, stShow('pts'), true];
-  if (recTools() && !bar) return toolMenu(e.currentTarget as HTMLButtonElement, [pts], tx('Choose what to show on the pages.'));
-  // What belongs to the lyrics stands together (Dan 2026-12-28).
-  toolMenu(e.currentTarget as HTMLButtonElement, lyr ? [words, fill, boxes, label('odd', tx('Unusual systems'))] : [...(bar ? [times, pts] : []), words, label('lyr', tx('Lyrics labels')), fill, boxes, label('clef', tx('Staff labels')),
-    ...(bar ? [] : [label('bars', tx('Bar numbers')), times, label('odd', tx('Unusual systems')), [tx('System handles'), () => { ls.set('stHandles', !stHandles()); renderStaves(); }, stHandles(), true]])], tx('Choose what to show on the pages.'));
-};
+const SHOW_NAMES: Record<string, () => string> = { clef: () => tx('Staff labels'), lyr: () => tx('Lyrics labels'), bars: () => tx('Bar numbers'), allbars: () => tx('Every bar number'), staff: () => tx('Staff highlights'), lybox: () => tx('Lyrics boxes'),
+  fill: () => tx('Color all lyrics by voice'), odd: () => tx('Unusual systems'), pts: () => tx('Points with times'), times: () => tx('Estimated bar times'), handles: () => tx('System handles') };
+const showItem = (k: string, sub = false) => [SHOW_NAMES[k](), () => { ls.set(showKey(k), !stShow(k)); if (staffOn()) renderStaves(); else renderDots(); }, stShow(k), true, sub];
+// The choices of each tab, in groups (Dan 2027-01-02). '#' = the name of a group; '>' = a part of the one above it, gray while that one is off.
+const SHOW_TABS: Record<string, string> = { page: '#Bars bars >allbars times #Lyrics lybox >lyr >fill #Systems staff clef', bar: '#Bars allbars times pts #Lyrics lybox >lyr >fill #Systems staff clef', systems: '#Systems staff clef handles odd #Bars bars >allbars times #Lyrics lybox >lyr >fill', lyrics: '#Lyrics lybox >fill #Systems staff odd', rec: 'pts' };
+$('#stShowBtn').onclick = (e: UiEvent) => toolMenu(e.currentTarget as HTMLButtonElement, SHOW_TABS[staffOn() ? staffTab : 'rec'].split(' ').map(k => k[0] === '#' ? tx(k.slice(1)) : k[0] === '>' ? showItem(k.slice(1), true) : showItem(k)), tx('Choose what to show on the pages. Each tab remembers its own.'));
 // Page › the list of pages with their locks; a tap jumps there.
 function jumpPage(n: number) {
   const pg = pageAt(scoreEl, n); if (!pg) return;
@@ -1375,9 +1367,13 @@ function toolMenu(btn: HTMLElement, items: any[], desc = '', at?: { x: number; y
   if ($('#toolMenu')) return closeToolMenu();
   const m = h('div', { class: 'pl-menu', role: 'menu', id: 'toolMenu', ...(desc && { 'aria-describedby': 'toolDesc' }) },
     desc ? h('p', { class: 'pl-desc', id: 'toolDesc' }, desc) : null,
-    // null = a line between groups. [label, fn, on, multi]: on true/false = a choice of several (ticked when on); multi = each ticked by itself, the menu stays open.
-    ...items.map(it => { if (!it) return h('hr', { class: 'pl-sep' }); const [label, fn, on, multi] = it; return h('button', { class: 'pl-mi' + (on ? ' on' : ''), role: on == null ? 'menuitem' : multi ? 'menuitemcheckbox' : 'menuitemradio', ...(on != null && { 'aria-checked': String(!!on) }),
-      onclick: (e: UiEvent) => { if (multi) { const b = e.currentTarget; (b as HTMLElement).setAttribute('aria-checked', String((b as HTMLElement).classList.toggle('on'))); } else closeToolMenu(); fn(); } }, label); }));
+    // null = a line between groups. [label, fn, on, multi, sub]: on true/false = a choice of several (ticked when on); multi = each ticked by itself, the menu stays open;
+    // sub = part of the one above that isn't: indented, and gray while that one is off.
+    // A text = the name of a group.
+    ...items.map(it => { if (!it) return h('hr', { class: 'pl-sep' }); if (typeof it === 'string') return h('div', { class: 'pl-head', role: 'presentation' }, it); const [label, fn, on, multi, sub] = it; return h('button', { class: 'pl-mi' + (on ? ' on' : '') + (sub ? ' sub' : ''), role: on == null ? 'menuitem' : multi ? 'menuitemcheckbox' : 'menuitemradio', ...(on != null && { 'aria-checked': String(!!on) }),
+      onclick: (e: UiEvent) => { if (multi) { const b = e.currentTarget; (b as HTMLElement).setAttribute('aria-checked', String((b as HTMLElement).classList.toggle('on'))); subs(); } else closeToolMenu(); fn(); } }, label); }));
+  const subs = () => { let on = true; for (const b of m.querySelectorAll<HTMLButtonElement>('.pl-mi')) if (b.classList.contains('sub')) b.disabled = !on; else on = b.classList.contains('on'); };
+  subs();
   if (items.length > 8) m.style.maxHeight = '60vh';
   document.body.append(m);
   const w = m.offsetWidth, r = at ? { right: at.x + w, top: at.y, bottom: at.y } : btn.getBoundingClientRect(), mh = m.offsetHeight;

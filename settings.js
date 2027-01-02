@@ -21,11 +21,15 @@
       pdfView: 'scroll', 'line.newSystem': 'scroll', 'line.fadeFrom': 30, 'line.fadeOutAt': 0, 'line.fadeInAt': 150, 'line.fadeOutMs': 150, 'line.fadeInMs': 250, 'line.fadeOutDir': 'left', 'line.fadeInDir': 'right', 'line.fadeMove': 15, 'line.fadeOutEase': 'in', 'line.fadeInEase': 'out' },
     practice: { barSkin: 'large', tapMove: false, expandRepeats: true, showNotes: true, lastSec: 5,
       'nav.tabs': true, 'nav.map': false, 'nav.marks': true, 'nav.skip': false, 'nav.hold': true, 'nav.align': true, 'nav.lines': false, learnMap: false, 'learnPos.p': null, 'learnPos.l': null },
-    edit: { offset: 150, ptShift: true, ptLit: true, ptPreview: true, ptPrevAll: false, stHandles: false, barTimes: false, 'stShow.clef': true, 'stShow.lyr': true, 'stShow.bars': true, 'stShow.staff': true, 'stShow.lybox': true, 'stShow.odd': true, 'stShow.pts': true,
+    edit: { offset: 150, ptShift: true, ptLit: true, ptPreview: true, ptPrevAll: false,
       // Recording bars: the score follows the music; ms the music starts earlier after a stop and at an estimated time (Dan 2026-12-28: no control for it yet).
-      recFollow: true, tagScroll: true, recLead: 2000, lyrFill: false, lySnap: true },
+      recFollow: true, tagScroll: true, recLead: 2000, lySnap: true },
     other: { advancedUI: false, debugInfo: false, showUpdated: false, libSort: 'used', plCheck: 'auto' }
   };
+  // What the PDF editor shows on the pages, for each of its tabs (Dan 2027-01-02). Recording bars shows what the Bar tab does.
+  var TABS = ['page', 'point', 'bar', 'systems', 'lyrics'];
+  var SHOW = { clef: true, lyr: true, bars: true, allbars: false, staff: true, lybox: true, fill: false, odd: true, pts: true, times: false, handles: false };
+  TABS.forEach(function (t) { for (var k in SHOW) GROUPS.edit['show.' + t + '.' + k] = SHOW[k]; });
   var UPDATES = [
     // Text size used to be a step from 0 to 5.
     { to: 1, run: function () {
@@ -48,7 +52,14 @@
     // "Continuous horizontal scrolling" was one of the ways to the next system; now it is a view of its own.
     { to: 4, run: function () { if (read('newSystem') === 'line') { set('lineView', true); drop('newSystem'); } } },
     // Continuous view became one of the choices of "PDF display".
-    { to: 5, run: function () { if (read('lineView')) set('pdfView', 'line'); drop('lineView'); } }
+    { to: 5, run: function () { if (read('lineView')) set('pdfView', 'line'); drop('lineView'); } },
+    // What the PDF editor shows was one choice for all tabs; each tab starts with it, where it had an effect there.
+    { to: 6, run: function () {
+      var all = TABS, st = ['page', 'bar', 'systems', 'lyrics'], ed = ['bar', 'systems', 'lyrics'];
+      var was = { 'stShow.clef': ['clef', st], 'stShow.lyr': ['lyr', ['page', 'bar', 'systems']], 'stShow.bars': ['bars', ['page', 'systems']], 'stShow.staff': ['staff', ed], 'stShow.lybox': ['lybox', ed],
+        'stShow.odd': ['odd', ['systems', 'lyrics']], 'stShow.pts': ['pts', ['bar']], lyrFill: ['fill', ed], barTimes: ['times', all], stHandles: ['handles', ['systems']] };
+      for (var k in was) { var v = read(k); if (v !== undefined) was[k][1].forEach(function (t) { set('show.' + t + '.' + was[k][0], v); }); drop(k); }
+    } }
   ];
 
   var DEF = {};

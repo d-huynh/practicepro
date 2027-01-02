@@ -73,7 +73,7 @@ test('recording bars again corrects them; going back after later bars is a repea
 test('a recorded bar is never called a wrong estimate, the estimates before it are', async ({ page }) => {
   await edit(page);
   // Bars 1, 3 and 5 at a steady pace, bar 8 far too early.
-  await inApp(page, `(() => { const { bars } = recBarPlan(); piece.anchors = []; piece.bars = [[0, 1000], [2, 5000], [4, 9000], [7, 10000]].map(([k, t]) => ({ t, page: bars[k].n, pt: [(bars[k].x0 + bars[k].x1) / 2, sysMid(bars[k])] })); function sysMid(b) { const sy = piece.score.systems[b.n][b.si]; return (sysTop(sy) + sysBot(sy)) / 2; } ls.set('barTimes', true); setTab('bar'); renderBarTimes(); })()`);
+  await inApp(page, `(() => { const { bars } = recBarPlan(); piece.anchors = []; piece.bars = [[0, 1000], [2, 5000], [4, 9000], [7, 10000]].map(([k, t]) => ({ t, page: bars[k].n, pt: [(bars[k].x0 + bars[k].x1) / 2, sysMid(bars[k])] })); function sysMid(b) { const sy = piece.score.systems[b.n][b.si]; return (sysTop(sy) + sysBot(sy)) / 2; } ls.set('show.bar.times', true); setTab('bar'); renderBarTimes(); })()`);
   expect(await inApp(page, `liveBarTimes().pts.map(p => !!p.off)`)).toEqual([false, false, false, true]);
   await expect(page.locator('.btime.tap')).toHaveCount(4); await expect(page.locator('.btime.tap.far')).toHaveCount(0);
   const own = page.locator('.btime.tap').last(); await expect(own).toHaveAttribute('aria-label', 'Bar 8: start');

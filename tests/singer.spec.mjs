@@ -461,7 +461,7 @@ test.describe('preparing a song', () => {
     // Two far apart points, with bars between them, on a page much taller than the view.
     await inApp(page, `(() => { const pdf = [piece.score, piece.alt?.score].find(isSheet), sy = (y, n) => ({ staves: [{ y, h: .05, p: 'SATB' }], bars: [.1, .3, .5, .7, .9].slice(0, n) });
       piece.score = { ...pdf, points: [[.12, .12], [.12, .92]].map((pt, i) => ({ id: 'q' + i, page: 0, pt })), systems: { 0: [.1, .3, .5, .7, .9].map((y, i) => sy(y, 5 - i % 2)) } };
-      piece.anchors = [[0, .12], [16000, .92]].map(([t, y], i) => ({ t, page: 0, pt: [.12, y], pid: 'q' + i })); piece.alt = null; piece.split = false; vCache = null; ls.set('barTimes', true); })()`);
+      piece.anchors = [[0, .12], [16000, .92]].map(([t, y], i) => ({ t, page: 0, pt: [.12, y], pid: 'q' + i })); piece.alt = null; piece.split = false; vCache = null; for (const t of ['page', 'point', 'bar', 'systems']) ls.set('show.' + t + '.times', true); })()`);
     await inApp(page, `renderScore()`); await inApp(page, `setTab('bar')`);
     const wide = () => page.locator('.page[data-p="0"] canvas').evaluate(c => c.dataset.done ? c.width : 0); await expect.poll(wide, { timeout: 15000 }).toBeGreaterThan(0); const before = await wide();
     const zoomed = await inApp(page, `(() => { const z = zoom; setZoom(Math.max(1, z * main.clientHeight * 2 / scoreEl.querySelector('.page').offsetHeight)); return zoom > z; })()`);   // a phone shows the whole page otherwise
@@ -1117,16 +1117,18 @@ test.describe('the voice picker', () => {
     await choose('Color all lyrics by voice'); await expect(fills).toHaveCount(4);   // the split line has two parts
     await choose('Staff highlights'); expect(await box()).toBe('0');
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-color.png' });
-    await inApp(page, `setTab('systems')`); await expect(fills).toHaveCount(4); expect(await box()).toBe('0');
+    // Each tab remembers its own.
+    await inApp(page, `setTab('systems')`); await expect(fills).toHaveCount(0); expect(await box()).not.toBe('0');
+    await choose('Color all lyrics by voice'); await choose('Staff highlights'); await expect(fills).toHaveCount(4); expect(await box()).toBe('0');
     // All boxes of the lyrics can go too, except the picked one and those edited along with it; the choices about lyrics stand together.
     const seen = () => page.locator('.lyline').evaluateAll(l => l.filter(e => getComputedStyle(e).opacity !== '0').length);
     await page.locator('#stShowBtn').click(); const names = await page.getByRole('menuitemcheckbox').allTextContents(), at = names.indexOf('Lyrics boxes'); await inApp(page, 'closeToolMenu()');
     expect(names.slice(at, at + 3)).toEqual(['Lyrics boxes', 'Lyrics labels', 'Color all lyrics by voice']);
     expect(await seen()).toBe(3); await choose('Lyrics boxes'); expect(await seen()).toBe(0); await expect(page.locator('.lylbl:visible, .lyps:visible')).toHaveCount(0);
-    await inApp(page, `(setTab('lyrics'), pickSt({ n: 0, si: 0, k: '', j: 0 }), 1)`); expect(await seen()).toBe(await page.locator('.lyline:is(.sel, .with)').count());
+    await inApp(page, `setTab('lyrics')`); expect(await seen()).toBe(3); await choose('Lyrics boxes'); await inApp(page, `(pickSt({ n: 0, si: 0, k: '', j: 0 }), 1)`); expect(await seen()).toBe(await page.locator('.lyline:is(.sel, .with)').count());
     if (process.env.SHOT) { await page.locator('#stShowBtn').click(); await page.screenshot({ path: process.env.SHOT + '-show.png' }); await inApp(page, 'closeToolMenu()'); }
     await choose('Lyrics boxes'); expect(await seen()).toBe(3); await inApp(page, `(stSel = null, setTab('systems'), 1)`);
-    await inApp(page, `setTab('page')`); await expect(fills).toHaveCount(0); expect(await box()).not.toBe('0');   // no Show button there
+    await inApp(page, `setTab('page')`); await expect(fills).toHaveCount(0); expect(await box()).not.toBe('0');
     await inApp(page, `setTab('lyrics')`); await choose('Color all lyrics by voice'); await choose('Staff highlights'); await expect(fills).toHaveCount(0); expect(await box()).not.toBe('0');
   });
   test('the picked box keeps its label and handles in view', async ({ page }) => {

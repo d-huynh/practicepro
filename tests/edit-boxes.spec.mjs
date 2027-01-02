@@ -68,6 +68,18 @@ test.describe('bars by hand', () => {
     await cut.click(); await expect(page.locator('.barhx')).toHaveCount(0);
     await page.mouse.click(...await spot(page, .4, .37)); await expect(page.locator('.stctx')).toHaveCount(1);   // a tap picks a bar again
   });
+  test('Show on the Bar tab: every bar number; what depends on a choice is gray while it is off', { tag: '@key' }, async ({ page }) => {
+    await edit(page, 'bar'); await inApp(page, `(piece.score.systems = ${SYS}, renderStaves(), 1)`);
+    const nums = () => page.locator('.sybars').allTextContents(), item = name => page.getByRole('menuitemcheckbox', { name }), show = () => page.locator('#stShowBtn').click(), close = () => inApp(page, '(closeToolMenu(), 1)');
+    expect(await nums()).toEqual(['Bar 1', 'Bar 2 · 3/4', 'Bar 3 · B', '–']);
+    await inApp(page, `(delete piece.score.systems[0][0].mt, renderStaves(), 1)`); expect(await nums()).toEqual(['Bar 1', '–']);
+    await show(); await item('Every bar number').click(); expect(await nums()).toEqual(['Bar 1', '2', '3', '–']);
+    await expect(item('Lyrics labels')).toBeEnabled(); await item('Lyrics boxes').click(); await expect(item('Lyrics labels')).toBeDisabled(); await expect(item('Color all lyrics by voice')).toBeDisabled(); await expect(item('Staff labels')).toBeEnabled();
+    await shot(page, 'show-bar'); await close();
+    // While Split is on, a tap on a number is no barline.
+    await page.locator('#barCutBtn').click(); await page.locator('.sybars').nth(1).click(); expect((await sys(page)).bars).toHaveLength(5); await expect(page.locator('#barCutBtn')).toHaveAttribute('aria-pressed', 'true');
+    await inApp(page, `setTab('systems')`); expect(await nums()).toEqual(['Bar 1', '–']); await show(); await expect(item('Lyrics labels')).toBeEnabled(); await shot(page, 'show-systems'); await item('Bar numbers').click(); await expect(item('Every bar number')).toBeDisabled(); await close();
+  });
   test('a system without bars gets some', async ({ page }) => {
     await edit(page, 'bar');
     await inApp(page, `(piece.score.systems = { 0: [{ staves: [{ c: 'tr', p: 'SA', y: .3, h: .05 }] }] }, renderStaves(), 1)`);

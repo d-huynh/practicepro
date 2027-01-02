@@ -25,7 +25,7 @@ test('Bar tab: the bar being played lights up; a tap on a bar only picks it, a t
   await tap(page, 0.6, 0.15); await expect(page.locator('.sybarpick')).toHaveCount(1); await tap(page, 0.6, 0.15); await expect(page.locator('.sybarpick')).toHaveCount(0);
   expect(await paused(page)).toBe(true); expect(await now(page)).toBeCloseTo(3000, -2);
   // Its time plays from there, and changes nothing about the bar picked. Tap moves only: there, without playing.
-  await inApp(page, `(ls.set('barTimes', true), ls.set('tapMove', true), renderDots())`); await tap(page, 0.6, 0.15);
+  await inApp(page, `(ls.set('show.bar.times', true), ls.set('tapMove', true), renderDots())`); await tap(page, 0.6, 0.15);
   const time = page.getByRole('button', { name: /^Bar 2: / });
   await time.click(); expect(await paused(page)).toBe(true); expect(await now(page)).toBeCloseTo(2000, -2); expect(await lit(page)).toEqual([30]);
   await inApp(page, `(ls.set('tapMove', false), seekTo(6000))`);

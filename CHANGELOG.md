@@ -8,6 +8,8 @@ The newest changes are on top.
 
 - For editors: **clean up scans**. On the **Page** tab, tap **Clean up**: bent pages become flat, and shadows and the color of the paper go away. You see the scan and the result side by side, and can correct a bend by hand with a grid. Points, staves, lyrics boxes and bars stay on their notes. Your original scan is kept on your device, so you can always go back to it.
 - For editors: **split bars quickly**. On the **Bar** tab, tap **Split**: it stays on, and every tap on the score puts a barline there, right on the printed one when it is close. Drag any barline to move it.
+- For editors: **see the number of every bar**, so that a missing barline stands out. It is a choice under **Show** on the **Bar** tab.
+- For editors: **each tab has its own Show menu** and remembers what you chose there, now also on the **Page** tab. The choices are in groups, and those that depend on another one are gray while it is off.
 - **Back up all your songs in one file**, with recordings, scores, texts, times, notes, playlists and settings. You find it at the bottom of the library and in **Settings**. You can leave out songs or single files, or keep only the latest versions. It works with very large collections, shows how far it is, and can be cancelled.
 - **Restore a backup** on the same or another device. You see what is in the file first, and choose what happens to songs that are different on your device. If it is interrupted, pick the same file again and it goes on where it stopped.
 - **Manage songs**, also at the bottom of the library: see what takes up space, find older versions, and delete several songs or single files at once. Songs that are only on your device are marked before you delete them.

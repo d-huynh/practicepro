@@ -177,7 +177,7 @@ function barKeyAt(sc: Score, n: number, x: number, y: number, as = sameSystems(s
 /* Shown on the pages in Edit (Dan 2026-12-23): above each system the time every bar starts at, ending just
    left of its barline to keep clear of the number scores print there (Dan 2026-12-30) ("~", dashed = estimated; solid = a point stands there), and under the system
    the times of its points (dark). Red = far off. +1 = one more time through. A tap plays from there. */
-const barTimesOn = () => !!ls.get('barTimes');
+const barTimesOn = () => stShow('times');
 const liveBarTimes = () => { const sv = viewsOf(piece).sv; return sv ? barTimes(sv.score, viewAnchors(piece, sv), trackLen(piece.tracks.find(t => t.id === activeTrack)) || Infinity) : null; };
 // How far left a page's labels may go: its margin or crop, or where a strip of Continuous view begins (page fraction).
 function lblLeft(pg: HTMLElement) {
@@ -230,7 +230,7 @@ function renderBarTimes() {
     const first = b.i === barNums(sc).get(sy).findIndex((_: any, i: number) => !sy.nc?.includes(i));
     const chip = chips.get(`${b.n}:${b.si}:${b.i}`);
     const on = pageOf(b.n, sy), el = pill(on, `left:${x * 100}%;bottom:${barLblY(sy, x) * 100}%`, known ? 'known' + (ts[0].tap ? ' tap' : '') : 'est', ts, known ? tx('Bar {n}: start', { n: b.num }) : tx('Bar {n}: estimated start', { n: b.num }), far ? tx('This estimate may be wrong: the points around it don’t fit the number of bars.') : undefined,
-    first && !staffOn() && stShow('bars') && !(ts[0].tap && pageOf(b.n, sy)?.small) ? tx('Bar {n}', { n: b.num }) + ' ' : '', () => tapRecTime(k, ts));
+    first && !staffOn() && !(ts[0].tap && pageOf(b.n, sy)?.small) ? tx('Bar {n}', { n: b.num }) + ' ' : '', () => tapRecTime(k, ts));
     if (el) beside.push({ el, pg: on!.pg, x, chip });
   });
   // Points on the same spot (repeats) share one label.
